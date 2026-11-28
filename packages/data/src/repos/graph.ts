@@ -1,0 +1,204 @@
+import { checkClaimDependencies, checkContradiction, newId, systemClock, type Clock } from "@lth/domain";
+import type { Db } from "../db.ts";
+import { RefusedError } from "../errors.ts";
+import { appendEvent } from "./events.ts";
+
+export type Claim = {
+  id: string;
+  session_id: string;
+  origin_step_id: string | null;
+  text: string;
+  is_root: 0 | 1;
+  created_at: string;
+};
+
+export type ClaimView = Claim & { depends_on: string[]; contradicted: boolean };
+
+export type Contradiction = {
+  id: string;
+  session_id: string;
+  claim_id: string;
+  against_claim_id: string;
+  evidence: string;
+  outcome: "kept" | "replaced" | null;
+  opened_at: string;
+  resolved_at: string | null;
+};
+
+/** M-08: a claim is born from an accepted step and leans on claims that exist. */
+export function recordClaim(
+  db: Db,
+  input: {
+    sessionId: string;
+    text: string;
+    dependsOn?: readonly string[];
+    isRoot?: boolean;
+    originStepId: string;
+    now?: Clock;
+  },
+): ClaimView {
+  const text = input.text.trim();
+  if (text === "") throw new RefusedError("claim_text_missing", "у узла знания должен быть текст");
+
+  const dependencies = [...(input.dependsOn ?? [])];
+  const isRoot = input.isRoot ?? false;
+  const check = checkClaimDependencies({ dependencies, isRoot });
+  if (!check.ok) throw new RefusedError(check.code, isRoot ? "у корневого узла опоры не указывают" : "укажите, на что опирается узел: depends_on");
+  const id = newId("clm");
+
+  return db.transaction(() => {
+    const step = db
+      .prepare("select id, status from step where id = ? and session_id = ?")
+      .get(input.originStepId, input.sessionId) as { id: string; status: string } | undefined;
+    if (!step) throw new RefusedError("step_missing", `шага ${input.originStepId} в этом уроке нет`);
+    if (step.status !== "accepted") throw new RefusedError("claim_needs_accepted_step", `шаг ${step.id} ещё не принят`);
+    if (db.prepare("select id from claim where origin_step_id = ?").get(step.id)) {
+      throw new RefusedError("claim_duplicate_step", `шаг ${step.id} уже породил узел знания`);
+    }
+
+    // Опора ищется по всему графу, а не по одному уроку: узлы прошлых уроков
+    // настоящие, и обрывать связь с ними значило бы начинать знание заново.
+    for (const dependency of dependencies) {
+      if (!db.prepare("select id from claim where id = ?").get(dependency)) {
+        throw new RefusedError("dependency_not_accepted", `узла ${dependency} в графе нет: сначала запишите его`);
+      }
+    }
+
+    const now = (input.now ?? systemClock)().toISOString();
+    db.prepare("insert into claim (id, session_id, origin_step_id, text, is_root, created_at) values (?, ?, ?, ?, ?, ?)").run(
+      id,
+      input.sessionId,
+      step.id,
+      text,
+      isRoot ? 1 : 0,
+      now,
+    );
+    const link = db.prepare("insert into claim_support (claim_id, depends_on_claim_id) values (?, ?)");
+    for (const dependency of new Set(dependencies)) link.run(id, dependency);
+
+    appendEvent(db, {
+      sessionId: input.sessionId,
+      type: "claim",
+      actor: "server",
+      payload: { claim_id: id, text, is_root: isRoot, depends_on: dependencies, origin_step_id: step.id },
+      ...(input.now ? { now: input.now } : {}),
+    });
+    return getClaim(db, id)!;
+  })();
+}
+
+export function getClaim(db: Db, id: string): ClaimView | null {
+  const claim = db.prepare("select * from claim where id = ?").get(id) as Claim | undefined;
+  if (!claim) return null;
+  return decorate(db, [claim])[0]!;
+}
+
+/**
+ * Nodes that count as held. A node with an open contradiction is excluded:
+ * until the clash is resolved the learner does not hold both of them, and
+ * quietly preferring the newer one is how a graph starts lying.
+ */
+export function heldClaims(db: Db, sessionId?: string): ClaimView[] {
+  const claims = (
+    sessionId === undefined
+      ? db.prepare("select * from claim order by rowid").all()
+      : db.prepare("select * from claim where session_id = ? order by rowid").all(sessionId)
+  ) as Claim[];
+  return decorate(db, claims).filter((claim) => !claim.contradicted);
+}
+
+export function claimsOf(db: Db, sessionId: string): ClaimView[] {
+  return decorate(db, db.prepare("select * from claim where session_id = ? order by rowid").all(sessionId) as Claim[]);
+}
+
+/** M-09: a clash is recorded with its evidence, never fixed by overwriting. */
+export function openContradiction(
+  db: Db,
+  input: { sessionId: string; claimId: string; againstClaimId: string; evidence: string; now?: Clock },
+): Contradiction {
+  const check = checkContradiction({ evidence: input.evidence });
+  if (!check.ok) throw new RefusedError(check.code, "противоречие обязано называть, что в ответах ученика дало основание");
+  if (input.claimId === input.againstClaimId) {
+    throw new RefusedError("contradiction_same_claim", "узлу нельзя противоречить самому себе");
+  }
+  const id = newId("ctr");
+
+  return db.transaction(() => {
+    for (const claimId of [input.claimId, input.againstClaimId]) {
+      if (!db.prepare("select id from claim where id = ?").get(claimId)) {
+        throw new RefusedError("claim_missing", `узла ${claimId} в графе нет`);
+      }
+    }
+
+    const now = (input.now ?? systemClock)().toISOString();
+    db.prepare(
+      `insert into contradiction (id, session_id, claim_id, against_claim_id, evidence, opened_at)
+       values (?, ?, ?, ?, ?, ?)`,
+    ).run(id, input.sessionId, input.claimId, input.againstClaimId, input.evidence.trim(), now);
+
+    appendEvent(db, {
+      sessionId: input.sessionId,
+      type: "contradiction_opened",
+      actor: "teacher",
+      payload: { contradiction_id: id, claim_id: input.claimId, against_claim_id: input.againstClaimId, evidence: input.evidence.trim() },
+      ...(input.now ? { now: input.now } : {}),
+    });
+    return getContradiction(db, id)!;
+  })();
+}
+
+/** Only an outcome closes a contradiction; leaving it open stays an option. */
+export function resolveContradiction(
+  db: Db,
+  input: { id: string; outcome: "kept" | "replaced"; now?: Clock },
+): Contradiction {
+  const check = checkContradiction({ evidence: "есть", outcome: input.outcome });
+  if (!check.ok) throw new RefusedError(check.code, "исход противоречия: kept или replaced");
+  const existing = getContradiction(db, input.id);
+  if (!existing) throw new RefusedError("contradiction_missing", `противоречия ${input.id} нет`);
+  if (existing.resolved_at !== null) throw new RefusedError("contradiction_resolved", "это противоречие уже закрыто");
+
+  return db.transaction(() => {
+    const now = (input.now ?? systemClock)().toISOString();
+    db.prepare("update contradiction set outcome = ?, resolved_at = ? where id = ?").run(input.outcome, now, input.id);
+    appendEvent(db, {
+      sessionId: existing.session_id,
+      type: "contradiction_resolved",
+      actor: "teacher",
+      payload: { contradiction_id: input.id, outcome: input.outcome },
+      ...(input.now ? { now: input.now } : {}),
+    });
+    return getContradiction(db, input.id)!;
+  })();
+}
+
+export function getContradiction(db: Db, id: string): Contradiction | null {
+  return (db.prepare("select * from contradiction where id = ?").get(id) as Contradiction | undefined) ?? null;
+}
+
+export function openContradictions(db: Db, sessionId?: string): Contradiction[] {
+  return (
+    sessionId === undefined
+      ? db.prepare("select * from contradiction where resolved_at is null order by rowid").all()
+      : db.prepare("select * from contradiction where resolved_at is null and session_id = ? order by rowid").all(sessionId)
+  ) as Contradiction[];
+}
+
+function decorate(db: Db, claims: readonly Claim[]): ClaimView[] {
+  const supports = db.prepare("select claim_id, depends_on_claim_id from claim_support").all() as {
+    claim_id: string;
+    depends_on_claim_id: string;
+  }[];
+  const open = new Set(
+    (db.prepare("select claim_id, against_claim_id from contradiction where resolved_at is null").all() as {
+      claim_id: string;
+      against_claim_id: string;
+    }[]).flatMap((row) => [row.claim_id, row.against_claim_id]),
+  );
+
+  return claims.map((claim) => ({
+    ...claim,
+    depends_on: supports.filter((row) => row.claim_id === claim.id).map((row) => row.depends_on_claim_id),
+    contradicted: open.has(claim.id),
+  }));
+}
