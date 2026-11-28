@@ -174,6 +174,40 @@ export function calibration(entries: readonly CalibrationEntry[]): Calibration {
   return { ready: true, checks: entries.length, brier: sum / entries.length };
 }
 
+/** Tool capabilities a lesson can hold (docs/method.md, «Права инструментов»). */
+export const CAPABILITIES = [
+  "phase.write",
+  "probe.write",
+  "plan.write",
+  "step.write",
+  "step.accept",
+  "check.write",
+  "graph.write",
+  "graph.read",
+  "lesson.finish",
+  "notes.read",
+] as const;
+
+export type Capability = (typeof CAPABILITIES)[number];
+
+/**
+ * What a phase is allowed to do. `notes.read` is absent on purpose: it comes
+ * from imported material, not from a phase (stage 5). Conditions a tool has
+ * beyond its capability ("this step is open") are checked where they are true.
+ */
+export const PHASE_CAPABILITIES: Record<Phase, readonly Capability[]> = {
+  start: ["phase.write", "probe.write", "graph.read"],
+  probing: ["phase.write", "probe.write", "plan.write", "graph.read"],
+  planned: ["phase.write", "plan.write", "step.write", "graph.read"],
+  teaching: ["phase.write", "step.write", "step.accept", "check.write", "graph.write", "graph.read"],
+  closing: ["phase.write", "lesson.finish", "graph.read"],
+  done: ["graph.read"],
+};
+
+export function capabilitiesFor(phase: Phase): readonly Capability[] {
+  return PHASE_CAPABILITIES[phase] ?? [];
+}
+
 export const TURN_LIMITS = { toolCalls: 8, contextTokens: 8000, responseTokens: 1200 } as const;
 
 export type TurnState = { toolCalls: number; contextTokens: number | null };

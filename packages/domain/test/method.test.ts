@@ -3,8 +3,11 @@ import assert from "node:assert/strict";
 import {
   CALIBRATION_MIN_CHECKS,
   TURN_LIMITS,
+  CAPABILITIES,
+  PHASES,
   UNKNOWN_CONFIDENCE,
   calibration,
+  capabilitiesFor,
   checkClaimDependencies,
   checkContradiction,
   checkGoal,
@@ -138,6 +141,23 @@ test("M-04 the shuffle is a permutation for every id, not only the lucky ones", 
       );
     }
   }
+});
+
+test("the phase table says what a phase may do, and done leaves only reading", () => {
+  for (const phase of PHASES) {
+    for (const capability of capabilitiesFor(phase)) {
+      assert.ok((CAPABILITIES as readonly string[]).includes(capability), `${phase}: ${capability} вне списка`);
+    }
+  }
+
+  assert.deepEqual(capabilitiesFor("done"), ["graph.read"]);
+  assert.ok(capabilitiesFor("teaching").includes("step.accept"));
+  assert.ok(capabilitiesFor("teaching").includes("check.write"));
+  assert.ok(!capabilitiesFor("planned").includes("check.write"), "проверку открывает обучение, не план");
+  assert.ok(!capabilitiesFor("teaching").includes("probe.write"), "замер собран до плана");
+  assert.ok(capabilitiesFor("closing").includes("lesson.finish"));
+  assert.ok(!PHASES.some((phase) => capabilitiesFor(phase).includes("notes.read")), "читка материала — не фаза");
+  assert.deepEqual(capabilitiesFor("вчерашняя" as Phase), []);
 });
 
 test("M-06 a choice verdict is computed from the key, admitting ignorance is not a pass", () => {
