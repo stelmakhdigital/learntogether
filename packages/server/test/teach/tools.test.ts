@@ -56,7 +56,7 @@ function toTeaching(db: Db, sessionId: string): { stepId: string; nodeId: string
 
 test("the tool list follows the phase, and only the phase", () => {
   const { db, sessionId } = lesson();
-  assert.deepEqual(availableTools(db, sessionId), ["set_phase"]);
+  assert.deepEqual(availableTools(db, sessionId), ["set_phase", "probe_record", "graph_lookup"]);
 
   toTeaching(db, sessionId);
   const offered = availableTools(db, sessionId);
