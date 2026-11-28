@@ -112,7 +112,9 @@ export function optionOrder(checkId: string, count: number): number[] {
     x ^= x >>> 15;
     x = Math.imul(x, 0x85ebca6b) >>> 0;
     x ^= x >>> 13;
-    const j = x % (i + 1);
+    // `^` returns a signed 32-bit int; without `>>> 0` the remainder can be -1
+    // and the swap writes outside the array.
+    const j = (x >>> 0) % (i + 1);
     const swap = indices[i]!;
     indices[i] = indices[j]!;
     indices[j] = swap;
