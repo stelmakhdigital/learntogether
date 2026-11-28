@@ -10,7 +10,13 @@ export type Planned = { name: string; sql: string; checksum: string };
 
 /** Migration files in apply order. A file that does not start with digits is not a migration. */
 export function plannedMigrations(dir: string): Planned[] {
-  return readdirSync(dir)
+  let names: string[];
+  try {
+    names = readdirSync(dir);
+  } catch (cause) {
+    throw new Error(`нет каталога миграций: ${dir}`, { cause });
+  }
+  return names
     .filter((name) => /^\d[\w.-]*\.sql$/.test(name))
     .sort((a, b) => a.localeCompare(b, "en"))
     .map((name) => {
