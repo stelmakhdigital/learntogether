@@ -75,11 +75,90 @@ test("an endpoint answering with something that is not JSON says so", async () =
   );
 });
 
-test("an endpoint that returns no text is an error, not an empty lesson step", async () => {
+test("an endpoint that returns neither text nor a call is an error, not an empty lesson step", async () => {
   await withServer(
     (_req, _body, res) => json(res, 200, { choices: [] }),
     async (url) => {
-      await assert.rejects(() => openAiCompatible(config(url)).chat({ messages: [] }), /не вернула текста/);
+      await assert.rejects(() => openAiCompatible(config(url)).chat({ messages: [] }), /ни текста, ни вызова/);
+    },
+  );
+});
+
+test("tools are offered with their schema, a call arrives without any prose", async () => {
+  let body: Record<string, unknown> | undefined;
+  await withServer(
+    (_req, raw, res) => {
+      body = JSON.parse(raw) as Record<string, unknown>;
+      json(res, 200, {
+        choices: [
+          {
+            message: {
+              content: "",
+              tool_calls: [{ id: "call_1", function: { name: "goal_set", arguments: '{"aim":"энтропия","readyWhen":"сформулирует"}' } }],
+            },
+            finish_reason: "tool_calls",
+          },
+        ],
+        usage: { prompt_tokens: 300, completion_tokens: 12 },
+      });
+    },
+    async (url) => {
+      const reply = await openAiCompatible(config(url)).chat({
+        messages: [{ role: "user", content: "начинаем" }],
+        tools: [{ name: "goal_set", description: "записать цель", parameters: { type: "object" } }],
+      });
+
+      const tools = body?.tools as Record<string, unknown>[] | undefined;
+      assert.deepEqual(tools?.[0], {
+        type: "function",
+        function: { name: "goal_set", description: "записать цель", parameters: { type: "object" } },
+      });
+      assert.equal(body?.tool_choice, "auto");
+      assert.equal(reply.text, "");
+      assert.deepEqual(reply.toolCalls, [{ id: "call_1", name: "goal_set", args: { aim: "энтропия", readyWhen: "сформулирует" } }]);
+      assert.equal(reply.stop, "tool_calls");
+    },
+  );
+});
+
+test("arguments the model sent as broken JSON are kept, not invented", async () => {
+  await withServer(
+    (_req, _raw, res) =>
+      json(res, 200, {
+        choices: [{ message: { content: "сейчас", tool_calls: [{ id: "c", function: { name: "plan_add", arguments: "{aim:" } }] } }],
+      }),
+    async (url) => {
+      const reply = await openAiCompatible(config(url)).chat({ messages: [] });
+      assert.deepEqual(reply.toolCalls, [{ id: "c", name: "plan_add", args: { __unparsable: "{aim:" } }]);
+    },
+  );
+});
+
+test("the transcript carries calls and answers back to the endpoint unchanged", async () => {
+  let body: Record<string, unknown> | undefined;
+  await withServer(
+    (_req, raw, res) => {
+      body = JSON.parse(raw) as Record<string, unknown>;
+      json(res, 200, { choices: [{ message: { content: "принято" } }] });
+    },
+    async (url) => {
+      await openAiCompatible(config(url)).chat({
+        messages: [
+          { role: "user", content: "ставим цель" },
+          { role: "assistant", content: "", toolCalls: [{ id: "call_1", name: "goal_set", args: { aim: "a", readyWhen: "b" } }] },
+          { role: "tool", toolCallId: "call_1", content: '{"ok":true}' },
+        ],
+      });
+
+      assert.deepEqual(body?.messages, [
+        { role: "user", content: "ставим цель" },
+        {
+          role: "assistant",
+          content: "",
+          tool_calls: [{ id: "call_1", type: "function", function: { name: "goal_set", arguments: '{"aim":"a","readyWhen":"b"}' } }],
+        },
+        { role: "tool", tool_call_id: "call_1", content: '{"ok":true}' },
+      ]);
     },
   );
 });

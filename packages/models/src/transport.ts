@@ -1,12 +1,22 @@
-export type Role = "system" | "user" | "assistant";
+export type Role = "system" | "user" | "assistant" | "tool";
 
-export type Message = { role: Role; content: string };
+/** One tool call the model asked for. `args` is whatever it sent: data, not types. */
+export type ToolCall = { id: string; name: string; args: unknown };
+
+/** A tool offered to the model, described in the JSON Schema the endpoint expects. */
+export type ToolSpec = { name: string; description: string; parameters: Record<string, unknown> };
+
+export type Message =
+  | { role: "system" | "user" | "assistant"; content: string; toolCalls?: ToolCall[] }
+  | { role: "tool"; toolCallId: string; content: string };
 
 /** Token counts as the endpoint reported them. Nothing here is estimated. */
 export type Usage = { input: number; output: number; cacheRead: number };
 
 export type Reply = {
   text: string;
+  /** Empty when the model only talked. A call the model asked for is never lost. */
+  toolCalls: ToolCall[];
   usage: Usage | null;
   stop: string | null;
   /** What the endpoint answered for the model; may differ from what we asked for. */
@@ -19,6 +29,8 @@ export type ChatRequest = {
   model?: string;
   temperature?: number;
   maxTokens?: number;
+  /** Offered to the model with this request; the server still checks everything on arrival. */
+  tools?: ToolSpec[];
   signal?: AbortSignal;
 };
 
