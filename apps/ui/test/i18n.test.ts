@@ -1,0 +1,52 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { format, KEYS, LANGUAGES, NATIVE_NAMES, readLanguage, saveLanguage, translate } from "../src/i18n.ts";
+
+function fakeStorage(start: Record<string, string> = {}): Pick<Storage, "getItem" | "setItem"> {
+  const map = new Map(Object.entries(start));
+  return {
+    getItem: (key: string) => map.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      map.set(key, value);
+    },
+  };
+}
+
+test("every key answers in both languages", () => {
+  assert.ok(KEYS.length > 10);
+  for (const key of KEYS) {
+    for (const language of LANGUAGES) {
+      assert.notEqual(translate(language, key), key, `${language}: ключ ${key} не переведён`);
+    }
+  }
+});
+
+test("english strings are actually english", () => {
+  for (const key of KEYS) {
+    if (NATIVE_NAMES.includes(key)) continue;
+    const english = translate("en", key);
+    assert.doesNotMatch(english, /[а-яёА-ЯЁ]/, `в английском осталось ${key}: ${english}`);
+  }
+});
+
+test("placeholders are filled, and a missing value stays visible instead of vanishing", () => {
+  assert.equal(format("{model} на {endpoint}", { model: "qwen", endpoint: "http://x" }), "qwen на http://x");
+  assert.equal(format("Уроков: {count}", { count: 0 }), "Уроков: 0");
+  assert.equal(format("Уроков: {count} из {total}", { count: 3 }), "Уроков: 3 из {total}");
+  assert.equal(translate("ru", "lessons.count"), "Уроков: {count}");
+});
+
+test("an unknown key is returned as itself so the bug is visible", () => {
+  assert.equal(translate("ru", "нет.такого.ключа" as (typeof KEYS)[number]), "нет.такого.ключа");
+});
+
+test("language is remembered, and nonsense falls back to russian", () => {
+  assert.equal(readLanguage(undefined), "ru");
+  assert.equal(readLanguage(fakeStorage()), "ru");
+  assert.equal(readLanguage(fakeStorage({ "lth.language": "en" })), "en");
+  assert.equal(readLanguage(fakeStorage({ "lth.language": "китайский" })), "ru");
+
+  const storage = fakeStorage();
+  saveLanguage(storage, "en");
+  assert.equal(readLanguage(storage), "en");
+});
