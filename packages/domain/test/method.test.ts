@@ -1,0 +1,179 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  CALIBRATION_MIN_CHECKS,
+  TURN_LIMITS,
+  UNKNOWN_CONFIDENCE,
+  calibration,
+  checkClaimDependencies,
+  checkContradiction,
+  checkGoal,
+  checkPlanNode,
+  checkStepAccept,
+  limitHit,
+  nextPhase,
+  optionOrder,
+  parseJudgeVerdict,
+  reachedHalfOfPlan,
+  verdictForChoice,
+  type Phase,
+  type PhaseFacts,
+} from "../src/index.ts";
+
+const empty: PhaseFacts = {
+  goalSet: false,
+  planNodes: 0,
+  acceptedSteps: 0,
+  openSteps: 0,
+  openChecks: 0,
+  selfExplained: false,
+};
+
+const withGoal: PhaseFacts = { ...empty, goalSet: true, planNodes: 3 };
+
+/** Code of a refusal, or null when the rule allowed it. */
+function denial(result: unknown): string | null {
+  const row = result as { ok?: boolean; code?: string };
+  return row.ok === false ? String(row.code) : null;
+}
+
+test("M-01 forward goes one phase at a time and needs its exit condition", () => {
+  assert.deepEqual(nextPhase("start", "probing", empty), { ok: true });
+  assert.deepEqual(nextPhase("probing", "teaching", { ...withGoal, openSteps: 1 }), { ok: false, code: "phase_not_allowed" });
+  assert.deepEqual(nextPhase("probing", "planned", empty), { ok: false, code: "goal_missing" });
+  assert.deepEqual(nextPhase("probing", "planned", { ...empty, goalSet: true, planNodes: 2 }), {
+    ok: false,
+    code: "plan_too_thin",
+  });
+  assert.deepEqual(nextPhase("probing", "planned", withGoal), { ok: true });
+  assert.deepEqual(nextPhase("planned", "teaching", withGoal), { ok: false, code: "no_open_step" });
+  assert.deepEqual(nextPhase("planned", "teaching", { ...withGoal, openSteps: 1 }), { ok: true });
+});
+
+test("M-01 closing needs answered checks and half the plan accepted", () => {
+  const facts: PhaseFacts = { ...withGoal, openSteps: 1, acceptedSteps: 1 };
+  assert.deepEqual(nextPhase("teaching", "closing", { ...facts, openChecks: 1 }), { ok: false, code: "check_open" });
+  assert.deepEqual(nextPhase("teaching", "closing", facts), { ok: false, code: "steps_incomplete" });
+  assert.deepEqual(nextPhase("teaching", "closing", { ...facts, acceptedSteps: 2 }), { ok: true });
+});
+
+test("M-11 done needs the final self-explanation", () => {
+  const facts: PhaseFacts = { ...withGoal, acceptedSteps: 3 };
+  assert.deepEqual(nextPhase("closing", "done", facts), { ok: false, code: "self_explanation_missing" });
+  assert.deepEqual(nextPhase("closing", "done", { ...facts, openChecks: 1 }), { ok: false, code: "check_open" });
+  assert.deepEqual(nextPhase("closing", "done", { ...facts, selfExplained: true }), { ok: true });
+});
+
+test("M-01 going back is always allowed, standing still and jumping are not", () => {
+  assert.deepEqual(nextPhase("teaching", "probing", empty), { ok: true });
+  assert.deepEqual(nextPhase("done", "planned", empty), { ok: true });
+  assert.deepEqual(nextPhase("teaching", "teaching", empty), { ok: false, code: "phase_not_allowed" });
+  assert.deepEqual(nextPhase("start", "closing", empty), { ok: false, code: "phase_not_allowed" });
+  assert.deepEqual(nextPhase("start" as Phase, "лунатик" as Phase, empty), { ok: false, code: "unknown_phase" });
+});
+
+test("M-01 half of the plan rounds up and an empty plan is not half done", () => {
+  assert.equal(reachedHalfOfPlan({ planNodes: 0, acceptedSteps: 5 }), false);
+  assert.equal(reachedHalfOfPlan({ planNodes: 1, acceptedSteps: 1 }), true);
+  assert.equal(reachedHalfOfPlan({ planNodes: 2, acceptedSteps: 1 }), true);
+  assert.equal(reachedHalfOfPlan({ planNodes: 3, acceptedSteps: 1 }), false);
+  assert.equal(reachedHalfOfPlan({ planNodes: 3, acceptedSteps: 2 }), true);
+});
+
+test("M-07 a plan node without a purpose or a test is refused", () => {
+  assert.deepEqual(checkPlanNode({ title: "Второе начало", why: "без него дальше не идёт", readyWhen: "сформулирует сам" }), { ok: true });
+  assert.equal(denial(checkPlanNode({ title: "  ", why: "зачем", readyWhen: "как" })), "plan_title_missing");
+  assert.equal(denial(checkPlanNode({ title: "Тема", why: "", readyWhen: "как" })), "plan_needs_purpose");
+  assert.equal(denial(checkPlanNode({ title: "Тема", why: "зачем", readyWhen: " " })), "plan_needs_ready_when");
+  assert.equal(denial(checkGoal({ aim: "разобраться в энтропии", readyWhen: "" })), "goal_needs_ready_when");
+  assert.equal(denial(checkGoal({ aim: "", readyWhen: "как" })), "goal_aim_missing");
+});
+
+test("M-02 a step is accepted only on a passed server verdict", () => {
+  assert.deepEqual(checkStepAccept({ hasCheck: true, verdict: "passed", accepted: false }), { ok: true });
+  assert.equal(denial(checkStepAccept({ hasCheck: false, verdict: null, accepted: false })), "step_without_check");
+  assert.equal(denial(checkStepAccept({ hasCheck: true, verdict: null, accepted: false })), "check_unanswered");
+  assert.equal(denial(checkStepAccept({ hasCheck: true, verdict: "not_yet", accepted: false })), "check_not_passed");
+  assert.equal(denial(checkStepAccept({ hasCheck: true, verdict: "passed", accepted: true })), "already_accepted");
+});
+
+test("M-08 a claim leans on something or admits it is the root", () => {
+  assert.deepEqual(checkClaimDependencies({ dependencies: ["clm_1"], isRoot: false }), { ok: true });
+  assert.equal(denial(checkClaimDependencies({ dependencies: [], isRoot: false })), "claim_needs_support");
+  assert.equal(denial(checkClaimDependencies({ dependencies: ["clm_1"], isRoot: true })), "root_has_dependencies");
+});
+
+test("M-09 a contradiction names its ground and its ending", () => {
+  assert.deepEqual(checkContradiction({ evidence: "в двух ответах разный знак" }), { ok: true });
+  assert.equal(denial(checkContradiction({ evidence: "" })), "contradiction_needs_evidence");
+  assert.equal(
+    denial(checkContradiction({ evidence: "есть", outcome: "как-то" as "kept" })),
+    "contradiction_outcome_unknown",
+  );
+});
+
+test("M-04 option order comes from the check id and is stable", () => {
+  const first = optionOrder("chk_0f25", 4);
+  assert.deepEqual([...first].sort((a, b) => a - b), [0, 1, 2, 3]);
+  assert.deepEqual(optionOrder("chk_0f25", 4), first);
+  assert.notDeepEqual(optionOrder("chk_0f26", 4), first);
+  assert.deepEqual(optionOrder("chk_0f25", 1), [0]);
+  assert.deepEqual(optionOrder("chk_0f25", 0), []);
+});
+
+test("M-06 a choice verdict is computed from the key, admitting ignorance is not a pass", () => {
+  assert.deepEqual(verdictForChoice(2, 2, false), { status: "passed", reason: "matched" });
+  assert.deepEqual(verdictForChoice(2, 0, false), { status: "not_yet", reason: "mismatched:0" });
+  assert.deepEqual(verdictForChoice(2, null, false), { status: "not_yet", reason: "no_answer" });
+  assert.deepEqual(verdictForChoice(2, 2, true), { status: "not_yet", reason: "unknown_admitted" });
+  assert.equal(UNKNOWN_CONFIDENCE, 0);
+});
+
+test("M-06 the grader's shape is checked, a not_yet without a reason is refused", () => {
+  assert.deepEqual(parseJudgeVerdict({ status: "passed", missing: [] }), { status: "passed", reason: "" });
+  assert.deepEqual(parseJudgeVerdict({ status: "not_yet", missing: ["нет units", "нет предела"] }), {
+    status: "not_yet",
+    reason: "нет units; нет предела",
+  });
+  assert.equal(denial(parseJudgeVerdict({ status: "not_yet", missing: [] })), "judge_missing_reason");
+  assert.equal(denial(parseJudgeVerdict({ status: "может быть" })), "judge_shape");
+  assert.equal(denial(parseJudgeVerdict(null)), "judge_shape");
+  assert.equal(denial(parseJudgeVerdict("passed")), "judge_shape");
+});
+
+test("M-10 calibration is Brier over answered checks and stays hidden until it means something", () => {
+  const few = calibration(Array.from({ length: CALIBRATION_MIN_CHECKS - 1 }, () => ({ confidence: 100, correct: true })));
+  assert.deepEqual(few, { ready: false, checks: 4, needMore: 1 });
+
+  const perfect = calibration(Array.from({ length: 6 }, () => ({ confidence: 100, correct: true })));
+  assert.equal(perfect.ready, true);
+  assert.equal(perfect.ready && perfect.brier, 0);
+
+  const wrong = calibration(Array.from({ length: 5 }, () => ({ confidence: 100, correct: false })));
+  assert.equal(wrong.ready && wrong.brier, 1);
+
+  const mixed = calibration([
+    { confidence: 100, correct: true },
+    { confidence: 100, correct: false },
+    { confidence: 0, correct: true },
+    { confidence: 0, correct: false },
+    { confidence: 50, correct: true },
+  ]);
+  assert.equal(mixed.ready && Math.round(mixed.brier * 1000) / 1000, 0.45);
+
+  const outOfRange = calibration([
+    { confidence: 150, correct: true },
+    { confidence: -20, correct: false },
+    { confidence: 100, correct: true },
+    { confidence: 0, correct: false },
+    { confidence: 100, correct: true },
+  ]);
+  assert.equal(outOfRange.ready && outOfRange.brier, 0);
+});
+
+test("M-13 limits say which one was hit", () => {
+  assert.equal(limitHit({ toolCalls: TURN_LIMITS.toolCalls, contextTokens: null }), null);
+  assert.equal(limitHit({ toolCalls: TURN_LIMITS.toolCalls + 1, contextTokens: null }), "tool_calls");
+  assert.equal(limitHit({ toolCalls: 1, contextTokens: TURN_LIMITS.contextTokens + 1 }), "context");
+  assert.equal(limitHit({ toolCalls: 1, contextTokens: TURN_LIMITS.contextTokens }), null);
+});

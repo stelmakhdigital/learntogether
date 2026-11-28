@@ -1,0 +1,184 @@
+// Method rules, DB-free (docs/method.md). Each function decides from facts it
+// is handed; the server gathers the facts and applies the verdict inside a
+// transaction. Keeping the decision here is what makes the rules checkable
+// without a database, a model, or a window.
+
+export const PHASES = ["start", "probing", "planned", "teaching", "closing", "done"] as const;
+export type Phase = (typeof PHASES)[number];
+
+export type PhaseFacts = {
+  goalSet: boolean;
+  planNodes: number;
+  acceptedSteps: number;
+  openSteps: number;
+  openChecks: number;
+  selfExplained: boolean;
+};
+
+export type PhaseDenial =
+  | "unknown_phase"
+  | "phase_not_allowed"
+  | "goal_missing"
+  | "plan_too_thin"
+  | "no_open_step"
+  | "steps_incomplete"
+  | "check_open"
+  | "self_explanation_missing";
+
+export type PhaseCheck = { ok: true } | { ok: false; code: PhaseDenial };
+
+/** M-01: forward one phase at a time with its exit condition, back freely. */
+export function nextPhase(from: Phase, to: Phase, facts: PhaseFacts): PhaseCheck {
+  if (!PHASES.includes(from) || !PHASES.includes(to)) return { ok: false, code: "unknown_phase" };
+  const here = PHASES.indexOf(from);
+  const there = PHASES.indexOf(to);
+  if (there < here) return { ok: true };
+  if (there === here) return { ok: false, code: "phase_not_allowed" };
+  if (there !== here + 1) return { ok: false, code: "phase_not_allowed" };
+
+  if (to === "planned" && !(facts.goalSet && facts.planNodes >= 3)) {
+    return { ok: false, code: facts.goalSet ? "plan_too_thin" : "goal_missing" };
+  }
+  if (to === "teaching" && facts.openSteps < 1) return { ok: false, code: "no_open_step" };
+  if (to === "closing") {
+    if (facts.openChecks > 0) return { ok: false, code: "check_open" };
+    if (!reachedHalfOfPlan(facts)) return { ok: false, code: "steps_incomplete" };
+  }
+  if (to === "done") {
+    if (facts.openChecks > 0) return { ok: false, code: "check_open" };
+    if (!facts.selfExplained) return { ok: false, code: "self_explanation_missing" };
+  }
+  return { ok: true };
+}
+
+/** M-01/M-11: at least half the plan accepted, rounded up. */
+export function reachedHalfOfPlan(facts: Pick<PhaseFacts, "planNodes" | "acceptedSteps">): boolean {
+  if (facts.planNodes < 1) return false;
+  return facts.acceptedSteps >= Math.ceil(facts.planNodes / 2);
+}
+
+export type Denial = { ok: false; code: string };
+
+/** M-07: a plan node without a purpose or a readiness test is a table of contents. */
+export function checkPlanNode(input: { title: string; why: string; readyWhen: string }): { ok: true } | Denial {
+  if (input.title.trim() === "") return { ok: false, code: "plan_title_missing" };
+  if (input.why.trim() === "") return { ok: false, code: "plan_needs_purpose" };
+  if (input.readyWhen.trim() === "") return { ok: false, code: "plan_needs_ready_when" };
+  return { ok: true };
+}
+
+/** M-07: a goal needs the test that says the topic was understood. */
+export function checkGoal(input: { aim: string; readyWhen: string }): { ok: true } | Denial {
+  if (input.aim.trim() === "") return { ok: false, code: "goal_aim_missing" };
+  if (input.readyWhen.trim() === "") return { ok: false, code: "goal_needs_ready_when" };
+  return { ok: true };
+}
+
+/** M-02: only a server verdict of passed lets a step be accepted. */
+export function checkStepAccept(step: { hasCheck: boolean; verdict: "passed" | "not_yet" | null; accepted: boolean }):
+  { ok: true } | Denial {
+  if (step.accepted) return { ok: false, code: "already_accepted" };
+  if (!step.hasCheck) return { ok: false, code: "step_without_check" };
+  if (step.verdict !== "passed") return { ok: false, code: step.verdict === null ? "check_unanswered" : "check_not_passed" };
+  return { ok: true };
+}
+
+/** M-08: a claim leans on accepted claims, or says it is the root of the topic. */
+export function checkClaimDependencies(input: { dependencies: string[]; isRoot: boolean }): { ok: true } | Denial {
+  if (input.isRoot) return input.dependencies.length === 0 ? { ok: true } : { ok: false, code: "root_has_dependencies" };
+  if (input.dependencies.length === 0) return { ok: false, code: "claim_needs_support" };
+  return { ok: true };
+}
+
+/** M-09: a contradiction names what it rests on and how it ended. */
+export function checkContradiction(input: { evidence: string; outcome?: "kept" | "replaced" }): { ok: true } | Denial {
+  if (input.evidence.trim() === "") return { ok: false, code: "contradiction_needs_evidence" };
+  if (input.outcome !== undefined && input.outcome !== "kept" && input.outcome !== "replaced") {
+    return { ok: false, code: "contradiction_outcome_unknown" };
+  }
+  return { ok: true };
+}
+
+/**
+ * M-04: presentation order derived from the check id, so a reload shows the
+ * same order and the stored position of the key cannot leak.
+ */
+export function optionOrder(checkId: string, count: number): number[] {
+  const indices = Array.from({ length: count }, (_, i) => i);
+  let state = fnv1a(checkId);
+  for (let i = indices.length - 1; i > 0; i -= 1) {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let x = state;
+    x ^= x >>> 15;
+    x = Math.imul(x, 0x85ebca6b) >>> 0;
+    x ^= x >>> 13;
+    const j = x % (i + 1);
+    const swap = indices[i]!;
+    indices[i] = indices[j]!;
+    indices[j] = swap;
+  }
+  return indices;
+}
+
+function fnv1a(text: string): number {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i += 1) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash >>> 0;
+}
+
+/** Answer "I don't know": confidence zero, kept as its own signal (M-10). */
+export const UNKNOWN_CONFIDENCE = 0;
+
+export type Verdict = { status: "passed" | "not_yet"; reason: string };
+
+/** M-06: the server decides a choice answer from the stored key. */
+export function verdictForChoice(key: number, picked: number | null, admittedUnknown: boolean): Verdict {
+  if (admittedUnknown) return { status: "not_yet", reason: "unknown_admitted" };
+  if (picked === null) return { status: "not_yet", reason: "no_answer" };
+  return picked === key ? { status: "passed", reason: "matched" } : { status: "not_yet", reason: `mismatched:${picked}` };
+}
+
+/** M-06: the grader's answer is validated, not trusted. */
+export function parseJudgeVerdict(payload: unknown): Verdict | Denial {
+  if (typeof payload !== "object" || payload === null) return { ok: false, code: "judge_shape" };
+  const row = payload as Record<string, unknown>;
+  if (row.status !== "passed" && row.status !== "not_yet") return { ok: false, code: "judge_shape" };
+  const missing = Array.isArray(row.missing) ? row.missing.filter((item): item is string => typeof item === "string") : [];
+  if (row.status === "not_yet" && missing.length === 0) return { ok: false, code: "judge_missing_reason" };
+  return { status: row.status, reason: missing.join("; ") };
+}
+
+export const CALIBRATION_MIN_CHECKS = 5;
+
+export type CalibrationEntry = { confidence: number; correct: boolean };
+export type Calibration =
+  | { ready: false; checks: number; needMore: number }
+  | { ready: true; checks: number; brier: number };
+
+/** M-10: Brier score over answered checks, shown only once it means something. */
+export function calibration(entries: readonly CalibrationEntry[]): Calibration {
+  if (entries.length < CALIBRATION_MIN_CHECKS) {
+    return { ready: false, checks: entries.length, needMore: CALIBRATION_MIN_CHECKS - entries.length };
+  }
+  let sum = 0;
+  for (const entry of entries) {
+    const predicted = Math.min(100, Math.max(0, entry.confidence)) / 100;
+    const actual = entry.correct ? 1 : 0;
+    sum += (predicted - actual) ** 2;
+  }
+  return { ready: true, checks: entries.length, brier: sum / entries.length };
+}
+
+export const TURN_LIMITS = { toolCalls: 8, contextTokens: 8000, responseTokens: 1200 } as const;
+
+export type TurnState = { toolCalls: number; contextTokens: number | null };
+
+/** M-13: a limit is a recorded fact with a name, not a silent cut. */
+export function limitHit(state: TurnState, limits = TURN_LIMITS): "tool_calls" | "context" | null {
+  if (state.toolCalls > limits.toolCalls) return "tool_calls";
+  if (state.contextTokens !== null && state.contextTokens > limits.contextTokens) return "context";
+  return null;
+}
