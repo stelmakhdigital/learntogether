@@ -43,7 +43,7 @@ test("the offered tools are the phase's tools", async () => {
 
   await runTurn(db, { sessionId, transport, messages: START });
 
-  assert.deepEqual(transport.asked[0]!.tools?.map((tool) => tool.name), ["set_phase"]);
+  assert.deepEqual(transport.asked[0]!.tools?.map((tool) => tool.name), ["set_phase", "probe_record", "graph_lookup"]);
   assert.match(JSON.stringify(transport.asked[0]!.tools?.[0]?.parameters), /probing/);
   assert.equal(transport.asked[0]!.tools?.[0]?.description, "перевести урок в другую фазу; вперёд — на одну фазу с выполненным условием");
 });

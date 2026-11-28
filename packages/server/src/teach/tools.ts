@@ -12,18 +12,29 @@ import {
   currentStep,
   getStep,
   hasCapability,
+  heldClaims,
   openCheck,
+  openContradiction,
   openStep,
+  recordClaim,
+  recordObservations,
   RefusedError,
+  resolveContradiction,
   setGoal,
+  steps,
   transitionPhase,
+  type ClaimView,
   type Db,
+  type ObservationInput,
 } from "@lth/data";
 import {
+  optionalFlag,
+  optionalList,
   optionalText,
   requiredChoice,
   requiredIndex,
   requiredList,
+  requiredObjects,
   requiredText,
   type Args,
 } from "./args.ts";
@@ -48,6 +59,14 @@ const STRING = { type: "string" } as const;
 
 function object(properties: Record<string, unknown>, required: readonly string[] = []): Record<string, unknown> {
   return { type: "object", properties, required, additionalProperties: false };
+}
+
+/** How many nodes one reading of the graph returns. Fixed here, tested below. */
+export const GRAPH_LOOKUP_LIMIT = 200;
+
+/** The newest accepted step: what a claim is usually born from. */
+function lastAcceptedStep(db: Db, sessionId: string) {
+  return steps(db, sessionId).filter((step) => step.status === "accepted").at(-1) ?? null;
 }
 
 /** The step a call refers to: the named one, or the lesson's current open step. */
@@ -188,6 +207,110 @@ export const TOOLS: readonly ToolSpec[] = [
         ...(ctx.now ? { now: ctx.now } : {}),
       });
       return { step_id: accepted.id, plan_node_id: accepted.plan_node_id, status: accepted.status };
+    },
+  },
+  {
+    name: "probe_record",
+    capability: "probe.write",
+    purpose:
+      "записать замер: что увидела в ответах ученика. relation: holds (держит), partial (держит с подсказки), " +
+      "absent (нет), confused (держит неверное — с этим работают иначе, чем с пустотой)",
+    parameters: object(
+      {
+        observations: {
+          type: "array",
+          items: object({ sign: STRING, relation: { type: "string", enum: ["holds", "partial", "absent", "confused"] }, note: STRING }, ["sign", "relation"]),
+        },
+      },
+      ["observations"],
+    ),
+    run: (db, ctx) => {
+      const rows = requiredObjects(ctx.args, "observations").map((row): ObservationInput => {
+        const note = optionalText(row, "note");
+        return {
+          sign: requiredText(row, "sign"),
+          relation: requiredChoice(row, "relation", ["holds", "partial", "absent", "confused"] as const),
+          ...(note === undefined ? {} : { note }),
+        };
+      });
+      const written = recordObservations(db, {
+        sessionId: ctx.sessionId,
+        observations: rows,
+        ...(ctx.now ? { now: ctx.now } : {}),
+      });
+      return { recorded: written.length, relations: written.map((row) => row.relation) };
+    },
+  },
+  {
+    name: "node_record",
+    capability: "graph.write",
+    purpose: "записать узел знания из принятого шага; у не-корня обязательны опоры",
+    parameters: object({ text: STRING, dependsOn: { type: "array", items: STRING }, isRoot: { type: "boolean" }, originStepId: STRING }, ["text"]),
+    run: (db, ctx) => {
+      const given = optionalText(ctx.args, "originStepId");
+      const originStepId = given ?? lastAcceptedStep(db, ctx.sessionId)?.id ?? "";
+      if (originStepId === "") {
+        throw new RefusedError("claim_needs_accepted_step", "примите шаг: узел знания рождается из принятого шага");
+      }
+      const claim = recordClaim(db, {
+        sessionId: ctx.sessionId,
+        text: requiredText(ctx.args, "text"),
+        dependsOn: optionalList(ctx.args, "dependsOn"),
+        isRoot: optionalFlag(ctx.args, "isRoot"),
+        originStepId,
+        ...(ctx.now ? { now: ctx.now } : {}),
+      });
+      return { claim_id: claim.id, text: claim.text, depends_on: claim.depends_on, is_root: claim.is_root === 1 };
+    },
+  },
+  {
+    name: "contradiction_open",
+    capability: "graph.write",
+    purpose: "записать противоречие между двумя узлами с основанием в ответах ученика",
+    parameters: object({ claimId: STRING, againstClaimId: STRING, evidence: STRING }, ["claimId", "againstClaimId", "evidence"]),
+    run: (db, ctx) => {
+      const clash = openContradiction(db, {
+        sessionId: ctx.sessionId,
+        claimId: requiredText(ctx.args, "claimId"),
+        againstClaimId: requiredText(ctx.args, "againstClaimId"),
+        evidence: requiredText(ctx.args, "evidence"),
+        ...(ctx.now ? { now: ctx.now } : {}),
+      });
+      return { contradiction_id: clash.id, claim_id: clash.claim_id, against_claim_id: clash.against_claim_id };
+    },
+  },
+  {
+    name: "contradiction_resolve",
+    capability: "graph.write",
+    purpose: "закрыть противоречие с исходом: kept (оставили прежний узел) или replaced (заменили)",
+    parameters: object({ contradictionId: STRING, outcome: { type: "string", enum: ["kept", "replaced"] } }, ["contradictionId", "outcome"]),
+    run: (db, ctx) => {
+      const resolved = resolveContradiction(db, {
+        id: requiredText(ctx.args, "contradictionId"),
+        outcome: requiredChoice(ctx.args, "outcome", ["kept", "replaced"] as const),
+        ...(ctx.now ? { now: ctx.now } : {}),
+      });
+      return { contradiction_id: resolved.id, outcome: resolved.outcome, resolved_at: resolved.resolved_at };
+    },
+  },
+  {
+    name: "graph_lookup",
+    capability: "graph.read",
+    purpose: "посмотреть, что человек уже удерживает; узлы с открытым противоречием сюда не попадают",
+    parameters: object({ limit: { type: "integer", minimum: 1 } }),
+    run: (db, ctx) => {
+      const asked = ctx.args.limit;
+      if (asked !== undefined && (typeof asked !== "number" || !Number.isInteger(asked) || asked < 1)) {
+        throw new RefusedError("bad_args", "поле «limit»: нужно целое число от 1");
+      }
+      const limit = Math.min(typeof asked === "number" ? asked : GRAPH_LOOKUP_LIMIT, GRAPH_LOOKUP_LIMIT);
+      const rows: ClaimView[] = heldClaims(db, ctx.sessionId);
+      return {
+        claims: rows.slice(0, limit).map((claim) => ({ id: claim.id, text: claim.text, depends_on: claim.depends_on })),
+        shown: Math.min(rows.length, limit),
+        total: rows.length,
+        cap: GRAPH_LOOKUP_LIMIT,
+      };
     },
   },
 ];

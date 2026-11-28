@@ -45,6 +45,28 @@ export function requiredIndex(args: Args, field: string, count: number): number 
   return value;
 }
 
+/** Objects the server will re-check against its own rules; shape only here. */
+export function requiredObjects(args: Args, field: string): Record<string, unknown>[] {
+  const value = args[field];
+  if (!present(args, field)) return bad(field, "нужен список");
+  if (!Array.isArray(value) || value.length === 0) return bad(field, "нужен непустой список");
+  return value.map((item, index) => {
+    if (typeof item !== "object" || item === null || Array.isArray(item)) return bad(field, `элемент ${index} — не объект`);
+    return item as Record<string, unknown>;
+  });
+}
+
+export function optionalFlag(args: Args, field: string): boolean {
+  const value = args[field];
+  if (!present(args, field)) return false;
+  if (typeof value !== "boolean") return bad(field, "нужно да или нет");
+  return value;
+}
+
+export function optionalList(args: Args, field: string): string[] {
+  return present(args, field) ? requiredList(args, field) : [];
+}
+
 export function requiredList(args: Args, field: string): string[] {
   const value = args[field];
   if (!present(args, field)) return bad(field, "нужен список");
