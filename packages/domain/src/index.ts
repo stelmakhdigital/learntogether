@@ -17,3 +17,31 @@ export function fixedClock(iso: string): Clock {
   if (Number.isNaN(at.getTime())) throw new TypeError(`not a moment in time: ${iso}`);
   return () => at;
 }
+
+export {
+  CALIBRATION_MIN_CHECKS,
+  PHASES,
+  TURN_LIMITS,
+  UNKNOWN_CONFIDENCE,
+  calibration,
+  checkClaimDependencies,
+  checkContradiction,
+  checkGoal,
+  checkPlanNode,
+  checkStepAccept,
+  limitHit,
+  nextPhase,
+  optionOrder,
+  parseJudgeVerdict,
+  reachedHalfOfPlan,
+  verdictForChoice,
+  type Calibration,
+  type CalibrationEntry,
+  type Denial,
+  type Phase,
+  type PhaseCheck,
+  type PhaseDenial,
+  type PhaseFacts,
+  type TurnState,
+  type Verdict,
+} from "./method.ts";
