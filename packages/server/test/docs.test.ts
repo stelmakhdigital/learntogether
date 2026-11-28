@@ -11,7 +11,9 @@ import { fileURLToPath } from "node:url";
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 // Источники — что есть на диске, а не что помянуто в списке: пропавший документ
 // перестаёт быть источником, но ссылка на него из живого файла даёт красное.
-const SOURCES = ["PROJECT_MEMORY.md", "roadmap.md", ...readdirSync(`${ROOT}docs`).map((name) => `docs/${name}`)];
+// roadmap.md среди источников его нет: план имеет право называть файл, который
+// ещё предстоит написать, память и документы — нет.
+const SOURCES = ["PROJECT_MEMORY.md", ...readdirSync(`${ROOT}docs`).map((name) => `docs/${name}`)];
 
 test("every document a document points at is on disk", () => {
   const missing: string[] = [];
