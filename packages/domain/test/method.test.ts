@@ -121,6 +121,25 @@ test("M-04 option order comes from the check id and is stable", () => {
   assert.deepEqual(optionOrder("chk_0f25", 0), []);
 });
 
+test("M-04 the shuffle is a permutation for every id, not only the lucky ones", () => {
+  // A signed intermediate in the mixing made `% (i + 1)` negative for about one
+  // id in two: the option vanished and another landed on index "-1".
+  const ids = ["chk_ae28761a-f0e6-4ae7-a76a-7bba39c248a8", "chk_6e4e25e1-5cdb-40a1-8f89-12af245b0127"];
+  for (let i = 0; i < 400; i += 1) ids.push(`chk_${i.toString(36)}`);
+
+  for (const id of ids) {
+    for (const count of [1, 2, 3, 4, 5, 8]) {
+      const order = optionOrder(id, count);
+      assert.equal(order.length, count, `${id}/${count}: длина`);
+      assert.deepEqual(
+        [...order].sort((a, b) => a - b),
+        Array.from({ length: count }, (_, i) => i),
+        `${id}/${count}: не перестановка`,
+      );
+    }
+  }
+});
+
 test("M-06 a choice verdict is computed from the key, admitting ignorance is not a pass", () => {
   assert.deepEqual(verdictForChoice(2, 2, false), { status: "passed", reason: "matched" });
   assert.deepEqual(verdictForChoice(2, 0, false), { status: "not_yet", reason: "mismatched:0" });
