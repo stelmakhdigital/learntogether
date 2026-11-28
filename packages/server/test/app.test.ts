@@ -136,7 +136,7 @@ test("a missing build is named, not hidden behind a blank page", async () => {
 
 test("the built interface is served, deep links open the app, and /api stays JSON", async () => {
   const uiDist = mkdtempSync(join(tmpdir(), "lth-ui-"));
-  writeFileSync(join(uiDist, "index.html"), "<!doctype html><title>уроки</title><div id=root></div>");
+  writeFileSync(join(uiDist, "index.html"), "<script>window.__LTH__ = __LTH_CONFIG__;</script><title>уроки</title><div id=root></div>");
   mkdirSync(join(uiDist, "assets"), { recursive: true });
   writeFileSync(join(uiDist, "assets", "app.css"), ":root{color:red}");
   const app = appWith({ uiDist });
@@ -156,7 +156,7 @@ test("the built interface is served, deep links open the app, and /api stays JSO
 
 test("files outside the built interface are not readable through it", async () => {
   const uiDist = mkdtempSync(join(tmpdir(), "lth-ui-"));
-  writeFileSync(join(uiDist, "index.html"), "<title>уроки</title>");
+  writeFileSync(join(uiDist, "index.html"), "<title>уроки</title><script>window.__LTH__ = __LTH_CONFIG__;</script>");
   const app = appWith({ uiDist });
 
   for (const url of ["/package.json", "/../../package.json", "/%2e%2e/package.json", "/pnpm-lock.yaml"]) {
