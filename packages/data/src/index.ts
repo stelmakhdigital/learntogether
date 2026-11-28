@@ -54,3 +54,24 @@ export {
   type StepStatus,
 } from "./repos/steps.ts";
 export { RefusedError } from "./errors.ts";
+export {
+  observations,
+  recordObservations,
+  RELATIONS,
+  type Observation,
+  type ObservationInput,
+  type Relation,
+} from "./repos/observations.ts";
+export {
+  claimsOf,
+  getClaim,
+  getContradiction,
+  heldClaims,
+  openContradiction,
+  openContradictions,
+  recordClaim,
+  resolveContradiction,
+  type Claim,
+  type ClaimView,
+  type Contradiction,
+} from "./repos/graph.ts";
