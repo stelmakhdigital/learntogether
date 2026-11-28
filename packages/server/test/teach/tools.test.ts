@@ -1,0 +1,227 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
+import { optionOrder, type Clock } from "@lth/domain";
+import {
+  createSession,
+  migrate,
+  openDb,
+  planNodes,
+  recordAnswer,
+  stepVerdict,
+  type Db,
+} from "@lth/data";
+import { availableTools, executeTool, toolJournal, TOOLS, type ToolOutcome } from "../../src/teach/tools.ts";
+
+const MIGRATIONS = fileURLToPath(new URL("../../../../packages/data/migrations", import.meta.url));
+const AT: Clock = () => new Date("2026-04-04T04:04:04Z");
+
+function lesson(): { db: Db; sessionId: string } {
+  const db = openDb(":memory:");
+  migrate(db, { dir: MIGRATIONS, file: ":memory:" });
+  const session = createSession(db, { title: "Энтропия", now: AT });
+  return { db, sessionId: session.id };
+}
+
+function call(db: Db, sessionId: string, name: string, args?: unknown) {
+  return executeTool(db, { sessionId, name, args, now: AT });
+}
+
+/** Narrowing helpers: an outcome is either an effect or a refusal, never both. */
+function effect(result: ToolOutcome): Record<string, unknown> {
+  if (!result.ok) throw new Error(`ожидался успех, получен отказ ${result.code}: ${result.hint}`);
+  return result.effect;
+}
+
+function refusal(result: ToolOutcome): { code: string; hint: string } {
+  if (result.ok) throw new Error(`ожидался отказ, получен успех ${JSON.stringify(result.effect)}`);
+  return { code: result.code, hint: result.hint };
+}
+
+/** Drives the lesson to teaching with one open step, through the tools only. */
+function toTeaching(db: Db, sessionId: string): { stepId: string; nodeId: string } {
+  assert.equal(call(db, sessionId, "set_phase", { to: "probing", reason: "смотрим, что держится" }).ok, true);
+  assert.equal(call(db, sessionId, "goal_set", { aim: "энтропия", readyWhen: "сформулирует сама" }).ok, true);
+  let nodeId = "";
+  for (const title of ["беспорядок", "неубывание", "границы"]) {
+    const result = call(db, sessionId, "plan_add", { title, why: "без этого закон на словах", readyWhen: "приведёт пример" });
+    nodeId = String(effect(result).plan_node_id);
+  }
+  assert.equal(call(db, sessionId, "set_phase", { to: "planned", reason: "план из трёх узлов" }).ok, true);
+  const step = call(db, sessionId, "step_open", { planNodeId: nodeId });
+  assert.equal(step.ok, true);
+  assert.equal(call(db, sessionId, "set_phase", { to: "teaching", reason: "первый шаг открыт" }).ok, true);
+  return { stepId: String(effect(step).step_id), nodeId };
+}
+
+test("the tool list follows the phase, and only the phase", () => {
+  const { db, sessionId } = lesson();
+  assert.deepEqual(availableTools(db, sessionId), ["set_phase"]);
+
+  toTeaching(db, sessionId);
+  const offered = availableTools(db, sessionId);
+  assert.ok(offered.includes("check_ask"));
+  assert.ok(offered.includes("step_accept"));
+  assert.ok(!offered.includes("goal_set"), "цель ставится до обучения");
+});
+
+test("a tool the phase never granted is refused even when called directly", () => {
+  const { db, sessionId } = lesson();
+  const result = call(db, sessionId, "goal_set", { aim: "энтропия", readyWhen: "сформулирует" });
+
+  const denied = refusal(result);
+  assert.equal(denied.code, "no_capability");
+  assert.match(denied.hint, /plan\.write/);
+  assert.match(denied.hint, /probing/);
+  assert.deepEqual(toolJournal(db, sessionId).map((row) => row.denial), ["no_capability"]);
+});
+
+test("a call that fits writes its effect and lands in the journal", () => {
+  const { db, sessionId } = lesson();
+  call(db, sessionId, "set_phase", { to: "probing", reason: "замер" });
+
+  const result = call(db, sessionId, "goal_set", { aim: "энтропия", readyWhen: "сформулирует сама" });
+  assert.equal(result.ok, true);
+  assert.ok(String(effect(result).goal_id).startsWith("gol_"));
+
+  const [row] = toolJournal(db, sessionId);
+  assert.deepEqual(
+    { name: row!.name, denial: row!.denial, args: row!.args, created_at: row!.created_at },
+    {
+      name: "goal_set",
+      denial: null,
+      args: { aim: "энтропия", readyWhen: "сформулирует сама" },
+      created_at: "2026-04-04T04:04:04.000Z",
+    },
+  );
+});
+
+test("a refusal is a code and a hint, and nothing is written", () => {
+  const { db, sessionId } = lesson();
+  call(db, sessionId, "set_phase", { to: "probing", reason: "замер" });
+
+  const result = call(db, sessionId, "plan_add", { title: "беспорядок", why: "   ", readyWhen: "пример" });
+  const denied = refusal(result);
+  assert.equal(denied.code, "plan_needs_purpose");
+  assert.match(denied.hint, /title, why и ready_when/);
+  assert.deepEqual(planNodes(db, sessionId), []);
+  assert.deepEqual(toolJournal(db, sessionId).map((row) => row.denial), ["plan_needs_purpose", null]); // свежие сверху
+});
+
+test("arguments are data: the model cannot type them for us", () => {
+  const { db, sessionId } = lesson();
+  call(db, sessionId, "set_phase", { to: "probing", reason: "замер" });
+
+  const cases: [unknown, string][] = [
+    [{ aim: 42, readyWhen: "пример" }, "bad_args"],
+    [{ aim: ["энтропия"], readyWhen: "пример" }, "bad_args"],
+    [{ aim: "энтропия" }, "bad_args"],
+    [{ aim: 42 }, "bad_args"],
+    [undefined, "bad_args"],
+    ["не объект", "bad_args"],
+  ];
+  for (const [args, code] of cases) {
+    assert.equal(refusal(call(db, sessionId, "goal_set", args)).code, code, `аргументы ${JSON.stringify(args)} не отвергнуты`);
+  }
+
+  assert.equal(refusal(call(db, sessionId, "set_phase", { to: "вчерашняя", reason: "хочу" })).code, "bad_args");
+  // Пустой текст — не ошибка формы: поле пустое там, где правило говорит, что оно значит.
+  assert.equal(refusal(call(db, sessionId, "goal_set", { aim: "энтропия", readyWhen: "   " })).code, "goal_needs_ready_when");
+  assert.deepEqual(planNodes(db, sessionId), []);
+});
+
+test("M-04 a check arrives with its options and without its key", () => {
+  const { db, sessionId } = lesson();
+  const { stepId } = toTeaching(db, sessionId);
+
+  const asked = call(db, sessionId, "check_ask", {
+    stepId,
+    kind: "choice",
+    stem: "Что не убывает в замкнутой системе?",
+    options: ["энтропия", "порядок", "свобода"],
+    correct: 2,
+  });
+
+  const shown = effect(asked);
+  assert.deepEqual(Object.keys(shown).sort(), ["check_id", "kind", "options", "stem", "step_id"]);
+  assert.deepEqual([...(shown.options as string[])].sort(), ["порядок", "свобода", "энтропия"]);
+  assert.doesNotMatch(JSON.stringify(shown), /correct|reference/);
+
+  const wrongKey = call(db, sessionId, "check_ask", {
+    kind: "choice",
+    stem: "Ещё раз",
+    options: ["да", "нет"],
+    correct: 5,
+  });
+  assert.equal(refusal(wrongKey).code, "bad_args");
+});
+
+test("M-03 the answer comes from the learner, not from a tool call", () => {
+  const { db, sessionId } = lesson();
+  const { stepId } = toTeaching(db, sessionId);
+  const asked = call(db, sessionId, "check_ask", {
+    stepId,
+    kind: "choice",
+    stem: "Что не убывает?",
+    options: ["энтропия", "порядок"],
+    correct: 0,
+  });
+  const checkId = String(effect(asked).check_id);
+  const shown = (effect(asked).options as string[]).indexOf("энтропия");
+
+  const again = call(db, sessionId, "check_ask", { kind: "explain", stem: "Сформулируйте", reference: "не убывает" });
+  assert.equal(refusal(again).code, "check_already_open");
+
+  recordAnswer(db, { checkId, chosen: shown, confidence: 80 });
+  assert.deepEqual(stepVerdict(db, stepId), { checkId, status: "passed", reason: "matched" });
+});
+
+test("M-02 a step is accepted through the tool only on a passed verdict", () => {
+  const { db, sessionId } = lesson();
+  const { stepId } = toTeaching(db, sessionId);
+  const asked = call(db, sessionId, "check_ask", {
+    stepId,
+    kind: "choice",
+    stem: "Что не убывает?",
+    options: ["энтропия", "порядок"],
+    correct: 0,
+  });
+  const checkId = String(effect(asked).check_id);
+  const options = effect(asked).options as string[];
+
+  recordAnswer(db, { checkId, chosen: options.indexOf("порядок"), confidence: 90 });
+  const refused = call(db, sessionId, "step_accept", { stepId });
+  assert.equal(refusal(refused).code, "check_not_passed");
+
+  const second = call(db, sessionId, "check_ask", {
+    stepId,
+    kind: "choice",
+    stem: "Тогда ещё раз",
+    options: ["энтропия", "порядок"],
+    correct: 0,
+  });
+  const right = optionOrder(String(effect(second).check_id), options.length).indexOf(0);
+  recordAnswer(db, { checkId: String(effect(second).check_id), chosen: right, confidence: 70 });
+
+  const accepted = call(db, sessionId, "step_accept", { stepId });
+  assert.equal(accepted.ok, true);
+  assert.equal(effect(accepted).status, "accepted");
+});
+
+test("an unknown tool is refused and recorded, not swallowed", () => {
+  const { db, sessionId } = lesson();
+  const result = call(db, sessionId, "lesson_done", { everything: true });
+
+  assert.equal(refusal(result).code, "unknown_tool");
+  const [row] = toolJournal(db, sessionId);
+  assert.deepEqual({ name: row!.name, denial: row!.denial }, { name: "lesson_done", denial: "unknown_tool" });
+});
+
+test("every tool says which capability it needs, and the phase table knows it", () => {
+  const names = TOOLS.map((tool) => tool.name);
+  assert.deepEqual(new Set(names).size, names.length, "имена инструментов не повторяются");
+  for (const tool of TOOLS) {
+    assert.ok(tool.purpose.trim().length > 0, `${tool.name}: пустое описание для модели`);
+    assert.match(tool.capability, /^[a-z]+\.[a-z]+$/);
+  }
+});
