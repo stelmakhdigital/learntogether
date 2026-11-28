@@ -7,6 +7,8 @@ export {
   type Message,
   type Reply,
   type Role,
+  type ToolCall,
+  type ToolSpec,
   type Transport,
   type Usage,
 } from "./transport.ts";
