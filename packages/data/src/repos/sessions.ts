@@ -1,5 +1,6 @@
 import { newId, systemClock, type Clock } from "@lth/domain";
 import type { Db } from "../db.ts";
+import { grantCapabilities } from "./phases.ts";
 
 export type Session = { id: string; title: string; phase: string; created_at: string };
 
@@ -17,7 +18,12 @@ export function createSession(
     phase: "start",
     created_at: (input.now ?? systemClock)().toISOString(),
   };
-  db.prepare(`insert into session (${COLUMNS}) values (@id, @title, @phase, @created_at)`).run(session);
+  db.transaction(() => {
+    db.prepare(`insert into session (${COLUMNS}) values (@id, @title, @phase, @created_at)`).run(session);
+    // The lesson starts with what the start phase is allowed to do; only a
+    // phase transition changes that set.
+    grantCapabilities(db, session.id, input.now);
+  })();
   return session;
 }
 

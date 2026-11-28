@@ -1,5 +1,6 @@
 import { newId, optionOrder, systemClock, verdictForChoice, type Clock } from "@lth/domain";
 import { createHash } from "node:crypto";
+import { RefusedError } from "../errors.ts";
 import type { Db } from "../db.ts";
 import { appendEvent } from "./events.ts";
 
@@ -39,16 +40,6 @@ export type AnswerResult = {
 
 const SELECT = `select id, session_id, step_id, kind, stem, correct_choice, reference, reference_hash,
   created_at, answered_at, closed_at from "check"`;
-
-export class RefusedError extends Error {
-  readonly code: string;
-
-  constructor(code: string, message: string) {
-    super(message);
-    this.name = "RefusedError";
-    this.code = code;
-  }
-}
 
 function hash(text: string): string {
   return createHash("sha256").update(text).digest("hex").slice(0, 16);

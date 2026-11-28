@@ -14,7 +14,6 @@ export {
   openCheckOf,
   recordAnswer,
   recordVerdict,
-  RefusedError,
   verdictOf,
   viewOf,
   type AnswerInput,
@@ -23,3 +22,35 @@ export {
   type CheckView,
   type StoredCheck,
 } from "./repos/checks.ts";
+export {
+  capabilities,
+  currentPhase,
+  DENIAL_HINT,
+  grantCapabilities,
+  hasCapability,
+  phaseFacts,
+  recordSelfExplanation,
+  transitionPhase,
+} from "./repos/phases.ts";
+export {
+  addPlanNode,
+  currentGoal,
+  getGoal,
+  getPlanNode,
+  planNodes,
+  setGoal,
+  type Goal,
+  type PlanNode,
+} from "./repos/plan.ts";
+export {
+  acceptStep,
+  currentStep,
+  getStep,
+  openStep,
+  STEP_HINT,
+  steps,
+  stepVerdict,
+  type Step,
+  type StepStatus,
+} from "./repos/steps.ts";
+export { RefusedError } from "./errors.ts";

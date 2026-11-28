@@ -214,7 +214,6 @@ test("M-05 nothing in the repository rewrites a key or a reference", () => {
   assert.deepEqual(
     Object.keys(checks).sort(),
     [
-      "RefusedError",
       "getCheck",
       "openCheck",
       "openCheckOf",
