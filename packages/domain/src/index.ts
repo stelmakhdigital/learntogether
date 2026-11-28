@@ -1,0 +1,19 @@
+// Pure rules only: no database, no network, no window. Anything that reads
+// files or opens a socket belongs in another package, so that checking the
+// teaching method never needs a server.
+
+/** Identifiers are opaque; the readable prefix exists for logs only. */
+export function newId(prefix: string): string {
+  return `${prefix}_${globalThis.crypto.randomUUID()}`;
+}
+
+export type Clock = () => Date;
+
+export const systemClock: Clock = () => new Date();
+
+/** A clock frozen at one instant, so rules can be checked without waiting. */
+export function fixedClock(iso: string): Clock {
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) throw new TypeError(`not a moment in time: ${iso}`);
+  return () => at;
+}
