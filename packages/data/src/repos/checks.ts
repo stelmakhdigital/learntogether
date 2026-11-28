@@ -1,0 +1,258 @@
+import { newId, optionOrder, systemClock, verdictForChoice, type Clock } from "@lth/domain";
+import { createHash } from "node:crypto";
+import type { Db } from "../db.ts";
+import { appendEvent } from "./events.ts";
+
+export type CheckKind = "choice" | "explain";
+
+export type StoredCheck = {
+  id: string;
+  session_id: string;
+  step_id: string;
+  kind: CheckKind;
+  stem: string;
+  correct_choice: number | null;
+  reference: string | null;
+  reference_hash: string | null;
+  created_at: string;
+  answered_at: string | null;
+  closed_at: string | null;
+};
+
+/** What the window is allowed to see: never the key, never the reference. */
+export type CheckView = { id: string; kind: CheckKind; stem: string; options: string[] };
+
+export type AnswerInput = {
+  checkId: string;
+  chosen?: number;
+  text?: string;
+  unknown?: boolean;
+  confidence: number;
+  now?: Clock;
+};
+
+export type AnswerResult = {
+  answerId: string;
+  verdict: { status: "passed" | "not_yet"; reason: string } | null;
+  needsJudge: boolean;
+};
+
+const SELECT = `select id, session_id, step_id, kind, stem, correct_choice, reference, reference_hash,
+  created_at, answered_at, closed_at from "check"`;
+
+export class RefusedError extends Error {
+  readonly code: string;
+
+  constructor(code: string, message: string) {
+    super(message);
+    this.name = "RefusedError";
+    this.code = code;
+  }
+}
+
+function hash(text: string): string {
+  return createHash("sha256").update(text).digest("hex").slice(0, 16);
+}
+
+export function getCheck(db: Db, id: string): StoredCheck | null {
+  return (db.prepare(`${SELECT} where id = ?`).get(id) as StoredCheck | undefined) ?? null;
+}
+
+export function openCheckOf(db: Db, sessionId: string): StoredCheck | null {
+  return (db.prepare(`${SELECT} where session_id = ? and closed_at is null order by created_at limit 1`).get(sessionId) as
+    | StoredCheck
+    | undefined) ?? null;
+}
+
+/** Presentation order of the stored options, derived from the check id (M-04). */
+export function viewOf(db: Db, check: StoredCheck): CheckView {
+  if (check.kind === "explain") return { id: check.id, kind: check.kind, stem: check.stem, options: [] };
+  const stored = db
+    .prepare("select position, text from check_option where check_id = ? order by position")
+    .all(check.id) as { position: number; text: string }[];
+  const order = optionOrder(check.id, stored.length);
+  return { id: check.id, kind: check.kind, stem: check.stem, options: order.map((index) => stored[index]!.text) };
+}
+
+/**
+ * Opens a check with its key or reference already stored (M-03, M-05). There is
+ * no method here that changes either afterwards, and the partial unique index
+ * makes a second open check impossible even if this code forgot to look.
+ */
+export function openCheck(
+  db: Db,
+  input: {
+    sessionId: string;
+    stepId: string;
+    kind: CheckKind;
+    stem: string;
+    options?: string[];
+    correct?: number;
+    reference?: string;
+    now?: Clock;
+  },
+): { check: StoredCheck; view: CheckView } {
+  const now = (input.now ?? systemClock)().toISOString();
+  const id = newId("chk");
+
+  return db.transaction(() => {
+    if (input.stem.trim() === "") throw new RefusedError("check_stem_missing", "у проверки должен быть вопрос");
+    const step = db.prepare("select status from step where id = ? and session_id = ?").get(input.stepId, input.sessionId) as
+      | { status: string }
+      | undefined;
+    if (!step) throw new RefusedError("step_missing", `шага ${input.stepId} в этом уроке нет`);
+    if (step.status !== "open") throw new RefusedError("step_not_open", `шаг ${input.stepId} уже ${step.status}`);
+    if (openCheckOf(db, input.sessionId)) {
+      throw new RefusedError("check_already_open", "ученик ещё отвечает на предыдущую проверку");
+    }
+
+    let correctChoice: number | null = null;
+    let reference: string | null = null;
+    const options: string[] = [];
+
+    if (input.kind === "choice") {
+      options.push(...(input.options ?? []).map((text) => text.trim()).filter((text) => text !== ""));
+      if (options.length < 2) throw new RefusedError("check_needs_options", "у проверки с выбором нужно два варианта");
+      if (input.correct === undefined || !Number.isInteger(input.correct) || input.correct < 0 || input.correct >= options.length) {
+        throw new RefusedError("check_key_missing", "проверка с выбором обязана знать правильный вариант");
+      }
+      correctChoice = input.correct;
+    } else {
+      if (!input.reference || input.reference.trim() === "") {
+        throw new RefusedError("check_reference_missing", "проверка со свободным ответом обязана иметь эталон");
+      }
+      reference = input.reference.trim();
+    }
+
+    db.prepare(
+      `insert into "check" (id, session_id, step_id, kind, stem, correct_choice, reference, reference_hash, created_at)
+       values (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(id, input.sessionId, input.stepId, input.kind, input.stem.trim(), correctChoice, reference, reference === null ? null : hash(reference), now);
+
+    options.forEach((text, position) => {
+      db.prepare("insert into check_option (check_id, position, text) values (?, ?, ?)").run(id, position, text);
+    });
+
+    const check = getCheck(db, id)!;
+    appendEvent(db, {
+      sessionId: input.sessionId,
+      type: "check_opened",
+      actor: "teacher",
+      payload: { check_id: id, step_id: input.stepId, kind: input.kind, stem: check.stem, options: options.length },
+      ...(input.now ? { now: input.now } : {}),
+    });
+    return { check, view: viewOf(db, check) };
+  })();
+}
+
+/**
+ * Records the learner's answer as it came (M-12) and decides a choice answer
+ * against the stored key. A free answer waits for the grader: the check stays
+ * open until a verdict exists.
+ */
+export function recordAnswer(db: Db, input: AnswerInput): AnswerResult {
+  const check = getCheck(db, input.checkId);
+  if (!check) throw new RefusedError("check_missing", `проверки ${input.checkId} нет`);
+  if (check.closed_at !== null) throw new RefusedError("check_closed", "на эту проверку уже есть вердикт");
+  if (check.answered_at !== null) throw new RefusedError("check_answered", "на эту проверку уже отвечали");
+
+  const unknown = input.unknown ?? false;
+  if (!unknown) {
+    if (check.kind === "choice") {
+      const chosen = input.chosen;
+      if (chosen === undefined || !Number.isInteger(chosen) || chosen < 0) {
+        throw new RefusedError("answer_choice_missing", "нужно выбрать вариант или признать, что ответа нет");
+      }
+      const count = (db.prepare("select count(*) as n from check_option where check_id = ?").get(check.id) as { n: number }).n;
+      if (chosen >= count) throw new RefusedError("answer_choice_out_of_range", `варианта ${chosen} в проверке нет`);
+    } else if (!input.text || input.text.trim() === "") {
+      throw new RefusedError("answer_text_missing", "нужно написать ответ или признать, что ответа нет");
+    }
+  }
+
+  const now = (input.now ?? systemClock)().toISOString();
+  const answerId = newId("ans");
+
+  return db.transaction(() => {
+    const storedChoice =
+      check.kind === "choice" && !unknown && input.chosen !== undefined ? optionOrder(check.id, optionCount(db, check.id))[input.chosen]! : null;
+
+    db.prepare(
+      "insert into answer (id, check_id, chosen_position, text, unknown, confidence, created_at) values (?, ?, ?, ?, ?, ?, ?)",
+    ).run(
+      answerId,
+      check.id,
+      storedChoice,
+      check.kind === "explain" && !unknown ? input.text!.trim() : null,
+      unknown ? 1 : 0,
+      unknown ? 0 : input.confidence,
+      now,
+    );
+
+    appendEvent(db, {
+      sessionId: check.session_id,
+      type: "answer",
+      actor: "learner",
+      payload: {
+        check_id: check.id,
+        answer_id: answerId,
+        chosen: storedChoice,
+        text: check.kind === "explain" && !unknown ? input.text!.trim() : null,
+        unknown,
+        confidence: unknown ? 0 : input.confidence,
+      },
+      ...(input.now ? { now: input.now } : {}),
+    });
+
+    if (check.kind === "explain") {
+      db.prepare('update "check" set answered_at = ? where id = ?').run(now, check.id);
+      return { answerId, verdict: null, needsJudge: true };
+    }
+
+    const verdict = verdictForChoice(check.correct_choice!, storedChoice, unknown);
+    closeWithVerdict(db, check, verdict, now);
+    return { answerId, verdict, needsJudge: false };
+  })();
+}
+
+/** Server-side verdict for a free answer, produced by the grader. */
+export function recordVerdict(
+  db: Db,
+  input: { checkId: string; status: "passed" | "not_yet"; reason: string; now?: Clock },
+): void {
+  const check = getCheck(db, input.checkId);
+  if (!check) throw new RefusedError("check_missing", `проверки ${input.checkId} нет`);
+  if (check.closed_at !== null) throw new RefusedError("check_closed", "у этой проверки уже есть вердикт");
+  if (check.answered_at === null) throw new RefusedError("answer_missing", "сначала нужен ответ ученика");
+  if (input.reason.trim() === "") throw new RefusedError("verdict_reason_missing", "вердикт обязан называть причину");
+
+  closeWithVerdict(db, check, { status: input.status, reason: input.reason.trim() }, (input.now ?? systemClock)().toISOString());
+}
+
+export function verdictOf(db: Db, checkId: string): { status: "passed" | "not_yet"; reason: string } | null {
+  const row = db.prepare("select status, reason from verdict where check_id = ?").get(checkId) as
+    | { status: "passed" | "not_yet"; reason: string }
+    | undefined;
+  return row ?? null;
+}
+
+function optionCount(db: Db, checkId: string): number {
+  return (db.prepare("select count(*) as n from check_option where check_id = ?").get(checkId) as { n: number }).n;
+}
+
+function closeWithVerdict(db: Db, check: StoredCheck, verdict: { status: "passed" | "not_yet"; reason: string }, now: string): void {
+  db.prepare("insert into verdict (id, check_id, status, reason, created_at) values (?, ?, ?, ?, ?)").run(
+    newId("vrd"),
+    check.id,
+    verdict.status,
+    verdict.reason,
+    now,
+  );
+  db.prepare('update "check" set closed_at = ? where id = ?').run(now, check.id);
+  appendEvent(db, {
+    sessionId: check.session_id,
+    type: "verdict",
+    actor: "server",
+    payload: { check_id: check.id, status: verdict.status, reason: verdict.reason },
+  });
+}
