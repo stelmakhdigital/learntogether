@@ -1,3 +1,4 @@
+import type { ToolSpec as ToolSchema } from "@lth/models";
 import {
   newId,
   PHASE_CAPABILITIES,
@@ -38,8 +39,16 @@ export type ToolSpec = {
   capability: Capability;
   /** What the model is told the tool does. */
   purpose: string;
+  /** JSON Schema of the arguments, as the endpoint expects them. */
+  parameters: Record<string, unknown>;
   run: (db: Db, ctx: { sessionId: string; args: Args; now?: Clock }) => ToolEffect;
 };
+
+const STRING = { type: "string" } as const;
+
+function object(properties: Record<string, unknown>, required: readonly string[] = []): Record<string, unknown> {
+  return { type: "object", properties, required, additionalProperties: false };
+}
 
 /** The step a call refers to: the named one, or the lesson's current open step. */
 function stepOrCurrent(db: Db, sessionId: string, args: Args) {
@@ -59,6 +68,7 @@ export const TOOLS: readonly ToolSpec[] = [
     name: "set_phase",
     capability: "phase.write",
     purpose: "перевести урок в другую фазу; вперёд — на одну фазу с выполненным условием",
+    parameters: object({ to: { type: "string", enum: [...PHASES] }, reason: STRING }, ["to", "reason"]),
     run: (db, ctx) => {
       const to = requiredChoice(ctx.args, "to", PHASES);
       const result = transitionPhase(db, {
@@ -74,6 +84,7 @@ export const TOOLS: readonly ToolSpec[] = [
     name: "goal_set",
     capability: "plan.write",
     purpose: "записать цель урока и то, по чему видно, что он достигнут",
+    parameters: object({ aim: STRING, readyWhen: STRING }, ["aim", "readyWhen"]),
     run: (db, ctx) => {
       const goal = setGoal(db, {
         sessionId: ctx.sessionId,
@@ -88,6 +99,7 @@ export const TOOLS: readonly ToolSpec[] = [
     name: "plan_add",
     capability: "plan.write",
     purpose: "добавить узел плана; «зачем» и «готово когда» обязательны",
+    parameters: object({ title: STRING, why: STRING, readyWhen: STRING, parentId: STRING }, ["title", "why", "readyWhen"]),
     run: (db, ctx) => {
       const parentId = optionalText(ctx.args, "parentId");
       const node = addPlanNode(db, {
@@ -105,6 +117,7 @@ export const TOOLS: readonly ToolSpec[] = [
     name: "step_open",
     capability: "step.write",
     purpose: "открыть шаг для узла плана этого урока",
+    parameters: object({ planNodeId: STRING }, ["planNodeId"]),
     run: (db, ctx) => {
       const step = openStep(db, {
         sessionId: ctx.sessionId,
@@ -120,6 +133,17 @@ export const TOOLS: readonly ToolSpec[] = [
     purpose:
       "задать ученику проверку: choice со списком вариантов и правильным номером либо explain с эталоном; " +
       "эталон и правильный вариант ученику не показываются",
+    parameters: object(
+      {
+        stepId: STRING,
+        kind: { type: "string", enum: ["choice", "explain"] },
+        stem: STRING,
+        options: { type: "array", items: STRING },
+        correct: { type: "integer", minimum: 0 },
+        reference: STRING,
+      },
+      ["kind", "stem"],
+    ),
     run: (db, ctx) => {
       const step = stepOrCurrent(db, ctx.sessionId, ctx.args);
       const kind = requiredChoice(ctx.args, "kind", ["choice", "explain"] as const);
@@ -155,6 +179,7 @@ export const TOOLS: readonly ToolSpec[] = [
     name: "step_accept",
     capability: "step.accept",
     purpose: "принять шаг; сервер примет только тот, у которого проверка кончилась вердиктом passed",
+    parameters: object({ stepId: STRING }),
     run: (db, ctx) => {
       const step = stepOrCurrent(db, ctx.sessionId, ctx.args);
       const accepted = acceptStep(db, {
@@ -174,6 +199,16 @@ export function toolByName(name: string): ToolSpec | undefined {
 /** The tools this lesson may be offered right now, by the capabilities it holds. */
 export function availableTools(db: Db, sessionId: string): string[] {
   return TOOLS.filter((tool) => hasCapability(db, sessionId, tool.capability)).map((tool) => tool.name);
+}
+
+/** The same list in the shape an endpoint wants: name, description, argument schema. */
+export function toolSchemas(db: Db, sessionId: string): ToolSchema[] {
+  const offered = new Set(availableTools(db, sessionId));
+  return TOOLS.filter((tool) => offered.has(tool.name)).map((tool) => ({
+    name: tool.name,
+    description: tool.purpose,
+    parameters: tool.parameters,
+  }));
 }
 
 export type ToolJournalRow = { id: string; name: string; args: unknown; denial: string | null; created_at: string };
