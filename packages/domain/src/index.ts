@@ -20,10 +20,13 @@ export function fixedClock(iso: string): Clock {
 
 export {
   CALIBRATION_MIN_CHECKS,
+  CAPABILITIES,
   PHASES,
+  PHASE_CAPABILITIES,
   TURN_LIMITS,
   UNKNOWN_CONFIDENCE,
   calibration,
+  capabilitiesFor,
   checkClaimDependencies,
   checkContradiction,
   checkGoal,
@@ -37,6 +40,7 @@ export {
   verdictForChoice,
   type Calibration,
   type CalibrationEntry,
+  type Capability,
   type Denial,
   type Phase,
   type PhaseCheck,
