@@ -9,7 +9,7 @@
     "lint": "eslint .",
     "layers": "node scripts/check-layers.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "node --test packages/*/test/*.test.ts apps/*/test/*.test.ts",
+    "test": "node --test \"packages/*/test/**/*.test.ts\" \"apps/*/test/**/*.test.ts\"",
     "verify": "pnpm lint && pnpm layers && pnpm typecheck && pnpm test",
     "migrate": "node scripts/migrate.mts",
     "build": "pnpm build:ui",
