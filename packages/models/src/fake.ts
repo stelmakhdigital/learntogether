@@ -22,7 +22,9 @@ export function scriptedTransport(replies: (string | Partial<Reply>)[], label = 
       if (next === undefined) {
         throw new Error(`подставная модель отвечала ${asked.length - 1} раз(а), запросов больше: добавь ещё ответ в сценарий`);
       }
-      return typeof next === "string" ? { text: next, usage: null, stop: "stop", model: label } : { text: "", usage: null, stop: null, model: null, ...next };
+      return typeof next === "string"
+        ? { text: next, toolCalls: [], usage: null, stop: "stop", model: label }
+        : { text: "", toolCalls: [], usage: null, stop: null, model: null, ...next };
     },
   };
 }
