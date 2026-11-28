@@ -29,6 +29,10 @@ test("plannedMigrations sorts by the leading number and ignores anything else", 
   assert.deepEqual(plannedMigrations(d).map((m) => m.name), ["001_first.sql", "002_second.sql", "010_later.sql"]);
 });
 
+test("a missing migrations directory is named, not an errno", () => {
+  assert.throws(() => plannedMigrations("/нет/такого-каталога"), /нет каталога миграций: \/нет\/такого-каталога/);
+});
+
 test("migrate creates the schema once and says so only the first time", () => {
   const d = migrations(ONE);
   const db = openDb(":memory:");
