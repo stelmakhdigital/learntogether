@@ -133,8 +133,8 @@ try {
 
   // Кадруем экран урока: кнопка «продолжить» обязана быть одна и только под
   // последним пределом — старые записи предела не обрастают кнопками.
-  const page = await browser.newPage();
-  await page.setViewportSize({ width: 1280, height: 900 });
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await context.newPage();
   await page.goto(url, { waitUntil: "load" });
   await page.getByText("Два limit_hit", { exact: true }).first().click({ timeout: 5_000 });
   const notes = page.locator(".feed > li", { hasText: /предел хода/i });
