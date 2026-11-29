@@ -13,7 +13,10 @@ export type Placed = { id: string; x: number; y: number; layer: number };
 
 /** What a map marker needs: the node, its words, the lesson to jump back to,
  * and whether it stands under a question. */
-export type MapNode = Placed & { text: string; session_id: string; status: string; group: number | null };
+export type MapNode = Placed & { text: string; session_id: string; status: string; group: number | null; session_title: string };
+
+/** The freshest lessons, oldest-first: the map paints these six and only these. */
+export type LessonColor = { rank: number; title: string };
 
 type Row = { id: string; layer: number | null; x: number | null; y: number | null };
 
@@ -154,7 +157,7 @@ export function moveSubtree(db: Db, id: string, x: number, y: number): { moved: 
 /** A drawn link: an support (a holds onto b) or an open contradiction (a doubts b). */
 export type MapEdge = { from: string; to: string; kind: "hold" | "doubt" };
 
-export type MapWindow = { nodes: MapNode[]; edges: MapEdge[]; truncated: boolean; edges_truncated: boolean; total: number };
+export type MapWindow = { nodes: MapNode[]; edges: MapEdge[]; truncated: boolean; edges_truncated: boolean; total: number; lessons: LessonColor[] };
 
 export function windowOf(
   db: Db,
@@ -165,9 +168,11 @@ export function windowOf(
   // exactly as long as the limit is not «truncated» — it is just that long.
   const rows = db
     .prepare(
-      `select id, text, session_id, status, x, y, layer, "group" as "group" from claim
-        where x is not null and y is not null and x between ? and ? and y between ? and ?
-        order by x, y, id limit ?`,
+      `select claim.id, claim.text, claim.session_id, claim.status, claim.x, claim.y, claim.layer,
+             claim."group" as "group", session.title as session_title
+         from claim join session on session.id = claim.session_id
+        where claim.x is not null and claim.y is not null and claim.x between ? and ? and claim.y between ? and ?
+        order by claim.x, claim.y, claim.id limit ?`,
     )
     .all(box.x0, box.x1, box.y0, box.y1, limit + 1) as MapNode[];
   const nodes = rows.slice(0, limit);
@@ -210,5 +215,16 @@ export function windowOf(
     edges_truncated: edgesCut,
     // The census says «drawn N of M»: M is every placed node, not just this box.
     total,
+    // Colors belong to the six freshest lessons — the legend names them too.
+    lessons: db
+      .prepare(
+        `select r as rank, title from (
+           select title, dense_rank() over (order by created_at, id) as r
+             from session
+         )
+         where r > (select coalesce(max(r), 0) - 6 from (select dense_rank() over (order by created_at, id) as r from session))
+         order by r`,
+      )
+      .all() as LessonColor[],
   };
 }

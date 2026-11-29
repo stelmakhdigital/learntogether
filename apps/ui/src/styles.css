@@ -8,6 +8,14 @@
   --accent: #7aa2f7;
   --error: #ef4444;
   --warning: #f59e0b;
+  /* Lesson palette — six tones from docs/design/graph.md (the table is the
+     source; palette.test.ts pins them, contrast and deuteranopia included). */
+  --g1: #57c7b8;
+  --g2: #b197f5;
+  --g3: #e77fb0;
+  --g4: #bcd26b;
+  --g5: #cf8e5b;
+  --g6: #9db4cc;
   --measure: 70ch;
   --font-ui: ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
   --font-text: ui-serif, Georgia, "Times New Roman", serif;
@@ -23,6 +31,12 @@
     --accent: #2b5fb8;
     /* Amber on white fails AA for text; the dark shade keeps the same signal. */
     --warning: #9a5800;
+    --g1: #115a51;
+    --g2: #5b3fc0;
+    --g3: #a63675;
+    --g4: #5c7616;
+    --g5: #6f4319;
+    --g6: #5a7089;
   }
 }
 
@@ -899,6 +913,12 @@ svg.map.panning { cursor: grabbing; }
 .legend { position: absolute; bottom: 10px; right: 12px; display: flex; flex-wrap: wrap; gap: 8px; font-size: 12px; color: var(--muted); max-width: 420px; }
 .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 2px solid; margin-right: 4px; vertical-align: -1px; }
 .legend i.dot.none { border-color: var(--muted); }
+.legend i[data-color="1"] { border-color: var(--g1); }
+.legend i[data-color="2"] { border-color: var(--g2); }
+.legend i[data-color="3"] { border-color: var(--g3); }
+.legend i[data-color="4"] { border-color: var(--g4); }
+.legend i[data-color="5"] { border-color: var(--g5); }
+.legend i[data-color="6"] { border-color: var(--g6); }
 .legend i.dot.q { border-color: var(--warning); border-style: dashed; }
 .legend i.edge { border-radius: 0; height: 0; width: 16px; border-top-width: 2px; border-top-style: solid; vertical-align: 3px; }
 .legend i.edge.solid { border-color: var(--muted); }
@@ -911,6 +931,12 @@ svg.map.panning { cursor: grabbing; }
 
 .node { cursor: pointer; }
 .node .body { fill: var(--panel); stroke: var(--muted); stroke-width: 2.5; }
+.node[data-group="1"] .body { stroke: var(--g1); }
+.node[data-group="2"] .body { stroke: var(--g2); }
+.node[data-group="3"] .body { stroke: var(--g3); }
+.node[data-group="4"] .body { stroke: var(--g4); }
+.node[data-group="5"] .body { stroke: var(--g5); }
+.node[data-group="6"] .body { stroke: var(--g6); }
 .node.doubt .body { stroke: var(--warning); stroke-dasharray: 3 3; }
 .node .mark { fill: var(--warning); font: bold 11px var(--font-ui); text-anchor: middle; pointer-events: none; }
 .node .label { fill: var(--text); font: 12px var(--font-ui); text-anchor: middle; }
@@ -933,6 +959,12 @@ svg.map.no-labels .label { display: none; }
 .node-view h2 { font: 600 20px/1.3 var(--font-text); margin: 8px 0 6px; }
 .node-view .chip { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; margin: 0; }
 .node-view .chip i { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--muted); }
+.node-view .chip i[data-color="1"] { border-color: var(--g1); }
+.node-view .chip i[data-color="2"] { border-color: var(--g2); }
+.node-view .chip i[data-color="3"] { border-color: var(--g3); }
+.node-view .chip i[data-color="4"] { border-color: var(--g4); }
+.node-view .chip i[data-color="5"] { border-color: var(--g5); }
+.node-view .chip i[data-color="6"] { border-color: var(--g6); }
 .node-view .status { font-size: 14px; margin: 8px 0 0; }
 .node-view .status.ok { color: var(--accent); }
 .node-view .status.q { color: var(--warning); }
@@ -952,4 +984,7 @@ svg.map.no-labels .label { display: none; }
 @media (max-width: 900px) {
   .map-shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
   .node-view { max-height: 45vh; }
+  /* Низ канвы делить нельзя: счётчик своей строкой, легенда над ним. */
+  .legend { left: 12px; right: 12px; bottom: 34px; max-width: none; justify-content: flex-start; }
+  .census { bottom: 8px; }
 }
