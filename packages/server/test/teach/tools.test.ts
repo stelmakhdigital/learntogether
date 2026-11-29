@@ -256,3 +256,25 @@ test("model-written fields land in the base under their ceilings", () => {
   // Порядок показа перемешан (M-04) — проверяем сам факт колпака, а не позицию.
   assert.equal(Math.max(...options.map((one) => one.length)), MODEL_FIELD_LIMITS.option + 1);
 });
+
+test("a choice check lives between two and eight options, refused rather than trimmed", () => {
+  const { db, sessionId } = lesson();
+  toTeaching(db, sessionId);
+  const one = call(db, sessionId, "check_ask", { kind: "choice", stem: "вопрос", options: ["один"], correct: 0 });
+  assert.equal(refusal(one).code, "check_needs_options");
+  const nine = call(db, sessionId, "check_ask", {
+    kind: "choice",
+    stem: "вопрос",
+    options: Array.from({ length: 9 }, (_, i) => `вариант ${i}`),
+    correct: 0,
+  });
+  assert.equal(refusal(nine).code, "check_too_many_options");
+  // Верхняя граница живая: восемь проходят, ключ считает по списку модели.
+  const eight = call(db, sessionId, "check_ask", {
+    kind: "choice",
+    stem: "вопрос",
+    options: Array.from({ length: 8 }, (_, i) => `вариант ${i}`),
+    correct: 7,
+  });
+  assert.ok(eight.ok, "восемь вариантов — вопрос ещё влезает в карточку");
+});

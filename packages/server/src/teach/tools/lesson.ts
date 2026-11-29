@@ -1,6 +1,6 @@
 // Tools of the lesson floor: open a step, put a check in front of the
 // learner, accept the step once the check has passed.
-import { acceptStep, openCheck, openStep } from "@lth/data";
+import { acceptStep, MAX_CHOICE_OPTIONS, openCheck, openStep } from "@lth/data";
 import { MODEL_FIELD_LIMITS } from "@lth/domain";
 import { requiredChoice, requiredIndex, requiredList, requiredText } from "../args.ts";
 import { capField, object, stepOrCurrent, STRING, withNow, type ToolSpec } from "./shared.ts";
@@ -30,7 +30,8 @@ export const lessonTools: readonly ToolSpec[] = [
         stepId: STRING,
         kind: { type: "string", enum: ["choice", "explain"] },
         stem: STRING,
-        options: { type: "array", items: STRING },
+        // 2..8, refused not trimmed: the key is a position in this very list.
+        options: { type: "array", items: STRING, minItems: 2, maxItems: MAX_CHOICE_OPTIONS },
         correct: { type: "integer", minimum: 0 },
         reference: STRING,
       },
