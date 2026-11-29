@@ -117,11 +117,33 @@ test("the learner's words reach the teacher as the learner's words", () => {
   assert.deepEqual(
     roles.map((message) => message.content),
     [
-      "Ученик ответил: вариант 1; уверенность 60",
+      "Ученик ответил: вариант 2; уверенность 60", // payload.chosen — показанная позиция (0-базная): 1 = второй по счёту
       "Ученик ответил: не убывает; уверенность 80",
       "Ученик сказал, что не знает (уверенность 0)",
       "Ученик объяснил своё рассуждение: я сверялась с учебником",
       "Ученик сказал: тепло ушло в стол",
     ].slice(0, 5),
   );
+});
+
+test("B3 the teacher hears the server's verdict, passed and not_yet alike", () => {
+  const { db, sessionId, checkId } = explained();
+  appendEvent(db, { sessionId, type: "answer", actor: "learner", payload: { check_id: checkId, text: "не убывает", confidence: 55 } });
+  appendEvent(db, { sessionId, type: "verdict", actor: "server", payload: { check_id: checkId, status: "not_yet", reason: "не хватает про замкнутую систему" } });
+
+  const wire = teacherPrompt(db, sessionId).messages.map((message) => message.content).join("\n");
+  assert.ok(wire.includes(`Сервер: проверка ${checkId} → not_yet, не хватает про замкнутую систему`), "вердикта нет в контексте учителя");
+});
+
+test("B3 the learner's choice reaches the teacher as the option's own words", () => {
+  const { db, sessionId, checkId } = explained();
+  appendEvent(db, {
+    sessionId,
+    type: "answer",
+    actor: "learner",
+    payload: { check_id: checkId, chosen: 1, option: "энтропия", text: null, unknown: false, confidence: 70 },
+  });
+
+  const wire = teacherPrompt(db, sessionId).messages.map((message) => message.content).join("\n");
+  assert.ok(wire.includes("Ученик ответил: «энтропия» (показан вариант 2)"), `выбор потерялся: ${wire.slice(0, 200)}`);
 });

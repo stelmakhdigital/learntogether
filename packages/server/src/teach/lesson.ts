@@ -1,11 +1,13 @@
 import {
   appendEvent,
   getCheck,
+  lastAnswerOf,
   openCheckOf,
   recordAnswer,
   recordSelfExplanation,
   recordVerdict,
   RefusedError,
+  verdictOf,
   viewOf,
   type AnswerResult,
   type CheckView,
@@ -16,7 +18,7 @@ import type { Transport, Usage } from "@lth/models";
 import { gradeAnswer } from "./judge.ts";
 import { lessonFacts, teacherPrompt, TRANSCRIPT_CAP, type Prompt } from "./prompt.ts";
 import { runTurn, type TurnOutcome } from "./turn.ts";
-import { toolJournal } from "./tools.ts";
+import { toolJournal, toolJournalCount } from "./tools.ts";
 
 /** A turn of the teacher: what it said, what it called, what it cost. */
 export async function teacherTurn(
@@ -49,8 +51,6 @@ export type AnswerOutcome = {
   verdict: AnswerResult["verdict"];
   /** The check still open after this answer (a retry the teacher asked for), if any. */
   check: CheckView | null;
-  /** A free answer the grader could not decide: the check is open without a verdict. */
-  waitingForVerdict: boolean;
   usage: Usage | null;
 };
 
@@ -66,6 +66,53 @@ export async function submitAnswer(
 ): Promise<AnswerOutcome | { ok: false; code: string; hint: string }> {
   const open = openCheckOf(db, input.sessionId);
   if (open === null) return { ok: false, code: "check_not_open", hint: "открытой проверки нет: учитель ещё не спросил" };
+
+  // A dead grader must not lock the lesson. An explain that is answered but
+  // still without a verdict is re-graded from the recorded words (M-12: the
+  // answer stands exactly as it was said, so the retry must not record a
+  // second one); whatever the caller sends in the body now is not an answer
+  // to this check — free words belong to /say.
+  if (open.kind === "explain" && open.answered_at !== null && verdictOf(db, open.id) === null) {
+    if (input.transport === undefined) {
+      return {
+        ok: false,
+        code: "judge_unavailable",
+        hint: "модель не настроена: свободный ответ некому оценить, проверка осталась открытой",
+      };
+    }
+    const stored = lastAnswerOf(db, open.id);
+    if (stored === null) {
+      return { ok: false, code: "answer_missing", hint: "записанного ответа не нашлось: проверка осталась открытой" };
+    }
+    let retried;
+    try {
+      retried = await gradeAnswer(input.transport, {
+        stem: open.stem,
+        reference: open.reference ?? "",
+        answer: stored.text ?? "",
+      });
+    } catch (error) {
+      return {
+        ok: false,
+        code: "judge_failed",
+        hint: `оценщик не ответил: ${error instanceof Error ? error.message : String(error)}; ответ записан, проверка осталась открытой`,
+      };
+    }
+    if (!retried.ok) return retried;
+    recordVerdict(db, {
+      checkId: open.id,
+      status: retried.verdict.status,
+      reason: retried.verdict.reason,
+      ...(input.now ? { now: input.now } : {}),
+    });
+    const after = openCheckOf(db, input.sessionId);
+    return {
+      answerId: stored.id,
+      verdict: retried.verdict,
+      check: after === null ? null : viewOf(db, after),
+      usage: retried.usage,
+    };
+  }
 
   let result: AnswerResult;
   try {
@@ -135,13 +182,15 @@ export async function submitAnswer(
     answerId: result.answerId,
     verdict,
     check: next === null ? null : viewOf(db, next),
-    waitingForVerdict: next !== null && next.id === open.id && verdict === null,
     usage,
   };
 }
 
 /** How much a learner is allowed to say at once. Named here, tested below. */
 export const SAY_LIMIT = 4000;
+
+/** The same ceiling for an answer and for «how I reasoned» (N1, tested by the /answer route). */
+export const ANSWER_TEXT_LIMIT = 4000;
 
 /**
  * The learner says something that is not an answer to a check — in the probing
@@ -165,16 +214,51 @@ export function learnerSays(db: Db, input: { sessionId: string; text: string; no
 }
 
 /**
+ * The argument fields a screen may see, by tool. The call log stores what the
+ * model asked for verbatim — including a check's correct index and reference —
+ * so the wire to the learner repeats only these names; anything unnamed here
+ * shows up as nothing.
+ */
+const SCREEN_ARG_KEYS: Record<string, readonly string[]> = {
+  set_phase: ["to", "reason"],
+  goal_set: ["aim", "readyWhen"],
+  plan_add: ["title", "why", "readyWhen", "parentId"],
+  step_open: ["planNodeId"],
+  check_ask: ["kind", "stem"], // plus the number of options, never their texts or the key
+  step_accept: ["stepId"],
+  probe_record: ["observations"],
+  node_record: ["text", "dependsOn", "isRoot", "originStepId"],
+  contradiction_open: ["claimId", "againstClaimId", "evidence"],
+  contradiction_resolve: ["contradictionId", "outcome"],
+  graph_lookup: ["limit"],
+};
+
+function screenArgs(name: string, args: unknown): Record<string, unknown> {
+  const given = typeof args === "object" && args !== null ? (args as Record<string, unknown>) : {};
+  const shown: Record<string, unknown> = {};
+  for (const key of SCREEN_ARG_KEYS[name] ?? []) {
+    if (given[key] !== undefined) shown[key] = given[key];
+  }
+  if (name === "check_ask" && Array.isArray(given.options)) shown.options = given.options.length;
+  return shown;
+}
+
+/**
  * The lesson as a person inspects it: the same facts the teacher was given, the
  * service calls with their refusals, and how much of the transcript a turn saw.
- * Neither the key nor the reference is in here.
+ * Neither the key nor the reference is in here: call arguments pass the
+ * whitelist above, and the test on the actual /journal body holds that.
  */
 export function lessonJournal(db: Db, sessionId: string, limit = 50): Record<string, unknown> {
-  const total = toolJournal(db, sessionId, 100_000).length;
   return {
     facts: lessonFacts(db, sessionId),
-    calls: toolJournal(db, sessionId, limit),
-    calls_total: total,
+    calls: toolJournal(db, sessionId, limit).map((row) => ({
+      name: row.name,
+      args: screenArgs(row.name, row.args),
+      denial: row.denial,
+      created_at: row.created_at,
+    })),
+    calls_total: toolJournalCount(db, sessionId),
     limit,
     transcript_cap: TRANSCRIPT_CAP,
     // The composer must name its limit before refusing, so the journal says it.
