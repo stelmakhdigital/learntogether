@@ -297,6 +297,40 @@ await page.getByRole("button", { name: "повторить ход" }).click();
 await page.getByText("Ход сложился.").waitFor({ timeout: 15000 });
 ok("«повторить ход» работает: учитель ответил");
 
+// FAIL-1 (probe): the single submit button must never go dark, or focus falls
+// to <body> and «стоп» arrives un-focused. The same node survives the whole
+// say→stop→say cycle; the learner keeps the focus they already placed.
+await page.fill("#say-field", "фокус не отпускай");
+const submit = page.getByRole("button", { name: "Сказать" });
+await submit.focus();
+await page.keyboard.press("Enter");
+await page.getByRole("button", { name: "стоп" }).waitFor();
+const focusOnStop = await page.evaluate(() => {
+  const el = document.activeElement;
+  return { tag: el?.tagName, text: el?.textContent };
+});
+if (focusOnStop.tag !== "BUTTON" || focusOnStop.text !== "стоп")
+  throw new Error(`фокус потерялся на переходе Сказать→стоп: ${JSON.stringify(focusOnStop)}`);
+await page.getByRole("button", { name: "стоп" }).click();
+await pulse.waitFor({ state: "detached", timeout: 8000 });
+await page.waitForTimeout(200);
+const focusAfter = await page.evaluate(() => document.activeElement?.tagName);
+if (focusAfter !== "BUTTON") throw new Error(`после конца хода фокус не на кнопке: ${focusAfter}`);
+ok("фокус живёт через Сказать→стоп→Сказать (кнопка не гаснет)");
+
+// FAIL-2 (probe): two clicks in one tick must not start two turns. The ref
+// guard flips before the first await, so the second click is a no-op.
+const sayBefore = (db.prepare("select count(*) as n from event where session_id = ? and type = 'say'").get(short.id) as { n: number }).n;
+await page.fill("#say-field", "двойной клик — это один ход");
+const sayBtn = page.getByRole("button", { name: "Сказать" });
+await Promise.all([sayBtn.click(), sayBtn.click()]);
+await page.waitForTimeout(1500);
+const sayAfter = (db.prepare("select count(*) as n from event where session_id = ? and type = 'say'").get(short.id) as { n: number }).n;
+if (sayAfter - sayBefore !== 1) throw new Error(`двойной клик породил ${sayAfter - sayBefore} реплики вместо одной`);
+ok("двойной клик в один тик — ровно один ход");
+await page.getByText(/учитель не ответил|Ход|сформулируй|останов/i).first().waitFor({ timeout: 8000 }).catch(() => {});
+
+
 await page.getByRole("button", { name: "К списку уроков" }).click();
 await page.getByRole("button", { name: "Долгий разговор" }).click();
 await page.getByRole("listitem").first().waitFor();
