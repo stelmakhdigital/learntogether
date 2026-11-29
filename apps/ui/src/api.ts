@@ -334,3 +334,57 @@ export async function runTurn(
   if (outcome.done === null) throw new ApiError("parse", `ход оборвался без итога: ${endpointOf(config)}`);
   return outcome.done;
 }
+
+/* ---------- карта графа (Этап 3): только то, что сервер уже умеет ---------- */
+
+export type MapNode = { id: string; text: string; session_id: string; x: number; y: number; layer: number; status: string; group: number | null };
+export type MapEdge = { from: string; to: string; kind: "hold" | "doubt" };
+export type MapWindow = { nodes: MapNode[]; edges: MapEdge[]; truncated: boolean; edgesTruncated: boolean; total: number };
+export type NodeBrief = { id: string; text: string; evidence?: string };
+export type NodeScreen = {
+  id: string;
+  text: string;
+  group: number | null;
+  status: string;
+  session_id: string;
+  session_title: string;
+  origin_step_accepted: boolean;
+  supports: NodeBrief[];
+  supported_by: NodeBrief[];
+  doubts: NodeBrief[];
+  doubted_by: NodeBrief[];
+  review_at: null;
+};
+
+export function graphWindow(config: ApiConfig, box: { x0: number; y0: number; x1: number; y1: number }, limit = 300): Promise<unknown> {
+  const q = new URLSearchParams({ x0: String(box.x0), y0: String(box.y0), x1: String(box.x1), y1: String(box.y1), limit: String(limit) });
+  return call<unknown>(config, `/api/graph/window?${q}`, { method: "GET" });
+}
+
+export function graphNode(config: ApiConfig, id: string): Promise<unknown> {
+  return call<unknown>(config, `/api/graph/node/${encodeURIComponent(id)}`, { method: "GET" });
+}
+
+export function moveNode(config: ApiConfig, id: string, x: number, y: number): Promise<unknown> {
+  return call<unknown>(config, `/api/graph/node/${encodeURIComponent(id)}/position`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ x, y }),
+  });
+}
+
+export type SearchHit = { id: string; text: string };
+
+export function searchGraph(config: ApiConfig, q: string): Promise<unknown> {
+  return call<unknown>(config, `/api/search?q=${encodeURIComponent(q)}&limit=8`, { method: "GET" });
+}
+
+export function parseHits(raw: unknown): SearchHit[] {
+  const rows = Array.isArray((raw as Record<string, unknown> | null)?.results) ? ((raw as { results: unknown[] }).results) : [];
+  const hits: SearchHit[] = [];
+  for (const row of rows) {
+    const n = (row ?? {}) as Record<string, unknown>;
+    if (typeof n.id === "string" && typeof n.text === "string") hits.push({ id: n.id, text: n.text });
+  }
+  return hits;
+}

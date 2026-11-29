@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { optionOrder } from "../packages/domain/src/index.ts";
-import { acceptStep, addPlanNode, appendEvent, createSession, migrate, openCheck, openDb, openStep, recordAnswer, recordClaim } from "../packages/data/src/index.ts";
+import { acceptStep, addPlanNode, appendEvent, createSession, layoutGraph, migrate, openCheck, openDb, openStep, recordAnswer, recordClaim } from "../packages/data/src/index.ts";
 import { buildApp } from "../packages/server/src/app.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -511,6 +511,202 @@ await page.reload();
 await page.getByRole("button", { name: "Энтропия: лекция" }).click();
 await page.locator("details.speech > summary").waitFor();
 ok("375: рейл свёрнут в строку, разворот на всю ширину, таблица скроллится");
+
+// ---- Карта графа (Этап 3b): пустой → расставленный → узел → поиск; axe везде. ----
+await page.getByRole("button", { name: "К списку уроков" }).click();
+await page.getByRole("button", { name: "Граф", exact: true }).click();
+// Узлы ещё не расставлены — карта честно говорит «графа пока нет», а не пустой canvas.
+await page.locator(".empty-map p").waitFor();
+await shot("20-graph-empty.png");
+const emptyCensus = await page.textContent(".census");
+if (!emptyCensus?.includes("из 0")) throw new Error(`счётчик пустой карты врёт: ${emptyCensus}`);
+ok("карта: ни одного расставленного узла — честная пустота и нулевой счётчик");
+
+// 200 синтетических узлов + опора + одно открытое сомнение + узел под вопросом.
+const sesForMap = (db.prepare("select id from session limit 1").get() as { id: string }).id;
+const insClaim = db.prepare(`insert into claim (id, session_id, text, is_root, status, created_at) values (?, ?, ?, 0, ?, '2026-12-01T00:00:00Z')`);
+const insEdge = db.prepare("insert into claim_support (claim_id, depends_on_claim_id) values (?, ?)");
+const firstHeld = (db.prepare("select id from claim limit 1").get() as { id: string }).id;
+db.exec("begin");
+insClaim.run("cl_shot_q", sesForMap, "узел под вопросом", "question");
+insEdge.run("cl_shot_q", firstHeld);
+insClaim.run("cl_shot_doubt", sesForMap, "энтропия сомнительная", "ok");
+db.prepare(`insert into contradiction (id, session_id, claim_id, against_claim_id, evidence, opened_at)
+  values ('cr_shot', ?, 'cl_shot_doubt', ?, 'в ответах: ученик спутал множество и состояние', '2026-12-01T00:00:00Z')`).run(sesForMap, firstHeld);
+for (let i = 0; i < 200; i += 1) {
+  insClaim.run(`cl_syn${i}`, sesForMap, `узел синтетики ${i} про энтропию`, "ok");
+  insEdge.run(`cl_syn${i}`, i % 8 === 0 ? firstHeld : `cl_syn${Math.max(0, Math.floor(i / 2))}`);
+}
+db.exec("commit");
+const laid = layoutGraph(db);
+if (laid.placed < 202) throw new Error(`раскладка расставила ${laid.placed} — мало`);
+
+await page.reload();
+await page.getByRole("button", { name: "Граф", exact: true }).click();
+await page.locator("g.node").first().waitFor();
+const census = await page.textContent(".census");
+if (!census?.match(/отрисовано \d+ из (214|215|216|217|218|219|220)/)) throw new Error(`счётчик не про тот граф: ${census}`);
+await shot("21-graph-200-dark.png");
+await page.emulateMedia({ colorScheme: "light" });
+await shot("22-graph-200-light.png");
+await page.emulateMedia({ colorScheme: "dark" });
+ok(`карта: ${census?.split(" ·")[0]} в обеих темах`);
+// Корень графа (первый по x,y в окне) обязан быть кликабелен, а не прятаться
+// под полосой поиска: elementFromPoint в центр круга возвращает именно его.
+const rootClickable = async (tag: string) => {
+  const first = page.locator("g.node").first();
+  const id = await first.getAttribute("data-id");
+  const boxN = await first.locator("circle.body").boundingBox();
+  if (boxN === null) throw new Error(`узел корня не на экране (${tag})`);
+  const hitId = await page.evaluate(([x, y]) => {
+    const el = document.elementFromPoint(x as number, y as number);
+    return el?.closest?.("g.node")?.getAttribute("data-id") ?? null;
+  }, [boxN.x + boxN.width / 2, boxN.y + boxN.height / 2] as [number, number]);
+  if (hitId !== id) {
+    const what = await page.evaluate(([x, y]) => {
+      const el = document.elementFromPoint(x as number, y as number);
+      if (!el) return "null";
+      const rects = ["map-wrap", "find", "map-canvas"].map((cls) => {
+        const node = document.querySelector(`.${cls}`);
+        return `${cls}:${node ? JSON.stringify(node.getBoundingClientRect().toJSON()) : "нет"}`;
+      }).join(" ");
+      return `${el.tagName}.${el.getAttribute("class") ?? ""} @ ${rects}`;
+    }, [boxN.x + boxN.width / 2, boxN.y + boxN.height / 2] as [number, number]);
+    throw new Error(`клик по корню достаётся не ему (${tag}): id=${id} бок=${JSON.stringify(boxN)} попали=${what}`);
+  }
+};
+await rootClickable("вид по умолчанию, 1280");
+await page.getByRole("button", { name: "показать весь граф" }).click();
+await page.waitForTimeout(700);
+await rootClickable("после ⤢ fit, 1280");
+ok("карта: корень кликабелен в дефолтном виде и после fit — полоса поиска его не накрывает");
+
+// Поиск ведёт к узлу — и заодно открывает экран с шатающим и основанием.
+await page.fill(".find input", "энтропия сомнительная");
+await page.locator("#map-hits li button").first().waitFor();
+await page.locator("#map-hits li button").first().click();
+await page.locator(".node-view h2").waitFor();
+if (!(await page.textContent(".node-view"))?.includes("ученик спутал")) throw new Error("основание сомнения не доехало в экран узла");
+await shot("23-node-view.png");
+ok("карта: поиск ведёт к узлу, экран показывает шатающего с основанием");
+
+// Escape в поле — очищает поле, колонка узла при этом не угоняется.
+await page.locator("g.node").first().focus();
+await page.keyboard.press("Enter");
+await page.locator(".node-view h2").waitFor();
+await page.locator(".find input").fill("энтропия");
+await page.locator("#map-hits li button").first().waitFor();
+await page.locator(".find input").press("Escape");
+if ((await page.inputValue(".find input")) !== "") throw new Error("Escape не очистил поле поиска");
+if (await page.locator(".node-view").count() === 0) throw new Error("Escape в поле поиска угнал колонку узла");
+const focusStays = await page.evaluate(() => document.activeElement?.classList.contains("vh") ? "skip" : document.activeElement === document.querySelector(".find input"));
+if (!focusStays) throw new Error("Escape в поле увёл фокус из поля");
+await page.getByRole("button", { name: "← к карте" }).click();
+
+// Промах поиска — отдельная строка статуса, а не пустой список.
+await page.fill(".find input", "момент импульса");
+await page.locator('p[role="status"].none').waitFor();
+await shot("24-search-nothing.png");
+ok("карта: поиск ведёт к узлу, промах назван строкой-статусом");
+
+// Клавиатура: Tab до узла, Enter открывает, Esc закрывает.
+await page.locator("g.node").first().focus();
+await page.keyboard.press("Enter");
+await page.locator(".node-view h2").waitFor();
+const focusInColumn = await page.evaluate(() => {
+  const view = document.querySelector(".node-view");
+  return view !== null && view.contains(document.activeElement);
+});
+if (!focusInColumn) throw new Error("после Enter фокус уехал из колонки узла");
+const nodeId = await page.evaluate(() => document.activeElement?.closest(".node-view") !== null);
+if (!nodeId) throw new Error("фокус не в колонке");
+await page.keyboard.press("Escape");
+await page.locator(".node-view").waitFor({ state: "detached" });
+const focusReturned = await page.evaluate(() => document.activeElement?.classList.contains("node") ?? false);
+if (!focusReturned) throw new Error("после закрытия фокус не вернулся на узел");
+ok("карта: Enter ведёт фокус в колонку, Esc возвращает его на узел");
+
+// Drag мышью: отпускание обязано уйти PATCH'ем и остаться в базе.
+const target = page.locator("g.node").first();
+const nodeId2 = await target.getAttribute("data-id");
+if (nodeId2 === null) throw new Error("узел без data-id");
+const before = (db.prepare("select x, y from claim where id = ?").get(nodeId2) as { x: number; y: number });
+const box2 = await target.boundingBox();
+if (box2 === null) throw new Error("узел не на экране");
+const patchSeen = page.waitForResponse(
+  (res) => res.url().includes(`/api/graph/node/${nodeId2}/position`) && res.request().method() === "PATCH",
+);
+await page.mouse.move(box2.x + box2.width / 2, box2.y + box2.height / 2);
+await page.mouse.down();
+await page.mouse.move(box2.x + box2.width / 2 + 90, box2.y + box2.height / 2 + 40, { steps: 6 });
+await page.mouse.up();
+const patchRes = await patchSeen;
+if (patchRes.status() !== 200) throw new Error(`PATCH позиции ответил ${patchRes.status()}`);
+const patchBody = patchRes.json() as Promise<{ ok?: boolean }>;
+await patchBody;
+await page.waitForTimeout(400);
+const after = (db.prepare("select x, y from claim where id = ?").get(nodeId2) as { x: number; y: number });
+if (after.x === before.x && after.y === before.y) throw new Error("узел уехал глазами и вернулся базой");
+await shot("26-graph-drag.png");
+ok(`карта: drag сохранён (узел ${before.x},${before.y} → ${after.x},${after.y})`);
+
+// Пан в пустоту над живым графом: не «графа нет», а «в этой части нет» — и HUD кликает.
+const wrap = await page.locator(".map-wrap").boundingBox();
+if (wrap === null) throw new Error("полотна нет");
+await page.mouse.move(wrap.x + 12, wrap.y + wrap.height - 12);
+await page.mouse.down();
+await page.mouse.move(wrap.x + 12, wrap.y + wrap.height - 12 + 600, { steps: 8 });
+await page.mouse.up();
+await page.waitForTimeout(400);
+const elsewhere = await page.textContent("body");
+if (!elsewhere?.includes("в этой части карты узлов нет")) throw new Error("пустая часть живого графа соврала «графа пока нет»");
+await shot("27-graph-elsewhere.png");
+await page.getByRole("button", { name: "показать весь граф" }).click();
+await page.locator("g.node").first().waitFor();
+ok("карта: пустая часть живого графа названа частью, HUD кликабелен поверх строки");
+
+// axe: граф с открытым узлом, обе темы.
+await page.fill(".find input", "энтропия");
+await page.locator("#map-hits li button").first().waitFor();
+for (const scheme of ["dark", "light"] as const) {
+  await page.emulateMedia({ colorScheme: scheme });
+  await page.locator("g.node").first().focus();
+  await page.keyboard.press("Enter");
+  await page.locator(".node-view h2").waitFor();
+  await page.addScriptTag({ path: createRequire(import.meta.url).resolve("axe-core/axe.min.js") });
+  const mapAudit = await page.evaluate(async () =>
+    await (window as unknown as { axe: { run(el: Element, opts: object): Promise<{ violations: { id: string; nodes: unknown[] }[] }> } })
+      .axe.run(document, { resultTypes: ["violations"] }),
+  );
+  if (mapAudit.violations.length > 0) {
+    console.log(JSON.stringify(mapAudit.violations.map((v) => ({ id: v.id, nodes: v.nodes.map((n) => { const node = n as unknown as { target: string[]; failureSummary?: string }; return { target: node.target, why: node.failureSummary }; }) })), null, 2));
+    throw new Error(`axe нашёл замечания на карте (${scheme})`);
+  }
+}
+ok("карта: axe 0 — узел открыт, выдача поиска на экране, тёмная и светлая");
+
+// 375: карта входит в центр на 0.55×, экран узла — под картой.
+await page.setViewportSize({ width: 375, height: 812 });
+await page.reload();
+await page.getByRole("button", { name: "Граф", exact: true }).click();
+await page.locator("g.node").first().waitFor();
+await page.getByRole("button", { name: "показать весь граф" }).click();
+await page.waitForTimeout(700);
+const phoneZoom = await page.textContent(".census");
+const zoomValue = Number(/зум ([\d.]+)×/.exec(phoneZoom ?? "")?.[1] ?? "1");
+if (zoomValue < 0.55) throw new Error(`на 375 зум ${zoomValue} — птичий полёт запрещён`);
+await page.locator("g.node").first().focus();
+await page.keyboard.press("Enter");
+await page.locator(".node-view h2").waitFor();
+await rootClickable("после ⤢ fit, 375");
+await shot("25-graph-375-node.png");
+ok(`375: карта входит в центр (зум ${zoomValue}×), экран узла под картой`);
+await page.setViewportSize({ width: 1280, height: 900 });
+await page.reload();
+await page.getByRole("button", { name: "Граф", exact: true }).click();
+await page.getByRole("button", { name: "Граф", exact: true }).click();
+await page.getByRole("button", { name: "Ряды" }).click();
+await page.getByRole("button", { name: "К списку уроков" }).waitFor();
 
 // The server dies: the refusal appears at the button the learner pressed,
 // and the feed that was already on screen does not vanish.

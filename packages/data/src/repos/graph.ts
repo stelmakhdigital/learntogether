@@ -242,6 +242,29 @@ function yoVariants(word: string): string[] {
   return [...out];
 }
 
+/**
+ * Zero-result rescue: an exact match missed because Russian bends. FTS has no
+ * stemmer here, so the retry trims up to 3 tail letters and asks the prefix.
+ * shortcut: crude 3-letter trim, upgrade to a stemmer if precision complaints arrive.
+ */
+export function ftsStemQuery(raw: string): string | null {
+  const words = (raw.match(/[\p{L}\p{Nd}]+/gu) ?? []).slice(0, 8);
+  if (words.length === 0) return null;
+  // A short word is not worth trimming: keep it exact inside the AND.
+  const trimmed = words.map((w) => w.length >= 4);
+  const parts = words.map((w, i) => (trimmed[i] ? w.slice(0, Math.max(3, w.length - 3)) : w));
+  return joinAnd(parts, trimmed);
+}
+
+function joinAnd(stems: string[], prefix: boolean[]): string {
+  return stems
+    .map((stem, i) => {
+      const parts = yoVariants(stem).map((p) => (prefix[i] ? `${p}*` : `"${p}"`));
+      return parts.length === 1 ? parts[0]! : `(${parts.join(" OR ")})`;
+    })
+    .join(" AND ");
+}
+
 export function ftsQuery(raw: string): string | null {
   const words = (raw.match(/[\p{L}\p{Nd}]+(?:\*)?/gu) ?? [])
     .map((w) => (w.endsWith("*") && w.length > 1 ? `${w.slice(0, -1)}*` : w.replace(/\*/g, "")))
@@ -273,5 +296,67 @@ export function searchClaims(db: Db, raw: string, limit: number): SearchedClaim[
         limit ?`,
     )
     .all(query, limit) as SearchedClaim[];
-  return rows;
+  if (rows.length > 0) return rows;
+  const stem = ftsStemQuery(raw);
+  if (stem === null || stem === query) return rows;
+  return db
+    .prepare(
+      `select c.id, c.text, c.session_id, c."group" as "group", c.layer
+         from claim_fts join claim c on c.rowid = claim_fts.rowid
+        where claim_fts match ?
+        order by bm25(claim_fts)
+        limit ?`,
+    )
+    .all(stem, limit) as SearchedClaim[];
+}
+
+/** The node screen: one reading column's worth of facts, nothing invented. */
+export type NodeBrief = { id: string; text: string };
+export type NodeScreen = {
+  id: string;
+  text: string;
+  group: number | null;
+  status: string;
+  session_id: string;
+  session_title: string;
+  origin_step_accepted: boolean;
+  supports: NodeBrief[];
+  supported_by: NodeBrief[];
+  doubts: NodeBrief[];
+  doubted_by: (NodeBrief & { evidence: string })[];
+  /** FSRS arrives with its own piece; until then the screen says «not scheduled». */
+  review_at: null;
+};
+
+export function nodeScreen(db: Db, id: string): NodeScreen | null {
+  const row = db
+    .prepare(
+      `select c.id, c.text, c."group" as "group", c.status, c.session_id, s.title as session_title,
+              case when st.status = 'accepted' then 1 else 0 end as origin_step_accepted
+         from claim c join session s on s.id = c.session_id
+         left join step st on st.id = c.origin_step_id
+        where c.id = ?`,
+    )
+    .get(id) as Omit<NodeScreen, "supports" | "supported_by" | "doubts" | "doubted_by" | "review_at"> | undefined;
+  if (!row) return null;
+  const supports = db
+    .prepare("select o.id, o.text from claim_support s join claim o on o.id = s.depends_on_claim_id where s.claim_id = ? order by o.id")
+    .all(id) as NodeBrief[];
+  const supported_by = db
+    .prepare("select o.id, o.text from claim_support s join claim o on o.id = s.claim_id where s.depends_on_claim_id = ? order by o.id")
+    .all(id) as NodeBrief[];
+  // Основание спорa — часть сомнения, экран показывает его под пунктом списка.
+  const doubts = db
+    .prepare(
+      `select o.id, o.text, c.evidence from contradiction c join claim o on o.id = c.against_claim_id
+        where c.claim_id = ? and c.resolved_at is null order by o.id`,
+    )
+    .all(id) as (NodeBrief & { evidence: string })[];
+  const doubted_by = db
+    .prepare(
+      `select o.id, o.text, c.evidence from contradiction c join claim o on o.id = c.claim_id
+        where c.against_claim_id = ? and c.resolved_at is null order by o.id`,
+    )
+    .all(id) as (NodeBrief & { evidence: string })[];
+  return { ...row, supports, supported_by, doubts, doubted_by, review_at: null };
 }

@@ -11,6 +11,7 @@ import {
 } from "./api.ts";
 import { readLanguage, saveLanguage, translate, type Key, type Language } from "./i18n.ts";
 import { LessonScreen } from "./Lesson.tsx";
+import { MapScreen } from "./Map.tsx";
 import { when } from "./time.ts";
 import { begin, failed, kindOf, loaded, type Load } from "./state.ts";
 
@@ -34,6 +35,7 @@ export function App() {
   const [createError, setCreateError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [opened, setOpened] = useState<Session | null>(null);
+  const [mapShown, setMapShown] = useState(false);
 
   const config = useMemo(readConfig, []);
   const t = useCallback(
@@ -100,13 +102,20 @@ export function App() {
           <h1>{t("app.name")}</h1>
           <p className="tagline">{t("app.tagline")}</p>
         </div>
-        <button type="button" className="ghost" onClick={() => setLanguage(language === "ru" ? "en" : "ru")}>
-          {t("lang.switch")}
-        </button>
+        <div className="top-actions">
+          <button type="button" className="ghost" onClick={() => setMapShown((on) => !on)} aria-pressed={mapShown}>
+            {t("map.enter")}
+          </button>
+          <button type="button" className="ghost" onClick={() => setLanguage(language === "ru" ? "en" : "ru")}>
+            {t("lang.switch")}
+          </button>
+        </div>
       </header>
 
       <main>
-        {opened !== null ? (
+        {mapShown ? (
+          <MapScreen config={config} t={t} currentSessionId={opened?.id ?? null} />
+        ) : opened !== null ? (
           <LessonScreen session={opened} config={config} t={t} language={language} onBack={() => setOpened(null)} />
         ) : (
         <section aria-labelledby="lessons-heading" className="lessons">
