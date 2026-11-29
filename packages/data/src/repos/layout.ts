@@ -154,7 +154,7 @@ export function moveSubtree(db: Db, id: string, x: number, y: number): { moved: 
 /** A drawn link: an support (a holds onto b) or an open contradiction (a doubts b). */
 export type MapEdge = { from: string; to: string; kind: "hold" | "doubt" };
 
-export type MapWindow = { nodes: MapNode[]; edges: MapEdge[]; truncated: boolean; total: number };
+export type MapWindow = { nodes: MapNode[]; edges: MapEdge[]; truncated: boolean; edges_truncated: boolean; total: number };
 
 export function windowOf(
   db: Db,
@@ -193,16 +193,21 @@ export function windowOf(
           and b.x between ? and ? and b.y between ? and ?
         order by kind, from_id, to_id limit ?`,
     )
-    .all(...box4, ...box4, ...box4, ...box4, WINDOW_EDGE_LIMIT) as { from_id: string; to_id: string; kind: "hold" | "doubt" }[];
+    // One more than we draw: only a real extra row says the web was cut.
+    .all(...box4, ...box4, ...box4, ...box4, WINDOW_EDGE_LIMIT + 1) as { from_id: string; to_id: string; kind: "hold" | "doubt" }[];
+  const edgesCut = edges.length > WINDOW_EDGE_LIMIT;
   const total = (db.prepare("select count(*) as n from claim where x is not null and y is not null").get() as { n: number }).n;
   return {
     nodes,
     // The box filter above is cheap pre-selection; the promise to the caller is
     // stricter: an edge rides only when both ends are nodes this response delivers.
     edges: edges
+      .slice(0, WINDOW_EDGE_LIMIT)
       .map((e) => ({ from: e.from_id, to: e.to_id, kind: e.kind }))
       .filter((e) => delivered.has(e.from) && delivered.has(e.to)),
     truncated: rows.length > limit,
+    // Edges have their own ceiling and say their own truth about it.
+    edges_truncated: edgesCut,
     // The census says «drawn N of M»: M is every placed node, not just this box.
     total,
   };

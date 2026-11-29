@@ -551,6 +551,35 @@ await page.emulateMedia({ colorScheme: "light" });
 await shot("22-graph-200-light.png");
 await page.emulateMedia({ colorScheme: "dark" });
 ok(`карта: ${census?.split(" ·")[0]} в обеих темах`);
+// Корень графа (первый по x,y в окне) обязан быть кликабелен, а не прятаться
+// под полосой поиска: elementFromPoint в центр круга возвращает именно его.
+const rootClickable = async (tag: string) => {
+  const first = page.locator("g.node").first();
+  const id = await first.getAttribute("data-id");
+  const boxN = await first.locator("circle.body").boundingBox();
+  if (boxN === null) throw new Error(`узел корня не на экране (${tag})`);
+  const hitId = await page.evaluate(([x, y]) => {
+    const el = document.elementFromPoint(x as number, y as number);
+    return el?.closest?.("g.node")?.getAttribute("data-id") ?? null;
+  }, [boxN.x + boxN.width / 2, boxN.y + boxN.height / 2] as [number, number]);
+  if (hitId !== id) {
+    const what = await page.evaluate(([x, y]) => {
+      const el = document.elementFromPoint(x as number, y as number);
+      if (!el) return "null";
+      const rects = ["map-wrap", "find", "map-canvas"].map((cls) => {
+        const node = document.querySelector(`.${cls}`);
+        return `${cls}:${node ? JSON.stringify(node.getBoundingClientRect().toJSON()) : "нет"}`;
+      }).join(" ");
+      return `${el.tagName}.${el.getAttribute("class") ?? ""} @ ${rects}`;
+    }, [boxN.x + boxN.width / 2, boxN.y + boxN.height / 2] as [number, number]);
+    throw new Error(`клик по корню достаётся не ему (${tag}): id=${id} бок=${JSON.stringify(boxN)} попали=${what}`);
+  }
+};
+await rootClickable("вид по умолчанию, 1280");
+await page.getByRole("button", { name: "показать весь граф" }).click();
+await page.waitForTimeout(700);
+await rootClickable("после ⤢ fit, 1280");
+ok("карта: корень кликабелен в дефолтном виде и после fit — полоса поиска его не накрывает");
 
 // Поиск ведёт к узлу — и заодно открывает экран с шатающим и основанием.
 await page.fill(".find input", "энтропия сомнительная");
@@ -561,6 +590,19 @@ if (!(await page.textContent(".node-view"))?.includes("ученик спутал
 await shot("23-node-view.png");
 ok("карта: поиск ведёт к узлу, экран показывает шатающего с основанием");
 
+// Escape в поле — очищает поле, колонка узла при этом не угоняется.
+await page.locator("g.node").first().focus();
+await page.keyboard.press("Enter");
+await page.locator(".node-view h2").waitFor();
+await page.locator(".find input").fill("энтропия");
+await page.locator("#map-hits li button").first().waitFor();
+await page.locator(".find input").press("Escape");
+if ((await page.inputValue(".find input")) !== "") throw new Error("Escape не очистил поле поиска");
+if (await page.locator(".node-view").count() === 0) throw new Error("Escape в поле поиска угнал колонку узла");
+const focusStays = await page.evaluate(() => document.activeElement?.classList.contains("vh") ? "skip" : document.activeElement === document.querySelector(".find input"));
+if (!focusStays) throw new Error("Escape в поле увёл фокус из поля");
+await page.getByRole("button", { name: "← к карте" }).click();
+
 // Промах поиска — отдельная строка статуса, а не пустой список.
 await page.fill(".find input", "момент импульса");
 await page.locator('p[role="status"].none').waitFor();
@@ -568,7 +610,6 @@ await shot("24-search-nothing.png");
 ok("карта: поиск ведёт к узлу, промах назван строкой-статусом");
 
 // Клавиатура: Tab до узла, Enter открывает, Esc закрывает.
-await page.getByRole("button", { name: "← к карте" }).click();
 await page.locator("g.node").first().focus();
 await page.keyboard.press("Enter");
 await page.locator(".node-view h2").waitFor();
@@ -650,13 +691,14 @@ await page.reload();
 await page.getByRole("button", { name: "Граф", exact: true }).click();
 await page.locator("g.node").first().waitFor();
 await page.getByRole("button", { name: "показать весь граф" }).click();
-await page.waitForTimeout(50);
+await page.waitForTimeout(700);
 const phoneZoom = await page.textContent(".census");
 const zoomValue = Number(/зум ([\d.]+)×/.exec(phoneZoom ?? "")?.[1] ?? "1");
 if (zoomValue < 0.55) throw new Error(`на 375 зум ${zoomValue} — птичий полёт запрещён`);
 await page.locator("g.node").first().focus();
 await page.keyboard.press("Enter");
 await page.locator(".node-view h2").waitFor();
+await rootClickable("после ⤢ fit, 375");
 await shot("25-graph-375-node.png");
 ok(`375: карта входит в центр (зум ${zoomValue}×), экран узла под картой`);
 await page.setViewportSize({ width: 1280, height: 900 });

@@ -251,8 +251,9 @@ export function ftsStemQuery(raw: string): string | null {
   const words = (raw.match(/[\p{L}\p{Nd}]+/gu) ?? []).slice(0, 8);
   if (words.length === 0) return null;
   // A short word is not worth trimming: keep it exact inside the AND.
-  const parts = words.map((w) => (w.length > 4 ? w.slice(0, Math.max(3, w.length - 3)) : w));
-  return joinAnd(parts, words.map((w) => w.length > 4));
+  const trimmed = words.map((w) => w.length >= 4);
+  const parts = words.map((w, i) => (trimmed[i] ? w.slice(0, Math.max(3, w.length - 3)) : w));
+  return joinAnd(parts, trimmed);
 }
 
 function joinAnd(stems: string[], prefix: boolean[]): string {

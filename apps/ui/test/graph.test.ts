@@ -100,6 +100,12 @@ test("viewport geometry: cursor stays under the zoom, fit honours the narrow flo
   assert.ok(desk.k < phone.k, "на широком экране видно больше");
   assert.ok(fitView([], 1280, 800).k === 1, "пустой граф не делит на ноль");
 
+  const tall = Array.from({ length: 300 }, (_, i) => ({ id: `n${i}`, text: "", session_id: "s", x: (i % 8) * 320, y: i * 36, layer: i % 8, status: "ok", group: null }));
+  for (const [vw, vh] of [[1280, 800], [375, 640]] as const) {
+    const f = fitView(tall, vw, vh);
+    assert.ok(f.x + 0 * f.k >= 0 && f.y + 0 * f.k >= 0, `в полу ${f.k} корень прижат к углу, а не уехал за край (${vw}px)`);
+  }
+
   const centered = centerOn({ x: 0, y: 0, k: 0.5 }, { x: 100, y: 100 }, 800, 600);
   assert.equal(centered.k, 1, "переход к узлу приближает хотя бы до 1×");
   assert.equal(centered.x + 100 * centered.k, 400);

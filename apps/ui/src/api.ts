@@ -339,7 +339,7 @@ export async function runTurn(
 
 export type MapNode = { id: string; text: string; session_id: string; x: number; y: number; layer: number; status: string; group: number | null };
 export type MapEdge = { from: string; to: string; kind: "hold" | "doubt" };
-export type MapWindow = { nodes: MapNode[]; edges: MapEdge[]; truncated: boolean; total: number };
+export type MapWindow = { nodes: MapNode[]; edges: MapEdge[]; truncated: boolean; edgesTruncated: boolean; total: number };
 export type NodeBrief = { id: string; text: string; evidence?: string };
 export type NodeScreen = {
   id: string;
