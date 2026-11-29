@@ -10,6 +10,7 @@ export { createSession, getSession, listSessions, type Session } from "./repos/s
 export { appendEvent, lastEventSeq, listEvents, type EventActor, type EventRow } from "./repos/events.ts";
 export {
   getCheck,
+  lastAnswerOf,
   openCheck,
   openCheckOf,
   recordAnswer,

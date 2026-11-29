@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createSession, getSession, listEvents, listSessions, type Db } from "@lth/data";
 import type { Transport } from "@lth/models";
-import { learnerSays, lessonJournal, SAY_LIMIT, submitAnswer, teacherTurn } from "./teach/lesson.ts";
+import { ANSWER_TEXT_LIMIT, learnerSays, lessonJournal, SAY_LIMIT, submitAnswer, teacherTurn } from "./teach/lesson.ts";
 
 export type ModelInfo = { endpoint: string; model: string; keyPresent: boolean };
 
@@ -106,12 +106,14 @@ export function buildApp(options: AppOptions): FastifyInstance {
         const { id } = req.params as { id: string };
         if (!getSession(options.db, id)) return reply.code(404).send(noLesson(id));
         if (!options.transport) {
-          return reply.code(503).send({ error: "модель не настроена: урок некому вести (задай LLM_BASE_URL и LLM_MODEL)" });
+          return reply
+            .code(503)
+            .send({ error: "модель не настроена: урок некому вести (задай LLM_BASE_URL и LLM_MODEL)", code: "model_not_configured" });
         }
         try {
           return { turn: await teacherTurn(options.db, { sessionId: id, transport: options.transport() }) };
         } catch (error) {
-          return reply.code(502).send({ error: `учитель не ответил: ${reason(error)}` });
+          return reply.code(502).send({ error: `учитель не ответил: ${reason(error)}`, code: "teacher_failed" });
         }
       });
 
@@ -136,6 +138,16 @@ export function buildApp(options: AppOptions): FastifyInstance {
         }
         if (reasoning !== undefined && typeof reasoning !== "string") {
           return reply.code(400).send({ error: "рассуждение — строка" });
+        }
+        // The same ceiling as /say, named in the refusal (N1): the screen shows
+        // the server's limit instead of trimming the learner mid-sentence.
+        if (
+          (typeof text === "string" && text.length > ANSWER_TEXT_LIMIT) ||
+          (typeof reasoning === "string" && reasoning.length > ANSWER_TEXT_LIMIT)
+        ) {
+          return reply
+            .code(413)
+            .send({ error: `ответ длиннее ${ANSWER_TEXT_LIMIT} знаков`, code: "answer_too_long", limit: ANSWER_TEXT_LIMIT });
         }
 
         const answer = await submitAnswer(options.db, {
