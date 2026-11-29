@@ -125,11 +125,14 @@ export function openCheck(
     });
 
     const check = getCheck(db, id)!;
+    const shown = viewOf(db, check);
     appendEvent(db, {
       sessionId: input.sessionId,
       type: "check_opened",
       actor: "teacher",
-      payload: { check_id: id, step_id: input.stepId, kind: input.kind, stem: check.stem, options: options.length },
+      // Options in the order the learner sees them: the card needs their texts,
+      // and the key/reference stay in the row, not in this payload (M-04/M-05).
+      payload: { check_id: id, step_id: input.stepId, kind: input.kind, stem: check.stem, options: shown.options },
       ...(input.now ? { now: input.now } : {}),
     });
     return { check, view: viewOf(db, check) };
@@ -180,6 +183,11 @@ export function recordAnswer(db: Db, input: AnswerInput): AnswerResult {
       now,
     );
 
+    const shown =
+      check.kind === "choice" && !unknown && input.chosen !== undefined
+        ? (viewOf(db, check).options[input.chosen] ?? null)
+        : null;
+
     appendEvent(db, {
       sessionId: check.session_id,
       type: "answer",
@@ -187,7 +195,10 @@ export function recordAnswer(db: Db, input: AnswerInput): AnswerResult {
       payload: {
         check_id: check.id,
         answer_id: answerId,
-        chosen: storedChoice,
+        // Coordinates the learner and the teacher both see (M-06): the shown
+        // number and its text, never the stored position of the shuffle.
+        chosen: check.kind === "choice" && !unknown ? (input.chosen ?? null) : null,
+        option: shown,
         text: check.kind === "explain" && !unknown ? input.text!.trim() : null,
         unknown,
         confidence: unknown ? 0 : input.confidence,
@@ -232,6 +243,21 @@ export function verdictOf(db: Db, checkId: string): { status: "passed" | "not_ye
     | { status: "passed" | "not_yet"; reason: string }
     | undefined;
   return row ?? null;
+}
+
+/**
+ * The last answer on a check, as it was recorded (M-12). The retry path of a
+ * failed grader grades these words, so a lesson cannot be locked by saying
+ * the same true thing twice.
+ */
+export function lastAnswerOf(
+  db: Db,
+  checkId: string,
+): { id: string; text: string | null; unknown: boolean; confidence: number } | null {
+  const row = db
+    .prepare("select id, text, unknown, confidence from answer where check_id = ? order by created_at desc, rowid desc limit 1")
+    .get(checkId) as { id: string; text: string | null; unknown: number; confidence: number } | undefined;
+  return row === undefined ? null : { id: row.id, text: row.text, unknown: row.unknown === 1, confidence: row.confidence };
 }
 
 function optionCount(db: Db, checkId: string): number {

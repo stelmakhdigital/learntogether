@@ -215,6 +215,8 @@ test("M-05 nothing in the repository rewrites a key or a reference", () => {
     Object.keys(checks).sort(),
     [
       "getCheck",
+      // lastAnswerOf reads the learner's words back for re-grading; it rewrites nothing.
+      "lastAnswerOf",
       "openCheck",
       "openCheckOf",
       "recordAnswer",

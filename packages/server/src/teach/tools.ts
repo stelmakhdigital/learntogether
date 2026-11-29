@@ -344,6 +344,11 @@ export function toolJournal(db: Db, sessionId: string, limit = 50): ToolJournalR
   return rows.map((row) => ({ ...row, args: JSON.parse(row.args) as unknown }));
 }
 
+/** How many calls a lesson made, counted in the base rather than fetched (N6). */
+export function toolJournalCount(db: Db, sessionId: string): number {
+  return (db.prepare("select count(*) as n from tool_call where session_id = ?").get(sessionId) as { n: number }).n;
+}
+
 /**
  * Runs one tool call. Capability is checked here and not only in the list
  * handed to the model, so a made-up call cannot walk around the phase rules.

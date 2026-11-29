@@ -55,8 +55,21 @@ function spoken(row: EventRow): Message | null {
   if (row.type === "answer") {
     const data = payload(row);
     if (data.unknown === true) return { role: "user", content: "Ученик сказал, что не знает (уверенность 0)" };
-    const said = String(data.text ?? `вариант ${String(data.chosen)}`);
+    // Named the way the learner saw it: free text, or the option's own words,
+    // never the stored position of the shuffle (M-06).
+    const said =
+      typeof data.text === "string" && data.text !== ""
+        ? data.text
+        : typeof data.option === "string" && data.option !== ""
+          ? `«${data.option}» (показан вариант ${String(Number(data.chosen) + 1)})`
+          : `вариант ${String(Number(data.chosen) + 1)}`;
     return { role: "user", content: `Ученик ответил: ${said}; уверенность ${String(data.confidence ?? "?")}` };
+  }
+  if (row.type === "verdict") {
+    // M-06: the voice may praise only after an answer, and praise without the
+    // verdict would be a wish, not knowledge. The server's call is transcript.
+    const data = payload(row);
+    return { role: "user", content: `Сервер: проверка ${String(data.check_id)} → ${String(data.status)}, ${String(data.reason)}` };
   }
   if (row.type === "self_explanation") return { role: "user", content: `Ученик объяснил своё рассуждение: ${String(payload(row).text ?? "")}` };
   if (row.type === "say") return { role: "user", content: `Ученик сказал: ${String(payload(row).text ?? "")}` };

@@ -1,0 +1,404 @@
+import { useEffect, useState, type FormEvent } from "react";
+import {
+  getEvents,
+  getJournal,
+  isFailure,
+  sayToTeacher,
+  type ApiConfig,
+  type Journal,
+  type LessonEvent,
+  type Session,
+} from "./api.ts";
+import {
+  FEED_MAX,
+  NOTE_LABELS,
+  foldsSpeech,
+  openCheckId,
+  payloadOf,
+  payloadText,
+  showCounter,
+  visibleEvents,
+} from "./feed.ts";
+import { buildChecks, type CheckCard } from "./card.ts";
+import { CheckCardView } from "./Check.tsx";
+import type { Key, Language } from "./i18n.ts";
+import { when } from "./time.ts";
+import { begin, failed, kindOf, loaded, type Load } from "./state.ts";
+
+export type Translate = (key: Key, params?: Record<string, string | number>) => string;
+
+function said(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * The lesson screen (docs/ui.md): the transcript of the lesson, the turn line
+ * the server vouches for, and the learner's free word through POST /say. The
+ * check card is a stub here on purpose — its own task will make it live.
+ */
+export function LessonScreen({
+  session,
+  config,
+  t,
+  language,
+  onBack,
+}: {
+  session: Session;
+  config: ApiConfig;
+  t: Translate;
+  language: Language;
+  onBack: () => void;
+}) {
+  const [journal, setJournal] = useState<Load<Journal>>({ status: "idle" });
+  const [events, setEvents] = useState<Load<LessonEvent>>({ status: "idle" });
+  const [pages, setPages] = useState(1);
+  const [attempt, setAttempt] = useState(0);
+  const [draft, setDraft] = useState("");
+  const [sending, setSending] = useState(false);
+  const [sayError, setSayError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (config.token === null) {
+      setJournal(failed(t("server.notoken")));
+      setEvents(failed(t("server.notoken")));
+      return;
+    }
+    let alive = true;
+    setJournal((previous) => begin(previous));
+    setEvents((previous) => begin(previous));
+    getJournal(config, session.id)
+      .then((data) => alive && setJournal(loaded([data])))
+      .catch((error: unknown) => {
+        if (alive) setJournal((previous) => failed(said(error), previous));
+      });
+    getEvents(config, session.id, FEED_MAX)
+      .then((rows) => alive && setEvents(loaded(rows)))
+      .catch((error: unknown) => {
+        if (alive) setEvents((previous) => failed(said(error), previous));
+      });
+    return () => {
+      alive = false;
+    };
+  }, [config, session.id, attempt, t]);
+
+  async function speak(event: FormEvent): Promise<void> {
+    event.preventDefault();
+    if (draft.trim() === "" || sending) return;
+    setSending(true);
+    setSayError(null);
+    try {
+      await sayToTeacher(config, session.id, draft);
+      setDraft("");
+      setAttempt((n) => n + 1);
+    } catch (error: unknown) {
+      // The field keeps its text: a refused sentence must not vanish (ui.md).
+      setSayError(isFailure(error) ? error.message : said(error));
+    } finally {
+      setSending(false);
+    }
+  }
+
+  const facts = journal.status === "ready" ? (journal.items[0]?.facts ?? []) : [];
+  const sayLimit = journal.status === "ready" ? (journal.items[0]?.say_limit ?? null) : null;
+  const rows = rowsOf(events);
+  const openCheck = openCheckId(rows) !== null;
+  const view = visibleEvents(rows, pages);
+  const { cards, absorbedEventIds } = buildChecks(rows);
+
+  return (
+    <div className="lesson">
+      <div className="lesson-head">
+        <div className="section-head">
+          <button type="button" className="ghost" onClick={onBack}>
+            {t("lesson.back")}
+          </button>
+          <h2>{session.title}</h2>
+        </div>
+        <TurnLine state={journal} facts={facts} t={t} onRetry={() => setAttempt((n) => n + 1)} />
+      </div>
+
+      <div className="lesson-grid">
+        <section className="feed-col" aria-label={t("feed.title")}>
+          <Feed
+            state={events}
+            view={view}
+            language={language}
+            t={t}
+            cards={cards}
+            absorbed={absorbedEventIds}
+            config={config}
+            sessionId={session.id}
+            onAnswered={() => setAttempt((n) => n + 1)}
+            onMore={() => setPages((p) => p + 1)}
+            onRetry={() => setAttempt((n) => n + 1)}
+          />
+          <Composer
+            draft={draft}
+            setDraft={setDraft}
+            sending={sending}
+            error={sayError}
+            limit={sayLimit}
+            openCheck={openCheck !== null}
+            t={t}
+            onSubmit={(event) => void speak(event)}
+          />
+        </section>
+
+        <aside className="side" aria-label={t("lesson.side")}>
+          <p className="muted">{t("lesson.side.soon")}</p>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+/** The rows we can show even when the newest refresh failed (the stale view). */
+function rowsOf(state: Load<LessonEvent>): LessonEvent[] {
+  if (state.status === "ready") return state.items;
+  if (state.status === "idle") return [];
+  return state.stale ?? [];
+}
+
+function TurnLine({
+  state,
+  facts,
+  t,
+  onRetry,
+}: {
+  state: Load<Journal>;
+  facts: string[];
+  t: Translate;
+  onRetry: () => void;
+}) {
+  const kind = kindOf(state);
+  return (
+    <section className="turnline" aria-label={t("lesson.turnline")}>
+      {state.status === "loading" && state.stale === null && <p role="status">{t("lesson.turnline.loading")}</p>}
+      {(kind === "error" || kind === "stale") && (
+        <p role="alert" className={kind === "stale" ? "warning" : "error"}>
+          {state.status === "error" ? state.message : t("lesson.turnline.error")}{" "}
+          <button type="button" className="ghost" onClick={onRetry}>
+            {t("common.retry")}
+          </button>
+        </p>
+      )}
+      {facts.map((line, index) => (
+        <p key={index} className="fact-line">
+          {line}
+        </p>
+      ))}
+    </section>
+  );
+}
+
+function Feed({
+  state,
+  view,
+  language,
+  t,
+  cards,
+  absorbed,
+  config,
+  sessionId,
+  onAnswered,
+  onMore,
+  onRetry,
+}: {
+  state: Load<LessonEvent>;
+  view: { hidden: number; items: LessonEvent[] };
+  language: Language;
+  t: Translate;
+  cards: CheckCard[];
+  absorbed: Set<string>;
+  config: ApiConfig;
+  sessionId: string;
+  onAnswered: () => void;
+  onMore: () => void;
+  onRetry: () => void;
+}) {
+  if (state.status === "idle" || (state.status === "loading" && state.stale === null)) {
+    return <p role="status">{t("feed.loading")}</p>;
+  }
+  const hasRows = view.items.length > 0;
+  if (state.status === "error" && !hasRows) {
+    return (
+      <p role="alert" className="error">
+        {state.message}{" "}
+        <button type="button" className="ghost" onClick={onRetry}>
+          {t("common.retry")}
+        </button>
+      </p>
+    );
+  }
+  const staleWanted = hasRows && (state.status === "error" || state.status === "loading");
+  return (
+    <>
+      {staleWanted && (
+        <p role="alert" className="warning">
+          {state.status === "error" ? state.message : t("feed.stale")}{" "}
+          <button type="button" className="ghost" onClick={onRetry}>
+            {t("common.retry")}
+          </button>
+        </p>
+      )}
+      {view.items.length === 0 ? (
+        <p className="empty">{t("feed.empty")}</p>
+      ) : (
+        <>
+          {view.hidden > 0 && (
+            <p>
+              <button type="button" className="ghost" onClick={onMore}>
+                {t("feed.more", { count: view.hidden })}
+              </button>
+            </p>
+          )}
+          <ol className="feed">
+            {view.items.map((event) => {
+              if (event.type === "check_opened") {
+                const card = cards.find((one) => one.id === String(payloadOf(event).check_id ?? ""));
+                if (card === undefined) return null;
+                return (
+                  <li key={event.id} className="entry">
+                    <CheckCardView card={card} config={config} sessionId={sessionId} t={t} onAnswered={onAnswered} />
+                    {stampOf(event, language)}
+                  </li>
+                );
+              }
+              if (absorbed.has(event.id)) return null;
+              return <FeedItem key={event.id} event={event} language={language} t={t} />;
+            })}
+          </ol>
+        </>
+      )}
+    </>
+  );
+}
+
+function stampOf(event: LessonEvent, language: Language) {
+  return <time dateTime={event.created_at}>{when(event.created_at, language)}</time>;
+}
+
+function FeedItem({ event, language, t }: { event: LessonEvent; language: Language; t: Translate }) {
+  const payload = payloadOf(event);
+  const stamp = stampOf(event, language);
+
+  if (event.type === "teacher_text") {
+    const text = payloadText(event);
+    return (
+      <li className="entry teacher">
+        <figure>
+          <figcaption className="who">{t("feed.teacher")}</figcaption>
+          {foldsSpeech(text.length) ? (
+            <details className="speech">
+              <summary>{text.slice(0, 160)}…</summary>
+              <p>{text}</p>
+            </details>
+          ) : (
+            <blockquote className="speech">{text}</blockquote>
+          )}
+        </figure>
+        {stamp}
+      </li>
+    );
+  }
+
+  if (event.type === "say" || event.type === "self_explanation" || event.type === "answer") {
+    const text =
+      event.type === "answer"
+        ? payload.unknown === true
+          ? t("feed.answer.unknown")
+          : typeof payload.text === "string" && payload.text !== ""
+            ? payload.text
+            : typeof payload.option === "string" && payload.option !== ""
+              ? payload.option
+              : payload.chosen === null || payload.chosen === undefined
+                ? ""
+                : t("feed.answer.choice", { n: Number(payload.chosen) + 1 })
+        : payloadText(event);
+    const confidence = event.type === "answer" ? payload.confidence : undefined;
+    return (
+      <li className="entry learner">
+        <span className="who">{t("feed.learner")}</span>
+        <p className={event.type === "answer" ? "answer" : "free"}>
+          {text}
+          {typeof confidence === "number" && (
+            <span className="muted"> · {t("feed.answer.confidence", { value: confidence })}</span>
+          )}
+        </p>
+        {stamp}
+      </li>
+    );
+  }
+
+  if (event.type === "verdict") {
+    const passed = payload.status === "passed";
+    return (
+      <li className="entry server">
+        <span className="who">{t("feed.server")}</span>
+        <p className={passed ? "verdict passed" : "verdict notyet"}>
+          {passed ? t("feed.verdict.passed") : t("feed.verdict.notyet")}
+          {typeof payload.reason === "string" && payload.reason !== "" && <span className="muted"> · {payload.reason}</span>}
+        </p>
+        {stamp}
+      </li>
+    );
+  }
+
+  const label = NOTE_LABELS[event.type];
+  const detail = [payload.text, payload.title, payload.aim].find((value) => typeof value === "string" && value !== "");
+  return (
+    <li className="entry server note">
+      <span className="who">{t("feed.server")}</span>
+      <p className="muted">
+        {label !== undefined ? t(label) : event.type}
+        {detail !== undefined && `: ${detail}`}
+      </p>
+      {stamp}
+    </li>
+  );
+}
+
+function Composer({
+  draft,
+  setDraft,
+  sending,
+  error,
+  limit,
+  openCheck,
+  t,
+  onSubmit,
+}: {
+  draft: string;
+  setDraft: (value: string) => void;
+  sending: boolean;
+  error: string | null;
+  limit: number | null;
+  openCheck: boolean;
+  t: Translate;
+  onSubmit: (event: FormEvent) => void;
+}) {
+  return (
+    <form className="composer" onSubmit={onSubmit}>
+      <label htmlFor="say-field">{t("composer.label")}</label>
+      {openCheck && <p className="warning">{t("composer.notanswer")}</p>}
+      <textarea
+        id="say-field"
+        value={draft}
+        rows={2}
+        placeholder={t("composer.placeholder")}
+        onChange={(event) => setDraft(event.target.value)}
+      />
+      <div className="composer-row">
+        {limit !== null && showCounter(draft.length, limit) && (
+          <span className="muted">
+            {draft.length}/{limit}
+          </span>
+        )}
+        <button type="submit" disabled={sending || draft.trim() === ""}>
+          {t("composer.say")}
+        </button>
+      </div>
+      {error !== null && <p role="alert">{error}</p>}
+    </form>
+  );
+}
