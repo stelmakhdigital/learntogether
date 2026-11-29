@@ -13,10 +13,11 @@ import {
   type CheckView,
   type Db,
 } from "@lth/data";
-import type { Clock } from "@lth/domain";
+import type { Clock, Verdict, VerdictWire } from "@lth/domain";
+import { verdictWire } from "@lth/domain";
 import type { Transport, Usage } from "@lth/models";
 import { gradeAnswer } from "./judge.ts";
-import { lessonFacts, teacherPrompt, TRANSCRIPT_CAP, type Prompt } from "./prompt.ts";
+import { lessonFactsAndState, teacherPrompt, TRANSCRIPT_CAP, type Prompt } from "./prompt.ts";
 import { runTurn, type TurnEvent, type TurnOutcome } from "./turn.ts";
 import { toolJournal, toolJournalCount } from "./tools.ts";
 
@@ -51,10 +52,30 @@ export type AnswerRequest = {
 export type AnswerOutcome = {
   answerId: string;
   verdict: AnswerResult["verdict"];
-  /** The check still open after this answer (a retry the teacher asked for), if any. */
+  /** Open while the check waits for a verdict; the screen keeps the answer visible. */
   check: CheckView | null;
   usage: Usage | null;
+  /** Set when the request body carried words the server did not take (M-12). */
+  notice?: string;
 };
+
+/**
+ * Record a verdict; when a concurrent retry closed the check first, the verdict
+ * already on the record wins — the caller gets it instead of a 500, so two
+ * «grade again» clicks cannot hurt the lesson.
+ */
+function closeVerdict(db: Db, checkId: string, verdict: Verdict, now?: Clock): VerdictWire {
+  try {
+    recordVerdict(db, { checkId, status: verdict.status, reason: verdict.reason, ...(now ? { now } : {}) });
+  } catch (error) {
+    if (error instanceof RefusedError && error.code === "check_closed") {
+      const recorded = verdictOf(db, checkId);
+      if (recorded !== null) return verdictWire(recorded);
+    }
+    throw error;
+  }
+  return verdictWire(verdict);
+}
 
 /**
  * The learner's answer. Only the server writes it — a model has no tool for it,
@@ -101,18 +122,28 @@ export async function submitAnswer(
       };
     }
     if (!retried.ok) return retried;
-    recordVerdict(db, {
-      checkId: open.id,
-      status: retried.verdict.status,
-      reason: retried.verdict.reason,
-      ...(input.now ? { now: input.now } : {}),
-    });
+    // M-11: «how I reasoned» is the learner's own words, not a second answer —
+    // a retry body may carry it, and it is recorded even though the answer is not.
+    if (input.reasoning !== undefined && input.reasoning.trim() !== "") {
+      recordSelfExplanation(db, {
+        sessionId: input.sessionId,
+        text: input.reasoning,
+        ...(input.now ? { now: input.now } : {}),
+      });
+    }
+    // M-12: the words graded are the ones recorded; anything else the body
+    // carried is said out loud to be ignored, not ignored in silence.
+    const redo = input.text !== undefined || input.chosen !== undefined || input.unknown === true;
+    const verdict = closeVerdict(db, open.id, retried.verdict, input.now);
     const after = openCheckOf(db, input.sessionId);
     return {
       answerId: stored.id,
-      verdict: retried.verdict,
+      verdict,
       check: after === null ? null : viewOf(db, after),
       usage: retried.usage,
+      ...(redo
+        ? { notice: "ответ был записан раньше; новые слова запроса не приняты — свободные реплики идут в /say" }
+        : {}),
     };
   }
 
@@ -141,7 +172,7 @@ export async function submitAnswer(
   }
 
   let usage: Usage | null = null;
-  let verdict = result.verdict;
+  let verdict: AnswerResult["verdict"] = result.verdict;
 
   if (result.needsJudge) {
     const check = getCheck(db, open.id);
@@ -170,13 +201,7 @@ export async function submitAnswer(
     }
     if (!graded.ok) return { ok: false, code: graded.code, hint: graded.hint };
     usage = graded.usage;
-    verdict = graded.verdict;
-    recordVerdict(db, {
-      checkId: open.id,
-      status: graded.verdict.status,
-      reason: graded.verdict.reason,
-      ...(input.now ? { now: input.now } : {}),
-    });
+    verdict = closeVerdict(db, open.id, graded.verdict, input.now);
   }
 
   const next = openCheckOf(db, input.sessionId);
@@ -252,8 +277,12 @@ function screenArgs(name: string, args: unknown): Record<string, unknown> {
  * whitelist above, and the test on the actual /journal body holds that.
  */
 export function lessonJournal(db: Db, sessionId: string, limit = 50): Record<string, unknown> {
+  const facts = lessonFactsAndState(db, sessionId);
   return {
-    facts: lessonFacts(db, sessionId),
+    facts: facts.lines,
+    // The same numbers the prose speaks of, so the screen builds its own line
+    // from an i18n template instead of printing the block written for a model.
+    state: facts.state,
     calls: toolJournal(db, sessionId, limit).map((row) => ({
       name: row.name,
       args: screenArgs(row.name, row.args),

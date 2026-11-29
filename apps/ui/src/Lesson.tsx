@@ -14,10 +14,12 @@ import {
   FEED_MAX,
   NOTE_LABELS,
   foldsSpeech,
+  idParts,
   openCheckId,
   payloadOf,
   payloadText,
   showCounter,
+  stripEmphasis,
   visibleEvents,
 } from "./feed.ts";
 import { buildChecks, type CheckCard } from "./card.ts";
@@ -61,6 +63,10 @@ export function LessonScreen({
   const [liveText, setLiveText] = useState("");
   const [turnError, setTurnError] = useState<string | null>(null);
   const controllerRef = useRef<AbortController | null>(null);
+  // React state updates land with the next render, so two clicks in one tick
+  // both read the old state. A ref flips synchronously: the second click sees
+  // the first one's turn already in flight and does nothing.
+  const turnGuardRef = useRef(false);
 
   useEffect(() => {
     if (config.token === null) {
@@ -89,35 +95,58 @@ export function LessonScreen({
   // A turn streams over SSE: deltas grow the live line, a stop closes the
   // connection (the server records the turn as stopped), a refusal stands at the
   // button with its retry. The feed already on screen never clears.
-  async function streamTurn(): Promise<void> {
-    if (speaking) return; // one turn at a time: a second start would orphan the first stream
-    const controller = new AbortController();
-    controllerRef.current = controller;
-    setSpeaking(true);
-    setLiveText("");
-    setTurnError(null);
+  // One entry point, one guard: say + stream are a single
+  // action, and the ref says «in flight» before the first await.
+  async function startTurn(input: { say?: string } = {}): Promise<void> {
+    if (turnGuardRef.current) return;
+    turnGuardRef.current = true;
     try {
-      await runTurn(
-        config,
-        session.id,
-        (event) => {
-          if (event.kind === "delta") setLiveText((previous) => previous + event.text);
-        },
-        controller.signal,
-      );
-    } catch (error: unknown) {
-      // A stop by the learner is not a failure; only a real refusal is shown.
-      if (!controller.signal.aborted) setTurnError(isFailure(error) ? error.message : said(error));
-    } finally {
-      const stoppedByLearner = controller.signal.aborted;
-      setSpeaking(false);
+      if (input.say !== undefined) {
+        setSending(true);
+        setSayError(null);
+        try {
+          await sayToTeacher(config, session.id, input.say);
+          setDraft("");
+          setAttempt((n) => n + 1);
+        } catch (error: unknown) {
+          // The field keeps its text: a refused sentence must not vanish (ui.md).
+          setSayError(isFailure(error) ? error.message : said(error));
+          return;
+        } finally {
+          setSending(false);
+        }
+      }
+
+      const controller = new AbortController();
+      controllerRef.current = controller;
+      setSpeaking(true);
       setLiveText("");
-      controllerRef.current = null;
-      setAttempt((n) => n + 1);
-      // A stop races its own record: the server writes the stop event as the
-      // socket dies, so the feed asks once more a moment later. The events —
-      // not the closed stream — decide what the lesson kept.
-      if (stoppedByLearner) setTimeout(() => setAttempt((n) => n + 1), 500);
+      setTurnError(null);
+      try {
+        await runTurn(
+          config,
+          session.id,
+          (event) => {
+            if (event.kind === "delta") setLiveText((previous) => previous + event.text);
+          },
+          controller.signal,
+        );
+      } catch (error: unknown) {
+        // A stop by the learner is not a failure; only a real refusal is shown.
+        if (!controller.signal.aborted) setTurnError(isFailure(error) ? error.message : said(error));
+      } finally {
+        const stoppedByLearner = controller.signal.aborted;
+        setSpeaking(false);
+        setLiveText("");
+        controllerRef.current = null;
+        setAttempt((n) => n + 1);
+        // A stop races its own record: the server writes the stop event as the
+        // socket dies, so the feed asks once more a moment later. The events —
+        // not the closed stream — decide what the lesson kept.
+        if (stoppedByLearner) setTimeout(() => setAttempt((n) => n + 1), 500);
+      }
+    } finally {
+      turnGuardRef.current = false;
     }
   }
 
@@ -125,23 +154,10 @@ export function LessonScreen({
     controllerRef.current?.abort();
   }
 
-  async function speak(event: FormEvent): Promise<void> {
+  function speak(event: FormEvent): void {
     event.preventDefault();
-    if (draft.trim() === "" || sending || speaking) return;
-    setSending(true);
-    setSayError(null);
-    try {
-      await sayToTeacher(config, session.id, draft);
-      setDraft("");
-      setAttempt((n) => n + 1);
-    } catch (error: unknown) {
-      // The field keeps its text: a refused sentence must not vanish (ui.md).
-      setSayError(isFailure(error) ? error.message : said(error));
-      return;
-    } finally {
-      setSending(false);
-    }
-    await streamTurn();
+    if (draft.trim() === "") return;
+    void startTurn({ say: draft });
   }
 
   const facts = journal.status === "ready" ? (journal.items[0]?.facts ?? []) : [];
@@ -207,7 +223,7 @@ export function LessonScreen({
             t={t}
             onSubmit={(event) => void speak(event)}
             onStop={stopTurn}
-            onRetryTurn={() => void streamTurn()}
+            onRetryTurn={() => void startTurn()}
           />
         </section>
 
@@ -238,6 +254,7 @@ function TurnLine({
   onRetry: () => void;
 }) {
   const kind = kindOf(state);
+  const summary = state.status === "ready" ? (state.items[0]?.state ?? null) : null;
   return (
     <section className="turnline" aria-label={t("lesson.turnline")}>
       {state.status === "loading" && state.stale === null && <p role="status">{t("lesson.turnline.loading")}</p>}
@@ -249,13 +266,52 @@ function TurnLine({
           </button>
         </p>
       )}
-      {facts.map((line, index) => (
-        <p key={index} className="fact-line">
-          {line}
+      {summary !== null && (
+        // Numbers in the text, sources in the titles: the count is readable and
+        // the quoted fact line proves the digit is not from the air.
+        <p className="turnline-summary">
+          <span>{t("turnline.plan.label")} </span>
+          <span className="fact-value" title={t("turnline.source", { line: summary.plan.source })}>
+            {summary.plan.value}
+          </span>
+          <span> {t("turnline.plan.unit")} · </span>
+          <span>{t("turnline.held.label")} </span>
+          <span className="fact-value" title={t("turnline.source", { line: summary.held.source })}>
+            {summary.held.value}
+          </span>
+          <span> · </span>
+          <span className="fact-value" title={t("turnline.source", { line: summary.expectation.source })}>
+            {waitWords(summary.expectation, t)}
+          </span>
         </p>
-      ))}
+      )}
+      {facts.length > 0 && (
+        // The whole block the model reads, folded away: checkable, not shouted,
+        // with ids shortened — the full one stays in the title of its span.
+        <details className="turnline-facts">
+          <summary>{t("turnline.details")}</summary>
+          {facts.map((line, index) => (
+            <p key={index} className="fact-line">
+              {idParts(line).map((part, i) =>
+                typeof part === "string" ? <span key={i}>{part}</span> : (
+                  <span key={i} title={part.full}>
+                    {part.short}
+                  </span>
+                ),
+              )}
+            </p>
+          ))}
+        </details>
+      )}
     </section>
   );
+}
+
+function waitWords(expectation: Journal["state"]["expectation"], t: Translate): string {
+  if (expectation.code === "open_check") return t("turnline.wait.check");
+  if (expectation.code === "open_step") return t("turnline.wait.step");
+  // A phase the UI does not know yet shows its own name — never an invented word.
+  return t(`turnline.wait.${expectation.phase}` as Key);
 }
 
 function Feed({
@@ -352,7 +408,7 @@ function FeedItem({ event, language, t }: { event: LessonEvent; language: Langua
   const stamp = stampOf(event, language);
 
   if (event.type === "teacher_text") {
-    const text = payloadText(event);
+    const text = stripEmphasis(payloadText(event));
     return (
       <li className="entry teacher">
         <figure>
@@ -455,7 +511,7 @@ function Composer({
   onRetryTurn: () => void;
 }) {
   return (
-    <form className="composer" onSubmit={onSubmit}>
+    <form className="composer" onSubmit={onSubmit} aria-busy={sending || speaking || undefined}>
       <label htmlFor="say-field">{t("composer.label")}</label>
       {openCheck && <p className="warning">{t("composer.notanswer")}</p>}
       <textarea
@@ -463,7 +519,7 @@ function Composer({
         value={draft}
         rows={2}
         placeholder={t("composer.placeholder")}
-        disabled={speaking}
+        disabled={speaking || sending}
         onChange={(event) => setDraft(event.target.value)}
       />
       <div className="composer-row">
@@ -472,12 +528,13 @@ function Composer({
             {draft.length}/{limit}
           </span>
         )}
-        {/* One button, never swapped: the same element changes its work and
-            caption, so a keyboard user keeps the focus it already had. */}
+        {/* One button, never disabled: the same element changes its work and
+            caption, so the focus the learner already placed survives the
+            say→stop→say cycle. An empty draft is refused inside the handler
+            (a disabled button would drop focus to the body mid-turn). */}
         <button
           type={speaking ? "button" : "submit"}
           className={speaking ? "ghost" : undefined}
-          disabled={speaking ? false : sending || draft.trim() === ""}
           onClick={speaking ? onStop : undefined}
         >
           {speaking ? t("turn.stop") : t("composer.say")}

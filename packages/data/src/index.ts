@@ -11,6 +11,7 @@ export { appendEvent, lastEventSeq, listEvents, type EventActor, type EventRow }
 export {
   getCheck,
   lastAnswerOf,
+  MAX_CHOICE_OPTIONS,
   openCheck,
   openCheckOf,
   recordAnswer,

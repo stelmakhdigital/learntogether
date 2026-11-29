@@ -8,6 +8,8 @@ export type ModelConfig = {
   timeoutMs: number;
   /** Ask the stream for its usage chunk (LLM_STREAM_USAGE=0 for endpoints that refuse the field). */
   streamUsage?: boolean;
+  /** LLM_KEEP_THINKING=1: never send chat_template_kwargs and let the grader think. */
+  keepThinking?: boolean;
 };
 
 /**
@@ -38,12 +40,14 @@ export function configFromEnv(env: Record<string, string | undefined>): ModelCon
 
   const key = env.LLM_API_KEY?.trim() ?? "";
   const usageOff = ["0", "off", "false"].includes((env.LLM_STREAM_USAGE ?? "").trim().toLowerCase());
+  const keepThinking = ["1", "on", "true"].includes((env.LLM_KEEP_THINKING ?? "").trim().toLowerCase());
   return {
     baseUrl: raw.replace(/\/+$/, ""),
     model,
     apiKey: key === "" ? undefined : key,
     timeoutMs,
     streamUsage: !usageOff,
+    keepThinking,
   };
 }
 

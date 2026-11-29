@@ -36,6 +36,35 @@ export function payloadText(event: Pick<LessonEvent, "payload">): string {
 }
 
 /**
+ * The teacher writes in markdown; the feed is plain text, so the markup stars
+ * are noise — and a preview cut mid-phrase leaves them unclosed. Only the
+ * paired mark goes; a lone star stays, it may be the teacher's own.
+ */
+export function stripEmphasis(text: string): string {
+  return text.replaceAll("**", "");
+}
+
+/**
+ * Ids on the screen: no more than seven leading characters + «…», the full one
+ * lives in the title. A uuid is neither clickable nor checkable for a learner;
+ * it is evidence, and evidence belongs in a title, not in the reader's way.
+ */
+const ID_TEXT = /(?:[a-z]+_)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+
+export function idParts(line: string): (string | { full: string; short: string })[] {
+  const parts: (string | { full: string; short: string })[] = [];
+  let last = 0;
+  for (const match of line.matchAll(ID_TEXT)) {
+    const start = match.index ?? 0;
+    if (start > last) parts.push(line.slice(last, start));
+    parts.push({ full: match[0], short: `${match[0].slice(0, 7)}…` });
+    last = start + match[0].length;
+  }
+  if (last < line.length) parts.push(line.slice(last));
+  return parts;
+}
+
+/**
  * The check the learner has not been given a verdict for. It is read from the
  * transcript rather than guessed: an answered-but-ungraded check stays open.
  */

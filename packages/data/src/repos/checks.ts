@@ -1,4 +1,4 @@
-import { newId, optionOrder, systemClock, verdictForChoice, type Clock } from "@lth/domain";
+import { newId, optionOrder, systemClock, verdictForChoice, verdictWire, type Clock, type VerdictWire } from "@lth/domain";
 import { createHash } from "node:crypto";
 import { RefusedError } from "../errors.ts";
 import type { Db } from "../db.ts";
@@ -21,6 +21,9 @@ export type StoredCheck = {
 };
 
 /** What the window is allowed to see: never the key, never the reference. */
+/** Card ceiling: the answer card is arrow-navigated, so a longer list is a bad question, not a UI problem. */
+export const MAX_CHOICE_OPTIONS = 8;
+
 export type CheckView = { id: string; kind: CheckKind; stem: string; options: string[] };
 
 export type AnswerInput = {
@@ -34,7 +37,7 @@ export type AnswerInput = {
 
 export type AnswerResult = {
   answerId: string;
-  verdict: { status: "passed" | "not_yet"; reason: string } | null;
+  verdict: VerdictWire | null;
   needsJudge: boolean;
 };
 
@@ -104,6 +107,11 @@ export function openCheck(
     if (input.kind === "choice") {
       options.push(...(input.options ?? []).map((text) => text.trim()).filter((text) => text !== ""));
       if (options.length < 2) throw new RefusedError("check_needs_options", "у проверки с выбором нужно два варианта");
+      // The list is never silently trimmed: the key is a position in the
+      // model's own list, and a dropped option would eat the key (class B3).
+      if (options.length > MAX_CHOICE_OPTIONS) {
+        throw new RefusedError("check_too_many_options", `вариантов нужно от 2 до ${MAX_CHOICE_OPTIONS} — перезапроси короче`);
+      }
       if (input.correct === undefined || !Number.isInteger(input.correct) || input.correct < 0 || input.correct >= options.length) {
         throw new RefusedError("check_key_missing", "проверка с выбором обязана знать правильный вариант");
       }
@@ -193,6 +201,9 @@ export function recordAnswer(db: Db, input: AnswerInput): AnswerResult {
       type: "answer",
       actor: "learner",
       payload: {
+        // Payload version, pinned before the first live lessons: rows written
+        // before the verdict wire carries no `v` and read as version 0.
+        v: 1,
         check_id: check.id,
         answer_id: answerId,
         // Coordinates the learner and the teacher both see (M-06): the shown
@@ -210,7 +221,7 @@ export function recordAnswer(db: Db, input: AnswerInput): AnswerResult {
       if (unknown) {
         // M-10: «не знаю» is an answer, not a hang. There is nothing to grade, so
         // the server closes the check itself with the reason it can vouch for.
-        const verdict = { status: "not_yet" as const, reason: "learner_unknown" };
+        const verdict = verdictWire({ status: "not_yet", reason: "learner_unknown" });
         closeWithVerdict(db, check, verdict, now);
         return { answerId, verdict, needsJudge: false };
       }
@@ -218,7 +229,7 @@ export function recordAnswer(db: Db, input: AnswerInput): AnswerResult {
       return { answerId, verdict: null, needsJudge: true };
     }
 
-    const verdict = verdictForChoice(check.correct_choice!, storedChoice, unknown);
+    const verdict = verdictWire(verdictForChoice(check.correct_choice!, storedChoice, unknown));
     closeWithVerdict(db, check, verdict, now);
     return { answerId, verdict, needsJudge: false };
   })();
@@ -277,6 +288,6 @@ function closeWithVerdict(db: Db, check: StoredCheck, verdict: { status: "passed
     sessionId: check.session_id,
     type: "verdict",
     actor: "server",
-    payload: { check_id: check.id, status: verdict.status, reason: verdict.reason },
+    payload: { check_id: check.id, ...verdictWire(verdict) },
   });
 }

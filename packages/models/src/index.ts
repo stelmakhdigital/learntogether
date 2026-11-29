@@ -1,3 +1,4 @@
+export { EmptyReplyError } from "./errors.ts";
 export { configFromEnv, describeModel, type ModelConfig } from "./config.ts";
 export { scriptedStream, scriptedTransport, type Scripted, type ScriptedStream } from "./fake.ts";
 export { openAiCompatible, wireMessages } from "./openaiCompatible.ts";

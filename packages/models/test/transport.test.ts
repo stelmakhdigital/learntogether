@@ -354,6 +354,7 @@ test("unreadable noise between good chunks does not kill the answer, it is count
     async (url) => {
       const reply = await openAiCompatible(config(url)).chatStream!({ messages: [] }, () => undefined);
       assert.equal(reply.text, "чистый текст");
+      assert.equal(reply.noise, 1, "битая строка посчитана и ушла наружу, а не проглочена");
     },
   );
 });
@@ -385,4 +386,48 @@ test("LLM_STREAM_USAGE=0 switches the usage request off at the env edge", async 
   const base = { LLM_BASE_URL: "http://127.0.0.1:9/v1", LLM_MODEL: "m" };
   assert.equal(configFromEnv({ ...base, LLM_STREAM_USAGE: "0" }).streamUsage, false);
   assert.equal(configFromEnv(base).streamUsage, true);
+});
+
+test("an answer delivered only in the reasoning channel is still an answer", async () => {
+  await withServer(
+    (_req, _body, res) =>
+      json(res, 200, {
+        choices: [{ message: { content: null, reasoning: '{"status":"passed","missing":[]}' }, finish_reason: "stop" }],
+      }),
+    async (url) => {
+      const model = openAiCompatible(config(url));
+      const reply = await model.chat({ messages: [{ role: "user", content: "оцени" }] });
+      assert.equal(reply.text, '{"status":"passed","missing":[]}');
+    },
+  );
+});
+
+test("empty content and no reasoning channel stays an empty-reply error", async () => {
+  await withServer(
+    (_req, _body, res) => json(res, 200, { choices: [{ message: { content: null, reasoning: "" } }] }),
+    async (url) => {
+      const model = openAiCompatible(config(url));
+      await assert.rejects(
+        model.chat({ messages: [{ role: "user", content: "молчи" }] }),
+        (error: Error) => /ни текста, ни вызова/.test(error.message),
+      );
+    },
+  );
+});
+
+test("a call may ask the endpoint to answer without the thinking channel", async () => {
+  let body: Record<string, unknown> | undefined;
+  await withServer(
+    (_req, raw, res) => {
+      body = JSON.parse(raw) as Record<string, unknown>;
+      json(res, 200, { choices: [{ message: { content: "ок" }, finish_reason: "stop" }] });
+    },
+    async (url) => {
+      const model = openAiCompatible(config(url));
+      await model.chat({ messages: [{ role: "user", content: "оцени" }], noThinking: true });
+      assert.deepEqual(body?.chat_template_kwargs, { enable_thinking: false });
+      await model.chat({ messages: [{ role: "user", content: "обычный ход" }] });
+      assert.equal("chat_template_kwargs" in (body ?? {}), false, "без просьбы поле не шлём");
+    },
+  );
 });
