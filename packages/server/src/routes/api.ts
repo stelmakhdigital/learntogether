@@ -3,7 +3,7 @@
 // app.ts keeps the assembly (what is built, what is served) and the UI.
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { FastifyInstance } from "fastify";
-import { createSession, getSession, listEvents, listSessions, type Db } from "@lth/data";
+import { createSession, getSession, listEvents, listSessions, searchClaims, type Db } from "@lth/data";
 import type { Transport } from "@lth/models";
 import type { ModelInfo } from "../app.ts";
 import { ANSWER_TEXT_LIMIT, learnerSays, lessonJournal, SAY_LIMIT, submitAnswer, teacherTurn } from "../teach/lesson.ts";
@@ -74,6 +74,18 @@ export function registerApiRoutes(app: FastifyInstance, deps: ApiDeps): void {
       });
 
       api.get("/sessions", async () => ({ sessions: listSessions(deps.db) }));
+
+      // Graph search (Stage 3, piece 2). The words are the learner's; the hit list
+      // is id/text/group/layer — coordinates belong to the map, not to anyone.
+      api.get("/search", async (req, reply) => {
+        const query = (req.query ?? {}) as { q?: unknown; limit?: unknown };
+        if (typeof query.q !== "string" || query.q.trim() === "") {
+          return reply.code(400).send({ error: "поисковому запросу нужны слова", code: "empty_query" });
+        }
+        const asked = typeof query.limit === "number" ? query.limit : Number(query.limit ?? 20);
+        const limit = Number.isInteger(asked) && asked >= 1 ? Math.min(asked, 20) : 20;
+        return { results: searchClaims(deps.db, query.q, limit) };
+      });
 
       api.post("/sessions", async (req, reply) => {
         const body = req.body as { title?: unknown } | null;

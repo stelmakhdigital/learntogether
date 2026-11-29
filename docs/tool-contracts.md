@@ -63,6 +63,16 @@
 - предел: `GRAPH_LOOKUP_LIMIT` (200 узлов) — заявлен в выдаче полем `cap`
 - тест: `graph-tools.test.ts`
 
+### graph_search — поиск по удержанному
+
+- вход: `q` (слова; на провод живёт как есть, в индекс идут только слова,
+  префикс `слово*` сохраняется), `limit` (необязательно, целое от 1)
+- права `graph.read`; выдача: `id`, `текст`, `group`, `layer` — координат нет
+- пустой после очистки запрос и `limit < 1` — `bad_args`; промах — пустой
+  список, не отказ
+- предел: `GRAPH_SEARCH_LIMIT` (10 узлов) — заявлен в выдаче полем `cap`
+- тест: `graph-tools.test.ts`, поиск: `data/test/search.test.ts`, `server/test/search.test.ts`
+
 ### node_record — узел знания
 
 - вход: `text`; дальше либо `isRoot: true`, либо `dependsOn` из id узлов графа;
