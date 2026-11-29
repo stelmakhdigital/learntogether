@@ -176,14 +176,49 @@ export const MODEL_FIELD_LIMITS = {
  * card still says what happened without quoting what the answer should have
  * been. Long notes are cut at JUDGE_NOTE_LIMIT.
  */
-export function graderReason(missing: readonly string[], reference: string): string {
+/**
+ * The grader's verbal tics: a lead that introduces a quote is not new content.
+ * Stripped before the echo test — «не названо, что <пункт эталона>» is the
+ * reference item wearing a coat, and it reached both the learner (as
+ * judge_note) and the teacher's transcript verbatim (Sentry verdict 0cb3dcf).
+ * A whitelist, not «strip any first words»: on the golden set a general rule
+ * (or any n-gram run threshold) also cuts honest physics retellings — a lever
+ * item «Плечо — это кратчайшее расстояние…» shares nine reference words with
+ * the reference and is exactly what a hint is made of. There is NO threshold
+ * of run length that catches the coat and keeps that item: the shared run
+ * (9) is longer than any synthetic echo's (7). So: whole-item echo, or a
+ * whitelisted lead + whole-item echo. Measured on the golden set: live rows
+ * survive exactly as before (71.6%), both synthetics are caught.
+ */
+const GRADER_LEADS = [
+  "не названо что", "не указано что", "не сказано что", "не упомянуто что",
+  "не отражено что", "не описано что", "не приведено что", "не показано что",
+  "нет указания на то что", "нет указания что", "нет упоминания о том что",
+  "указание на то что", "указание на", "объяснение через", "отсутствие объяснения",
+  "отсутствие указания на то что", "отсутствие упоминания о",
+] as const;
+
+function stripGraderLead(key: string): string {
+  for (const lead of GRADER_LEADS) {
+    if (key.startsWith(lead + " ")) return key.slice(lead.length + 1);
+  }
+  return key;
+}
+
+/** True when the grader's item is the reference itself, with or without a lead. */
+export function isGraderEcho(item: string, reference: string): boolean {
   const ref = wordsKey(reference);
+  const key = wordsKey(item);
+  if (key === "" || ref === "") return false;
+  if (ref.includes(key) || key.includes(ref)) return true;
+  const stripped = stripGraderLead(key);
+  return stripped !== key && ref.includes(stripped);
+}
+
+export function graderReason(missing: readonly string[], reference: string): string {
   const kept = missing
     .map((item) => item.trim())
-    .filter((item) => {
-      const key = wordsKey(item);
-      return key !== "" && (ref === "" || !(ref.includes(key) || key.includes(ref)));
-    });
+    .filter((item) => wordsKey(item) !== "" && !isGraderEcho(item, reference));
   if (kept.length === 0) return "reference_item";
   const joined = kept.join("; ");
   return joined.length <= JUDGE_NOTE_LIMIT ? joined : `${joined.slice(0, JUDGE_NOTE_LIMIT - 1)}…`;
