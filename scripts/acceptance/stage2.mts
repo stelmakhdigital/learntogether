@@ -378,6 +378,126 @@ try {
     return numbers;
   });
 
+  // --- SSE: ход дорастает, стоп прерывает, отказ повторяем ----------------------
+
+  async function startTurn(text: string): Promise<void> {
+    const field = page.getByPlaceholder(/сказать/i);
+    await field.fill(text);
+    await page.getByRole("button", { name: /^сказать$/i }).click();
+  }
+
+  const turnEnd = async (): Promise<void> => {
+    await page.getByRole("status").filter({ hasText: /говорит/i }).waitFor({ state: "hidden", timeout: 120_000 });
+  };
+
+  await step("ход по SSE: текст учителя дорастает", async () => {
+    if (!lessonOpened) throw new Error("экран урока не открыт");
+    if (!process.env.LLM_BASE_URL || !process.env.LLM_MODEL) throw new Error("не заданы LLM_* — хода не будет");
+    await startTurn("Объясни, пожалуйста, чуть подробнее, где в быту видно неубывание энтропии. Два абзаца.");
+    const status = page.getByRole("status").filter({ hasText: /говорит/i });
+    await status.waitFor({ timeout: 20_000 });
+    const live = page.locator(".live-text");
+    await live.waitFor({ timeout: 40_000 });
+    // Один присланный кусок — это не стрим: ловим не меньше двух приростов подряд.
+    let last = (await live.textContent())?.length ?? 0;
+    let growths = 0;
+    for (let i = 0; i < 60 && growths < 2; i += 1) {
+      await page.waitForTimeout(400);
+      const len = (await live.textContent({ timeout: 2_000 }).catch(() => null))?.length ?? last;
+      if (len > last) {
+        growths += 1;
+        last = len;
+      }
+      if (!(await status.isVisible().catch(() => false))) break;
+    }
+    await turnEnd();
+    if (growths < 2) throw new Error(`текст учителя дорос всего ${String(growths)} раз(а) до конца хода — SSE не виден, ответ пришёл куском`);
+    await page.screenshot({ path: path.join(outDir, "stream-text.png"), fullPage: false });
+    return `живой текст рос ${String(growths)}+ раз, итоговая длина ${String(last)} знаков`;
+  });
+
+  await step("стоп прерывает ход, в ленте видно событие остановки", async () => {
+    if (!lessonOpened) throw new Error("экран урока не открыт");
+    await startTurn("Теперь большой вопрос: разбери подробно, почему само обратное не собирается. Три абзаца.");
+    const stop = page.getByRole("button", { name: /^стоп$/i });
+    await stop.waitFor({ timeout: 20_000 });
+    await stop.click();
+    const status = page.getByRole("status").filter({ hasText: /говорит/i });
+    await status.waitFor({ state: "hidden", timeout: 15_000 });
+    const note = page.getByText(/ход остановлен/i).first();
+    try {
+      await note.waitFor({ timeout: 10_000 });
+    } catch {
+      const shot = "fail-stop.png";
+      await page.screenshot({ path: path.join(outDir, shot), fullPage: true }).catch(() => undefined);
+      throw new Error(`стоп нажат, но события «ход остановлен» в ленте нет за 10 с (снимок ${shot}${pageErrors.length > 0 ? `; ошибки: ${pageErrors.slice(0, 2).join(" | ")}` : ""})`);
+    }
+    await page.screenshot({ path: path.join(outDir, "stop-event.png"), fullPage: false });
+    return "кнопка «стоп» прервала ход, «ход остановлен» видно в ленте";
+  });
+
+  await step("отказ у кнопки, «повторить ход» повторяет запрос", async () => {
+    // Второй сервер с заведомо мёртвым эндпоинтом: отказ настолько честный, насколько воспроизводимый.
+    const deadPort = await freePort();
+    const deadDb = path.join(mkdtempSync(path.join(tmpdir(), "lth-dead-")), "dead.db");
+    const dead: ChildProcess = spawn(process.execPath, ["packages/server/src/main.ts"], {
+      cwd: root,
+      env: {
+        ...process.env,
+        LTH_PORT: String(deadPort),
+        LTH_DB: deadDb,
+        LTH_TOKEN: apiToken,
+        LLM_BASE_URL: "http://127.0.0.1:9/v1",
+        LLM_MODEL: "отказной-стенд",
+        LLM_API_KEY: "dead-endpoint-key",
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let deadLog = "";
+    const deadUrl = await new Promise<string>((resolve, reject) => {
+      dead.stdout?.setEncoding("utf8");
+      dead.stderr?.setEncoding("utf8");
+      const onData = (chunk: string): void => {
+        deadLog += chunk;
+        const ready = /LTH_READY url=(\S+)/.exec(deadLog);
+        if (ready?.[1]) resolve(ready[1]);
+      };
+      dead.stdout?.on("data", onData);
+      dead.stderr?.on("data", onData);
+      setTimeout(() => reject(new Error(`отказной сервер не поднялся:\n${deadLog}`)), 20_000);
+    });
+    try {
+      const created = await fetch(`${deadUrl}/api/sessions`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${apiToken}`, "content-type": "application/json" },
+        body: JSON.stringify({ title: "Отказной стенд" }),
+      }).then((r) => r.json() as Promise<{ session?: { id: string } }>);
+      if (!created.session) throw new Error(`отказной сервер не создал урок: ${JSON.stringify(created)}`);
+      const deadPage = await context.newPage();
+      await deadPage.goto(deadUrl, { waitUntil: "load" });
+      await deadPage.getByText("Отказной стенд", { exact: true }).first().click({ timeout: 5_000 });
+      await deadPage.getByPlaceholder(/сказать/i).fill("Скажи что-нибудь");
+      await deadPage.getByRole("button", { name: /^сказать$/i }).click();
+      const retry = deadPage.getByRole("button", { name: /повторить ход/i });
+      try {
+        await retry.waitFor({ timeout: 30_000 });
+      } catch {
+        const shot = "fail-refusal.png";
+        await deadPage.screenshot({ path: path.join(outDir, shot), fullPage: true }).catch(() => undefined);
+        throw new Error(`при недоступной модели нет «повторить ход» у кнопки (снимок ${shot})`);
+      }
+      await deadPage.screenshot({ path: path.join(outDir, "refusal-retry.png"), fullPage: false });
+      // Повтор = новый запрос: ошибка гаснет на время хода и возвращается снова.
+      await retry.click();
+      const alert = deadPage.getByRole("alert").filter({ hasText: /не ответил|не отвечает|connect|ECONN/i });
+      await alert.waitFor({ state: "hidden", timeout: 10_000 });
+      await alert.waitFor({ state: "visible", timeout: 30_000 });
+      return "отказ показан у кнопки, клик «повторить ход» переотправил ход и получил отказ снова";
+    } finally {
+      dead.kill("SIGTERM");
+    }
+  });
+
   await context.close();
 } finally {
   await browser.close();
