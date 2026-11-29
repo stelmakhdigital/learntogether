@@ -172,3 +172,12 @@ test("a monologue enters the transcript window capped, cut said out loud", () =>
   assert.ok(teacher.content.length < 1400, `линия не уценена: ${teacher.content.length}`);
   assert.ok(teacher.content.includes("отсечено"), "срез обязан быть назван в самой линии");
 });
+
+test("the voice tells the teacher not to read the verdict detail aloud", () => {
+  const { db, sessionId } = explained();
+  const system = teacherPrompt(db, sessionId).messages[0]!;
+  assert.ok(
+    system.content.includes("дословно ученику не читай"),
+    "страховка выпала из VOICE: деталь вердикта — не текст для чтения вслух",
+  );
+});

@@ -2,7 +2,9 @@ import { graderReason, parseJudgeVerdict, type Verdict } from "@lth/domain";
 import type { Transport, Usage } from "@lth/models";
 
 export type Grade =
-  | { ok: true; verdict: Verdict; usage: Usage | null }
+  // detail is the grader's raw words about the gap: server-side transcript
+  // material only, it may quote the reference and never goes to a wire.
+  | { ok: true; verdict: Verdict; detail: string | null; usage: Usage | null }
   | { ok: false; code: string; hint: string };
 
 /**
@@ -92,7 +94,8 @@ export async function gradeAnswer(
       ? (parsed as { missing: unknown[] }).missing.filter((item): item is string => typeof item === "string")
       : [];
     const reason = verdict.status === "passed" ? "reference_covered" : graderReason(missing, input.reference);
-    return { ok: true, verdict: { status: verdict.status, reason }, usage: reply.usage };
+    const detail = verdict.status === "passed" || missing.length === 0 ? null : missing.join("; ");
+    return { ok: true, verdict: { status: verdict.status, reason }, detail, usage: reply.usage };
   }
 
   return { ok: false, code: last || "judge_shape", hint: "оценщик ответил не в той форме; проверка осталась открытой" };
