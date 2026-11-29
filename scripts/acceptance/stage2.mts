@@ -343,8 +343,13 @@ try {
           );
           if (events.events.some((e) => e.type === "answer" && e.payload.check_id === cardCheckId)) {
             const verdict = events.events.find((e) => e.type === "verdict" && e.payload.check_id === cardCheckId);
+            // Контроль ревью (6): отвеченная карточка — эхо; живой radio-группы
+            // на экране не остаётся ни одной.
+            await page.waitForTimeout(400);
+            const groups = await page.getByRole("radiogroup").count();
+            if (groups !== 0) throw new Error(`после ответа на экране ${groups} живых radiogroup — карточка не стала эхом`);
             return verdict
-              ? `ответ с клавиатуры записан, вердикт: ${String(verdict.payload.status)}`
+              ? `ответ с клавиатуры записан, вердикт: ${String(verdict.payload.status)}, живых radiogroup: 0`
               : "ответ с клавиатуры записан (вердикт ещё не пришёл)";
           }
           await page.waitForTimeout(500);

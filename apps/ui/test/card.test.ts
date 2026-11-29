@@ -131,6 +131,11 @@ test("the verdict line is chosen from the code; an unknown code shows as it came
     { kind: "key", key: "card.reason.no_answer" },
   );
   assert.deepEqual(
+    verdictReason({ status: "not_yet", reason: "reference_item", reason_code: "reference_item" }),
+    { kind: "key", key: "card.reason.reference-item" },
+    "эхо эталона вырезано — экран говорит нейтральное своими словами",
+  );
+  assert.deepEqual(
     verdictReason({ status: "not_yet", reason: "нет опоры", reason_code: "judge_note", reason_data: { text: "нет опоры" } }),
     { kind: "raw", text: "нет опоры" },
   );

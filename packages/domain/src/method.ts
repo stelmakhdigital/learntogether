@@ -144,7 +144,50 @@ export type Verdict = { status: "passed" | "not_yet"; reason: string };
  */
 export type VerdictWire = Verdict & { reason_code: string; reason_data?: { text?: string } };
 
-const VERDICT_CODES = new Set(["matched", "reference_covered", "unknown_admitted", "learner_unknown", "no_answer"]);
+const VERDICT_CODES = new Set(["matched", "reference_covered", "unknown_admitted", "learner_unknown", "no_answer", "reference_item"]);
+
+/** Comparison key: case, ё, punctuation and repeated spaces are levelled. */
+export function wordsKey(text: string): string {
+  return text.toLowerCase().replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
+
+/** How long the grader's own sentence may be on the wire. */
+export const JUDGE_NOTE_LIMIT = 300;
+
+/** Ceilings for the text a model writes into the base (stem, options, reference,
+ * goal, plan): a long one inflates the fact block beyond any transcript trim. */
+export const MODEL_FIELD_LIMITS = {
+  stem: 800,
+  option: 200,
+  reference: 1500,
+  aim: 500,
+  readyWhen: 500,
+  title: 200,
+  why: 500,
+} as const;
+
+/**
+ * B1: the grader is handed the reference to compare against, and models quote
+ * it back — a missing-item that sits (word-wise) inside the reference would
+ * carry the key onto the learner's card through the judge's own words. The
+ * server cuts those items. A real gap — the learner's own omission, told in
+ * other words — is not a substring of the reference and survives untouched.
+ * When nothing survives, the reason is the neutral code `reference_item`: the
+ * card still says what happened without quoting what the answer should have
+ * been. Long notes are cut at JUDGE_NOTE_LIMIT.
+ */
+export function graderReason(missing: readonly string[], reference: string): string {
+  const ref = wordsKey(reference);
+  const kept = missing
+    .map((item) => item.trim())
+    .filter((item) => {
+      const key = wordsKey(item);
+      return key !== "" && (ref === "" || !(ref.includes(key) || key.includes(ref)));
+    });
+  if (kept.length === 0) return "reference_item";
+  const joined = kept.join("; ");
+  return joined.length <= JUDGE_NOTE_LIMIT ? joined : `${joined.slice(0, JUDGE_NOTE_LIMIT - 1)}…`;
+}
 
 export function verdictWire(verdict: Verdict): VerdictWire {
   // The mismatched reason carries the STORED position, which the learner has

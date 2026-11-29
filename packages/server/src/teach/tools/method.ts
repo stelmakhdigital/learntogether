@@ -1,9 +1,9 @@
 // Tools of the method: the phase the lesson stands in, the goal, the plan,
 // and the record of what the learner's answers actually showed.
-import { PHASES } from "@lth/domain";
+import { MODEL_FIELD_LIMITS, PHASES } from "@lth/domain";
 import { addPlanNode, recordObservations, setGoal, transitionPhase, type ObservationInput } from "@lth/data";
 import { optionalText, requiredChoice, requiredObjects, requiredText } from "../args.ts";
-import { object, STRING, withNow, type ToolSpec } from "./shared.ts";
+import { capField, object, STRING, withNow, type ToolSpec } from "./shared.ts";
 
 export const methodTools: readonly ToolSpec[] = [
   {
@@ -30,8 +30,8 @@ export const methodTools: readonly ToolSpec[] = [
         db,
         withNow({
           sessionId: ctx.sessionId,
-          aim: requiredText(ctx.args, "aim"),
-          readyWhen: requiredText(ctx.args, "readyWhen"),
+          aim: capField(requiredText(ctx.args, "aim"), MODEL_FIELD_LIMITS.aim),
+          readyWhen: capField(requiredText(ctx.args, "readyWhen"), MODEL_FIELD_LIMITS.readyWhen),
         }, ctx.now),
       );
       return { goal_id: goal.id, aim: goal.aim, ready_when: goal.ready_when };
@@ -48,9 +48,9 @@ export const methodTools: readonly ToolSpec[] = [
         db,
         withNow({
           sessionId: ctx.sessionId,
-          title: requiredText(ctx.args, "title"),
-          why: requiredText(ctx.args, "why"),
-          readyWhen: requiredText(ctx.args, "readyWhen"),
+          title: capField(requiredText(ctx.args, "title"), MODEL_FIELD_LIMITS.title),
+          why: capField(requiredText(ctx.args, "why"), MODEL_FIELD_LIMITS.why),
+          readyWhen: capField(requiredText(ctx.args, "readyWhen"), MODEL_FIELD_LIMITS.readyWhen),
           ...(parentId !== undefined ? { parentId } : {}),
         }, ctx.now),
       );

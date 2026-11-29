@@ -1,4 +1,4 @@
-import { parseJudgeVerdict, type Verdict } from "@lth/domain";
+import { graderReason, parseJudgeVerdict, type Verdict } from "@lth/domain";
 import type { Transport, Usage } from "@lth/models";
 
 export type Grade =
@@ -85,8 +85,13 @@ export async function gradeAnswer(
       continue;
     }
     // The grader can only say what is missing; "nothing is missing" is the whole
-    // of its justification, so the reason names the mechanism instead of inventing words.
-    const reason = verdict.status === "passed" ? "reference_covered" : verdict.reason;
+    // of its justification, so the reason names the mechanism instead of inventing
+    // words. The grader's words are the one channel through which the reference
+    // could walk onto the card — graderReason cuts that channel (B1).
+    const missing = Array.isArray((parsed as { missing?: unknown }).missing)
+      ? (parsed as { missing: unknown[] }).missing.filter((item): item is string => typeof item === "string")
+      : [];
+    const reason = verdict.status === "passed" ? "reference_covered" : graderReason(missing, input.reference);
     return { ok: true, verdict: { status: verdict.status, reason }, usage: reply.usage };
   }
 

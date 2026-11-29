@@ -114,62 +114,64 @@ export function registerApiRoutes(app: FastifyInstance, deps: ApiDeps): void {
           return reply.code(409).send({ error: "ход учителя уже идёт: дождись его конца", code: "turn_in_progress" });
         }
         inFlightTurns.add(id);
-        if (!prefersStream(String(req.headers.accept ?? ""))) {
-          try {
-            return { turn: await teacherTurn(deps.db, { sessionId: id, transport: deps.transport() }) };
-          } catch (error) {
-            return reply.code(502).send({ error: `учитель не ответил: ${reason(error)}`, code: "teacher_failed" });
-          } finally {
-            inFlightTurns.delete(id);
-          }
-        }
-
-        // SSE: deltas and tool outcomes as they happen. Closing the connection
-        // is a stop: the model call is aborted and the lesson events record
-        // what was heard (docs/tool-contracts). The answer ending normally also
-        // closes the socket — by then the turn is already recorded, so nothing
-        // is lost either way.
-        // The watcher is the response socket: when the learner's client goes
-        // away, it closes — req.raw "close" only marks the body having been
-        // read and would say nothing about the client leaving mid-turn.
-        const controller = new AbortController();
-        reply.hijack();
-        const raw = reply.raw;
-        raw.on("close", () => controller.abort());
-        raw.writeHead(200, {
-          "content-type": "text/event-stream; charset=utf-8",
-          "cache-control": "no-cache, no-transform",
-          connection: "keep-alive",
-          "x-accel-buffering": "no",
-        });
-        const send = (event: string, data: unknown): void => {
-          if (raw.writableEnded || !raw.writable) return;
-          raw.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
-        };
+        // One try around every path after the add: if hijack or writeHead throws,
+        // the lock still comes off — a lesson cannot be bricked by one bad socket.
         try {
-          const turn = await teacherTurn(deps.db, {
-            sessionId: id,
-            transport: deps.transport(),
-            signal: controller.signal,
-            onEvent: (event) => {
-              if (event.kind === "delta") send("delta", { text: event.text });
-              if (event.kind === "tool") send("tool", { name: event.name, ok: event.ok, code: event.code });
-            },
+          if (!prefersStream(String(req.headers.accept ?? ""))) {
+            try {
+              return { turn: await teacherTurn(deps.db, { sessionId: id, transport: deps.transport() }) };
+            } catch (error) {
+              return reply.code(502).send({ error: `учитель не ответил: ${reason(error)}`, code: "teacher_failed" });
+            }
+          }
+
+          // SSE: deltas and tool outcomes as they happen. Closing the connection
+          // is a stop: the model call is aborted and the lesson events record
+          // what was heard (docs/tool-contracts). The answer ending normally also
+          // closes the socket — by then the turn is already recorded, so nothing
+          // is lost either way.
+          // The watcher is the response socket: when the learner's client goes
+          // away, it closes — req.raw "close" only marks the body having been
+          // read and would say nothing about the client leaving mid-turn.
+          const controller = new AbortController();
+          reply.hijack();
+          const raw = reply.raw;
+          raw.on("close", () => controller.abort());
+          raw.writeHead(200, {
+            "content-type": "text/event-stream; charset=utf-8",
+            "cache-control": "no-cache, no-transform",
+            connection: "keep-alive",
+            "x-accel-buffering": "no",
           });
-          send("done", {
-            text: turn.text,
-            calls: turn.calls,
-            usage: turn.usage,
-            stopped: turn.stopped,
-            limit: turn.limit,
-            noise: turn.noise,
-          });
-        } catch (error) {
-          send("error", { error: `учитель не ответил: ${reason(error)}`, code: "teacher_failed" });
+          const send = (event: string, data: unknown): void => {
+            if (raw.writableEnded || !raw.writable) return;
+            raw.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+          };
+          try {
+            const turn = await teacherTurn(deps.db, {
+              sessionId: id,
+              transport: deps.transport(),
+              signal: controller.signal,
+              onEvent: (event) => {
+                if (event.kind === "delta") send("delta", { text: event.text });
+                if (event.kind === "tool") send("tool", { name: event.name, ok: event.ok, code: event.code });
+              },
+            });
+            send("done", {
+              text: turn.text,
+              calls: turn.calls,
+              usage: turn.usage,
+              stopped: turn.stopped,
+              limit: turn.limit,
+              noise: turn.noise,
+            });
+          } catch (error) {
+            send("error", { error: `учитель не ответил: ${reason(error)}`, code: "teacher_failed" });
+          }
+          raw.end();
         } finally {
           inFlightTurns.delete(id);
         }
-        raw.end();
       });
 
       // The learner's answer. There is no route by which a model answers for them.

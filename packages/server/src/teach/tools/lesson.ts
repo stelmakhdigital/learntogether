@@ -1,8 +1,9 @@
 // Tools of the lesson floor: open a step, put a check in front of the
 // learner, accept the step once the check has passed.
 import { acceptStep, openCheck, openStep } from "@lth/data";
+import { MODEL_FIELD_LIMITS } from "@lth/domain";
 import { requiredChoice, requiredIndex, requiredList, requiredText } from "../args.ts";
-import { object, stepOrCurrent, STRING, withNow, type ToolSpec } from "./shared.ts";
+import { capField, object, stepOrCurrent, STRING, withNow, type ToolSpec } from "./shared.ts";
 
 export const lessonTools: readonly ToolSpec[] = [
   {
@@ -38,7 +39,8 @@ export const lessonTools: readonly ToolSpec[] = [
     run: (db, ctx) => {
       const step = stepOrCurrent(db, ctx.sessionId, ctx.args);
       const kind = requiredChoice(ctx.args, "kind", ["choice", "explain"] as const);
-      const stem = requiredText(ctx.args, "stem");
+      // Model-written text hits the base under length ceilings (MODEL_FIELD_LIMITS).
+      const stem = capField(requiredText(ctx.args, "stem"), MODEL_FIELD_LIMITS.stem);
       const shared = withNow({ sessionId: ctx.sessionId, stepId: step.id, stem }, ctx.now);
 
       // The key is a position in the model's own list, so it is validated
@@ -46,11 +48,15 @@ export const lessonTools: readonly ToolSpec[] = [
       const opened =
         kind === "choice"
           ? (() => {
-              const options = requiredList(ctx.args, "options");
+              const options = requiredList(ctx.args, "options").map((one) => capField(one, MODEL_FIELD_LIMITS.option));
               const correct = requiredIndex(ctx.args, "correct", options.length);
               return openCheck(db, { ...shared, kind, options, correct });
             })()
-          : openCheck(db, { ...shared, kind, reference: requiredText(ctx.args, "reference") });
+          : openCheck(db, {
+              ...shared,
+              kind,
+              reference: capField(requiredText(ctx.args, "reference"), MODEL_FIELD_LIMITS.reference),
+            });
 
       return {
         check_id: opened.check.id,

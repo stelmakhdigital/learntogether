@@ -40,6 +40,16 @@ export function withNow<T extends object>(input: T, now?: Clock): T & { now?: Cl
 /** How many nodes one reading of the graph returns. Fixed here, tested below. */
 export const GRAPH_LOOKUP_LIMIT = 200;
 
+/**
+ * Length ceilings for the text a model writes into the base. Without them a
+ * verbose model inflated the fact block past any transcript trimming (Sentry
+ * probe: 10 188 characters in one lesson's facts), and the turn budget again
+ * decided everything. A cut field keeps the head and says «…».
+ */
+export function capField(text: string, cap: number): string {
+  return text.length <= cap ? text : `${text.slice(0, cap)}…`;
+}
+
 /** The newest accepted step: what a claim is usually born from. */
 export function lastAcceptedStep(db: Db, sessionId: string): Step | null {
   return steps(db, sessionId).filter((step) => step.status === "accepted").at(-1) ?? null;
