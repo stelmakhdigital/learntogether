@@ -168,7 +168,10 @@ export function LessonScreen({
   const openCheck = openCheckId(rows) !== null;
   // The last word was the server's limit note: the teacher stopped mid-turn and
   // the next /turn continues from the transcript as it stands (docs/tool-contracts).
-  const limitStopped = events.status === "ready" && !speaking && rows.at(-1)?.type === "limit_hit";
+  // A refused turn already owns the composer with its retry button — two
+  // buttons of one meaning would ask the learner to choose a synonym.
+  const limitStopped =
+    events.status === "ready" && !speaking && turnError === null && rows.at(-1)?.type === "limit_hit";
   const view = visibleEvents(rows, pages);
   const { cards, absorbedEventIds } = buildChecks(rows);
 
@@ -219,7 +222,16 @@ export function LessonScreen({
           {limitStopped && (
             <p className="limit-continue" role="status">
               <span>{t("turn.limit.hint")}</span>{" "}
-              <button type="button" className="ghost" onClick={() => void startTurn()}>
+              <button
+                type="button"
+                className="ghost"
+                onClick={() => {
+                  // FAIL-1: the paragraph unmounts the moment the turn starts;
+                  // place the focus where it survives — on the composer button.
+                  document.getElementById("say-submit")?.focus();
+                  void startTurn();
+                }}
+              >
                 {t("turn.limit.continue")}
               </button>
             </p>
@@ -551,6 +563,7 @@ function Composer({
             say→stop→say cycle. An empty draft is refused inside the handler
             (a disabled button would drop focus to the body mid-turn). */}
         <button
+          id="say-submit"
           type={speaking ? "button" : "submit"}
           className={speaking ? "ghost" : undefined}
           onClick={speaking ? onStop : undefined}
