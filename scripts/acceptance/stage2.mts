@@ -125,10 +125,10 @@ async function audit(page: Page): Promise<string> {
 function selectedRadio(page: Page): Promise<number | null> {
   return page.evaluate(() => {
     const group = document.querySelector('[role="radiogroup"]');
-    if (!group) return -2;
+    if (!group) return null;
     const radios = [...group.querySelectorAll<HTMLElement>('[role="radio"], input[type="radio"]')];
     const index = radios.findIndex((r) => r.getAttribute("aria-checked") === "true" || (r instanceof HTMLInputElement && r.checked));
-    return index;
+    return index >= 0 ? index : null;
   });
 }
 
