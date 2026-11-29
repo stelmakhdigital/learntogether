@@ -9,7 +9,7 @@
 // нигде не печатается. Отчёт и снимки — в /tmp/lth-acceptance (LTH_ACCEPT_OUT).
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import fs, { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -552,6 +552,9 @@ try {
         LLM_API_KEY: "dead-endpoint-key",
       },
       stdio: ["ignore", "pipe", "pipe"],
+    // Логи сервера — в отчёт: когда он падает посреди прогона, причину надо
+    // видеть в логах, а не гадать по ERR_CONNECTION_REFUSED.
+    ...(process.env.LTH_SERVER_LOG ? { stderr: fs.createWriteStream(process.env.LTH_SERVER_LOG, { flags: "a" }) } : {}),
     });
     let deadLog = "";
     const deadUrl = await new Promise<string>((resolve, reject) => {
