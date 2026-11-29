@@ -191,11 +191,27 @@ export function teacherPrompt(db: Db, sessionId: string, options: { cap?: number
   const total = lastEventSeq(db, sessionId);
   const rows = listEvents(db, sessionId, { afterSeq: Math.max(0, total - cap) });
 
-  const messages: Message[] = [{ role: "system", content: [VOICE, "", "Ход урока:", ...lessonFacts(db, sessionId)].join("\n") }];
-  for (const row of rows) {
-    const message = spoken(row);
-    if (message !== null) messages.push(message);
+  const system = { role: "system" as const, content: [VOICE, "", "Ход урока:", ...lessonFacts(db, sessionId)].join("\n") };
+  const spokenRows = rows
+    .map((row) => ({ seq: row.seq, message: spoken(row) }))
+    .filter((row) => row.message !== null);
+
+  // The per-turn budget applies to what is actually sent. If the tail does not
+  // fit, the oldest transcript lines drop — the alternative is worse: the turn
+  // limit refuses every tool call while the transcript only grows, and the
+  // teacher loses the power to act for the rest of the lesson (seen live at
+  // ~8.2k with a reasoning model's monologues). Facts re-read from the base,
+  // so dropping old lines costs no truth; the newest exchanges stay.
+  // shortcut: chars/3 is a standing estimate (ru+en mix ≈ 3–4 chars/token),
+  // not a tokenizer; if the endpoint still overflows, trim by measured usage.
+  const budgetChars = TURN_LIMITS.contextTokens * 3;
+  let chars = system.content.length;
+  for (const row of spokenRows) chars += row.message!.content.length;
+  while (chars > budgetChars && spokenRows.length > 2) {
+    chars -= spokenRows.shift()!.message!.content.length;
   }
+
+  const messages: Message[] = [system, ...spokenRows.map((row) => row.message!)];
   // Chat templates of these models refuse a request that does not end with the
   // learner ("No user query found in messages"), and they are right in spirit:
   // the teacher is answering somebody. What we say is what the base holds — the
@@ -211,5 +227,5 @@ export function teacherPrompt(db: Db, sessionId: string, options: { cap?: number
           : "Ученик на последний вопрос ещё не ответил.",
     });
   }
-  return { messages, events: { shown: rows.length, total, cap } };
+  return { messages, events: { shown: spokenRows.length, total, cap } };
 }
