@@ -37,6 +37,7 @@ export function RadioGroup({
   onSelect,
   disabled,
   tone,
+  scale,
   renderItem,
 }: {
   label: string;
@@ -46,6 +47,8 @@ export function RadioGroup({
   disabled: boolean;
   /** Visual tone of the selected item; «wrong» answers read warning, not accent. */
   tone: "accent" | "warning";
+  /** Confidence is a scale: one outline, six equal segments, one line (design wave 2). */
+  scale?: boolean;
   renderItem?: (value: string | number) => React.ReactNode;
 }) {
   const groupRef = useRef<HTMLDivElement | null>(null);
@@ -99,7 +102,7 @@ export function RadioGroup({
       role="radiogroup"
       aria-label={label}
       aria-disabled={disabled || undefined}
-      className="radio-group"
+      className={scale ? "radio-group scale" : "radio-group"}
       tabIndex={-1}
       onKeyDown={onKeyDown}
     >
@@ -310,6 +313,7 @@ export function CheckCardView({
       <RadioGroup
         label={t("card.confidence")}
         values={CONFIDENCE_STOPS}
+        scale
         selected={confidenceIndex}
         onSelect={(index) => {
           if (index !== null) setConfidence(CONFIDENCE_STOPS[index] ?? DEFAULT_CONFIDENCE);

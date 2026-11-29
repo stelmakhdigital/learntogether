@@ -415,6 +415,51 @@ button.ghost:hover {
   cursor: default;
 }
 
+/*
+ * Confidence is a scale, not a column: six equal segments under one outline.
+ * The chosen stop is marked by an accent inset underline (where the arrow is),
+ * not a fill (which would shout «press me»). Contract unchanged — same
+ * radiogroup, same controller, same ≥44px; only the layout differs.
+ */
+.radio-group.scale {
+  flex-direction: row;
+  gap: 0;
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+
+.radio-group.scale .radio-item.stop {
+  flex: 1 1 0;
+  min-width: 44px;
+  max-width: none;
+  justify-content: center;
+  padding: 8px 4px;
+  border: none;
+  border-left: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.radio-group.scale .radio-item.stop:first-child {
+  border-left: none;
+}
+
+.radio-group.scale .radio-item.stop.selected.accent {
+  color: var(--accent);
+  box-shadow: inset 0 -3px 0 var(--accent);
+}
+
+.radio-group.scale .radio-item.stop.selected.warning {
+  color: var(--warning);
+  box-shadow: inset 0 -3px 0 var(--warning);
+}
+
+/* Focus must not be clipped by the shared outline, so it sits inside. */
+.radio-group.scale .radio-item.stop:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
 .radio-item.selected.accent {
   border-color: var(--accent);
   box-shadow: inset 0 0 0 1px var(--accent);

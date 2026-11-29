@@ -196,9 +196,25 @@ await page.keyboard.press("Enter");
 if ((await selectedIndexOf()) !== back) throw new Error("Enter после возврата не выбрал");
 ok(`возврат в группу: выбран вариант ${back + 1}`);
 
-const stopped = await page.getByRole("radiogroup", { name: "уверенность" }).first().locator('[role="radio"]').allTextContents();
+const confidence = page.getByRole("radiogroup", { name: "уверенность" }).first();
+const stopped = await confidence.locator('[role="radio"]').allTextContents();
 if (stopped.join(",") !== "0,30,50,70,90,100") throw new Error(`ступени уверенности съехали: ${stopped}`);
 ok("уверенность — ступени 0/30/50/70/90/100, не слайдер");
+
+// Segment scale (design wave 2): the six stops stay on one line and keep a
+// 44px press target even at 375px — the narrow case Frame flagged as the risk.
+await page.setViewportSize({ width: 375, height: 812 });
+const boxes = await confidence.locator('[role="radio"]').evaluateAll((nodes) =>
+  nodes.map((n) => {
+    const r = n.getBoundingClientRect();
+    return { top: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) };
+  }),
+);
+if (!boxes.every((b) => b.top === boxes[0]!.top)) throw new Error("шкала уверенности перенеслась в несколько рядов на 375px");
+if (!boxes.every((b) => b.width >= 44 && b.height >= 44)) throw new Error(`сегмент меньше 44px: ${JSON.stringify(boxes)}`);
+await confidence.screenshot({ path: join(out, "14-confidence-scale-375.png") });
+ok(`шкала — одна строка из ${boxes.length} сегментов ≥44px на 375px`);
+await page.setViewportSize({ width: 1280, height: 900 });
 
 await page.addScriptTag({ path: createRequire(import.meta.url).resolve("axe-core/axe.min.js") });
 const audit = await page.evaluate(async () =>
