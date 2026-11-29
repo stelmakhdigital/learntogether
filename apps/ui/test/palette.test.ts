@@ -76,10 +76,22 @@ test("both palettes clear 4.5:1 against both surfaces of their theme", () => {
   }
 });
 
-test("light theme stays separable under deuteranopia (g1/g6 and g4/g5 ≥ 40)", () => {
-  const pairs: [string, string][] = [["--g1", "--g6"], ["--g4", "--g5"]];
-  for (const [a, b] of pairs) {
-    const d = deltaRgb(token(lightBlock, a), token(lightBlock, b));
-    assert.ok(d >= 40, `${a}/${b} под дейтеранопией: ΔRGB ${d.toFixed(1)} < 40`);
+// Планка — все 15 пар обеих тем, не выборка: на ней смотрят карту людьми,
+// и «две удобные пары» не дают права на слипшиеся остальные тринадцать.
+test("both themes stay separable under deuteranopia (every pair ≥ 40)", () => {
+  for (const [label, block] of [["тёмная", darkBlock], ["светлая", lightBlock]] as const) {
+    let worst = Infinity;
+    let worstPair = "";
+    for (let i = 0; i < NAMES.length; i += 1) {
+      for (let j = i + 1; j < NAMES.length; j += 1) {
+        const d = deltaRgb(token(block, NAMES[i]!), token(block, NAMES[j]!));
+        if (d < worst) {
+          worst = d;
+          worstPair = `${NAMES[i]}/${NAMES[j]}`;
+        }
+        assert.ok(d >= 40, `${label}: ${NAMES[i]}/${NAMES[j]} под дейтеранопией ΔRGB ${d.toFixed(1)} < 40`);
+      }
+    }
+    assert.ok(worst >= 40, `${label}: худшая пара ${worstPair}`);
   }
 });

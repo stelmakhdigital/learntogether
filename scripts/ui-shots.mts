@@ -5,7 +5,7 @@
 //
 //   pnpm build:ui && node scripts/ui-shots.mts   # writes /tmp/lth-shots
 import { createRequire } from "node:module";
-import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
@@ -525,25 +525,35 @@ ok("карта: ни одного расставленного узла — че
 // Уроки для цвета: шесть свежих (крашеные), «Давний» — вне палитры.
 const sesForMap = createSession(db, { title: "Рычаги и блоки", now: () => new Date(Date.now() + 600_000) }).id;
 const sesElder = createSession(db, { title: "Давний урок", now: () => new Date("2020-01-01T00:00:00Z") }).id;
-for (let i = 0; i < 6; i += 1) createSession(db, { title: `Заполнение ${i}`, now: () => new Date(Date.now() + i * 60_000) });
+// Заголовки уроков — свободный текст без лимита: два длинных проверяют, что
+// легенда их держит, а не растягивается на полэкрана.
+const longTitle = "Урок про рычаги блоки и свободный заголовок, который сочиняют прямо в форме, вот он длинный";
+for (let i = 0; i < 6; i += 1) createSession(db, { title: i === 0 ? longTitle : i === 1 ? longTitle + " и ещё длиннее, чтобы наверняка заело строку в легенде мобильного" : `Заполнение ${i}`, now: () => new Date(Date.now() + i * 60_000) });
 // 200 синтетических узлов + опора + одно открытое сомнение + узел под вопросом.
 const firstSes = sesForMap;
-const insClaim = db.prepare(`insert into claim (id, session_id, text, is_root, status, created_at) values (?, ?, ?, 0, ?, '2026-12-01T00:00:00Z')`);
+// Ранг урока считается тем же выражением, что и миграция: фикстура честная,
+// без ручного применения 007 к живой базе кадров.
+const rankOf = (id: string) => (db.prepare(
+  `select count(*) + 1 as r from session s2
+     where s2.created_at < (select created_at from session where id = ?)
+        or (s2.created_at = (select created_at from session where id = ?) and s2.id < ?)`,
+).get(id, id, id) as { r: number }).r;
+const insClaim = db.prepare(`insert into claim (id, session_id, text, is_root, status, "group", created_at) values (?, ?, ?, 0, ?, ?, '2026-12-01T00:00:00Z')`);
 const insEdge = db.prepare("insert into claim_support (claim_id, depends_on_claim_id) values (?, ?)");
 const firstHeld = (db.prepare("select id from claim limit 1").get() as { id: string }).id;
 db.exec("begin");
-insClaim.run("cl_shot_q", sesForMap, "узел под вопросом", "question");
+insClaim.run("cl_shot_q", sesForMap, "узел под вопросом", "question", rankOf(sesForMap));
 insEdge.run("cl_shot_q", firstHeld);
-insClaim.run("cl_shot_doubt", sesForMap, "энтропия сомнительная", "ok");
+insClaim.run("cl_shot_doubt", sesForMap, "энтропия сомнительная", "ok", rankOf(sesForMap));
 db.prepare(`insert into contradiction (id, session_id, claim_id, against_claim_id, evidence, opened_at)
   values ('cr_shot', ?, 'cl_shot_doubt', ?, 'в ответах: ученик спутал множество и состояние', '2026-12-01T00:00:00Z')`).run(sesForMap, firstHeld);
 for (let i = 0; i < 200; i += 1) {
-  insClaim.run(`cl_syn${i}`, firstSes, `узел синтетики ${i} про энтропию`, "ok");
+  insClaim.run(`cl_syn${i}`, firstSes, `узел синтетики ${i} про энтропию`, "ok", rankOf(firstSes));
   insEdge.run(`cl_syn${i}`, i % 8 === 0 ? firstHeld : `cl_syn${Math.max(0, Math.floor(i / 2))}`);
 }
-for (let i = 0; i < 12; i += 1) insClaim.run(`cl_elder${i}`, sesElder, `узел давнего ${i}`, "ok");
+const elderRank = rankOf(sesElder);
+for (let i = 0; i < 12; i += 1) insClaim.run(`cl_elder${i}`, sesElder, `узел давнего ${i}`, "ok", elderRank);
 db.exec("commit");
-db.exec(readFileSync(join(root, "packages/data/migrations/007_group_is_the_lesson.sql"), "utf8"));
 const laid = layoutGraph(db);
 if (laid.placed < 202) throw new Error(`раскладка расставила ${laid.placed} — мало`);
 
@@ -746,6 +756,32 @@ await page.waitForTimeout(700);
 const phoneZoom = await page.textContent(".census");
 const zoomValue = Number(/зум ([\d.]+)×/.exec(phoneZoom ?? "")?.[1] ?? "1");
 if (zoomValue < 0.55) throw new Error(`на 375 зум ${zoomValue} — птичий полёт запрещён`);
+// Легенда на 375: свёрнута, HUD под пальцем жив, раскрытая не накрывает канву.
+const legendBox = await page.locator("details.legend").boundingBox();
+const canvasBox = await page.locator(".map-canvas").boundingBox();
+if (legendBox === null || canvasBox === null) throw new Error("легенды или канвы нет на 375");
+if (legendBox.height > 60) throw new Error(`легенда на 375 не свёрнута: ${legendBox.height}px`);
+const hudHit = await page.evaluate(() => {
+  const fit = document.querySelector(".hud button[aria-label='показать весь граф']");
+  if (!fit) return "кнопки ⤢ нет";
+  const r = fit.getBoundingClientRect();
+  const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+  return fit.contains(top) || top === fit ? "ok" : `над ⤢ лежит ${top?.nodeName}.${top instanceof Element ? top.className : ""}`;
+});
+if (hudHit !== "ok") throw new Error(`легенда глотает HUD: ${hudHit}`);
+await page.locator("details.legend summary").click();
+await page.waitForTimeout(250);
+const openBox = await page.locator("details.legend").boundingBox();
+if (openBox === null || openBox.height > canvasBox.height * 0.45) throw new Error(`раскрытая легенда съедает канву: ${openBox?.height}px`);
+const elided = await page.evaluate(() => {
+  const rows = [...document.querySelectorAll(".legend-rows > span")];
+  return rows.some((r) => r.scrollWidth > r.clientWidth);
+});
+if (!elided) throw new Error("длинный заголовок урока не резан — легенда распухнет без многоточия");
+await shot("26-graph-375-legend.png");
+await page.locator("details.legend summary").click();
+ok("375: легенда свёрнута, ⤢ кликабелен, раскрытая — ≤45% канвы, заголовки резаны");
+
 await page.locator("g.node").first().focus();
 await page.keyboard.press("Enter");
 await page.locator(".node-view h2").waitFor();
