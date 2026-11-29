@@ -108,9 +108,12 @@ function requestBody(request: ChatRequest, config: ModelConfig, stream: boolean)
     ...(request.temperature === undefined ? {} : { temperature: request.temperature }),
     ...(request.maxTokens === undefined ? {} : { max_tokens: request.maxTokens }),
     // vLLM extension: per-request chat template flags. The baseline endpoint
-    // is vLLM (README); strict proxies that 400 on the field keep their
-    // thinking-on answers, which the reasoning fallback above still reads.
-    ...(request.noThinking === true ? { chat_template_kwargs: { enable_thinking: false } } : {}),
+    // is vLLM (README); strict proxies that 400 on the field answer with
+    // thinking on, and the reasoning fallback above still reads the text.
+    // LLM_KEEP_THINKING=1 drops the field entirely for such proxies.
+    ...(request.noThinking === true && config.keepThinking !== true
+      ? { chat_template_kwargs: { enable_thinking: false } }
+      : {}),
   });
 }
 

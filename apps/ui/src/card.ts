@@ -146,6 +146,9 @@ export function verdictReason(
       return { kind: "key", key: "card.reason.mismatched" };
     case "unknown_admitted":
       return { kind: "key", key: "card.reason.unknown" };
+    case "reference_item":
+      // The grader only echoed the reference; the words here are the screen's.
+      return { kind: "key", key: "card.reason.reference-item" };
     case "no_answer":
       return { kind: "key", key: "card.reason.no_answer" };
     case "judge_note":

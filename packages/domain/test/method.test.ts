@@ -13,6 +13,8 @@ import {
   checkGoal,
   checkPlanNode,
   checkStepAccept,
+  graderReason,
+  JUDGE_NOTE_LIMIT,
   limitHit,
   nextPhase,
   optionOrder,
@@ -178,6 +180,26 @@ test("M-06 the grader's shape is checked, a not_yet without a reason is refused"
   assert.equal(denial(parseJudgeVerdict({ status: "может быть" })), "judge_shape");
   assert.equal(denial(parseJudgeVerdict(null)), "judge_shape");
   assert.equal(denial(parseJudgeVerdict("passed")), "judge_shape");
+});
+
+test("B1: the grader quoting the reference is cut; the learner's real gap survives", () => {
+  const reference = "Энтропия замкнутой системы не убывает: обратимо dS=0, необратимо dS>0";
+  // Дословное эхо эталона (с другой регистровой гранью) — вырезается целиком.
+  assert.equal(graderReason(["ЭНТРОПИЯ замкнутой системы не убывает"], reference), "reference_item");
+  // Настоящий пропуск ученика — своими словами, в эталон не входит — живёт.
+  assert.equal(
+    graderReason(["не сказано, что система должна быть замкнутой"], reference),
+    "не сказано, что система должна быть замкнутой",
+  );
+  // Смешанный список: эхо выпадает, настоящий пропуск остаётся один.
+  assert.equal(
+    graderReason(["обратимо dS=0, необратимо dS>0", "нет слова «неубывает»"], reference),
+    "нет слова «неубывает»",
+  );
+  // Длинная записка оценщика режется по границе, а не идёт на экран целиком.
+  const long = graderReason(["пропуск ".repeat(80)], reference);
+  assert.ok(long.length <= JUDGE_NOTE_LIMIT, `записка не влезла в бюджет: ${long.length}`);
+  assert.ok(long.endsWith("…"), "срез обозначен");
 });
 
 test("M-10 calibration is Brier over answered checks and stays hidden until it means something", () => {

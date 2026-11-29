@@ -32,6 +32,9 @@ export {
   checkGoal,
   checkPlanNode,
   checkStepAccept,
+  graderReason,
+  MODEL_FIELD_LIMITS,
+  JUDGE_NOTE_LIMIT,
   limitHit,
   nextPhase,
   optionOrder,
@@ -50,4 +53,5 @@ export {
   type Verdict,
   type VerdictWire,
   verdictWire,
+  wordsKey,
 } from "./method.ts";

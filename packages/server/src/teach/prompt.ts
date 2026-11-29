@@ -81,9 +81,16 @@ function spoken(row: EventRow): Message | null {
   }
   if (row.type === "verdict") {
     // M-06: the voice may praise only after an answer, and praise without the
-    // verdict would be a wish, not knowledge. The server's call is transcript.
+    // verdict would be a wish, not knowledge. The server's call is transcript —
+    // under its code, not its raw internals: «mismatched:1» names the STORED
+    // position, which even the teacher cannot map to the shown one (review 7).
     const data = payload(row);
-    return { role: "user", content: `Сервер: проверка ${String(data.check_id)} → ${String(data.status)}, ${String(data.reason)}` };
+    const code = String(data.reason_code ?? data.reason ?? "");
+    const note = (data.reason_data as { text?: string } | undefined)?.text;
+    return {
+      role: "user",
+      content: `Сервер: проверка ${String(data.check_id)} → ${String(data.status)}, ${code}${note ? `: ${note}` : ""}`,
+    };
   }
   if (row.type === "turn_stopped") {
     // The learner stopped the previous turn; the teacher must know which of its
@@ -216,9 +223,10 @@ export function teacherPrompt(db: Db, sessionId: string, options: { cap?: number
   // teacher loses the power to act for the rest of the lesson (seen live at
   // ~8.2k with a reasoning model's monologues). Facts re-read from the base,
   // so dropping old lines costs no truth; the newest exchanges stay.
-  // shortcut: chars/2 is a pessimistic estimate — Cyrillic tokenises near
-  // 2 chars/token, and overestimating the token count is what keeps the
-  // measured usage under the limit; a tokenizer would be the next step.
+  // shortcut: chars/2 is a deliberate pessimistic floor — Sentry measured this
+  // endpoint at 3.81 chars/token, so the window runs about half the turn
+  // budget and the measured usage stays under the limit with room to spare;
+  // a real tokenizer would be the honest upgrade if a leaner model overfits.
   const budgetChars = TURN_LIMITS.contextTokens * 2;
   let chars = system.content.length;
   for (const row of spokenRows) chars += row.message!.content.length;

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { optionOrder, type Clock } from "@lth/domain";
+import { MODEL_FIELD_LIMITS, optionOrder, type Clock } from "@lth/domain";
 import {
   createSession,
   migrate,
@@ -224,4 +224,35 @@ test("every tool says which capability it needs, and the phase table knows it", 
     assert.ok(tool.purpose.trim().length > 0, `${tool.name}: пустое описание для модели`);
     assert.match(tool.capability, /^[a-z]+\.[a-z]+$/);
   }
+});
+
+test("model-written fields land in the base under their ceilings", () => {
+  const { db, sessionId } = lesson();
+  call(db, sessionId, "set_phase", { to: "probing", reason: "замер" });
+  // A verbose model cannot inflate the fact block: ceilings are pinned here.
+  const long = "д".repeat(3000);
+  const goal = effect(call(db, sessionId, "goal_set", { aim: long, readyWhen: long }));
+  assert.equal((goal.aim as string).length, MODEL_FIELD_LIMITS.aim + 1);
+  effect(call(db, sessionId, "plan_add", { title: "коротко", why: "зачем", readyWhen: "как" }));
+  effect(call(db, sessionId, "plan_add", { title: "ещё", why: "зачем", readyWhen: "как" }));
+  const node = effect(call(db, sessionId, "plan_add", { title: long, why: long, readyWhen: long }));
+  assert.ok(String(node.plan_node_id).startsWith("pln_"));
+  const stored = (db.prepare("select title from plan_node where session_id = ? order by rowid desc limit 1").all(sessionId) as { title: string }[])[0]!;
+  assert.equal(stored.title.length, MODEL_FIELD_LIMITS.title + 1);
+  assert.ok(stored.title.endsWith("…"), "срез обозначен знаком, а не молча проглочен");
+  // Варианты проверки тоже под колпаком.
+  effect(call(db, sessionId, "set_phase", { to: "planned", reason: "план есть" }));
+  effect(call(db, sessionId, "step_open", { planNodeId: String(node.plan_node_id) }));
+  effect(call(db, sessionId, "set_phase", { to: "teaching", reason: "шаг открыт" }));
+  const asked = effect(
+    call(db, sessionId, "check_ask", {
+      kind: "choice",
+      stem: "вопрос",
+      options: ["д".repeat(500), "б"],
+      correct: 0,
+    }),
+  );
+  const options = asked.options as string[];
+  // Порядок показа перемешан (M-04) — проверяем сам факт колпака, а не позицию.
+  assert.equal(Math.max(...options.map((one) => one.length)), MODEL_FIELD_LIMITS.option + 1);
 });
