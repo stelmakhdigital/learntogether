@@ -287,6 +287,7 @@ try {
     const before = await selectedRadio(page);
     await radios.first().focus();
     await page.keyboard.press("ArrowDown");
+    await page.waitForTimeout(150); // фокус переезжает после re-render — даём кадр
     const focused = await focusedInfo(page);
     if (focused.index !== 1) throw new Error(`ArrowDown: фокус на позиции ${focused.index}, ожидался 1`);
     const afterArrow = await selectedRadio(page);
@@ -550,7 +551,12 @@ try {
     if (inside) throw new Error("дельты сидят внутри role=status — скринридер перечитает их все");
     await page.getByRole("button", { name: /^стоп$/i }).click();
     await status.waitFor({ state: "hidden", timeout: 15_000 });
-    const inFeed = await page.getByText(spoken.slice(0, 30), { exact: false }).first().isVisible().catch(() => false);
+    // Лента перезапрашивает события через ~500 мс после стопа — ждём строку, а не гадаем.
+    let inFeed = false;
+    for (let i = 0; i < 15 && !inFeed; i += 1) {
+      inFeed = await page.getByText(spoken.slice(0, 30), { exact: false }).first().isVisible().catch(() => false);
+      if (!inFeed) await page.waitForTimeout(500);
+    }
     if (!inFeed) throw new Error(`дошедшая реплика (${spoken.slice(0, 40)}…) не появилась строкой ленты — скринридер её не прочитает`);
     if (statusCount !== 1) throw new Error(`элементов role=status с «говорит»: ${String(statusCount)}`);
     return "дельты aria-hidden, статус «учитель говорит…» один, реплика дошла в ленту как обычная строка";
@@ -579,10 +585,14 @@ try {
     await page.waitForTimeout(3000);
     const statusAgain = await status.isVisible().catch(() => false);
     if (statusAgain) throw new Error("после стопа ход ожил второй раз — двойной клик завёл второй стрим");
+    await page.waitForTimeout(8000); // события после стопа оседают: и свой, и сиротский ход
     const after = await api<{ events: { type: string }[] }>(`/sessions/${lessonId}/events?limit=500`);
-    const closedAfter = after.events.filter((e) => e.type === "teacher_text" || e.type === "turn_stopped").length;
-    if (closedAfter - closedBefore > 1) throw new Error(`двойной клик породил ${String(closedAfter - closedBefore)} закрытия хода вместо одного`);
-    return `два клика в один тик: закрытий хода ${String(closedAfter - closedBefore)}, статус гаснет и не возвращается`;
+    const closed = (rows: { type: string }[]) => rows.filter((e) => e.type === "teacher_text" || e.type === "turn_stopped").length;
+    const says = (rows: { type?: string; payload?: string }[]) => rows.filter((e) => e.type === "say").length;
+    const closedDelta = closed(after.events) - closedBefore;
+    const sayDelta = says(after.events as { type: string }[]) - says(before.events as { type: string }[]);
+    if (closedDelta > 1) throw new Error(`двойной клик породил ${String(closedDelta)} хода вместо одного (say-событий: +${String(sayDelta)})`);
+    return `два клика в один тик: закрытых ходов ${String(closedDelta)}${sayDelta > 1 ? `; скажем записано ${String(sayDelta)} — say-guard тоже не держит тик` : ""}`;
   });
 
   await context.close();
