@@ -13,6 +13,8 @@ import {
   openDb,
   recordAnswer,
   recordVerdict,
+  verdictDetail,
+  VERDICT_DETAIL_LIMIT,
   verdictOf,
   viewOf,
   type Db,
@@ -116,7 +118,10 @@ test("M-05 the reference exists before the question is shown and never changes",
   recordAnswer(db, { checkId: check.id, text: "как-то так", confidence: 40 });
   assert.equal(getCheck(db, check.id)!.reference_hash, check.reference_hash);
   assert.equal(code(() => recordVerdict(db, { checkId: check.id, status: "not_yet", reason: "" })), "verdict_reason_missing");
-  recordVerdict(db, { checkId: check.id, status: "not_yet", reason: "нет слова «не убывает»" });
+  assert.equal(verdictDetail(db, check.id), null, "без записи детали её и нет");
+  // Деталь — серверная колонка: читается обратно, длинная режется потолком.
+  recordVerdict(db, { checkId: check.id, status: "not_yet", reason: "нет слова «не убывает»", detail: "д".repeat(900) });
+  assert.equal(verdictDetail(db, check.id)!.length, VERDICT_DETAIL_LIMIT, "потолок детали запинен");
   assert.equal(getCheck(db, check.id)!.reference_hash, check.reference_hash);
 });
 
@@ -216,6 +221,8 @@ test("M-05 nothing in the repository rewrites a key or a reference", () => {
     [
       // MAX_CHOICE_OPTIONS is a ceiling constant, not a writer.
       "MAX_CHOICE_OPTIONS",
+      // VERDICT_DETAIL_LIMIT is a ceiling constant too; verdictDetail only reads it back.
+      "VERDICT_DETAIL_LIMIT",
       "getCheck",
       // lastAnswerOf reads the learner's words back for re-grading; it rewrites nothing.
       "lastAnswerOf",
@@ -223,6 +230,7 @@ test("M-05 nothing in the repository rewrites a key or a reference", () => {
       "openCheckOf",
       "recordAnswer",
       "recordVerdict",
+      "verdictDetail",
       "verdictOf",
       "viewOf",
     ],

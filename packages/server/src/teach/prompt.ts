@@ -1,21 +1,4 @@
-import {
-  capabilities,
-  claimsOf,
-  currentGoal,
-  currentPhase,
-  getSession,
-  currentStep,
-  heldClaims,
-  lastEventSeq,
-  listEvents,
-  observations,
-  openCheckOf,
-  planNodes,
-  steps,
-  viewOf,
-  type Db,
-  type EventRow,
-} from "@lth/data";
+import {capabilities, claimsOf, currentGoal, currentPhase, currentStep, type Db, type EventRow, getSession, heldClaims, lastEventSeq, listEvents, observations, openCheckOf, planNodes, steps, verdictDetail, viewOf} from "@lth/data";
 import { TURN_LIMITS, type Phase } from "@lth/domain";
 import type { Message } from "@lth/models";
 import { toolJournal } from "./tools.ts";
@@ -64,7 +47,7 @@ function capLine(text: string): string {
   return `${text.slice(0, TRANSCRIPT_LINE_CAP)}\n[реплика длиннее — остальное отсечено для бюджета хода]`;
 }
 
-function spoken(row: EventRow): Message | null {
+function spoken(row: EventRow, detail: string | null = null): Message | null {
   if (row.type === "teacher_text") return { role: "assistant", content: capLine(String(payload(row).text ?? "")) };
   if (row.type === "answer") {
     const data = payload(row);
@@ -86,7 +69,11 @@ function spoken(row: EventRow): Message | null {
     // position, which even the teacher cannot map to the shown one (review 7).
     const data = payload(row);
     const code = String(data.reason_code ?? data.reason ?? "");
-    const note = (data.reason_data as { text?: string } | undefined)?.text;
+    // The grader's raw words live in the verdict table, not in the event
+    // payload — they may quote the reference, and events reach the learner's
+    // screen. The teacher owns the reference, so the detail is safe here and
+    // only here: it is what «не хватает пункта эталона» actually was.
+    const note = detail ?? ((data.reason_data as { text?: string } | undefined)?.text ?? "");
     return {
       role: "user",
       content: `Сервер: проверка ${String(data.check_id)} → ${String(data.status)}, ${code}${note ? `: ${note}` : ""}`,
@@ -214,7 +201,10 @@ export function teacherPrompt(db: Db, sessionId: string, options: { cap?: number
 
   const system = { role: "system" as const, content: [VOICE, "", "Ход урока:", ...lessonFacts(db, sessionId)].join("\n") };
   const spokenRows = rows
-    .map((row) => ({ seq: row.seq, message: spoken(row) }))
+    .map((row) => ({
+      seq: row.seq,
+      message: spoken(row, row.type === "verdict" ? verdictDetail(db, String(payload(row).check_id)) : null),
+    }))
     .filter((row) => row.message !== null);
 
   // The per-turn budget applies to what is actually sent. If the tail does not
