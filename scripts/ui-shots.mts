@@ -553,7 +553,7 @@ await page.emulateMedia({ colorScheme: "dark" });
 ok(`карта: ${census?.split(" ·")[0]} в обеих темах`);
 
 // Поиск ведёт к узлу — и заодно открывает экран с шатающим и основанием.
-await page.fill('input[role="combobox"]', "энтропия сомнительная");
+await page.fill(".find input", "энтропия сомнительная");
 await page.locator("#map-hits li button").first().waitFor();
 await page.locator("#map-hits li button").first().click();
 await page.locator(".node-view h2").waitFor();
@@ -562,7 +562,7 @@ await shot("23-node-view.png");
 ok("карта: поиск ведёт к узлу, экран показывает шатающего с основанием");
 
 // Промах поиска — отдельная строка статуса, а не пустой список.
-await page.fill('input[role="combobox"]', "момент импульса");
+await page.fill(".find input", "момент импульса");
 await page.locator('p[role="status"].none').waitFor();
 await shot("24-search-nothing.png");
 ok("карта: поиск ведёт к узлу, промах назван строкой-статусом");
@@ -572,11 +572,61 @@ await page.getByRole("button", { name: "← к карте" }).click();
 await page.locator("g.node").first().focus();
 await page.keyboard.press("Enter");
 await page.locator(".node-view h2").waitFor();
+const focusInColumn = await page.evaluate(() => {
+  const view = document.querySelector(".node-view");
+  return view !== null && view.contains(document.activeElement);
+});
+if (!focusInColumn) throw new Error("после Enter фокус уехал из колонки узла");
+const nodeId = await page.evaluate(() => document.activeElement?.closest(".node-view") !== null);
+if (!nodeId) throw new Error("фокус не в колонке");
 await page.keyboard.press("Escape");
 await page.locator(".node-view").waitFor({ state: "detached" });
-ok("карта: узел открывается с клавиатуры (Tab/Enter/Esc)");
+const focusReturned = await page.evaluate(() => document.activeElement?.classList.contains("node") ?? false);
+if (!focusReturned) throw new Error("после закрытия фокус не вернулся на узел");
+ok("карта: Enter ведёт фокус в колонку, Esc возвращает его на узел");
+
+// Drag мышью: отпускание обязано уйти PATCH'ем и остаться в базе.
+const target = page.locator("g.node").first();
+const nodeId2 = await target.getAttribute("data-id");
+if (nodeId2 === null) throw new Error("узел без data-id");
+const before = (db.prepare("select x, y from claim where id = ?").get(nodeId2) as { x: number; y: number });
+const box2 = await target.boundingBox();
+if (box2 === null) throw new Error("узел не на экране");
+const patchSeen = page.waitForResponse(
+  (res) => res.url().includes(`/api/graph/node/${nodeId2}/position`) && res.request().method() === "PATCH",
+);
+await page.mouse.move(box2.x + box2.width / 2, box2.y + box2.height / 2);
+await page.mouse.down();
+await page.mouse.move(box2.x + box2.width / 2 + 90, box2.y + box2.height / 2 + 40, { steps: 6 });
+await page.mouse.up();
+const patchRes = await patchSeen;
+if (patchRes.status() !== 200) throw new Error(`PATCH позиции ответил ${patchRes.status()}`);
+const patchBody = patchRes.json() as Promise<{ ok?: boolean }>;
+await patchBody;
+await page.waitForTimeout(400);
+const after = (db.prepare("select x, y from claim where id = ?").get(nodeId2) as { x: number; y: number });
+if (after.x === before.x && after.y === before.y) throw new Error("узел уехал глазами и вернулся базой");
+await shot("26-graph-drag.png");
+ok(`карта: drag сохранён (узел ${before.x},${before.y} → ${after.x},${after.y})`);
+
+// Пан в пустоту над живым графом: не «графа нет», а «в этой части нет» — и HUD кликает.
+const wrap = await page.locator(".map-wrap").boundingBox();
+if (wrap === null) throw new Error("полотна нет");
+await page.mouse.move(wrap.x + 12, wrap.y + wrap.height - 12);
+await page.mouse.down();
+await page.mouse.move(wrap.x + 12, wrap.y + wrap.height - 12 + 600, { steps: 8 });
+await page.mouse.up();
+await page.waitForTimeout(400);
+const elsewhere = await page.textContent("body");
+if (!elsewhere?.includes("в этой части карты узлов нет")) throw new Error("пустая часть живого графа соврала «графа пока нет»");
+await shot("27-graph-elsewhere.png");
+await page.getByRole("button", { name: "показать весь граф" }).click();
+await page.locator("g.node").first().waitFor();
+ok("карта: пустая часть живого графа названа частью, HUD кликабелен поверх строки");
 
 // axe: граф с открытым узлом, обе темы.
+await page.fill(".find input", "энтропия");
+await page.locator("#map-hits li button").first().waitFor();
 for (const scheme of ["dark", "light"] as const) {
   await page.emulateMedia({ colorScheme: scheme });
   await page.locator("g.node").first().focus();
@@ -592,7 +642,7 @@ for (const scheme of ["dark", "light"] as const) {
     throw new Error(`axe нашёл замечания на карте (${scheme})`);
   }
 }
-ok("карта: axe 0 — узел открыт, тёмная и светлая");
+ok("карта: axe 0 — узел открыт, выдача поиска на экране, тёмная и светлая");
 
 // 375: карта входит в центр на 0.55×, экран узла — под картой.
 await page.setViewportSize({ width: 375, height: 812 });

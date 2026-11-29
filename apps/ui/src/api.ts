@@ -337,7 +337,7 @@ export async function runTurn(
 
 /* ---------- карта графа (Этап 3): только то, что сервер уже умеет ---------- */
 
-export type MapNode = { id: string; text: string; session_id: string; x: number; y: number; layer: number; status: string };
+export type MapNode = { id: string; text: string; session_id: string; x: number; y: number; layer: number; status: string; group: number | null };
 export type MapEdge = { from: string; to: string; kind: "hold" | "doubt" };
 export type MapWindow = { nodes: MapNode[]; edges: MapEdge[]; truncated: boolean; total: number };
 export type NodeBrief = { id: string; text: string; evidence?: string };

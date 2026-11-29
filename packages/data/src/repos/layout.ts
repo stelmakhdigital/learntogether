@@ -13,7 +13,7 @@ export type Placed = { id: string; x: number; y: number; layer: number };
 
 /** What a map marker needs: the node, its words, the lesson to jump back to,
  * and whether it stands under a question. */
-export type MapNode = Placed & { text: string; session_id: string; status: string };
+export type MapNode = Placed & { text: string; session_id: string; status: string; group: number | null };
 
 type Row = { id: string; layer: number | null; x: number | null; y: number | null };
 
@@ -165,12 +165,13 @@ export function windowOf(
   // exactly as long as the limit is not «truncated» — it is just that long.
   const rows = db
     .prepare(
-      `select id, text, session_id, status, x, y, layer from claim
+      `select id, text, session_id, status, x, y, layer, "group" as "group" from claim
         where x is not null and y is not null and x between ? and ? and y between ? and ?
         order by x, y, id limit ?`,
     )
     .all(box.x0, box.x1, box.y0, box.y1, limit + 1) as MapNode[];
   const nodes = rows.slice(0, limit);
+  const delivered = new Set(nodes.map((n) => n.id));
   // Edges ride the same box, both ends inside: the map draws what the viewport
   // can actually see, and an edge to an unseen node would draw a ghost.
   const box4 = [box.x0, box.x1, box.y0, box.y1] as const;
@@ -196,7 +197,11 @@ export function windowOf(
   const total = (db.prepare("select count(*) as n from claim where x is not null and y is not null").get() as { n: number }).n;
   return {
     nodes,
-    edges: edges.map((e) => ({ from: e.from_id, to: e.to_id, kind: e.kind })),
+    // The box filter above is cheap pre-selection; the promise to the caller is
+    // stricter: an edge rides only when both ends are nodes this response delivers.
+    edges: edges
+      .map((e) => ({ from: e.from_id, to: e.to_id, kind: e.kind }))
+      .filter((e) => delivered.has(e.from) && delivered.has(e.to)),
     truncated: rows.length > limit,
     // The census says «drawn N of M»: M is every placed node, not just this box.
     total,

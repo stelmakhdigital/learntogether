@@ -40,16 +40,23 @@ function NodeLinks({ title, items, onGo }: { title: string; items: { id: string;
 export function MapScreen({ config, t, currentSessionId }: { config: ApiConfig; t: T; currentSessionId: string | null }) {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [view, setView] = useState<View>({ x: 40, y: 40, k: 1 });
+  const viewRef = useRef(view);
+  viewRef.current = view;
   const [win, setWin] = useState<WinState | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [openId, setOpenId] = useState<string | null>(null);
+  const openIdRef = useRef<string | null>(null);
+  openIdRef.current = openId;
+  const closeRef = useRef<HTMLButtonElement | null>(null);
   const [node, setNode] = useState<Load<NodeDto>>({ status: "idle" });
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<SearchHit[] | null>(null);
   const [noHit, setNoHit] = useState<string | null>(null);
   const [clipOn, setClipOn] = useState(false);
   const [drag, setDrag] = useState<{ id: string; x: number; y: number } | null>(null);
-  const dragRef = useRef<{ id: string; x0: number; y0: number; moved: boolean } | null>(null);
+  // The live drag lives in a ref: the pointer listeners are made once and must
+  // read the newest coordinates, never the render that created them.
+  const dragRef = useRef<{ id: string; x: number; y: number; moved: boolean; startX: number; startY: number } | null>(null);
   const panRef = useRef<{ x: number; y: number } | null>(null);
 
   const size = () => {
@@ -57,8 +64,7 @@ export function MapScreen({ config, t, currentSessionId }: { config: ApiConfig; 
     return { w: el?.clientWidth ?? 0, h: el?.clientHeight ?? 0 };
   };
 
-  // Viewport read: settled views fetch, jitter does not. `fit` pulls the wider
-  // limit once, the census needs the whole placed count either way.
+  // Viewport read: settled views fetch, jitter does not.
   const box = viewportBox(view, size().w, size().h);
   const boxKey = `${Math.round(box.x0)}:${Math.round(box.y0)}:${Math.round(box.x1)}:${Math.round(box.y1)}`;
   useEffect(() => {
@@ -99,8 +105,15 @@ export function MapScreen({ config, t, currentSessionId }: { config: ApiConfig; 
 
   const nodes: MapNode[] = win === null ? [] : win.status === "ready" ? win.items : "stale" in win ? win.stale ?? [] : [];
   const edges = win && "edges" in win && win.edges ? win.edges : [];
+  const total = win && "total" in win ? win.total : 0;
   const byId = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes]);
   const shown = nodes.length;
+
+  const focusNode = useCallback((id: string) => {
+    const el = document.querySelector<SVGGElement>(`g.node[data-id="${CSS.escape(id)}"]`);
+    if (el) el.focus();
+    else svgRef.current?.focus();
+  }, []);
 
   const openNode = useCallback((id: string) => {
     setOpenId(id);
@@ -122,16 +135,28 @@ export function MapScreen({ config, t, currentSessionId }: { config: ApiConfig; 
     void openNode(id);
   }, [byId, openNode]);
 
-  // Esc closes the reading column, wherever the focus happens to be.
+  // The reading column takes the focus when it opens (also on a jump-to-jump),
+  // and gives it back to the node when it closes — the learner never lands on body.
+  useEffect(() => {
+    if (openId !== null) closeRef.current?.focus();
+  }, [openId]);
+
+  const closeNode = useCallback(() => {
+    const id = openIdRef.current;
+    setOpenId(null);
+    if (id !== null) focusNode(id);
+  }, [focusNode]);
+
   useEffect(() => {
     const onKey = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape") setOpenId(null);
+      if (event.key === "Escape" && openIdRef.current !== null) closeNode();
     };
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
-  }, []);
+  }, [closeNode]);
 
-  // Search: the server's FTS, the screen's honesty.
+  // Search: the server's FTS, the screen's honesty. No combobox theatre —
+  // the list is a list of buttons under a labelled search field.
   useEffect(() => {
     const words = query.trim();
     if (words === "") {
@@ -192,30 +217,28 @@ export function MapScreen({ config, t, currentSessionId }: { config: ApiConfig; 
   const onNodeDown = (event: ReactPointerEvent<SVGGElement>, node: MapNode) => {
     if (event.button !== 0) return;
     event.stopPropagation();
-    dragRef.current = { id: node.id, x0: node.x, y0: node.y, moved: false };
-    const start = { x: event.clientX, y: event.clientY };
+    const grip = { id: node.id, x: node.x, y: node.y, moved: false, startX: event.clientX, startY: event.clientY };
+    dragRef.current = grip;
     const move = (ev: PointerEvent) => {
-      const grip = dragRef.current;
-      if (!grip) return;
-      if (Math.abs(ev.clientX - start.x) + Math.abs(ev.clientY - start.y) > 3) grip.moved = true;
+      if (dragRef.current !== grip) return;
+      if (Math.abs(ev.clientX - grip.startX) + Math.abs(ev.clientY - grip.startY) > 3) grip.moved = true;
       if (!grip.moved) return;
-      setDrag({ id: grip.id, x: node.x + (ev.clientX - start.x) / view.k, y: node.y + (ev.clientY - start.y) / view.k });
+      const k = viewRef.current.k;
+      grip.x = node.x + (ev.clientX - grip.startX) / k;
+      grip.y = node.y + (ev.clientY - grip.startY) / k;
+      setDrag({ id: grip.id, x: grip.x, y: grip.y });
     };
-    const up = (ev: PointerEvent) => {
+    const up = () => {
       removeEventListener("pointermove", move);
       removeEventListener("pointerup", up);
-      const grip = dragRef.current;
-      dragRef.current = null;
-      const dropped = drag;
-      setDrag(null);
-      if (grip && grip.moved && dropped) {
+      if (dragRef.current === grip) dragRef.current = null;
+      if (grip.moved) {
         // The commit rides on release — one PATCH, the subtree follows server-side.
-        void moveNode(config, grip.id, Math.round(dropped.x), Math.round(dropped.y)).catch(() => undefined);
-        setAttempt((n) => n + 1);
-      } else if (!grip?.moved) {
+        void moveNode(config, grip.id, Math.round(grip.x), Math.round(grip.y)).then(() => setAttempt((n) => n + 1)).catch(() => setAttempt((n) => n + 1));
+      } else {
         void openNode(node.id);
       }
-      void ev;
+      setDrag(null);
     };
     addEventListener("pointermove", move);
     addEventListener("pointerup", up);
@@ -230,7 +253,7 @@ export function MapScreen({ config, t, currentSessionId }: { config: ApiConfig; 
 
   const fit = () => {
     const { w, h } = size();
-    if (w === 0 || nodes.length === 0) return;
+    if (w === 0 || total === 0) return;
     graphWindow(config, { x0: -1e9, y0: -1e9, x1: 1e9, y1: 1e9 }, 500)
       .then((raw) => {
         const parsed = parseWindow(raw);
@@ -241,19 +264,59 @@ export function MapScreen({ config, t, currentSessionId }: { config: ApiConfig; 
 
   const kind = kindOf(win ?? ({ status: "idle" } as WinState));
   const dto = node.status === "ready" ? node.items[0] ?? null : null;
-  const empty = kind === "empty";
+  // «Empty» is only when nothing was ever placed. An empty box over a non-empty
+  // graph is «look elsewhere», and must not eat the clicks meant for the HUD.
+  const empty = kind === "empty" && total === 0;
+  const outside = kind === "empty" && total > 0;
   const clip = clipOn ? viewportBox(view, size().w, size().h, 0) : null;
-  const groupWords = t("map.group.none");
+  const groupWords = (group: number | null) => (group === null ? t("map.group.none") : t("map.group.of", { n: group }));
 
   return (
     <section className="map-shell" aria-label={t("map.title")}>
       <h2 className="vh">{t("map.title")}</h2>
       <div className="map-wrap">
+        {/* Search and HUD come before the canvas in the DOM: the first Tab
+            reaches a control, not a hundred nodes. */}
+        <form className="find" role="search" onSubmit={(event) => event.preventDefault()}>
+          <input
+            type="search"
+            value={query}
+            placeholder={t("map.search.placeholder")}
+            aria-label={t("map.search.label")}
+            autoComplete="off"
+            onChange={(event) => setQuery(event.target.value)}
+          />
+          {hits !== null && hits.length > 0 && (
+            <ul id="map-hits" className="hits">
+              {hits.map((hit) => (
+                <li key={hit.id}>
+                  <button type="button" onClick={() => { goTo(hit.id); setHits(null); }}>
+                    {hit.text}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {noHit !== null && (
+            <p className="none" role="status">
+              {t("search.empty", { query: noHit })}
+            </p>
+          )}
+        </form>
+
+        <div className="hud">
+          <button type="button" aria-label={t("map.hud.in")} onClick={() => zoom(1.2)}>＋</button>
+          <button type="button" aria-label={t("map.hud.out")} onClick={() => zoom(1 / 1.2)}>－</button>
+          <button type="button" aria-label={t("map.hud.fit")} onClick={fit}>⤢</button>
+          <button type="button" aria-pressed={clipOn} aria-label={t("map.clip")} onClick={() => setClipOn((on) => !on)}>▢</button>
+        </div>
+
         <svg
           ref={svgRef}
           className={`map${view.k < LABELS_MIN_ZOOM ? " no-labels" : ""}`}
           role="group"
           aria-label={t("map.map.label")}
+          tabIndex={-1}
           onPointerDown={onBackgroundDown}
           onWheel={onWheel}
         >
@@ -317,7 +380,7 @@ export function MapScreen({ config, t, currentSessionId }: { config: ApiConfig; 
                 const doubt = node.status === "question";
                 const label = t("map.node.label", {
                   text: node.text,
-                  group: groupWords,
+                  group: groupWords(node.group),
                   state: doubt ? t("map.state.question") : t("map.state.accepted"),
                 });
                 return (
@@ -325,10 +388,10 @@ export function MapScreen({ config, t, currentSessionId }: { config: ApiConfig; 
                     key={node.id}
                     className={`node${doubt ? " doubt" : ""}`}
                     data-id={node.id}
+                    data-group={node.group ?? undefined}
                     tabIndex={0}
                     role="button"
                     aria-label={label}
-
                     onPointerDown={(event) => onNodeDown(event, node)}
                     onKeyDown={(event) => onNodeKey(event, node.id)}
                   >
@@ -347,45 +410,15 @@ export function MapScreen({ config, t, currentSessionId }: { config: ApiConfig; 
           )}
         </svg>
 
-        <form className="find" role="search" onSubmit={(event) => event.preventDefault()}>
-          <input
-            type="search"
-            value={query}
-            placeholder={t("map.search.placeholder")}
-            aria-label={t("map.search.label")}
-            role="combobox"
-            aria-expanded={hits !== null || noHit !== null}
-            aria-controls="map-hits"
-            autoComplete="off"
-            onChange={(event) => setQuery(event.target.value)}
-          />
-          {hits !== null && hits.length > 0 && (
-            <ul id="map-hits" role="listbox" className="hits">
-              {hits.map((hit) => (
-                <li key={hit.id} role="option" aria-selected="false">
-                  <button type="button" onClick={() => { goTo(hit.id); setHits(null); }}>
-                    {hit.text}
-                  </button>
-                </li>
-              ))}
-            </ul>
+        <p className="census">
+          {win === null || kind === "loading" ? (
+            <span aria-live="polite">{t("map.loading")}</span>
+          ) : (
+            <>
+              <span aria-live="polite">{t("map.census.count", { shown, total })}</span>
+              <span aria-hidden="true"> · {t("map.census.zoom", { zoom: view.k.toFixed(2) })}</span>
+            </>
           )}
-          {noHit !== null && (
-            <p id="map-hits" className="none" role="status">
-              {t("search.empty", { query: noHit })}
-            </p>
-          )}
-        </form>
-
-        <div className="hud">
-          <button type="button" aria-label={t("map.hud.in")} onClick={() => zoom(1.2)}>＋</button>
-          <button type="button" aria-label={t("map.hud.out")} onClick={() => zoom(1 / 1.2)}>－</button>
-          <button type="button" aria-label={t("map.hud.fit")} onClick={fit}>⤢</button>
-          <button type="button" aria-pressed={clipOn} aria-label={t("map.clip")} onClick={() => setClipOn((on) => !on)}>▢</button>
-        </div>
-
-        <p className="census" aria-live="polite">
-          {win === null || kind === "loading" ? t("map.loading") : t("map.census", { shown, total: (win && "total" in win ? win.total : 0) ?? shown, zoom: view.k.toFixed(2) })}
         </p>
         {!empty && (
           <div className="legend" aria-hidden="true">
@@ -406,21 +439,25 @@ export function MapScreen({ config, t, currentSessionId }: { config: ApiConfig; 
             <p>{t("map.empty")}</p>
           </div>
         )}
+        {outside && (
+          <div className="empty-map">
+            <p role="status">{t("map.empty.here", { total })}</p>
+          </div>
+        )}
       </div>
 
       {openId !== null && (
-        <aside className="node-view" aria-label={t("map.title")}>
-          <button type="button" className="ghost" onClick={() => setOpenId(null)}>{t("map.node.close")}</button>
+        <aside className="node-view" aria-label={t("map.node.title")}>
+          <button type="button" className="ghost" ref={closeRef} onClick={closeNode}>{t("map.node.close")}</button>
           {kindOf(node) === "loading" && <p role="status">{t("map.loading")}</p>}
           {node.status === "error" && <p role="alert" className="error">{node.message}</p>}
           {dto !== null && (
             <>
               <h2>{dto.text}</h2>
-              <p className="chip"><i className="dot none" />{groupWords}</p>
+              <p className="chip"><i className={`dot${dto.group === null ? " none" : ""}`} data-group={dto.group ?? undefined} />{groupWords(dto.group)}</p>
               <p className={`status ${dto.status === "question" ? "q" : "ok"}`}>
                 {dto.status === "question" ? t("map.node.status.question") : t("map.node.status.accepted")}
               </p>
-              {dto.doubted_by.length > 0 && <p className="status q">{t("map.node.status.question")}</p>}
               {dto.supports.length === 0 && dto.supported_by.length === 0 && dto.status !== "question" && (
                 <p className="plain">{t("map.node.orphan")}</p>
               )}
