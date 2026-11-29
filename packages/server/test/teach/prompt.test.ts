@@ -147,3 +147,19 @@ test("B3 the learner's choice reaches the teacher as the option's own words", ()
   const wire = teacherPrompt(db, sessionId).messages.map((message) => message.content).join("\n");
   assert.ok(wire.includes("Ученик ответил: «энтропия» (показан вариант 2)"), `выбор потерялся: ${wire.slice(0, 200)}`);
 });
+
+test("the transcript window fits the turn budget: old lines drop, the last exchange stays", () => {
+  const { db, sessionId } = explained();
+  // A monologuing reasoning model: ten long teacher turns plus learner lines.
+  for (let turn = 1; turn <= 10; turn += 1) {
+    appendEvent(db, { sessionId, type: "teacher_text", actor: "teacher", payload: { text: `ход ${turn}: ${"долгое рассуждение ".repeat(400)}` } });
+    appendEvent(db, { sessionId, type: "say", actor: "learner", payload: { text: `реплика ${turn}` } });
+  }
+  const prompt = teacherPrompt(db, sessionId);
+  const chars = prompt.messages.reduce((sum, message) => sum + message.content.length, 0);
+  assert.ok(chars <= 8000 * 3, `окно не влезает в бюджет: ${chars} знаков`);
+  assert.ok(prompt.events.shown < 10, "старые линии должны были выпасть");
+  const last = prompt.messages.at(-1)!;
+  assert.equal(last.role, "user");
+  assert.ok(last.content.includes("реплика 10"), "свежая реплика ученика обязана остаться");
+});
