@@ -6,11 +6,12 @@ import { fileURLToPath } from "node:url";
 /**
  * The palette is a contract with docs/design/graph.md — the table in that
  * file is the source of truth; this test reads it there, never a copy.
+ * Tokens live in apps/ui/src/styles/tokens.css since the zone split (rework §A).
  * Every group color must clear AA (4.5:1) against both surfaces of its
  * theme, and the light theme must stay separable under deuteranopia.
  */
 const repo = fileURLToPath(new URL("../../../", import.meta.url));
-const css = readFileSync(repo + "apps/ui/src/styles.css", "utf8");
+const css = readFileSync(repo + "apps/ui/src/styles/tokens.css", "utf8");
 const design = readFileSync(repo + "docs/design/graph.md", "utf8");
 
 const darkBlock = css.slice(css.indexOf(":root {"), css.indexOf("@media (prefers-color-scheme: light)"));
@@ -55,7 +56,7 @@ function deltaRgb(a: string, b: string): number {
 
 const NAMES = ["--g1", "--g2", "--g3", "--g4", "--g5", "--g6"] as const;
 
-test("styles.css carries the designed hexes, read from docs/design/graph.md", () => {
+test("tokens.css carries the designed hexes, read from docs/design/graph.md", () => {
   for (const name of NAMES) {
     const want = designedRow(name);
     assert.equal(token(darkBlock, name).toLowerCase(), want.dark, `${name} тёмная разошлась с дизайн-таблицей`);
