@@ -1,8 +1,9 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   getEvents,
   getJournal,
   isFailure,
+  runTurn,
   sayToTeacher,
   type ApiConfig,
   type Journal,
@@ -56,6 +57,10 @@ export function LessonScreen({
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [sayError, setSayError] = useState<string | null>(null);
+  const [speaking, setSpeaking] = useState(false);
+  const [liveText, setLiveText] = useState("");
+  const [turnError, setTurnError] = useState<string | null>(null);
+  const controllerRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     if (config.token === null) {
@@ -81,9 +86,48 @@ export function LessonScreen({
     };
   }, [config, session.id, attempt, t]);
 
+  // A turn streams over SSE: deltas grow the live line, a stop closes the
+  // connection (the server records the turn as stopped), a refusal stands at the
+  // button with its retry. The feed already on screen never clears.
+  async function streamTurn(): Promise<void> {
+    if (speaking) return; // one turn at a time: a second start would orphan the first stream
+    const controller = new AbortController();
+    controllerRef.current = controller;
+    setSpeaking(true);
+    setLiveText("");
+    setTurnError(null);
+    try {
+      await runTurn(
+        config,
+        session.id,
+        (event) => {
+          if (event.kind === "delta") setLiveText((previous) => previous + event.text);
+        },
+        controller.signal,
+      );
+    } catch (error: unknown) {
+      // A stop by the learner is not a failure; only a real refusal is shown.
+      if (!controller.signal.aborted) setTurnError(isFailure(error) ? error.message : said(error));
+    } finally {
+      const stoppedByLearner = controller.signal.aborted;
+      setSpeaking(false);
+      setLiveText("");
+      controllerRef.current = null;
+      setAttempt((n) => n + 1);
+      // A stop races its own record: the server writes the stop event as the
+      // socket dies, so the feed asks once more a moment later. The events —
+      // not the closed stream — decide what the lesson kept.
+      if (stoppedByLearner) setTimeout(() => setAttempt((n) => n + 1), 500);
+    }
+  }
+
+  function stopTurn(): void {
+    controllerRef.current?.abort();
+  }
+
   async function speak(event: FormEvent): Promise<void> {
     event.preventDefault();
-    if (draft.trim() === "" || sending) return;
+    if (draft.trim() === "" || sending || speaking) return;
     setSending(true);
     setSayError(null);
     try {
@@ -93,9 +137,11 @@ export function LessonScreen({
     } catch (error: unknown) {
       // The field keeps its text: a refused sentence must not vanish (ui.md).
       setSayError(isFailure(error) ? error.message : said(error));
+      return;
     } finally {
       setSending(false);
     }
+    await streamTurn();
   }
 
   const facts = journal.status === "ready" ? (journal.items[0]?.facts ?? []) : [];
@@ -128,19 +174,40 @@ export function LessonScreen({
             absorbed={absorbedEventIds}
             config={config}
             sessionId={session.id}
+            busy={speaking}
             onAnswered={() => setAttempt((n) => n + 1)}
             onMore={() => setPages((p) => p + 1)}
             onRetry={() => setAttempt((n) => n + 1)}
           />
+          {speaking && (
+            <>
+              <p role="status" className="speaking">
+                <span className="pulse" aria-hidden={true} />
+                <span className="speaking-label">{t("turn.speaking")}</span>
+              </p>
+              {/* The growing words are progress for the eye, not a live region:
+                  the screen reader is told the teacher is speaking, then reads
+                  the finished line from the feed — not every delta. */}
+              {liveText !== "" && (
+                <p className="live-text" aria-hidden={true}>
+                  {liveText}
+                </p>
+              )}
+            </>
+          )}
           <Composer
             draft={draft}
             setDraft={setDraft}
             sending={sending}
+            speaking={speaking}
             error={sayError}
+            turnError={turnError}
             limit={sayLimit}
             openCheck={openCheck !== null}
             t={t}
             onSubmit={(event) => void speak(event)}
+            onStop={stopTurn}
+            onRetryTurn={() => void streamTurn()}
           />
         </section>
 
@@ -203,6 +270,7 @@ function Feed({
   onAnswered,
   onMore,
   onRetry,
+  busy,
 }: {
   state: Load<LessonEvent>;
   view: { hidden: number; items: LessonEvent[] };
@@ -212,6 +280,7 @@ function Feed({
   absorbed: Set<string>;
   config: ApiConfig;
   sessionId: string;
+  busy: boolean;
   onAnswered: () => void;
   onMore: () => void;
   onRetry: () => void;
@@ -259,7 +328,7 @@ function Feed({
                 if (card === undefined) return null;
                 return (
                   <li key={event.id} className="entry">
-                    <CheckCardView card={card} config={config} sessionId={sessionId} t={t} onAnswered={onAnswered} />
+                    <CheckCardView card={card} config={config} sessionId={sessionId} t={t} busy={busy} onAnswered={onAnswered} />
                     {stampOf(event, language)}
                   </li>
                 );
@@ -362,20 +431,28 @@ function Composer({
   draft,
   setDraft,
   sending,
+  speaking,
   error,
+  turnError,
   limit,
   openCheck,
   t,
   onSubmit,
+  onStop,
+  onRetryTurn,
 }: {
   draft: string;
   setDraft: (value: string) => void;
   sending: boolean;
+  speaking: boolean;
   error: string | null;
+  turnError: string | null;
   limit: number | null;
   openCheck: boolean;
   t: Translate;
   onSubmit: (event: FormEvent) => void;
+  onStop: () => void;
+  onRetryTurn: () => void;
 }) {
   return (
     <form className="composer" onSubmit={onSubmit}>
@@ -386,6 +463,7 @@ function Composer({
         value={draft}
         rows={2}
         placeholder={t("composer.placeholder")}
+        disabled={speaking}
         onChange={(event) => setDraft(event.target.value)}
       />
       <div className="composer-row">
@@ -394,11 +472,26 @@ function Composer({
             {draft.length}/{limit}
           </span>
         )}
-        <button type="submit" disabled={sending || draft.trim() === ""}>
-          {t("composer.say")}
+        {/* One button, never swapped: the same element changes its work and
+            caption, so a keyboard user keeps the focus it already had. */}
+        <button
+          type={speaking ? "button" : "submit"}
+          className={speaking ? "ghost" : undefined}
+          disabled={speaking ? false : sending || draft.trim() === ""}
+          onClick={speaking ? onStop : undefined}
+        >
+          {speaking ? t("turn.stop") : t("composer.say")}
         </button>
       </div>
       {error !== null && <p role="alert">{error}</p>}
+      {turnError !== null && (
+        <p role="alert" className="error">
+          {turnError}{" "}
+          <button type="button" className="ghost" onClick={onRetryTurn}>
+            {t("turn.retry")}
+          </button>
+        </p>
+      )}
     </form>
   );
 }

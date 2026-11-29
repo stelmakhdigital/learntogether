@@ -209,3 +209,180 @@ test("the caller can stop a request in flight", async () => {
     },
   );
 });
+
+function sseChunk(obj: unknown): string {
+  return `data: ${JSON.stringify(obj)}\n\n`;
+}
+
+test("a streamed answer grows delta by delta and answers as one reply", async () => {
+  const chunks = [
+    sseChunk({ model: "qwen-test", choices: [{ delta: { content: "Смотри" } }] }),
+    sseChunk({ model: "qwen-test", choices: [{ delta: { content: ", держим" } }] }),
+    sseChunk({ model: "qwen-test", choices: [{ delta: {}, finish_reason: "stop" }] }),
+    sseChunk({ model: "qwen-test", choices: [], usage: { prompt_tokens: 10, completion_tokens: 4, prompt_tokens_details: { cached_tokens: 2 } } }),
+    "data: [DONE]\n\n",
+  ];
+  await withServer(
+    (req, body, res) => {
+      assert.match(String(JSON.parse(body).stream), /true/);
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      for (const chunk of chunks) res.write(chunk);
+      res.end();
+    },
+    async (url) => {
+      const heard: string[] = [];
+      const reply = await openAiCompatible(config(url)).chatStream!({ messages: [] }, (piece) => heard.push(piece));
+      assert.deepEqual(heard, ["Смотри", ", держим"], "дельты идут по мере прихода");
+      assert.equal(reply.text, "Смотри, держим", "и собираются в один ответ");
+      assert.deepEqual(reply.usage, { input: 10, output: 4, cacheRead: 2 });
+      assert.equal(reply.stop, "stop");
+    },
+  );
+});
+
+test("a streamed tool call is stitched from pieces across chunks", async () => {
+  await withServer(
+    (req, body, res) => {
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      res.write(sseChunk({ choices: [{ delta: { tool_calls: [{ index: 0, id: "call_1", function: { name: "plan_add", arguments: "{\"title\":" } }] } }] }));
+      res.write(sseChunk({ choices: [{ delta: { tool_calls: [{ index: 0, function: { arguments: '\"Энтропия\"}' } }] } }] }));
+      res.write(sseChunk({ choices: [{ delta: { tool_calls: [{ index: 1, id: "call_2", function: { name: "check_ask", arguments: "{}" } }] } }] }));
+      res.write(sseChunk({ choices: [{ delta: {}, finish_reason: "tool_calls" }] }));
+      res.end("data: [DONE]\n\n");
+    },
+    async (url) => {
+      const reply = await openAiCompatible(config(url)).chatStream!({ messages: [] }, () => undefined);
+      assert.equal(reply.text, "");
+      assert.deepEqual(reply.toolCalls, [
+        { id: "call_1", name: "plan_add", args: { title: "Энтропия" } },
+        { id: "call_2", name: "check_ask", args: {} },
+      ]);
+      assert.equal(reply.stop, "tool_calls");
+    },
+  );
+});
+
+test("stopping a stream mid-answer says stopped by command, naming the model", async () => {
+  const controller = new AbortController();
+  await withServer(
+    (req, body, res) => {
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      res.write(sseChunk({ choices: [{ delta: { content: "начало" } }] }));
+      // Never end: the client aborts while the endpoint still talks.
+    },
+    async (url) => {
+      const heard: string[] = [];
+      const running = openAiCompatible(config(url)).chatStream!(
+        { messages: [], signal: controller.signal },
+        (piece) => {
+          heard.push(piece);
+          controller.abort();
+        },
+      );
+      await assert.rejects(running, /остановлен по команде/);
+      assert.deepEqual(heard, ["начало"], "дельта до обрыва успела уйти слушателю");
+    },
+  );
+});
+
+test("a stream that dies without an end is an error, not half a line", async () => {
+  await withServer(
+    (req, body, res) => {
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      res.write(sseChunk({ choices: [{ delta: { content: "половина" } }] }));
+      res.end(); // no finish_reason, no [DONE]: the connection just stops
+    },
+    async (url) => {
+      const heard: string[] = [];
+      await assert.rejects(
+        openAiCompatible(config(url)).chatStream!({ messages: [] }, (piece) => heard.push(piece)),
+        /модель оборвала ответ без конца/,
+      );
+      assert.deepEqual(heard, ["половина"], "дельты успели уйти — и всё равно это отказ");
+    },
+  );
+});
+
+test("a call skeleton beheaded by the cut is an error, not a silence", async () => {
+  await withServer(
+    (req, body, res) => {
+      const skeleton = { choices: [{ delta: { tool_calls: [{ index: 0, id: "c1" }] } }] };
+      // A broken line is only a line once it ends: newline-terminated so the
+      // parser counts it as unreadable, not silently ignores an untermed tail.
+      const torn = 'data: {"choices": [{ "delta": {\n';
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      res.write(sseChunk(skeleton));
+      res.write(torn);
+      res.end();
+    },
+    async (url) => {
+      await assert.rejects(
+        openAiCompatible(config(url)).chatStream!({ messages: [] }, () => undefined),
+        /оборвала ответ без конца.*битых строк: 1/,
+        "счётчик показывает, сколько строк не прочиталось",
+      );
+    },
+  );
+});
+
+test("a tool-call piece without index continues the call being stitched", async () => {
+  await withServer(
+    (req, body, res) => {
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      res.write(sseChunk({ choices: [{ delta: { tool_calls: [{ index: 0, id: "c1", function: { name: "journal" } }] } }] }));
+      res.write(sseChunk({ choices: [{ delta: { tool_calls: [{ function: { arguments: "{}" } }] } }] })); // no index
+      res.write(sseChunk({ choices: [{ delta: {}, finish_reason: "tool_calls" }] }));
+      res.end("data: [DONE]\n\n");
+    },
+    async (url) => {
+      const reply = await openAiCompatible(config(url)).chatStream!({ messages: [] }, () => undefined);
+      assert.equal(reply.toolCalls.length, 1, "продолжение не завелось в новый слот");
+      assert.deepEqual(reply.toolCalls[0], { id: "c1", name: "journal", args: {} });
+    },
+  );
+});
+
+test("unreadable noise between good chunks does not kill the answer, it is counted", async () => {
+  await withServer(
+    (req, body, res) => {
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      res.write("data: {шум от прокси}\n\n");
+      res.write(sseChunk({ choices: [{ delta: { content: "чистый текст" } }] }));
+      res.write(sseChunk({ choices: [{ delta: {}, finish_reason: "stop" }] }));
+      res.end("data: [DONE]\n\n");
+    },
+    async (url) => {
+      const reply = await openAiCompatible(config(url)).chatStream!({ messages: [] }, () => undefined);
+      assert.equal(reply.text, "чистый текст");
+    },
+  );
+});
+
+test("include_usage is asked for by default and can be switched off for shy endpoints", async () => {
+  const bodies: Record<string, unknown>[] = [];
+  const end = async (streamUsage: Record<string, never> | { streamUsage: false }) => {
+    await withServer(
+      (req, body, res) => {
+        bodies.push(JSON.parse(body) as Record<string, unknown>);
+        res.writeHead(200, { "content-type": "text/event-stream" });
+        res.write(sseChunk({ choices: [{ delta: { content: "да" } }] }));
+        res.write(sseChunk({ choices: [{ delta: {}, finish_reason: "stop" }] }));
+        res.end("data: [DONE]\n\n");
+      },
+      async (url) => {
+        await openAiCompatible(config(url, streamUsage)).chatStream!({ messages: [] }, () => undefined);
+      },
+    );
+  };
+  await end({});
+  await end({ streamUsage: false });
+  assert.deepEqual(bodies[0]?.stream_options, { include_usage: true }, "по умолчанию usage просим");
+  assert.equal("stream_options" in (bodies[1] ?? {}), false, "с выключателем поля в запросе нет");
+});
+
+test("LLM_STREAM_USAGE=0 switches the usage request off at the env edge", async () => {
+  const { configFromEnv } = await import("../src/config.ts");
+  const base = { LLM_BASE_URL: "http://127.0.0.1:9/v1", LLM_MODEL: "m" };
+  assert.equal(configFromEnv({ ...base, LLM_STREAM_USAGE: "0" }).streamUsage, false);
+  assert.equal(configFromEnv(base).streamUsage, true);
+});

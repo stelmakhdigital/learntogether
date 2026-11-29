@@ -21,7 +21,7 @@ const dbFile = join(mkdtempSync(join("/tmp", "lth-shot-")), "shot.db");
 const db = openDb(dbFile);
 migrate(db, { dir: join(root, "packages/data/migrations"), file: dbFile });
 
-const app = buildApp({ db, token: "shot-token", uiDist: join(root, "apps/ui/dist") });
+const app = buildApp({ db, token: "shot-token", uiDist: join(root, "apps/ui/dist"), transport: () => turtleModel });
 await app.listen({ host: "127.0.0.1", port: 0 });
 const info = app.server.address();
 if (info === null || typeof info === "string") throw new Error("сервер не слушает порт");
@@ -29,6 +29,47 @@ const address = `http://127.0.0.1:${info.port}`;
 
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+
+// The teacher for shots: speaks slowly so growth is visible across two frames,
+// one turn is meant to be stopped, one breaks mid-word — the refusal the
+// learner must meet at the button. The last turn is the retry that gets through.
+const scripts: { words: string[]; every: number; breakAfter?: number }[] = [
+  { words: ["Держи", " мысль", " и передаю", " её частями;", " живой текст", " важнее тишины."], every: 220 },
+  { words: ["Длинный", " ход", " учитель", " сегодня", " не", " дочитает."], every: 300 },
+  { words: ["Половина", " ответа,"], every: 200, breakAfter: 1 },
+  { words: ["Ход", " сложился."], every: 150 },
+];
+let turtleTurn = 0;
+const nap = (ms: number, signal?: AbortSignal): Promise<void> =>
+  new Promise((resolve, reject) => {
+    const timer = setTimeout(resolve, ms);
+    signal?.addEventListener(
+      "abort",
+      () => {
+        clearTimeout(timer);
+        reject(new Error("запрос остановлен по команде"));
+      },
+      { once: true },
+    );
+  });
+const turtleModel = {
+  label: "модель-черепаха",
+  async chatStream(request: { signal?: AbortSignal }, onDelta: (text: string) => void) {
+    const step = scripts[Math.min(turtleTurn, scripts.length - 1)]!;
+    turtleTurn += 1;
+    let text = "";
+    for (let index = 0; index < step.words.length; index += 1) {
+      if (step.breakAfter === index) throw new Error("модель кончилась на полуслове");
+      await nap(step.every, request.signal);
+      text += step.words[index];
+      onDelta(step.words[index]!);
+    }
+    return { text, toolCalls: [], usage: { input: 120, output: 24, cacheRead: 0 }, stop: "stop", model: "модель-черепаха" };
+  },
+  async chat(request: { signal?: AbortSignal }) {
+    return await turtleModel.chatStream(request, () => undefined);
+  },
+};
 const shot = async (name: string) => {
   await page.screenshot({ path: join(out, name), full_page: true });
   console.log(`снимок: ${join(out, name)}`);
@@ -177,6 +218,68 @@ await page.emulateMedia({ colorScheme: "light" });
 await shot("07-card-states-light.png");
 await page.emulateMedia({ colorScheme: "dark" });
 ok("карточки сняты в обеих темах");
+
+// ---- The teacher's turn: growth, stop, refusal at the button, retry. ----
+const pulse = page.getByText("учитель говорит…");
+const liveLength = () =>
+  page.evaluate(() => (document.querySelector(".live-text")?.textContent ?? "").length);
+
+await page.fill("#say-field", "объясни по частям");
+await page.getByRole("button", { name: "Сказать" }).click();
+await pulse.waitFor();
+await page.waitForFunction(() => (document.querySelector(".live-text")?.textContent ?? "").length > 0);
+await shot("10-teacher-turn-a.png");
+const firstLen = await liveLength();
+await page.waitForTimeout(500);
+await shot("11-teacher-turn-b.png");
+const secondLen = await liveLength();
+if (!(secondLen > firstLen)) throw new Error(`текст хода не дорастает: ${firstLen} → ${secondLen}`);
+ok(`ход дорастает дельтами (${firstLen} → ${secondLen} знаков между кадрами)`);
+if (await page.locator(".check-card button:enabled").count() > 0) throw new Error("карточка активна во время хода");
+ok("на время хода кнопки карточек отключены");
+await pulse.waitFor({ state: "detached", timeout: 15000 });
+if (!(await page.textContent("body"))?.includes("важнее тишины")) throw new Error("цельный ответ не встал в ленту");
+ok("окончание хода: целиком записанная реплика в ленте");
+
+// Stop: the button the learner pressed turns into «стоп» and cuts the visible
+// turn; the stop itself becomes a lesson event the feed then shows.
+await page.fill("#say-field", "а теперь останови");
+await page.getByRole("button", { name: "Сказать" }).click();
+await page.waitForFunction(() => (document.querySelector(".live-text")?.textContent ?? "").length > 0);
+await page.getByRole("button", { name: "стоп" }).click();
+await pulse.waitFor({ state: "detached", timeout: 8000 });
+try {
+  await page.getByText("ход остановлен").waitFor({ timeout: 5000 });
+} catch {
+  const tail = db.prepare("select type, payload from event where session_id = ? order by seq desc limit 5").all(short.id) as { type: string; payload: string }[];
+  console.log("хвост ленты:", JSON.stringify(tail));
+  throw new Error("остановка не записана в ленту");
+}
+await page.locator(".composer").scrollIntoViewIfNeeded();
+await page.screenshot({ path: join(out, "12-teacher-stopped.png") });
+ok("стоп прервал видимый ход, событие обрыва видно в ленте");
+
+// Refusal: the model breaks mid-stream. The server's words stand at the button
+// with «повторить ход»; the feed keeps the old piece (stale), nothing vanishes.
+await page.fill("#say-field", "а теперь порвись");
+await page.getByRole("button", { name: "Сказать" }).click();
+try {
+  await page.getByText(/учитель не ответил/).waitFor({ timeout: 15000 });
+} catch {
+  console.log("тело экрана:", (await page.textContent("body"))?.slice(-400));
+  const tail = db.prepare("select type from event where session_id = ? order by seq desc limit 4").all(short.id) as { type: string }[];
+  console.log("хвост:", tail.map((r) => r.type).join(","));
+  throw new Error("отказ не показался");
+}
+if ((await page.locator(".feed .entry").count()) === 0) throw new Error("лента пропала при отказе");
+if (!(await page.textContent("body"))?.includes("важнее тишины")) throw new Error("старая лента исчезла при отказе");
+// The composer corner is the story here: the refusal sits where the button was.
+await page.locator(".composer").scrollIntoViewIfNeeded();
+await page.screenshot({ path: join(out, "13-turn-refused.png") });
+ok("отказ у кнопки с «повторить ход», лента осталась (stale)");
+await page.getByRole("button", { name: "повторить ход" }).click();
+await page.getByText("Ход сложился.").waitFor({ timeout: 15000 });
+ok("«повторить ход» работает: учитель ответил");
 
 await page.getByRole("button", { name: "К списку уроков" }).click();
 await page.getByRole("button", { name: "Долгий разговор" }).click();

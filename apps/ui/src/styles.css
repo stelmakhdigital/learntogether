@@ -514,3 +514,46 @@ button.primary:disabled {
   }
 }
 
+/* The screen's one automatic movement (ui.md): the teacher's pulse next to
+   «учитель говорит…». reduced-motion stops the pulse and keeps the words. */
+.speaking {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+}
+
+.pulse {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 0.3;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pulse {
+    animation: none;
+  }
+}
+
+.speaking-label {
+  color: var(--muted);
+}
+
+.live-text {
+  font-family: var(--font-text);
+  font-size: 16px;
+  line-height: 1.6;
+}

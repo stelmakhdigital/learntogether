@@ -9,9 +9,15 @@ export type TurnOutcome = {
   calls: { name: string; ok: boolean; code: string | null }[];
   /** Summed from what the endpoint reported. Null when it reported nothing. */
   usage: Usage | null;
-  stopped: "model_finished" | "limit";
+  /** "stopped": the turn was cut short (a stop pressed); the events say what was recorded. */
+  stopped: "model_finished" | "limit" | "stopped";
   limit: "tool_calls" | "context" | null;
 };
+
+/** What a watching client sees while the turn runs: text as it grows, tools as they land. */
+export type TurnEvent =
+  | { kind: "delta"; text: string }
+  | { kind: "tool"; name: string; ok: boolean; code: string | null };
 
 function addUsage(held: Usage | null, next: Usage | null): Usage | null {
   if (held === null && next === null) return null;
@@ -25,26 +31,81 @@ function addUsage(held: Usage | null, next: Usage | null): Usage | null {
  * again. The model decides what to say and call; every call passes the
  * registry's capability and rule checks, and a resource limit is a recorded
  * event with a name — never a silent cut, and never a truncated context.
+ *
+ * With an `onEvent` callback (and a streaming transport) the text is handed
+ * over in deltas as it arrives. An abort cuts the turn short on purpose: the
+ * words already streamed are recorded as the teacher's line, and a
+ * `turn_stopped` event says the turn was cut — the lesson events decide what
+ * was written, and the teacher reads that event on the next turn (docs/tool-contracts).
  */
 export async function runTurn(
   db: Db,
-  input: { sessionId: string; transport: Transport; messages: Message[]; now?: Clock },
+  input: {
+    sessionId: string;
+    transport: Transport;
+    messages: Message[];
+    now?: Clock;
+    signal?: AbortSignal;
+    onEvent?: (event: TurnEvent) => void;
+  },
 ): Promise<TurnOutcome> {
   const messages: Message[] = [...input.messages];
   const calls: TurnOutcome["calls"] = [];
   const clock = input.now;
+  const signal = input.signal;
+  // A signal flips asynchronously; TS would otherwise narrow it to "never aborted".
+  const aborted = (): boolean => signal?.aborted === true;
   let usage: Usage | null = null;
   let text = "";
 
-  for (;;) {
-    const reply = await input.transport.chat({
-      messages,
-      tools: toolSchemas(db, input.sessionId),
+  const stoppedOutcome = (partial: string): TurnOutcome => {
+    // Only deltas that were not recorded yet arrive as `partial`; a completed
+    // reply was already written in its own line. text_len says what the turn
+    // actually left on the transcript, never zero over a written sentence.
+    if (partial !== "") {
+      appendEvent(db, {
+        sessionId: input.sessionId,
+        type: "teacher_text",
+        actor: "teacher",
+        payload: { text: partial },
+        ...(clock ? { now: clock } : {}),
+      });
+    }
+    const recorded = partial === "" ? text : partial;
+    appendEvent(db, {
+      sessionId: input.sessionId,
+      type: "turn_stopped",
+      actor: "server",
+      payload: { reason: "stopped", text_len: recorded.length },
+      ...(clock ? { now: clock } : {}),
     });
+    return { text: recorded === "" ? text : partial, calls, usage, stopped: "stopped", limit: null };
+  };
+
+  for (;;) {
+    if (aborted()) return stoppedOutcome("");
+    const tools = toolSchemas(db, input.sessionId);
+    let partial = "";
+    const onDelta = (piece: string): void => {
+      partial += piece;
+      input.onEvent?.({ kind: "delta", text: piece });
+    };
+    let reply;
+    try {
+      reply =
+        input.onEvent !== undefined && input.transport.chatStream !== undefined
+          ? await input.transport.chatStream({ messages, tools, ...(signal ? { signal } : {}) }, onDelta)
+          : await input.transport.chat({ messages, tools, ...(signal ? { signal } : {}) });
+    } catch (error) {
+      if (aborted()) return stoppedOutcome(partial);
+      throw error;
+    }
     usage = addUsage(usage, reply.usage);
 
     if (reply.text !== "") {
       text = reply.text;
+      // The JSON path speaks in one whole delta: every watcher gets the same shape.
+      if (partial === "") input.onEvent?.({ kind: "delta", text: reply.text });
       appendEvent(db, {
         sessionId: input.sessionId,
         type: "teacher_text",
@@ -85,6 +146,22 @@ export async function runTurn(
       }
 
       const call = reply.toolCalls[index]!;
+      // «Стоп» means stop: a call the model finished naming is not executed
+      // after the learner stopped the turn. It gets an answer of its own, the
+      // way a limit does, so the transcript stays well-formed (docs/tool-contracts).
+      if (aborted()) {
+        for (const pending of reply.toolCalls.slice(index)) {
+          messages.push({
+            role: "tool",
+            toolCallId: pending.id,
+            content: JSON.stringify({ ok: false, code: "turn_stopped", hint: "ход остановлен; вызов не исполнен, повтори его следующим ходом, если он ещё нужен" }),
+          });
+        }
+        // The reply that carried these calls was already recorded as a line; here
+        // nothing new was heard, so stoppedOutcome records the stop over it.
+        return stoppedOutcome("");
+      }
+
       const outcome = executeTool(db, {
         sessionId: input.sessionId,
         name: call.name,
@@ -92,6 +169,7 @@ export async function runTurn(
         ...(clock ? { now: clock } : {}),
       });
       calls.push({ name: call.name, ok: outcome.ok, code: outcome.ok ? null : outcome.code });
+      input.onEvent?.({ kind: "tool", name: call.name, ok: outcome.ok, code: outcome.ok ? null : outcome.code });
       messages.push({ role: "tool", toolCallId: call.id, content: JSON.stringify(outcome) });
     }
   }

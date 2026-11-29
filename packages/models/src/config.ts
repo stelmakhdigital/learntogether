@@ -6,6 +6,8 @@ export type ModelConfig = {
   /** Never logged, never shown: presence is reported, the value is not. */
   apiKey: string | undefined;
   timeoutMs: number;
+  /** Ask the stream for its usage chunk (LLM_STREAM_USAGE=0 for endpoints that refuse the field). */
+  streamUsage?: boolean;
 };
 
 /**
@@ -35,7 +37,14 @@ export function configFromEnv(env: Record<string, string | undefined>): ModelCon
   }
 
   const key = env.LLM_API_KEY?.trim() ?? "";
-  return { baseUrl: raw.replace(/\/+$/, ""), model, apiKey: key === "" ? undefined : key, timeoutMs };
+  const usageOff = ["0", "off", "false"].includes((env.LLM_STREAM_USAGE ?? "").trim().toLowerCase());
+  return {
+    baseUrl: raw.replace(/\/+$/, ""),
+    model,
+    apiKey: key === "" ? undefined : key,
+    timeoutMs,
+    streamUsage: !usageOff,
+  };
 }
 
 /** What the user is allowed to see about the endpoint: where, what, key or not. */
