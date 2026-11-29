@@ -1055,7 +1055,9 @@ try {
       const reasoningToggle = card.locator("details.reasoning summary");
       if (await reasoningToggle.isVisible().catch(() => false)) await reasoningToggle.click();
       await card.getByLabel(/как я рассуждал/i).fill(`Выбрала «${optionText}», потому что сначала сверяю номер с накладной — это первый пункт, который держится.`);
-      await page.getByRole("button", { name: /ответить/i }).click();
+      // «Ответить» disabled без выставленной уверенности — шкала тоже в карточке.
+      await card.getByRole("radiogroup").last().locator("input[type=radio], [role=radio]").nth(3).click();
+      await card.getByRole("button", { name: /ответить/i }).click();
       const verdictDeadline = Date.now() + 90_000;
       let passed = false;
       while (Date.now() < verdictDeadline) {
