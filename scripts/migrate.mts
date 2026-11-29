@@ -3,7 +3,7 @@
 //
 //   pnpm migrate                    apply pending migrations to LTH_DB
 //   pnpm migrate --dump ФАЙЛ       copy the database to ФАЙЛ and say where
-import { copyDb, migrate, openDb } from "../packages/data/src/index.ts";
+import { copyDb, layoutGraph, migrate, openDb } from "../packages/data/src/index.ts";
 
 const dbPath = process.env.LTH_DB ?? new URL("../data/app.db", import.meta.url).pathname;
 const migrations = new URL("../packages/data/migrations", import.meta.url).pathname;
@@ -21,6 +21,10 @@ if (dump) {
     console.log(`применено: ${report.applied.join(", ")}`);
     if (report.backups.length > 0) console.log(`копия перед изменением: ${report.backups.join(", ")}`);
   }
+  // Nodes born before the layout are invisible to the window without coordinates.
+  // layoutGraph is idempotent (repeat = placed 0), so this is safe on every run.
+  const laid = layoutGraph(db);
+  if (laid.placed > 0) console.log(`раскладка: расставлено ${laid.placed}, занятого сохранено ${laid.kept}`);
 }
 
 db.close();

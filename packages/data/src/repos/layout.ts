@@ -8,6 +8,9 @@ export const NODE_GAP = 36;
 
 export type Placed = { id: string; x: number; y: number; layer: number };
 
+/** What a map marker needs: the node, its words, and the lesson to jump back to. */
+export type MapNode = Placed & { text: string; session_id: string };
+
 type Row = { id: string; layer: number | null; x: number | null; y: number | null };
 
 function loadGraph(db: Db): { claims: Row[]; kids: Map<string, string[]>; parents: Map<string, string[]> } {
@@ -106,7 +109,9 @@ export function placeNewClaim(db: Db, claimId: string): Placed | null {
   if (parents.length === 0 && db.prepare("select 1 from claim where id = ? and is_root = 0").get(claimId)) return null;
   const layer = parents.length === 0 ? 0 : Math.max(...parents.map((p) => p.layer ?? 0)) + 1;
   const x = layer * LAYER_GAP;
-  const below = db.prepare("select max(y) as y from claim where x = ? and id <> ?").get(x, claimId) as { y: number | null };
+  // «Кто в колонке» — по слою, не по x: перетащенный узел выпал из x-колонки,
+  // но место в строке слоя он занимает, и новый садится под него.
+  const below = db.prepare("select max(y) as y from claim where layer = ? and id <> ?").get(layer, claimId) as { y: number | null };
   const y = below.y === null ? 0 : below.y + NODE_GAP;
   db.prepare("update claim set x = ?, y = ?, layer = ? where id = ?").run(x, y, layer, claimId);
   return { id: claimId, x, y, layer };
@@ -116,9 +121,10 @@ export function placeNewClaim(db: Db, claimId: string): Placed | null {
  * Drag: the node goes to (x,y) and its whole support-subtree moves by the same
  * delta, in ONE transaction (the probe: 5 ms with it, 263 ms without).
  */
-export function moveSubtree(db: Db, id: string, x: number, y: number): { moved: number; delta: { dx: number; dy: number } } | null {
+export function moveSubtree(db: Db, id: string, x: number, y: number): { moved: number; delta: { dx: number; dy: number } } | "unplaced" | null {
   const current = db.prepare("select x, y from claim where id = ?").get(id) as { x: number | null; y: number | null } | undefined;
   if (!current) return null;
+  if (current.x === null || current.y === null) return "unplaced";
   const { kids } = loadGraph(db);
   const subtree = new Set<string>([id]);
   const stack = [id];
@@ -130,22 +136,22 @@ export function moveSubtree(db: Db, id: string, x: number, y: number): { moved: 
       }
     }
   }
-  const base = { x: current.x ?? x, y: current.y ?? y };
-  const delta = { dx: x - base.x, dy: y - base.y };
+  const delta = { dx: x - current.x!, dy: y - current.y! };
   db.transaction(() => {
-    const up = db.prepare("update claim set x = coalesce(x, ?) + ?, y = coalesce(y, ?) + ? where id = ?");
-    for (const node of subtree) up.run(x, delta.dx, y, delta.dy, node);
+    // Only placed descendants ride along; the unplaced ones belong to layoutGraph.
+    const up = db.prepare("update claim set x = x + ?, y = y + ? where id = ? and x is not null and y is not null");
+    for (const node of subtree) up.run(delta.dx, delta.dy, node);
   })();
   return { moved: subtree.size, delta };
 }
 
 /** Viewport read: deterministic order, hard limit; the bbox rides claim_pos(x,y). */
-export function windowOf(db: Db, box: { x0: number; y0: number; x1: number; y1: number }, limit: number): Placed[] {
+export function windowOf(db: Db, box: { x0: number; y0: number; x1: number; y1: number }, limit: number): MapNode[] {
   return db
     .prepare(
-      `select id, x, y, layer from claim
+      `select id, text, session_id, x, y, layer from claim
         where x is not null and y is not null and x between ? and ? and y between ? and ?
         order by x, y, id limit ?`,
     )
-    .all(box.x0, box.x1, box.y0, box.y1, limit) as Placed[];
+    .all(box.x0, box.x1, box.y0, box.y1, limit) as MapNode[];
 }

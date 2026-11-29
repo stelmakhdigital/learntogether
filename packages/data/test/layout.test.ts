@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { createSession, layoutGraph, migrate, moveSubtree, openDb, windowOf, LAYER_GAP, NODE_GAP, type Db } from "@lth/data";
+import { createSession, layoutGraph, migrate, moveSubtree, openDb, placeNewClaim, windowOf, LAYER_GAP, NODE_GAP, type Db } from "@lth/data";
 
 const MIGRATIONS = fileURLToPath(new URL("../migrations", import.meta.url));
 
@@ -87,7 +87,8 @@ test("drag moves the subtree as one and leaves neighbours alone", () => {
 
   const childBefore = db.prepare("select x, y from claim where id = 'cl_4'").get() as { x: number; y: number };
   const moved = moveSubtree(db, "cl_r0", 1000, 2000);
-  assert.ok(moved && moved.moved > 1, "поддерево корня обязано быть больше самого корня");
+  if (moved === null || moved === "unplaced") assert.fail("drag обязан ответить дельтой");
+  assert.ok(moved.moved > 1, "поддерево корня обязано быть больше самого корня");
 
   const nowRoot = db.prepare("select x, y from claim where id = 'cl_r0'").get() as { x: number; y: number };
   assert.deepEqual(nowRoot, { x: 1000, y: 2000 });
@@ -160,7 +161,36 @@ test("bbox on 20k keeps the probe's p95 (150 ms acceptance)", () => {
   }
   times.sort((a, b) => a - b);
   const p95 = times[950]!;
-  assert.ok(p95 < 150, `bbox p95 ${p95.toFixed(2)} мс — приёмка не пройдена`);
+  // Проб: 0.12–0.63 мс. Граница 20 ловит регрессию; roadmap-150 не поймала бы и провал в 100.
+  assert.ok(p95 < 20, `bbox p95 ${p95.toFixed(2)} мс — регрессия против проба (0.12–0.63)`);
+});
+
+test("an old database (nodes with NULL coordinates) shows every node to the window after layout", () => {
+  const { db, sessionId } = fresh();
+  build(db, sessionId); // узлы «из-под 006»: координат нет вовсе
+  const total = (db.prepare("select count(*) n from claim").get() as { n: number }).n;
+  assert.deepEqual(windowOf(db, { x0: -1e6, y0: -1e6, x1: 1e6, y1: 1e6 }, 500).length, 0, "до раскладки окно слепое");
+  layoutGraph(db);
+  assert.equal(windowOf(db, { x0: -1e6, y0: -1e6, x1: 1e6, y1: 1e6 }, 500).length, total, "раскладка обязана проявить всех");
+});
+
+test("window carries the words and the lesson, and says when it cut", () => {
+  const { db, sessionId } = fresh();
+  build(db, sessionId);
+  layoutGraph(db);
+  const cut = windowOf(db, { x0: -1e6, y0: -1e6, x1: 1e6, y1: 1e6 }, 5);
+  assert.equal(cut.length, 5);
+  assert.deepEqual(Object.keys(cut[0]!).sort(), ["id", "layer", "session_id", "text", "x", "y"]);
+  assert.equal(cut[0]!.session_id, sessionId);
+});
+
+test("placeNewClaim stacks under the layer, not under the old x-column", () => {
+  const { db, sessionId } = fresh();
+  const ins = db.prepare(`insert into claim (id, session_id, text, is_root, layer, x, y, created_at) values (?, ?, ?, 1, 0, ?, ?, '2026-01-01T00:00:00Z')`);
+  ins.run("cl_dragged", sessionId, "перетащённый корень", 555, 777); // выпал из x-колонки 0
+  db.prepare(`insert into claim (id, session_id, text, is_root, created_at) values ('cl_new', ?, 'новый', 1, '2026-01-01T00:00:00Z')`).run(sessionId);
+  const placed = placeNewClaim(db, "cl_new")!;
+  assert.ok(placed.y > 777, "новый узел сел поверх перетащённого соседа по слою");
 });
 
 test("node with no parents and no children (a lone root) still lands", () => {
