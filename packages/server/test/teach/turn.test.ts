@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { createSession, getSession, listEvents, migrate, openDb, type Db } from "@lth/data";
 import { scriptedTransport, type ToolCall } from "@lth/models";
+import { rateOf } from "../../src/teach/rates.ts";
 import { runTurn } from "../../src/teach/turn.ts";
 import { toolJournal } from "../../src/teach/tools.ts";
 
@@ -111,7 +112,7 @@ test("M-13 an oversized context stops the turn with the endpoint's own number", 
     {
       text: "",
       toolCalls: [call("c1", "set_phase", { to: "probing", reason: "дальше" })],
-      usage: { input: 9000, output: 5, cacheRead: 0 },
+      usage: { input: 21000, output: 5, cacheRead: 0 },
     },
   ]);
 
@@ -120,7 +121,7 @@ test("M-13 an oversized context stops the turn with the endpoint's own number", 
   assert.equal(outcome.limit, "context");
   assert.deepEqual(outcome.calls, []);
   assert.deepEqual(toolJournal(db, sessionId), []);
-  assert.deepEqual((listEvents(db, sessionId).find((row) => row.type === "limit_hit")?.payload as { context_tokens: number }).context_tokens, 9000);
+  assert.deepEqual((listEvents(db, sessionId).find((row) => row.type === "limit_hit")?.payload as { context_tokens: number }).context_tokens, 21000);
 });
 
 test("M-13 tokens are summed as reported, and an endpoint that says nothing says nothing", async () => {
@@ -138,4 +139,38 @@ test("M-13 tokens are summed as reported, and an endpoint that says nothing says
   ]);
   const second = await runTurn(db, { sessionId, transport: counted, messages: START });
   assert.deepEqual(second.usage, { input: 220, output: 15, cacheRead: 150 });
+});
+
+test("item 15: the course is measured from the call's own usage and clamped", async () => {
+  const { db, sessionId } = lesson();
+  // The endpoint counted far fewer tokens than 4 chars/token would allow.
+  const wide = scriptedTransport([
+    { text: "", toolCalls: [call("c1", "set_phase", { to: "probing", reason: "раз" })], usage: { input: 50, output: 5, cacheRead: 0 } },
+    { text: "готово" },
+  ]);
+  await runTurn(db, { sessionId, transport: wide, messages: START });
+  assert.equal(rateOf(sessionId), 4, "гигантский курс зажат сверху");
+  const { db: db2, sessionId: s2 } = lesson();
+  const narrow = scriptedTransport([
+    { text: "готово", usage: { input: 100000, output: 5, cacheRead: 0 } },
+  ]);
+  await runTurn(db2, { sessionId: s2, transport: narrow, messages: START });
+  assert.equal(rateOf(s2), 2, "мелкий курс зажат снизу — пол пессимиза не продавлен");
+});
+
+test("item 15: the tool tail is budgeted before the next request, not after", async () => {
+  const { db, sessionId } = lesson();
+  // A tail the endpoint has not priced yet: usage stays tiny, so only the
+  // estimate can stop the turn — and it must stop it before the second send.
+  const fat = [{ role: "user" as const, content: "хвостTool ".repeat(20000) }];
+  const transport = scriptedTransport([
+    { text: "", toolCalls: [call("c1", "set_phase", { to: "probing", reason: "глот" })], usage: { input: 100, output: 5, cacheRead: 0 } },
+    { text: "этого вызова быть не должно" },
+  ]);
+  const outcome = await runTurn(db, { sessionId, transport, messages: fat });
+  assert.equal(outcome.stopped, "limit");
+  assert.equal(outcome.limit, "context");
+  assert.equal(transport.asked.length, 1, "второй запрос не ушёл: лимит сработал превентивно");
+  const event = listEvents(db, sessionId).find((row) => row.type === "limit_hit");
+  assert.equal((event?.payload as { limit: string }).limit, "context");
 });

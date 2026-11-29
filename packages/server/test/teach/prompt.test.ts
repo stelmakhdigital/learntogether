@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { appendEvent, createSession, lastEventSeq, migrate, openDb, type Db } from "@lth/data";
+import { TURN_LIMITS } from "@lth/domain";
 import { executeTool } from "../../src/teach/tools.ts";
 import { lessonFacts, teacherPrompt, TRANSCRIPT_CAP } from "../../src/teach/prompt.ts";
 
@@ -155,10 +156,11 @@ test("the transcript window fits the turn budget: old lines drop, the last excha
     appendEvent(db, { sessionId, type: "teacher_text", actor: "teacher", payload: { text: `ход ${turn}: ${"долгое рассуждение ".repeat(400)}` } });
     appendEvent(db, { sessionId, type: "say", actor: "learner", payload: { text: `реплика ${turn}` } });
   }
-  const prompt = teacherPrompt(db, sessionId);
+  // cap above the row count: the char budget must be the one that cuts here.
+  const prompt = teacherPrompt(db, sessionId, { cap: 200 });
   const chars = prompt.messages.reduce((sum, message) => sum + message.content.length, 0);
-  assert.ok(chars <= 8000 * 2, `окно не влезает в бюджет: ${chars} знаков`);
-  assert.ok(prompt.events.shown < 30, "старые линии должны были выпасть");
+  assert.ok(chars <= TURN_LIMITS.contextTokens * 2, `окно не влезает в бюджет: ${chars} знаков`);
+  assert.ok(prompt.events.shown < 60, "старые линии должны были выпасть");
   const last = prompt.messages.at(-1)!;
   assert.equal(last.role, "user");
   assert.ok(last.content.includes("реплика 30"), "свежая реплика ученика обязана остаться");
