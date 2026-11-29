@@ -171,7 +171,12 @@ export type AnswerRequest = {
   reasoning?: string;
 };
 
-export type AnswerVerdict = { status: "passed" | "not_yet"; reason: string } | null;
+export type AnswerVerdict = {
+  status: "passed" | "not_yet";
+  reason: string;
+  reason_code?: string;
+  reason_data?: { text?: string };
+} | null;
 
 export type AnswerResult = {
   answerId: string;

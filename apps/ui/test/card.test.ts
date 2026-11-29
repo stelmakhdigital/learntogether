@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { LessonEvent } from "../src/api.ts";
 import {
+  verdictReason,
   CONFIDENCE_STOPS,
   DEFAULT_CONFIDENCE,
   answeredWords,
@@ -109,4 +110,38 @@ test("grader refusals are told apart from the learner's own mistakes", () => {
   assert.equal(isJudgeCode("judge_failed"), true);
   assert.equal(isJudgeCode("answer_too_long"), false);
   assert.equal(isJudgeCode(null), false);
+});
+
+test("the verdict line is chosen from the code; an unknown code shows as it came", () => {
+  assert.deepEqual(verdictReason({ status: "passed", reason: "matched", reason_code: "matched" }), { kind: "none" });
+  assert.deepEqual(
+    verdictReason({ status: "passed", reason: "reference_covered", reason_code: "reference_covered" }),
+    { kind: "none" },
+  );
+  assert.deepEqual(
+    verdictReason({ status: "not_yet", reason: "mismatched:3", reason_code: "mismatched" }),
+    { kind: "key", key: "card.reason.mismatched" },
+  );
+  assert.deepEqual(
+    verdictReason({ status: "not_yet", reason: "learner_unknown", reason_code: "unknown_admitted" }),
+    { kind: "key", key: "card.reason.unknown" },
+  );
+  assert.deepEqual(
+    verdictReason({ status: "not_yet", reason: "no_answer", reason_code: "no_answer" }),
+    { kind: "key", key: "card.reason.no_answer" },
+  );
+  assert.deepEqual(
+    verdictReason({ status: "not_yet", reason: "нет опоры", reason_code: "judge_note", reason_data: { text: "нет опоры" } }),
+    { kind: "raw", text: "нет опоры" },
+  );
+  assert.deepEqual(
+    verdictReason({ status: "not_yet", reason: "код_из_будущего", reason_code: "код_из_будущего" }),
+    { kind: "raw", text: "код_из_будущего" },
+    "незнакомый код — дословно, без выдумывания перевода",
+  );
+  assert.deepEqual(
+    verdictReason({ status: "not_yet", reason: "mismatched:1" }),
+    { kind: "raw", text: "mismatched:1" },
+    "событие без кода (старая запись) — как пришло",
+  );
 });

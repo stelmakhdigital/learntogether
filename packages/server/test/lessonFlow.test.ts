@@ -16,7 +16,7 @@ const MIGRATIONS = fileURLToPath(new URL("../../data/migrations", import.meta.ur
  * step can name ids the server invented (a plan node, a check) the way a real
  * model does after seeing them in a tool result.
  */
-type Step = (db: Db, sessionId: string) => string | Partial<Reply>;
+type Step = (db: Db, sessionId: string) => string | Partial<Reply> | Promise<string | Partial<Reply>>;
 
 const auth = { authorization: `Bearer ${TOKEN}` };
 
@@ -42,7 +42,7 @@ function lesson(script?: Step[]): { app: App; db: Db; asked: ChatRequest[] } {
         const step = (script ?? [])[index];
         if (step === undefined) throw new Error(`сценарий кончился на ${index + 1}-м запросе`);
         index += 1;
-        const answer = step(db, (db.prepare("select id from session order by rowid desc limit 1").get() as { id: string }).id);
+        const answer = await step(db, (db.prepare("select id from session order by rowid desc limit 1").get() as { id: string }).id);
         return typeof answer === "string"
           ? { text: answer, toolCalls: [], usage: null, stop: "stop", model: "дирижёр" }
           : { text: "", toolCalls: [], usage: null, stop: null, model: null, ...answer };
@@ -149,7 +149,7 @@ test("a lesson is driven over HTTP: the teacher speaks, the learner answers, the
     reasoning: "вспомнила, что в замкнутой системе беспорядок только растёт",
   });
   assert.equal(answered.statusCode, 200, answered.body);
-  assert.deepEqual(answered.json().answer.verdict, { status: "passed", reason: "matched" });
+  assert.deepEqual(answered.json().answer.verdict, { status: "passed", reason: "matched", reason_code: "matched" });
   assert.equal(answered.json().answer.check, null, "второй проверки нет: одна открытая за раз");
 
   const third = await turn(app, id);
@@ -211,7 +211,7 @@ test("a free answer is graded in the same call, and the verdict names the mechan
 
   const answered = await answer(app, id, { text: "в замкнутой системе энтропия не убывает", confidence: 65 });
   assert.equal(answered.statusCode, 200, answered.body);
-  assert.deepEqual(answered.json().answer.verdict, { status: "passed", reason: "reference_covered" });
+  assert.deepEqual(answered.json().answer.verdict, { status: "passed", reason: "reference_covered", reason_code: "reference_covered" });
   assert.match(await factsOf(app, id), /Открытых проверок нет/);
   await app.close();
 });
@@ -444,7 +444,7 @@ test("B2 a dead grader does not lock the lesson: the same answer is re-graded", 
 
   const retry = await answer(app, id, { confidence: 60 });
   assert.equal(retry.statusCode, 200, retry.body);
-  assert.deepEqual(retry.json().answer.verdict, { status: "passed", reason: "reference_covered" });
+  assert.deepEqual(retry.json().answer.verdict, { status: "passed", reason: "reference_covered", reason_code: "reference_covered" });
   assert.equal((db.prepare("select count(*) as n from answer").get() as { n: number }).n, 1, "переоценка не записала второй ответ");
   assert.match(await factsOf(app, id), /Открытых проверок нет/);
 
@@ -478,6 +478,116 @@ test("B2 after judge_shape the retry grades the stored answer too", async () => 
 
   const retry = await answer(app, id, { confidence: 40 });
   assert.equal(retry.statusCode, 200, retry.body);
-  assert.deepEqual(retry.json().answer.verdict, { status: "not_yet", reason: "про замкнутую систему" });
+  assert.deepEqual(retry.json().answer.verdict, {
+    status: "not_yet",
+    reason: "про замкнутую систему",
+    reason_code: "judge_note",
+    reason_data: { text: "про замкнутую систему" },
+  });
+  await app.close();
+});
+
+test("a wrong option: the wire carries the code and the shown position, not a sentence", async () => {
+  const { app, db } = lesson([
+    ...prepared,
+    (db2, id) =>
+      calls([
+        ["c1", "step_open", { planNodeId: planNodes(db2, id)[0]!.id }],
+        ["c2", "set_phase", { to: "teaching", reason: "шаг открыт" }],
+        ["c3", "check_ask", { kind: "choice", stem: "Что не убывает?", options: ["энтропия", "порядок"], correct: 0 }],
+      ]),
+    () => "Выбери вариант.",
+  ]);
+  const id = await create(app);
+  await turn(app, id);
+  await turn(app, id);
+
+  // Half of all check ids swap two options: the wrong position is derived the
+  // same way the window reads the shown order (M-04), never guessed.
+  const checkId = (db.prepare(`select id from "check"`).get() as { id: string }).id;
+  const wrongChoice = (optionOrder(checkId, 2).indexOf(0) + 1) % 2;
+  const wrong = await answer(app, id, { chosen: wrongChoice, confidence: 80 });
+  assert.equal(wrong.statusCode, 200, wrong.body);
+  assert.deepEqual(wrong.json().answer.verdict, {
+    status: "not_yet",
+    // The raw reason keeps the stored position (transcript & title); the wire
+    // adds only the code — the shown number is the learner's, the stored one is ours.
+    reason: `mismatched:${optionOrder(checkId, 2)[wrongChoice]}`,
+    reason_code: "mismatched",
+  });
+  // The transcript tells the same story to a watching UI, and the answer row
+  // carries its payload version (rows written earlier have none = version 0).
+  const verdictEvent = JSON.parse(
+    (db.prepare("select payload from event where type = 'verdict'").get() as { payload: string }).payload,
+  ) as Record<string, unknown>;
+  assert.equal(verdictEvent.reason_code, "mismatched");
+  const answerEvent = JSON.parse(
+    (db.prepare("select payload from event where type = 'answer'").get() as { payload: string }).payload,
+  ) as Record<string, unknown>;
+  assert.equal(answerEvent.v, 1, "версия payload прибита до первых живых уроков");
+  await app.close();
+});
+
+test("two «grade again» clicks at once: one verdict on the record, both callers read it", async () => {
+  const slow = (text: string) => () => new Promise<string>((resolve) => setTimeout(() => resolve(text), 15));
+  const { app, db } = lesson([
+    ...prepared,
+    (db2, id) =>
+      calls([
+        ["c1", "step_open", { planNodeId: planNodes(db2, id)[0]!.id }],
+        ["c2", "set_phase", { to: "teaching", reason: "шаг открыт" }],
+        ["c3", "check_ask", { kind: "explain", stem: "Сформулируй", reference: "энтропия не убывает" }],
+      ]),
+    () => "Напиши своими словами.",
+    () => {
+      throw new Error("оценщик упал");
+    },
+    slow('{"status":"passed","missing":[]}'),
+    slow('{"status":"passed","missing":[]}'),
+  ]);
+  const id = await create(app);
+  await turn(app, id);
+  await turn(app, id);
+  const failed = await answer(app, id, { text: "энтропия не убывает", confidence: 60 });
+  assert.equal(failed.statusCode, 502, failed.body);
+
+  // Both retries enter the re-grade path while the slow judge is still grading.
+  const both = await Promise.all([answer(app, id, { confidence: 60 }), answer(app, id, { confidence: 60 })]);
+  assert.deepEqual(
+    both.map((row) => row.statusCode),
+    [200, 200],
+    `оба повтора получают вердикт, а не 500: ${both.map((row) => row.body).join(" / ")}`,
+  );
+  for (const row of both) assert.equal(row.json().answer.verdict.reason_code, "reference_covered");
+  assert.equal((db.prepare("select count(*) as n from verdict").get() as { n: number }).n, 1, "вердикт записан ровно один раз");
+  await app.close();
+});
+
+test("a retry body that brings new words is refused out loud, and the reasoning is kept", async () => {
+  const { app, db } = lesson([
+    ...prepared,
+    (db2, id) =>
+      calls([
+        ["c1", "step_open", { planNodeId: planNodes(db2, id)[0]!.id }],
+        ["c2", "set_phase", { to: "teaching", reason: "шаг открыт" }],
+        ["c3", "check_ask", { kind: "explain", stem: "Сформулируй", reference: "энтропия не убывает" }],
+      ]),
+    () => "Напиши своими словами.",
+    () => {
+      throw new Error("оценщик упал");
+    },
+    () => '{"status":"passed","missing":[]}',
+  ]);
+  const id = await create(app);
+  await turn(app, id);
+  await turn(app, id);
+  assert.equal((await answer(app, id, { text: "энтропия не убывает", confidence: 60 })).statusCode, 502);
+
+  const retry = await answer(app, id, { confidence: 60, text: "новое слово", reasoning: "я шла от границы системы" });
+  assert.equal(retry.statusCode, 200, retry.body);
+  assert.match(retry.json().answer.notice ?? "", /свободные реплики идут в \/say/, "игнор сказан вслух, а не молча");
+  assert.equal((db.prepare("select count(*) as n from answer").get() as { n: number }).n, 1, "второго ответа нет");
+  const self = (db.prepare("select count(*) as n from event where type = 'self_explanation'").get() as { n: number }).n;
+  assert.equal(self, 1, "M-11: рассуждение из тела повтора записано голосом ученика");
   await app.close();
 });
