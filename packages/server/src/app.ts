@@ -82,6 +82,10 @@ export function configScript(token: string): string {
  */
 export function buildApp(options: AppOptions): FastifyInstance {
   const app = Fastify({ logger: options.logger ?? false });
+  // One teacher turn per lesson at a time. A request that slipped past the
+  // client's guard (a second tab, a scripted caller) is refused by name —
+  // two turns weaving one transcript would corrupt the lesson, not merely race.
+  const inFlightTurns = new Set<string>();
   const built = uiIsBuilt(options.uiDist);
   const page = built ? readFileSync(join(options.uiDist, "index.html"), "utf8") : null;
 
@@ -142,11 +146,17 @@ export function buildApp(options: AppOptions): FastifyInstance {
         }
 
         // Plain POST stays exactly as it was: one JSON answer at the end.
+        if (inFlightTurns.has(id)) {
+          return reply.code(409).send({ error: "ход учителя уже идёт: дождись его конца", code: "turn_in_progress" });
+        }
+        inFlightTurns.add(id);
         if (!prefersStream(String(req.headers.accept ?? ""))) {
           try {
             return { turn: await teacherTurn(options.db, { sessionId: id, transport: options.transport() }) };
           } catch (error) {
             return reply.code(502).send({ error: `учитель не ответил: ${reason(error)}`, code: "teacher_failed" });
+          } finally {
+            inFlightTurns.delete(id);
           }
         }
 
@@ -192,6 +202,8 @@ export function buildApp(options: AppOptions): FastifyInstance {
           });
         } catch (error) {
           send("error", { error: `учитель не ответил: ${reason(error)}`, code: "teacher_failed" });
+        } finally {
+          inFlightTurns.delete(id);
         }
         raw.end();
       });

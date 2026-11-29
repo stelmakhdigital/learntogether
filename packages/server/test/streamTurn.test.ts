@@ -224,3 +224,34 @@ test("a clean answer of nothing is asked once more in the same turn; the second 
   };
   await assert.rejects(() => teacherTurn(db, { sessionId: id, transport: grumpy }), /ни текста, ни вызова/);
 });
+
+test("a second /turn while the first runs is refused by name, not woven in", async () => {
+  const db = openDb(":memory:");
+  migrate(db, { dir: join(import.meta.dirname, "../../data/migrations"), file: ":memory:" });
+  const transport: Transport = {
+    label: "тугой",
+    async chat() {
+      // A real timer holds the event loop: the lock is genuinely held here.
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      return { text: "готово", toolCalls: [], usage: null, stop: "stop", model: "тугой" };
+    },
+  };
+  const app = buildApp({ db, token: TOKEN, uiDist: join(tmpdir(), "lth-нет-интерфейса"), transport: () => transport });
+  const id = await create(app);
+
+  const first = app.inject({ method: "POST", url: `/api/sessions/${id}/turn`, headers: auth, payload: {} });
+  // Let the first request reach the model call (one macrotask), so the lock is held.
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  const second = await app.inject({ method: "POST", url: `/api/sessions/${id}/turn`, headers: auth, payload: {} });
+  assert.equal(second.statusCode, 409, second.body);
+  assert.equal(second.json().code, "turn_in_progress");
+
+  const done = await first;
+  assert.equal(done.statusCode, 200, done.body);
+  assert.equal(done.json().turn.text, "готово");
+
+  // Once the turn is over the lock is gone: a fresh turn is accepted again.
+  const after = await app.inject({ method: "POST", url: `/api/sessions/${id}/turn`, headers: auth, payload: {} });
+  assert.equal(after.statusCode, 200, after.body);
+  await app.close();
+});
