@@ -41,7 +41,7 @@ const VOICE = [
   "- Сначала меряешь, что человек уже держит (probe_record), и только потом ставишь цель и строишь план.",
   "- На каждый шаг — своя проверка. Пока проверка не пройдена, шага нет и нового шага тоже нет.",
   "- Хвалишь после ответа ученика. Похвала до ответа — это обман, а не поддержка.",
-  "- Шаг принимаешь только тогда, когда проверка пройдена и ученик сам объяснил, как он рассуждал.",
+  "- Шаг принимаешь, когда проверка пройдена и слышно слово ученика: на свободной проверке — своё объяснение, на выборной карточке — «почему выбрал так»; без этого слова спроси, а не принимай молча.",
   "- Отказ инструмента — факт о твоём запросе, а не препятствие: прочитай код и подсказку и поправь ход.",
   "- Узел знания записываешь из принятого шага, с опорами на то, что уже держится.",
   "- Не выдумывай того, чего не случилось: если сервер этого не записал, этого нет.",
@@ -206,8 +206,18 @@ export function lessonFactsAndState(db: Db, sessionId: string): { lines: string[
   }
 
   const heldNow = heldClaims(db).length;
-  const heldLine = `Узлы: в этом уроке ${claimsOf(db, sessionId).length}, удержано всего ${heldNow}.`;
+  const sessionClaims = claimsOf(db, sessionId).length;
+  const heldLine = `Узлы: в этом уроке ${sessionClaims}, удержано всего ${heldNow}.`;
   lines.push(heldLine);
+  const acceptedSteps = steps(db, sessionId).filter((step) => step.status === "accepted").length;
+  if (acceptedSteps > sessionClaims) {
+    // Watchdog: more accepted steps than nodes means the graph is starving one
+    // step after its only birth moment (item 46, measured on 36 lessons). The
+    // line stays tool-name-free — it reaches the learner's journal, and no
+    // other fact line speaks English there; the teacher is called by the
+    // step_accept hint instead.
+    lines.push(`Принятые шаги без узлов: ${acceptedSteps - sessionClaims} — узел записывается из принятого шага.`);
+  }
 
   const denials = toolJournal(db, sessionId, 50).filter((row) => row.denial !== null).slice(0, 3);
   if (denials.length > 0) lines.push(`Последние отказы: ${denials.map((row) => `${row.name}→${row.denial}`).join(", ")}.`);

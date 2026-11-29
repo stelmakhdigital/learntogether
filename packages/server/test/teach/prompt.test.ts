@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { appendEvent, createSession, lastEventSeq, migrate, openDb, type Db } from "@lth/data";
-import { TURN_LIMITS } from "@lth/domain";
+import { appendEvent, createSession, lastEventSeq, migrate, openDb, planNodes, recordAnswer, recordVerdict, type Db } from "@lth/data";
+import { optionOrder, TURN_LIMITS } from "@lth/domain";
 import { executeTool } from "../../src/teach/tools.ts";
 import { lessonFacts, teacherPrompt, TRANSCRIPT_CAP } from "../../src/teach/prompt.ts";
 
@@ -181,5 +181,43 @@ test("the voice tells the teacher not to read the verdict detail aloud", () => {
   assert.ok(
     system.content.includes("дословно ученику не читай"),
     "страховка выпала из VOICE: деталь вердикта — не текст для чтения вслух",
+  );
+});
+
+test("item 46: VOICE admits choice cards, and accepted-without-node is said aloud in facts", () => {
+  const { db, sessionId } = explained();
+  const system = teacherPrompt(db, sessionId).messages[0]!;
+  assert.ok(system.content.includes("почему выбрал так"), "основание принятия для выборной карточки выпало из VOICE");
+  assert.ok(system.content.includes("своё объяснение"), "свободные проверки остались с самообъяснением");
+
+  // Принятый шаг без узла — watchdog-строка в фактах; с узлом — молчит.
+  const step = db.prepare("select id from step where session_id = ?").get(sessionId) as { id: string };
+  const checkId = (db.prepare(`select id from "check" where step_id = ?`).get(step.id) as { id: string }).id;
+  recordAnswer(db, { checkId, text: "энтропия не убывает", confidence: 60 });
+  recordVerdict(db, { checkId, status: "passed", reason: "reference_covered" });
+  effect(call(db, sessionId, "step_accept", { stepId: step.id }));
+  assert.match(
+    teacherPrompt(db, sessionId).messages[0]!.content,
+    /Принятые шаги без узлов: 1/,
+    "watchdog молчит, когда узлам голодно",
+  );
+  effect(call(db, sessionId, "node_record", { text: "энтропия — мера числа способов", isRoot: true }));
+  assert.ok(
+    !teacherPrompt(db, sessionId).messages[0]!.content.includes("Принятые шаги без узлов"),
+    "узлы записаны — строка обязана уйти",
+  );
+
+  // 2 принятых шага, 1 узел — зов остаётся, число честное (разность).
+  const node2 = planNodes(db, sessionId)[1]!;
+  effect(call(db, sessionId, "step_open", { planNodeId: node2.id }));
+  const step2 = String(effect(call(db, sessionId, "check_ask", { kind: "choice", stem: "Где закон не работает?", options: ["в открытой", "в замкнутой"], correct: 0 })).step_id);
+  const check2 = (db.prepare(`select id from "check" where step_id = ?`).get(step2) as { id: string }).id;
+  const key2 = (db.prepare(`select correct_choice as k from "check" where id = ?`).get(check2) as { k: number }).k;
+  recordAnswer(db, { checkId: check2, chosen: optionOrder(check2, 2).indexOf(key2), confidence: 60 });
+  effect(call(db, sessionId, "step_accept", { stepId: step2 }));
+  assert.match(
+    teacherPrompt(db, sessionId).messages[0]!.content,
+    /Принятые шаги без узлов: 1 —/,
+    "2 принятых и 1 узел — зов всё ещё обязан звучать",
   );
 });
