@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { createSession, heldClaims, migrate, observations, openDb, recordAnswer, type Db } from "@lth/data";
 import { optionOrder } from "@lth/domain";
 import { executeTool, toolJournal, GRAPH_LOOKUP_LIMIT, type ToolOutcome } from "../../src/teach/tools.ts";
+import { GRAPH_SEARCH_LIMIT } from "../../src/teach/tools/graph.ts";
 
 const MIGRATIONS = fileURLToPath(new URL("../../../../packages/data/migrations", import.meta.url));
 
@@ -163,4 +164,26 @@ test("graph_lookup is capped, and the cap is named", () => {
   assert.equal(greedy.cap, GRAPH_LOOKUP_LIMIT);
   assert.equal(greedy.shown, 3);
   assert.equal(code(call(db, sessionId, "graph_lookup", { limit: 0 })), "bad_args");
+});
+
+test("graph_search finds held claims by word, without coordinates, capped", () => {
+  const { db, sessionId } = lesson();
+  const { nodes, step0 } = readyToTeach(db, sessionId);
+  const first = claimFromNode(db, sessionId, nodes[0]!, "энтропия — мера числа микросостояний", [], step0);
+  claimFromNode(db, sessionId, nodes[1]!, "рычаг сохраняется, пока момент равен нулю", [first]);
+
+  const found = effect(call(db, sessionId, "graph_search", { q: "энтроп*" })) as {
+    results: { id: string; text: string; group: unknown; layer: unknown }[];
+    shown: number;
+    cap: number;
+  };
+  assert.equal(found.shown, 1);
+  assert.equal(found.results[0]!.id, first);
+  assert.deepEqual(Object.keys(found.results[0]!).sort(), ["group", "id", "layer", "session_id", "text"], "учителю положен урок и не положены координаты");
+  assert.equal(found.cap, GRAPH_SEARCH_LIMIT);
+
+  assert.equal(code(call(db, sessionId, "graph_search", { q: "   " })), "bad_args", "пустой запрос — отказ по имени");
+  assert.equal(code(call(db, sessionId, "graph_search", { q: "рычаг", limit: 0 })), "bad_args");
+  const miss = effect(call(db, sessionId, "graph_search", { q: "космология" })) as { shown: number };
+  assert.equal(miss.shown, 0, "промах — пустой список, не отказ");
 });
