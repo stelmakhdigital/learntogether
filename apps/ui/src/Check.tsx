@@ -38,6 +38,7 @@ export function RadioGroup({
   disabled,
   tone,
   scale,
+  echo,
   renderItem,
 }: {
   label: string;
@@ -49,6 +50,12 @@ export function RadioGroup({
   tone: "accent" | "warning";
   /** Confidence is a scale: one outline, six equal segments, one line (design wave 2). */
   scale?: boolean;
+  /**
+   * Static echo of an answered card: the same look, no radio semantics and no
+   * tab stops. The screen must carry exactly one radiogroup per open check —
+   * dead groups in the feed hijack the keyboard and reader contract (stage2).
+   */
+  echo?: boolean;
   renderItem?: (value: string | number) => React.ReactNode;
 }) {
   const groupRef = useRef<HTMLDivElement | null>(null);
@@ -99,12 +106,12 @@ export function RadioGroup({
   return (
     <div
       ref={groupRef}
-      role="radiogroup"
-      aria-label={label}
-      aria-disabled={disabled || undefined}
+      role={echo ? undefined : "radiogroup"}
+      aria-label={echo ? undefined : label}
+      aria-disabled={!echo && disabled ? true : undefined}
       className={scale ? "radio-group scale" : "radio-group"}
       tabIndex={-1}
-      onKeyDown={onKeyDown}
+      onKeyDown={echo ? undefined : onKeyDown}
     >
       {values.map((value, index) => {
         const isSelected = selected === index;
@@ -114,17 +121,17 @@ export function RadioGroup({
             ref={(node) => {
               itemRefs.current[index] = node;
             }}
-            role="radio"
-            aria-checked={isSelected}
-            aria-disabled={disabled || undefined}
-            tabIndex={disabled ? -1 : index === (selected === null ? cursor : selected) ? 0 : -1}
+            role={echo ? undefined : "radio"}
+            aria-checked={echo ? undefined : isSelected}
+            aria-disabled={!echo && disabled ? true : undefined}
+            tabIndex={echo || disabled ? -1 : index === (selected === null ? cursor : selected) ? 0 : -1}
             className={[
               "radio-item",
               isSelected ? `selected ${tone}` : "",
               typeof value === "number" ? "stop" : "",
             ].join(" ")}
             onClick={() => {
-              if (!disabled) {
+              if (!echo && !disabled) {
                 setCursor(index);
                 onSelect(index);
               }
@@ -289,6 +296,7 @@ export function CheckCardView({
           label={card.stem}
           values={card.options}
           selected={shownChoice}
+          echo={readOnly}
           onSelect={(index) => {
             if (!readOnly && !awaitingJudge) {
               setChosen(index);
@@ -314,6 +322,7 @@ export function CheckCardView({
         label={t("card.confidence")}
         values={CONFIDENCE_STOPS}
         scale
+        echo={readOnly}
         selected={confidenceIndex}
         onSelect={(index) => {
           if (index !== null) setConfidence(CONFIDENCE_STOPS[index] ?? DEFAULT_CONFIDENCE);
