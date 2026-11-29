@@ -76,7 +76,14 @@ export const lessonTools: readonly ToolSpec[] = [
     run: (db, ctx) => {
       const step = stepOrCurrent(db, ctx.sessionId, ctx.args);
       const accepted = acceptStep(db, withNow({ sessionId: ctx.sessionId, stepId: step.id }, ctx.now));
-      return { step_id: accepted.id, plan_node_id: accepted.plan_node_id, status: accepted.status };
+      return {
+        step_id: accepted.id,
+        plan_node_id: accepted.plan_node_id,
+        status: accepted.status,
+        // The call belongs here, not in the system block: the node is born in
+        // this moment or, measured, never (item 46).
+        hint: "запиши узел: node_record(text — что держит ученик, dependsOn — узлы-опоры)",
+      };
     },
   },
 ];

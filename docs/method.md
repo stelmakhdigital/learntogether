@@ -234,7 +234,7 @@ item 15); курс живёт в памяти процесса на сессию
 | `plan_add` | `plan.write` | `probing`, `planned`, `teaching` | узел плана |
 | `step_open` | `step.write` | `planned`, `teaching` | шаг для узла плана |
 | `check_ask` | `check.write` | `teaching`, шаг открыт, проверки нет | проверка, ключ на сервере |
-| `step_accept` | `step.accept` | у шага вердикт `passed` | принятый шаг, счёт узла плана |
+| `step_accept` | `step.accept` | у шага вердикт `passed` | принятый шаг, счёт узла плана; в результате — `hint` с вызовом `node_record` |
 | `node_record` | `graph.write` | есть принятый шаг | узел знания с опорами |
 | `contradiction_open` | `graph.write` | есть узел | открытое противоречие |
 | `contradiction_resolve` | `graph.write` | есть открытое противоречие | исход противоречия |
