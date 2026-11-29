@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { migrate, openDb, type Db } from "@lth/data";
-import { scriptedStream, type ScriptedStream, type Transport } from "@lth/models";
+import { EmptyReplyError, scriptedStream, type ScriptedStream, type Transport } from "@lth/models";
 import { buildApp, prefersStream } from "../src/index.ts";
 import { teacherTurn } from "../src/teach/lesson.ts";
 import { teacherPrompt } from "../src/teach/prompt.ts";
@@ -198,4 +198,29 @@ test("a client accepting both shapes gets the plain JSON answer", async () => {
   });
   assert.match(String(response.headers["content-type"]), /application\/json/);
   assert.equal(response.json().turn.text, "одним куском");
+});
+
+test("a clean answer of nothing is asked once more in the same turn; the second nothing is the error", async () => {
+  const { app, db } = lesson([{ deltas: ["запас"] }]);
+  const id = await create(app);
+  let asks = 0;
+  const transport: Transport = {
+    label: "молчун",
+    async chat() {
+      asks += 1;
+      if (asks === 1) throw new EmptyReplyError("модель молчун не вернула ни текста, ни вызова");
+      return { text: "Подумала — держи мысль", toolCalls: [], usage: null, stop: "stop", model: "молчун" };
+    },
+  };
+  const outcome = await teacherTurn(db, { sessionId: id, transport });
+  assert.equal(outcome.text, "Подумала — держи мысль");
+  assert.equal(asks, 2, "переспросили ровно один раз в том же ходу — reasoning-эндпоинт не ломает урок");
+
+  const grumpy: Transport = {
+    label: "упрямец",
+    async chat() {
+      throw new EmptyReplyError("модель упрямец не вернула ни текста, ни вызова");
+    },
+  };
+  await assert.rejects(() => teacherTurn(db, { sessionId: id, transport: grumpy }), /ни текста, ни вызова/);
 });

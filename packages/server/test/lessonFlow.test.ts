@@ -504,6 +504,14 @@ test("a wrong option: the wire carries the code and the shown position, not a se
 
   // Half of all check ids swap two options: the wrong position is derived the
   // same way the window reads the shown order (M-04), never guessed.
+  // The journal hands the screen numbers, not only prose: same values the
+  // model reads, each with the fact line it was born from.
+  const journal = (await app.inject({ url: `/api/sessions/${id}/journal`, headers: auth })).json().journal;
+  assert.equal(journal.state.plan.value, 3);
+  assert.match(journal.state.plan.source, /План: 3 узел\(ов\)\./);
+  assert.equal(journal.state.expectation.code, "open_check");
+  assert.equal(journal.state.expectation.phase, "teaching");
+
   const checkId = (db.prepare(`select id from "check"`).get() as { id: string }).id;
   const wrongChoice = (optionOrder(checkId, 2).indexOf(0) + 1) % 2;
   const wrong = await answer(app, id, { chosen: wrongChoice, confidence: 80 });

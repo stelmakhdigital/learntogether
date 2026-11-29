@@ -230,6 +230,28 @@ button.ghost:hover {
   font-size: 13px;
 }
 
+/* The one readable line: numbers the learner can parse at a glance. */
+.turnline-summary {
+  margin: 2px 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A figure with a source worth checking: reachable by title, not shouted. */
+.fact-value {
+  text-decoration: underline dotted var(--line);
+  text-underline-offset: 3px;
+  cursor: help;
+}
+
+.turnline-facts {
+  margin: 4px 0;
+}
+
+.turnline-facts summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+
 .turnline .fact-line {
   margin: 2px 0;
 }

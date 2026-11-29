@@ -14,6 +14,7 @@ import {
   FEED_MAX,
   NOTE_LABELS,
   foldsSpeech,
+  idParts,
   openCheckId,
   payloadOf,
   payloadText,
@@ -239,6 +240,7 @@ function TurnLine({
   onRetry: () => void;
 }) {
   const kind = kindOf(state);
+  const summary = state.status === "ready" ? (state.items[0]?.state ?? null) : null;
   return (
     <section className="turnline" aria-label={t("lesson.turnline")}>
       {state.status === "loading" && state.stale === null && <p role="status">{t("lesson.turnline.loading")}</p>}
@@ -250,13 +252,52 @@ function TurnLine({
           </button>
         </p>
       )}
-      {facts.map((line, index) => (
-        <p key={index} className="fact-line">
-          {line}
+      {summary !== null && (
+        // Numbers in the text, sources in the titles: the count is readable and
+        // the quoted fact line proves the digit is not from the air.
+        <p className="turnline-summary">
+          <span>{t("turnline.plan.label")} </span>
+          <span className="fact-value" title={t("turnline.source", { line: summary.plan.source })}>
+            {summary.plan.value}
+          </span>
+          <span> {t("turnline.plan.unit")} · </span>
+          <span>{t("turnline.held.label")} </span>
+          <span className="fact-value" title={t("turnline.source", { line: summary.held.source })}>
+            {summary.held.value}
+          </span>
+          <span> · </span>
+          <span className="fact-value" title={t("turnline.source", { line: summary.expectation.source })}>
+            {waitWords(summary.expectation, t)}
+          </span>
         </p>
-      ))}
+      )}
+      {facts.length > 0 && (
+        // The whole block the model reads, folded away: checkable, not shouted,
+        // with ids shortened — the full one stays in the title of its span.
+        <details className="turnline-facts">
+          <summary>{t("turnline.details")}</summary>
+          {facts.map((line, index) => (
+            <p key={index} className="fact-line">
+              {idParts(line).map((part, i) =>
+                typeof part === "string" ? <span key={i}>{part}</span> : (
+                  <span key={i} title={part.full}>
+                    {part.short}
+                  </span>
+                ),
+              )}
+            </p>
+          ))}
+        </details>
+      )}
     </section>
   );
+}
+
+function waitWords(expectation: Journal["state"]["expectation"], t: Translate): string {
+  if (expectation.code === "open_check") return t("turnline.wait.check");
+  if (expectation.code === "open_step") return t("turnline.wait.step");
+  // A phase the UI does not know yet shows its own name — never an invented word.
+  return t(`turnline.wait.${expectation.phase}` as Key);
 }
 
 function Feed({

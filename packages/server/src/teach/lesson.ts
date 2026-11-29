@@ -17,7 +17,7 @@ import type { Clock, Verdict, VerdictWire } from "@lth/domain";
 import { verdictWire } from "@lth/domain";
 import type { Transport, Usage } from "@lth/models";
 import { gradeAnswer } from "./judge.ts";
-import { lessonFacts, teacherPrompt, TRANSCRIPT_CAP, type Prompt } from "./prompt.ts";
+import { lessonFactsAndState, teacherPrompt, TRANSCRIPT_CAP, type Prompt } from "./prompt.ts";
 import { runTurn, type TurnEvent, type TurnOutcome } from "./turn.ts";
 import { toolJournal, toolJournalCount } from "./tools.ts";
 
@@ -277,8 +277,12 @@ function screenArgs(name: string, args: unknown): Record<string, unknown> {
  * whitelist above, and the test on the actual /journal body holds that.
  */
 export function lessonJournal(db: Db, sessionId: string, limit = 50): Record<string, unknown> {
+  const facts = lessonFactsAndState(db, sessionId);
   return {
-    facts: lessonFacts(db, sessionId),
+    facts: facts.lines,
+    // The same numbers the prose speaks of, so the screen builds its own line
+    // from an i18n template instead of printing the block written for a model.
+    state: facts.state,
     calls: toolJournal(db, sessionId, limit).map((row) => ({
       name: row.name,
       args: screenArgs(row.name, row.args),

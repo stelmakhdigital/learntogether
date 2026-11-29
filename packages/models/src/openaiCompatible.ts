@@ -1,3 +1,4 @@
+import { EmptyReplyError } from "./errors.ts";
 import { describeModel, type ModelConfig } from "./config.ts";
 import type { ChatRequest, Message, Reply, ToolCall, Transport, Usage } from "./transport.ts";
 
@@ -71,7 +72,7 @@ function replyFrom(payload: unknown, asked: string): Reply {
   const text = typeof message.content === "string" ? message.content : "";
   const toolCalls = toolCallsFrom(message);
   if (choices.length === 0 || (text === "" && toolCalls.length === 0)) {
-    throw new Error(`модель ${asked} не вернула ни текста, ни вызова: ${snippet(JSON.stringify(payload))}`);
+    throw new EmptyReplyError(`модель ${asked} не вернула ни текста, ни вызова: ${snippet(JSON.stringify(payload))}`);
   }
   return {
     text,
@@ -168,7 +169,7 @@ function assembledReply(held: StreamState, asked: string): Reply {
       call.id === "" || call.name === "" ? [] : [{ id: call.id, name: call.name, args: parseArguments(call.args) }],
     );
   if (held.text === "" && toolCalls.length === 0) {
-    throw new Error(`модель ${asked} не вернула ни текста, ни вызова (стрим пуст)`);
+    throw new EmptyReplyError(`модель ${asked} не вернула ни текста, ни вызова (стрим пуст)`);
   }
   return { text: held.text, toolCalls, usage: held.usage, stop: held.stop, model: held.model, noise: held.noise };
 }

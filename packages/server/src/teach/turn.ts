@@ -1,6 +1,7 @@
 import { appendEvent, type Db } from "@lth/data";
 import { limitHit, type Clock, type TurnState } from "@lth/domain";
 import type { Message, Transport, Usage } from "@lth/models";
+import { EmptyReplyError } from "@lth/models";
 import { executeTool, toolSchemas } from "./tools.ts";
 
 export type TurnOutcome = {
@@ -60,6 +61,9 @@ export async function runTurn(
   let usage: Usage | null = null;
   let text = "";
   let noise = 0;
+  // A clean answer with neither text nor call is the normal shrug of a
+  // reasoning-channel endpoint: ask once more in the same turn, not twice.
+  let emptyRetried = false;
 
   const stoppedOutcome = (partial: string): TurnOutcome => {
     // Only deltas that were not recorded yet arrive as `partial`; a completed
@@ -101,6 +105,10 @@ export async function runTurn(
           : await input.transport.chat({ messages, tools, ...(signal ? { signal } : {}) });
     } catch (error) {
       if (aborted()) return stoppedOutcome(partial);
+      if (error instanceof EmptyReplyError && !emptyRetried) {
+        emptyRetried = true;
+        continue;
+      }
       throw error;
     }
     usage = addUsage(usage, reply.usage);
