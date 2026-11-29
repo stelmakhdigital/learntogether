@@ -1,13 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { centerOn, fitView, parseNode, parseWindow, viewportBox, zoomAround, LABELS_MIN_ZOOM } from "../src/graph.ts";
+import { centerOn, colorOf, fitView, parseNode, parseWindow, viewportBox, zoomAround, LABELS_MIN_ZOOM } from "../src/graph.ts";
 
 test("parseWindow keeps honest rows and names the cut", () => {
   const parsed = parseWindow({
     nodes: [
-      { id: "a", text: "есть", session_id: "s", x: 0, y: 0, layer: 0, status: "ok" },
-      { id: "b", text: "нет координат", session_id: "s", layer: 1 },
-      { id: "c", text: "кривой x", session_id: "s", x: "нет", y: 0, layer: 1, status: "question" },
+      { id: "a", text: "есть", session_id: "s", session_title: "Урок", x: 0, y: 0, layer: 0, status: "ok" },
+      { id: "b", text: "нет координат", session_id: "s", session_title: "Урок", layer: 1 },
+      { id: "c", text: "кривой x", session_id: "s", session_title: "Урок", x: "нет", y: 0, layer: 1, status: "question" },
     ],
     edges: [
       { from: "a", to: "a", kind: "hold" },
@@ -34,8 +34,8 @@ test("parseWindow survives a body that is not a window at all", () => {
 test("parseWindow keeps question marks and drops ghost edges only", () => {
   const parsed = parseWindow({
     nodes: [
-      { id: "a", text: "у", session_id: "s", x: 1, y: 2, layer: 0, status: "question" },
-      { id: "b", text: "держит", session_id: "s", x: 3, y: 4, layer: 1, status: "ok" },
+      { id: "a", text: "у", session_id: "s", session_title: "Урок", x: 1, y: 2, layer: 0, status: "question" },
+      { id: "b", text: "держит", session_id: "s", session_title: "Урок", x: 3, y: 4, layer: 1, status: "ok" },
     ],
     edges: [{ from: "a", to: "b", kind: "doubt" }],
     truncated: false,
@@ -68,8 +68,8 @@ test("parseNode reads the screen or says nothing", () => {
 test("group rides the window: numbers stay numbers, absence stays absence", () => {
   const parsed = parseWindow({
     nodes: [
-      { id: "a", text: "с группой", session_id: "s", x: 0, y: 0, layer: 0, status: "ok", group: 3 },
-      { id: "b", text: "без группы", session_id: "s", x: 1, y: 1, layer: 0, status: "ok", group: null },
+      { id: "a", text: "с группой", session_id: "s", session_title: "Урок", x: 0, y: 0, layer: 0, status: "ok", group: 3 },
+      { id: "b", text: "без группы", session_id: "s", session_title: "Урок", x: 1, y: 1, layer: 0, status: "ok", group: null },
     ],
     edges: [], truncated: false, total: 2,
   });
@@ -91,8 +91,8 @@ test("viewport geometry: cursor stays under the zoom, fit honours the narrow flo
   assert.equal(zoomAround(view, 0.01, 0, 0).k, 0.25, "пол зума");
 
   const nodes = [
-    { id: "a", text: "", session_id: "s", x: 0, y: 0, layer: 0, status: "ok", group: null },
-    { id: "b", text: "", session_id: "s", x: 10000, y: 4000, layer: 1, status: "ok", group: null },
+    { id: "a", text: "", session_id: "s", session_title: "Урок", x: 0, y: 0, layer: 0, status: "ok", group: null },
+    { id: "b", text: "", session_id: "s", session_title: "Урок", x: 10000, y: 4000, layer: 1, status: "ok", group: null },
   ];
   const phone = fitView(nodes, 375, 640);
   assert.ok(phone.k >= 0.55, "телефон входит в граф не дальше 0.55× — птичий полёт это шум");
@@ -100,7 +100,7 @@ test("viewport geometry: cursor stays under the zoom, fit honours the narrow flo
   assert.ok(desk.k < phone.k, "на широком экране видно больше");
   assert.ok(fitView([], 1280, 800).k === 1, "пустой граф не делит на ноль");
 
-  const tall = Array.from({ length: 300 }, (_, i) => ({ id: `n${i}`, text: "", session_id: "s", x: (i % 8) * 320, y: i * 36, layer: i % 8, status: "ok", group: null }));
+  const tall = Array.from({ length: 300 }, (_, i) => ({ id: `n${i}`, text: "", session_id: "s", session_title: "Урок", x: (i % 8) * 320, y: i * 36, layer: i % 8, status: "ok", group: null }));
   for (const [vw, vh] of [[1280, 800], [375, 640]] as const) {
     const f = fitView(tall, vw, vh);
     assert.ok(f.x + 0 * f.k >= 0 && f.y + 0 * f.k >= 0, `в полу ${f.k} корень прижат к углу, а не уехал за край (${vw}px)`);
@@ -110,4 +110,27 @@ test("viewport geometry: cursor stays under the zoom, fit honours the narrow flo
   assert.equal(centered.k, 1, "переход к узлу приближает хотя бы до 1×");
   assert.equal(centered.x + 100 * centered.k, 400);
   assert.ok(LABELS_MIN_ZOOM === 0.55);
+});
+
+test("color is the lesson: six freshest are painted, elders stay neutral", () => {
+  const lessons = [3, 4, 5, 6, 7, 8].map((rank) => ({ rank, title: `Урок ${rank}` }));
+  assert.equal(colorOf(3, lessons), 3, "rank 3 → тон (3−1) mod 6 + 1 = 3");
+  assert.equal(colorOf(8, lessons), 2, "rank 8 сворачивается в тот же тон, что 2 — но шестёрка свежих разноцветна всегда");
+  assert.equal(colorOf(2, lessons), null, "вне шести последних — нейтральный, не «группа 2»");
+  assert.equal(colorOf(null, lessons), null);
+  // Шесть последовательных рангов всегда дают шесть разных тонов.
+  const tones = new Set([3, 4, 5, 6, 7, 8].map((rank) => colorOf(rank, lessons)));
+  assert.equal(tones.size, 6);
+});
+
+test("window lessons ride the response and junk rows drop", () => {
+  const parsed = parseWindow({
+    nodes: [{ id: "a", text: "т", session_id: "s", x: 0, y: 0, layer: 0, status: "ok", group: 4 }],
+    edges: [], truncated: false, total: 1,
+    lessons: [{ rank: 4, title: "Рычаги" }, { rank: "нет", title: "сломан" }, { rank: 5, title: null }],
+  });
+  assert.deepEqual(parsed.lessons, [{ rank: 4, title: "Рычаги" }]);
+  // Узел без названия урока не выходит: цвет без имени — это половина правды.
+  const noTitle = parseWindow({ nodes: [{ id: "a", text: "т", session_id: "s", x: 0, y: 0, layer: 0, status: "ok", group: 1 }], edges: [], truncated: false });
+  assert.deepEqual(noTitle.nodes, []);
 });
