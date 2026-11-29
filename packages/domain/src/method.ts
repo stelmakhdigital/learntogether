@@ -192,7 +192,11 @@ const NEAR_VERBATIM_RUN = 6;
 // A run this long is a quote whatever the item's length: diluting it with a
 // longer frame is the oldest costume (Sentry's 44% leak).
 const ABSOLUTE_RUN = 8;
-const MIN_CONTAINED_POINT = 6;
+// Four, not six: 4–5-word points are the most frequent size, and at six they
+// walked onto the wire again (Sentry measured 6 of 8 leak forms). The cost of
+// four — a fragment torn off by the «: , .» splitting — measured zero false
+// cuts on the live corpus (9/9 quotes cut alike, no honest hint lost).
+const MIN_CONTAINED_POINT = 4;
 
 function referencePoints(reference: string): string[] {
   return reference

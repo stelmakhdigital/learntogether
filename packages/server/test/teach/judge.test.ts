@@ -179,10 +179,8 @@ test("B1: the learner's own phrasing of the gap stays on the wire as a judge not
 });
 
 test("item 22: a grader item in a lead's coat is an echo — nothing reaches the learner", async () => {
-  // Пункт из шести слов: containment режет пункт целиком в любой рамке;
-  // пятисловные остаются на совести порога доли (решение по набору, echo3).
-  const { db, sessionId } = explainCheck("Энтропия замкнутой системы никогда не убывает");
-  const judge = scriptedTransport(['{"status":"not_yet","missing":["не названо, что энтропия замкнутой системы никогда не убывает"]}']);
+  const { db, sessionId } = explainCheck();
+  const judge = scriptedTransport(['{"status":"not_yet","missing":["не названо, что энтропия замкнутой системы не убывает"]}']);
   const app = buildApp({ db, token: "b1-probe", uiDist: join(tmpdir(), "lth-нет-интерфейса"), transport: () => judge });
   const res = await app.inject({
     method: "POST",
@@ -203,15 +201,30 @@ test("item 22: a grader item in a lead's coat is an echo — nothing reaches the
 
 test("item 22: items are counted before the join — a «; » inside an item does not inflate them", async () => {
   const { db, checkId } = explainCheck();
-  const ref6 = "Энтропия замкнутой системы никогда не убывает";
-  const joined = "энтропия замкнутой системы никогда не убывает; энтропия замкнутой системы никогда не убывает";
+  const joined = "энтропия замкнутой системы не убывает; энтропия замкнутой системы не убывает";
   const grade = await gradeAnswer(scriptedTransport([`{"status":"not_yet","missing":[${JSON.stringify(joined)}]}`]), {
     stem: "Сформулируйте второе начало",
-    reference: ref6,
+    reference: REFERENCE,
     answer: "как-то так",
   });
   assert.equal(grade.ok && grade.verdict.reason, "reference_item");
   assert.deepEqual(grade.ok && grade.counts, { items: 1, echoes: 1 }, "один пункт со «; » внутри — это один пункт");
   recordVerdict(db, { checkId, status: "not_yet", reason: "reference_item", detail: joined, detailCounts: { items: 1, echoes: 1 } });
   assert.deepEqual(verdictCounts(db, checkId), { items: 1, echoes: 1 }, "счётчик читается сервером для линии учителя");
+});
+
+test("echo3: a six-word point in a frame is cut the same way", async () => {
+  const { db, sessionId } = explainCheck("Энтропия замкнутой системы никогда не убывает");
+  const judge = scriptedTransport(['{"status":"not_yet","missing":["ученик не назвал: энтропия замкнутой системы никогда не убывает"]}']);
+  const app = buildApp({ db, token: "b1-probe", uiDist: join(tmpdir(), "lth-нет-интерфейса"), transport: () => judge });
+  const res = await app.inject({
+    method: "POST",
+    url: `/api/sessions/${sessionId}/answer`,
+    headers: { authorization: "Bearer b1-probe" },
+    payload: { text: "как-то так", confidence: 40 },
+  });
+  assert.equal(res.statusCode, 200, res.body);
+  assert.equal(res.json().answer.verdict.reason_code, "reference_item");
+  assert.ok(!res.body.includes("энтропия замкнутой"), "шестисловный пункт в рамке не на проводе");
+  await app.close();
 });
