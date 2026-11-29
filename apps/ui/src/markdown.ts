@@ -35,7 +35,7 @@ export type Block =
 const GLYPHS: Record<string, string> = {
   Delta: "Δ", delta: "δ", Sigma: "Σ", sigma: "σ", alpha: "α", beta: "β", gamma: "γ",
   lambda: "λ", mu: "μ", pi: "π", rho: "ρ", tau: "τ", phi: "φ", omega: "ω",
-  geq: "≥", leq: "≤", neq: "≠", times: "×", cdot: "·", div: "÷", plusmn: "±",
+  geq: "≥", leq: "≤", ge: "≥", le: "≤", neq: "≠", times: "×", cdot: "·", div: "÷", plusmn: "±",
   int: "∫", oint: "∮", sum: "Σ", infty: "∞", partial: "∂", nabla: "∇",
   ln: "ln", log: "log", exp: "exp", lim: "lim", max: "max", min: "min", deg: "deg",
   rightarrow: "→", to: "→", approx: "≈", propto: "∝", subset: "⊂", in_: "∈",

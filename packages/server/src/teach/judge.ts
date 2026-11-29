@@ -4,7 +4,14 @@ import type { Transport, Usage } from "@lth/models";
 export type Grade =
   // detail is the grader's raw words about the gap: server-side transcript
   // material only, it may quote the reference and never goes to a wire.
-  | { ok: true; verdict: Verdict; detail: string | null; usage: Usage | null }
+  | {
+      ok: true;
+      verdict: Verdict;
+      detail: string | null;
+      /** Missing items / echoes, counted BEFORE the "; " join (A′ reads them). */
+      counts: { items: number; echoes: number } | null;
+      usage: Usage | null;
+    }
   | { ok: false; code: string; hint: string };
 
 /**
@@ -93,9 +100,12 @@ export async function gradeAnswer(
     const missing = Array.isArray((parsed as { missing?: unknown }).missing)
       ? (parsed as { missing: unknown[] }).missing.filter((item): item is string => typeof item === "string")
       : [];
-    const reason = verdict.status === "passed" ? "reference_covered" : graderReason(missing, input.reference);
+    const graded =
+      verdict.status === "passed" ? null : graderReason(missing, input.reference);
+    const reason = verdict.status === "passed" ? "reference_covered" : graded!.reason;
     const detail = verdict.status === "passed" || missing.length === 0 ? null : missing.join("; ");
-    return { ok: true, verdict: { status: verdict.status, reason }, detail, usage: reply.usage };
+    const counts = graded === null || missing.length === 0 ? null : { items: graded.items, echoes: graded.echoes };
+    return { ok: true, verdict: { status: verdict.status, reason }, detail, counts, usage: reply.usage };
   }
 
   return { ok: false, code: last || "judge_shape", hint: "оценщик ответил не в той форме; проверка осталась открытой" };

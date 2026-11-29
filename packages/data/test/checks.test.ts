@@ -230,6 +230,8 @@ test("M-05 nothing in the repository rewrites a key or a reference", () => {
       "openCheckOf",
       "recordAnswer",
       "recordVerdict",
+      // verdictCounts only reads the counters back for the teacher's line.
+      "verdictCounts",
       "verdictDetail",
       "verdictOf",
       "viewOf",

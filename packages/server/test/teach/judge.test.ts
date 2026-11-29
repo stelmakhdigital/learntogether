@@ -19,7 +19,7 @@ import { tmpdir } from "node:os";
 import { scriptedTransport } from "@lth/models";
 import { buildApp } from "../../src/app.ts";
 import { teacherPrompt } from "../../src/teach/prompt.ts";
-import { verdictDetail } from "@lth/data";
+import { verdictCounts, verdictDetail } from "@lth/data";
 import { GRADER_MAX_TOKENS, firstJsonObject, gradeAnswer } from "../../src/teach/judge.ts";
 
 const MIGRATIONS = fileURLToPath(new URL("../../../../packages/data/migrations", import.meta.url));
@@ -176,4 +176,39 @@ test("B1: the learner's own phrasing of the gap stays on the wire as a judge not
     "учитель читает ту же подробность в транскрипте",
   );
   await app.close();
+});
+
+test("item 22: a grader item in a lead's coat is an echo — nothing reaches the learner", async () => {
+  const { db, sessionId } = explainCheck();
+  const judge = scriptedTransport(['{"status":"not_yet","missing":["не названо, что энтропия замкнутой системы не убывает"]}']);
+  const app = buildApp({ db, token: "b1-probe", uiDist: join(tmpdir(), "lth-нет-интерфейса"), transport: () => judge });
+  const res = await app.inject({
+    method: "POST",
+    url: `/api/sessions/${sessionId}/answer`,
+    headers: { authorization: "Bearer b1-probe" },
+    payload: { text: "как-то так", confidence: 40 },
+  });
+  assert.equal(res.statusCode, 200, res.body);
+  assert.equal(res.json().answer.verdict.reason_code, "reference_item", "приставка к пункту — то же эхо");
+  assert.ok(!res.body.includes("энтропия замкнутой"), "приставка не вывела пункт на /answer");
+  const ev = await app.inject({
+    url: `/api/sessions/${sessionId}/events?limit=50`,
+    headers: { authorization: "Bearer b1-probe" },
+  });
+  assert.ok(!ev.body.includes("энтропия замкнутой"), "пункт в пальто не доехал до /events в reason_data.text");
+  await app.close();
+});
+
+test("item 22: items are counted before the join — a «; » inside an item does not inflate them", async () => {
+  const { db, checkId } = explainCheck();
+  const joined = "энтропия замкнутой системы не убывает; энтропия замкнутой системы не убывает";
+  const grade = await gradeAnswer(scriptedTransport([`{"status":"not_yet","missing":[${JSON.stringify(joined)}]}`]), {
+    stem: "Сформулируйте второе начало",
+    reference: REFERENCE,
+    answer: "как-то так",
+  });
+  assert.equal(grade.ok && grade.verdict.reason, "reference_item");
+  assert.deepEqual(grade.ok && grade.counts, { items: 1, echoes: 1 }, "один пункт со «; » внутри — это один пункт");
+  recordVerdict(db, { checkId, status: "not_yet", reason: "reference_item", detail: joined, detailCounts: { items: 1, echoes: 1 } });
+  assert.deepEqual(verdictCounts(db, checkId), { items: 1, echoes: 1 }, "счётчик читается сервером для линии учителя");
 });

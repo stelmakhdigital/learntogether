@@ -242,7 +242,14 @@ export function recordAnswer(db: Db, input: AnswerInput): AnswerResult {
 /** Server-side verdict for a free answer, produced by the grader. */
 export function recordVerdict(
   db: Db,
-  input: { checkId: string; status: "passed" | "not_yet"; reason: string; detail?: string; now?: Clock },
+  input: {
+    checkId: string;
+    status: "passed" | "not_yet";
+    reason: string;
+    detail?: string;
+    detailCounts?: { items: number; echoes: number };
+    now?: Clock;
+  },
 ): void {
   const check = getCheck(db, input.checkId);
   if (!check) throw new RefusedError("check_missing", `проверки ${input.checkId} нет`);
@@ -257,6 +264,7 @@ export function recordVerdict(
     { status: input.status, reason: input.reason.trim() },
     (input.now ?? systemClock)().toISOString(),
     detail,
+    input.detailCounts ?? null,
   );
 }
 
@@ -268,6 +276,14 @@ export function recordVerdict(
 export function verdictDetail(db: Db, checkId: string): string | null {
   const row = db.prepare("select detail from verdict where check_id = ?").get(checkId) as { detail: string | null } | undefined;
   return row?.detail ?? null;
+}
+
+/** Item/echo counts behind a `reference_item` verdict (server-side only). */
+export function verdictCounts(db: Db, checkId: string): { items: number; echoes: number } | null {
+  const row = db
+    .prepare("select detail_items as items, detail_echoes as echoes from verdict where check_id = ?")
+    .get(checkId) as { items: number | null; echoes: number | null } | undefined;
+  return row?.items === null || row?.items === undefined || row?.echoes == null ? null : { items: row.items, echoes: row.echoes };
 }
 
 export function verdictOf(db: Db, checkId: string): { status: "passed" | "not_yet"; reason: string } | null {
@@ -302,13 +318,18 @@ function closeWithVerdict(
   verdict: { status: "passed" | "not_yet"; reason: string },
   now: string,
   detail: string | null = null,
+  counts: { items: number; echoes: number } | null = null,
 ): void {
-  db.prepare("insert into verdict (id, check_id, status, reason, detail, created_at) values (?, ?, ?, ?, ?, ?)").run(
+  db.prepare(
+    "insert into verdict (id, check_id, status, reason, detail, detail_items, detail_echoes, created_at) values (?, ?, ?, ?, ?, ?, ?, ?)",
+  ).run(
     newId("vrd"),
     check.id,
     verdict.status,
     verdict.reason,
     detail,
+    counts?.items ?? null,
+    counts?.echoes ?? null,
     now,
   );
   db.prepare('update "check" set closed_at = ? where id = ?').run(now, check.id);

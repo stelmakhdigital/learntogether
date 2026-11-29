@@ -76,6 +76,9 @@ test("math: sub, sup, frac and known glyphs compose", () => {
   assert.deepEqual(parseMath("e^{\\infty}"), [word("e"), { t: "sup", atoms: [word("∞")] }]);
   assert.equal(parseMath("e^{\\warp}"), null);
   assert.deepEqual(parseMath("\\Delta S \\geq 0"), [{ t: "txt", s: "Δ S ≥ 0" }]);
+  // The classic aliases are what models actually write: «$dS \ge 0$» must not refuse.
+  assert.deepEqual(parseMath("dS \\ge 0"), [{ t: "txt", s: "dS ≥ 0" }]);
+  assert.deepEqual(parseMath("dS \\le 0"), [{ t: "txt", s: "dS ≤ 0" }]);
 });
 
 test("math refusal: the author's source stays readable, never a square", () => {
