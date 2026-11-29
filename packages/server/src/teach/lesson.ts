@@ -271,6 +271,7 @@ const SCREEN_ARG_KEYS: Record<string, readonly string[]> = {
   contradiction_open: ["claimId", "againstClaimId", "evidence"],
   contradiction_resolve: ["contradictionId", "outcome"],
   graph_lookup: ["limit"],
+  graph_search: ["q", "limit"],
 };
 
 function screenArgs(name: string, args: unknown): Record<string, unknown> {

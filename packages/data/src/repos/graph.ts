@@ -202,3 +202,42 @@ function decorate(db: Db, claims: readonly Claim[]): ClaimView[] {
     contradicted: open.has(claim.id),
   }));
 }
+
+/** A search hit: what the map and the teacher may see. Coordinates never leave here. */
+export type SearchedClaim = {
+  id: string;
+  text: string;
+  session_id: string;
+  group: number | null;
+  layer: number | null;
+};
+
+/**
+ * User words into a safe FTS5 expression: only word runs survive, a trailing
+ * `*` stays as a prefix. Garbage in, empty out — never a syntax error from
+ * somebody's quote.
+ */
+export function ftsQuery(raw: string): string | null {
+  const words = (raw.match(/[\p{L}\p{Nd}]+(?:\*)?/gu) ?? [])
+    .map((w) => (w.endsWith("*") && w.length > 1 ? `${w.slice(0, -1)}*` : w.replace(/\*/g, "")))
+    .filter((w) => w !== "" && w !== "*")
+    .slice(0, 8);
+  if (words.length === 0) return null;
+  return words.map((w) => (w.endsWith("*") ? w : `"${w}"`)).join(" AND ");
+}
+
+/** Full-text search over held claims, bm25 order. Global: the graph is one, not per lesson. */
+export function searchClaims(db: Db, raw: string, limit: number): SearchedClaim[] {
+  const query = ftsQuery(raw);
+  if (query === null) return [];
+  const rows = db
+    .prepare(
+      `select c.id, c.text, c.session_id, c."group" as "group", c.layer
+         from claim_fts join claim c on c.rowid = claim_fts.rowid
+        where claim_fts match ?
+        order by bm25(claim_fts)
+        limit ?`,
+    )
+    .all(query, limit) as SearchedClaim[];
+  return rows;
+}
