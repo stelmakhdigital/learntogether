@@ -64,9 +64,15 @@ export type AnswerOutcome = {
  * already on the record wins — the caller gets it instead of a 500, so two
  * «grade again» clicks cannot hurt the lesson.
  */
-function closeVerdict(db: Db, checkId: string, verdict: Verdict, now?: Clock): VerdictWire {
+function closeVerdict(db: Db, checkId: string, verdict: Verdict, detail: string | null, now?: Clock): VerdictWire {
   try {
-    recordVerdict(db, { checkId, status: verdict.status, reason: verdict.reason, ...(now ? { now } : {}) });
+    recordVerdict(db, {
+      checkId,
+      status: verdict.status,
+      reason: verdict.reason,
+      ...(detail === null ? {} : { detail }),
+      ...(now ? { now } : {}),
+    });
   } catch (error) {
     if (error instanceof RefusedError && error.code === "check_closed") {
       const recorded = verdictOf(db, checkId);
@@ -88,7 +94,7 @@ export async function submitAnswer(
   input: AnswerRequest & { transport?: Transport },
 ): Promise<AnswerOutcome | { ok: false; code: string; hint: string }> {
   const open = openCheckOf(db, input.sessionId);
-  if (open === null) return { ok: false, code: "check_not_open", hint: "открытой проверки нет: учитель ещё не спросил" };
+  if (open === null) return { ok: false, code: "check_not_open", hint: "открытой проверки нет: дождись нового вопроса учителя, свободные слова — в /say" };
 
   // A dead grader must not lock the lesson. An explain that is answered but
   // still without a verdict is re-graded from the recorded words (M-12: the
@@ -134,7 +140,7 @@ export async function submitAnswer(
     // M-12: the words graded are the ones recorded; anything else the body
     // carried is said out loud to be ignored, not ignored in silence.
     const redo = input.text !== undefined || input.chosen !== undefined || input.unknown === true;
-    const verdict = closeVerdict(db, open.id, retried.verdict, input.now);
+    const verdict = closeVerdict(db, open.id, retried.verdict, retried.detail, input.now);
     const after = openCheckOf(db, input.sessionId);
     return {
       answerId: stored.id,
@@ -201,7 +207,7 @@ export async function submitAnswer(
     }
     if (!graded.ok) return { ok: false, code: graded.code, hint: graded.hint };
     usage = graded.usage;
-    verdict = closeVerdict(db, open.id, graded.verdict, input.now);
+    verdict = closeVerdict(db, open.id, graded.verdict, graded.detail, input.now);
   }
 
   const next = openCheckOf(db, input.sessionId);

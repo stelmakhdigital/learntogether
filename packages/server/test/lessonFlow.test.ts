@@ -152,6 +152,23 @@ test("a lesson is driven over HTTP: the teacher speaks, the learner answers, the
   assert.deepEqual(answered.json().answer.verdict, { status: "passed", reason: "matched", reason_code: "matched" });
   assert.equal(answered.json().answer.check, null, "второй проверки нет: одна открытая за раз");
 
+  // Item 16, факт пути: проверка закрывается вместе с вердиктом (любым, и
+  // not_yet тоже). Повторный ответ не принимается — 409 check_not_open,
+  // ничего не дописано; честный путь — свободная реплика и новый вопрос.
+  const again = await answer(app, id, { chosen: shown, confidence: 70 });
+  assert.equal(again.statusCode, 409);
+  assert.equal(again.json().code, "check_not_open");
+  const said = await app.inject({
+    method: "POST",
+    url: `/api/sessions/${id}/say`,
+    headers: auth,
+    payload: { text: "я поняла, где именно ошиблась" },
+  });
+  assert.equal(said.statusCode, 201, said.body);
+  const events0 = (await app.inject({ url: `/api/sessions/${id}/events?limit=200`, headers: auth })).json().events as { type: string }[];
+  assert.equal(events0.filter((e) => e.type === "answer").length, 1, "второго ответа не записано");
+  assert.ok(events0.some((e) => e.type === "say"), "свободное слово живёт в событиях");
+
   const third = await turn(app, id);
   assert.deepEqual(names(third.json()), [
     ["step_accept", true, null],
