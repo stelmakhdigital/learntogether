@@ -24,7 +24,7 @@ import { GRADER_MAX_TOKENS, firstJsonObject, gradeAnswer } from "../../src/teach
 
 const MIGRATIONS = fileURLToPath(new URL("../../../../packages/data/migrations", import.meta.url));
 
-function explainCheck(): { db: Db; sessionId: string; checkId: string } {
+function explainCheck(reference = REFERENCE): { db: Db; sessionId: string; checkId: string } {
   const db = openDb(":memory:");
   migrate(db, { dir: MIGRATIONS, file: ":memory:" });
   const session = createSession(db, { title: "Энтропия" });
@@ -35,7 +35,7 @@ function explainCheck(): { db: Db; sessionId: string; checkId: string } {
     stepId: step.id,
     kind: "explain",
     stem: "Сформулируйте второе начало",
-    reference: "Энтропия замкнутой системы не убывает",
+    reference,
   });
   recordAnswer(db, { checkId: check.id, text: "энтропия не убывает", confidence: 70 });
   return { db, sessionId: session.id, checkId: check.id };
@@ -179,8 +179,10 @@ test("B1: the learner's own phrasing of the gap stays on the wire as a judge not
 });
 
 test("item 22: a grader item in a lead's coat is an echo — nothing reaches the learner", async () => {
-  const { db, sessionId } = explainCheck();
-  const judge = scriptedTransport(['{"status":"not_yet","missing":["не названо, что энтропия замкнутой системы не убывает"]}']);
+  // Пункт из шести слов: containment режет пункт целиком в любой рамке;
+  // пятисловные остаются на совести порога доли (решение по набору, echo3).
+  const { db, sessionId } = explainCheck("Энтропия замкнутой системы никогда не убывает");
+  const judge = scriptedTransport(['{"status":"not_yet","missing":["не названо, что энтропия замкнутой системы никогда не убывает"]}']);
   const app = buildApp({ db, token: "b1-probe", uiDist: join(tmpdir(), "lth-нет-интерфейса"), transport: () => judge });
   const res = await app.inject({
     method: "POST",
@@ -201,10 +203,11 @@ test("item 22: a grader item in a lead's coat is an echo — nothing reaches the
 
 test("item 22: items are counted before the join — a «; » inside an item does not inflate them", async () => {
   const { db, checkId } = explainCheck();
-  const joined = "энтропия замкнутой системы не убывает; энтропия замкнутой системы не убывает";
+  const ref6 = "Энтропия замкнутой системы никогда не убывает";
+  const joined = "энтропия замкнутой системы никогда не убывает; энтропия замкнутой системы никогда не убывает";
   const grade = await gradeAnswer(scriptedTransport([`{"status":"not_yet","missing":[${JSON.stringify(joined)}]}`]), {
     stem: "Сформулируйте второе начало",
-    reference: REFERENCE,
+    reference: ref6,
     answer: "как-то так",
   });
   assert.equal(grade.ok && grade.verdict.reason, "reference_item");

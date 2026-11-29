@@ -189,11 +189,14 @@ export const MODEL_FIELD_LIMITS = {
  * (never kept, never a hint) cannot make the «N из M» line lie.
  */
 const NEAR_VERBATIM_RUN = 6;
-const MIN_CONTAINED_POINT = 4;
+// A run this long is a quote whatever the item's length: diluting it with a
+// longer frame is the oldest costume (Sentry's 44% leak).
+const ABSOLUTE_RUN = 8;
+const MIN_CONTAINED_POINT = 6;
 
 function referencePoints(reference: string): string[] {
   return reference
-    .split(/[;\n•]+/)
+    .split(/[;:,.\n•]+/)
     .map(wordsKey)
     .filter((point) => point !== "");
 }
@@ -204,7 +207,8 @@ function sharedRun(item: readonly string[], ref: string): number {
     // The window must stay inside the item: a short slice matched as a long k
     // is how «на n» became a nine-word run.
     for (let k = item.length - i; k > best; k -= 1) {
-      if (ref.includes(item.slice(i, i + k)!.join(" "))) {
+      // Spaces around the gram: without them «на» is found inside «накладная».
+      if (ref.includes(" " + item.slice(i, i + k)!.join(" ") + " ")) {
         best = k;
         break;
       }
@@ -216,12 +220,18 @@ function sharedRun(item: readonly string[], ref: string): number {
 function isEchoItem(item: string, points: readonly string[], ref: string): boolean {
   const key = wordsKey(item);
   if (key === "" || ref === "") return false;
-  if (points.some((point) => point.split(" ").length >= MIN_CONTAINED_POINT && key.includes(point))) return true;
+  const keyPad = " " + key + " ";
+  if (
+    points.some((point) => point.split(" ").length >= MIN_CONTAINED_POINT && keyPad.includes(" " + point + " "))
+  ) {
+    return true;
+  }
   const words = key.split(" ").filter((one) => one !== "");
   const run = sharedRun(words, ref);
   // A whole item that is reference text (≥5 words) is a quote, not a term —
   // the honest shared terms measured at most four words.
   if (run === words.length && run >= 5) return true;
+  if (run >= ABSOLUTE_RUN) return true;
   return run >= NEAR_VERBATIM_RUN && run * 2 >= words.length;
 }
 
@@ -229,7 +239,8 @@ export type GraderReason = { reason: string; items: number; echoes: number };
 
 export function graderReason(missing: readonly string[], reference: string): GraderReason {
   const points = referencePoints(reference);
-  const ref = wordsKey(reference);
+  // Padded so every gram match sees word edges on both sides.
+  const ref = " " + wordsKey(reference) + " ";
   const kept = missing.filter((item) => wordsKey(item) !== "" && !isEchoItem(item, points, ref));
   const counts = { items: missing.length, echoes: missing.length - kept.length };
   if (kept.length === 0) return { reason: "reference_item", ...counts };
