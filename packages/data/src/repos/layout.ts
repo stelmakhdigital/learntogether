@@ -103,6 +103,7 @@ export function layoutGraph(db: Db): { placed: number; kept: number } {
  * and the map agree). Right under its deepest parent's column, stacked last.
  */
 export function placeNewClaim(db: Db, claimId: string): Placed | null {
+  if (!db.prepare("select 1 from claim where id = ?").get(claimId)) return null;
   const parents = db
     .prepare("select c.layer as layer from claim_support s join claim c on c.id = s.depends_on_claim_id where s.claim_id = ?")
     .all(claimId) as { layer: number | null }[];
@@ -146,12 +147,19 @@ export function moveSubtree(db: Db, id: string, x: number, y: number): { moved: 
 }
 
 /** Viewport read: deterministic order, hard limit; the bbox rides claim_pos(x,y). */
-export function windowOf(db: Db, box: { x0: number; y0: number; x1: number; y1: number }, limit: number): MapNode[] {
-  return db
+export function windowOf(
+  db: Db,
+  box: { x0: number; y0: number; x1: number; y1: number },
+  limit: number,
+): { nodes: MapNode[]; truncated: boolean } {
+  // Ask for one more than we show: only a real extra row says «cut». A list
+  // exactly as long as the limit is not «truncated» — it is just that long.
+  const rows = db
     .prepare(
       `select id, text, session_id, x, y, layer from claim
         where x is not null and y is not null and x between ? and ? and y between ? and ?
         order by x, y, id limit ?`,
     )
-    .all(box.x0, box.x1, box.y0, box.y1, limit) as MapNode[];
+    .all(box.x0, box.x1, box.y0, box.y1, limit + 1) as MapNode[];
+  return { nodes: rows.slice(0, limit), truncated: rows.length > limit };
 }

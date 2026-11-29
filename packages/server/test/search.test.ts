@@ -148,3 +148,48 @@ test("node_record drops a coordinate onto the map immediately", async () => {
   const row = db.prepare("select x, y, layer from claim where id = ?").get(id) as { x: number | null; y: number | null; layer: number | null };
   assert.ok(row.x !== null && row.y !== null && row.layer === 0, "узел без координаты — карта его не увидит");
 });
+
+test("the documented start path (main.ts) lays old nodes out — window shows them without any CLI", async () => {
+  const { spawn } = await import("node:child_process");
+  const { mkdtempSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { migrate, openDb } = await import("@lth/data");
+
+  const file = join(mkdtempSync(join(tmpdir(), "lth-main-")), "app.db");
+  const seed = openDb(file);
+  migrate(seed, { dir: MIGRATIONS, file });
+  const sessionId = createSession(seed, { title: "Старая база" }).id;
+  // Узел, рождённый до раскладки: координат нет вовсе.
+  seed.prepare(`insert into claim (id, session_id, text, is_root, created_at) values ('cl_old', ?, 'держал годами', 1, '2026-01-01T00:00:00Z')`).run(sessionId);
+  seed.close();
+
+  const port = 18000 + Math.floor(Math.random() * 2000);
+  const child = spawn(process.execPath, ["packages/server/src/main.ts"], {
+    env: { ...process.env, LTH_DB: file, LTH_PORT: String(port), LTH_TOKEN: "main-test-token" },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let out = "";
+  try {
+    // Ждём и строку раскладки: её отсутствие после READY — это и есть блокер.
+    const ready = await new Promise<boolean>((resolve) => {
+      const deadline = setTimeout(() => resolve(false), 20000);
+      child.stdout.on("data", (chunk: Buffer) => {
+        out += chunk.toString();
+        if (out.includes("LTH_READY") && /раскладка:/.test(out)) {
+          clearTimeout(deadline);
+          resolve(true);
+        }
+      });
+    });
+    assert.ok(ready, `main.ts не расставил старые узлы (или не поднялся): ${out}`);
+    assert.match(out, /раскладка: расставлено 1, занято 0/);
+    const res = await fetch(`http://127.0.0.1:${port}/api/graph/window?x0=-1000&y0=-1000&x1=100000&y1=100000`, {
+      headers: { authorization: "Bearer main-test-token" },
+    });
+    const body = (await res.json()) as { nodes: { id: string }[] };
+    assert.ok(body.nodes.some((n) => n.id === "cl_old"), "документированный путь старта обязан расставить старые узлы");
+  } finally {
+    child.kill("SIGTERM");
+  }
+});
