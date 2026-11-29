@@ -124,7 +124,7 @@ try {
     await page.getByLabel("Новый урок").fill("Смоук-прогон окна");
     await page.getByRole("button", { name: "Новый урок" }).click();
     await page.waitForSelector(".list li", { timeout: 15_000 });
-    listed = await page.locator(".list .title").first().textContent();
+    listed = await page.locator(".list .row-title").first().textContent();
     count = await page.locator(".count").textContent();
   } catch (error) {
     // Without what the window actually said, a failed check is unfixable.
