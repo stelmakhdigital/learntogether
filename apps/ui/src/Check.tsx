@@ -12,6 +12,7 @@ import {
   answerRequest,
   cardPhase,
   isJudgeCode,
+  verdictReason,
   type CheckCard,
   type CheckVerdict,
 } from "./card.ts";
@@ -212,8 +213,18 @@ export function CheckCardView({
     <p className={((card.verdict ?? fresh) as CheckVerdict).status === "passed" ? "card-verdict passed" : "card-verdict notyet"}>
       {((card.verdict ?? fresh) as CheckVerdict).status === "passed" ? t("card.passed") : t("card.notyet")}
       {(() => {
-        const reason = ((card.verdict ?? fresh) as CheckVerdict).reason;
-        return reason === "" ? null : <span className="verdict-reason">{` · ${reason}`}</span>;
+        // The server sends codes; the words here are the screen's own. A code
+        // this dictionary has never seen shows raw — with the code kept in the
+        // title for reports, never invented into a translation.
+        const verdict = (card.verdict ?? fresh) as CheckVerdict;
+        const reason = verdictReason(verdict);
+        if (reason.kind === "none") return null;
+        const words = reason.kind === "key" ? t(reason.key) : reason.text;
+        return (
+          <span className="verdict-reason" title={t("card.reason.title", { code: verdict.reason })}>
+            {` · ${words}`}
+          </span>
+        );
       })()}
     </p>
   ) : null;

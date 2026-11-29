@@ -48,4 +48,6 @@ export {
   type PhaseFacts,
   type TurnState,
   type Verdict,
+  type VerdictWire,
+  verdictWire,
 } from "./method.ts";

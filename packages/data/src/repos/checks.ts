@@ -1,4 +1,4 @@
-import { newId, optionOrder, systemClock, verdictForChoice, type Clock } from "@lth/domain";
+import { newId, optionOrder, systemClock, verdictForChoice, verdictWire, type Clock, type VerdictWire } from "@lth/domain";
 import { createHash } from "node:crypto";
 import { RefusedError } from "../errors.ts";
 import type { Db } from "../db.ts";
@@ -34,7 +34,7 @@ export type AnswerInput = {
 
 export type AnswerResult = {
   answerId: string;
-  verdict: { status: "passed" | "not_yet"; reason: string } | null;
+  verdict: VerdictWire | null;
   needsJudge: boolean;
 };
 
@@ -193,6 +193,9 @@ export function recordAnswer(db: Db, input: AnswerInput): AnswerResult {
       type: "answer",
       actor: "learner",
       payload: {
+        // Payload version, pinned before the first live lessons: rows written
+        // before the verdict wire carries no `v` and read as version 0.
+        v: 1,
         check_id: check.id,
         answer_id: answerId,
         // Coordinates the learner and the teacher both see (M-06): the shown
@@ -210,7 +213,7 @@ export function recordAnswer(db: Db, input: AnswerInput): AnswerResult {
       if (unknown) {
         // M-10: «не знаю» is an answer, not a hang. There is nothing to grade, so
         // the server closes the check itself with the reason it can vouch for.
-        const verdict = { status: "not_yet" as const, reason: "learner_unknown" };
+        const verdict = verdictWire({ status: "not_yet", reason: "learner_unknown" });
         closeWithVerdict(db, check, verdict, now);
         return { answerId, verdict, needsJudge: false };
       }
@@ -218,7 +221,7 @@ export function recordAnswer(db: Db, input: AnswerInput): AnswerResult {
       return { answerId, verdict: null, needsJudge: true };
     }
 
-    const verdict = verdictForChoice(check.correct_choice!, storedChoice, unknown);
+    const verdict = verdictWire(verdictForChoice(check.correct_choice!, storedChoice, unknown));
     closeWithVerdict(db, check, verdict, now);
     return { answerId, verdict, needsJudge: false };
   })();
@@ -277,6 +280,6 @@ function closeWithVerdict(db: Db, check: StoredCheck, verdict: { status: "passed
     sessionId: check.session_id,
     type: "verdict",
     actor: "server",
-    payload: { check_id: check.id, status: verdict.status, reason: verdict.reason },
+    payload: { check_id: check.id, ...verdictWire(verdict) },
   });
 }

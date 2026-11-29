@@ -22,7 +22,13 @@ export type CheckAnswer = {
   text: string | null;
 };
 
-export type CheckVerdict = { status: "passed" | "not_yet"; reason: string };
+export type CheckVerdict = {
+  status: "passed" | "not_yet";
+  /** Raw server string — kept for the title and for codes the UI has no words for. */
+  reason: string;
+  reason_code?: string;
+  reason_data?: { text?: string };
+};
 
 /** One check as the transcript shows it, with everything after its question. */
 export type CheckCard = {
@@ -85,6 +91,13 @@ export function buildChecks(events: readonly LessonEvent[]): { cards: CheckCard[
       card.verdict = {
         status: data.status === "passed" ? "passed" : "not_yet",
         reason: optionalString(data.reason) ?? "",
+        ...(() => {
+          const code = optionalString(data.reason_code);
+          return code === null ? {} : { reason_code: code };
+        })(),
+        ...(typeof data.reason_data === "object" && data.reason_data !== null
+          ? { reason_data: data.reason_data as { text?: string } }
+          : {}),
       };
       card.open = false;
       absorbed.add(event.id);
@@ -116,6 +129,32 @@ export function cardPhase(card: CheckCard | null, pending: boolean, fresh: Check
 }
 
 /** The caption of what the learner answered, in words the learner used. */
+/**
+ * The human line under a verdict, decided from the server's reason_code. The
+ * screen owns the wording; the code `matched`/`reference_covered` needs no line
+ * at all. An unknown code (server ahead of this dictionary) shows the raw
+ * reason rather than inventing a translation.
+ */
+export function verdictReason(
+  verdict: CheckVerdict,
+): { kind: "none" } | { kind: "key"; key: Key } | { kind: "raw"; text: string } {
+  switch (verdict.reason_code) {
+    case "matched":
+    case "reference_covered":
+      return { kind: "none" };
+    case "mismatched":
+      return { kind: "key", key: "card.reason.mismatched" };
+    case "unknown_admitted":
+      return { kind: "key", key: "card.reason.unknown" };
+    case "no_answer":
+      return { kind: "key", key: "card.reason.no_answer" };
+    case "judge_note":
+      return { kind: "raw", text: verdict.reason_data?.text ?? verdict.reason };
+    default:
+      return verdict.reason === "" ? { kind: "none" } : { kind: "raw", text: verdict.reason };
+  }
+}
+
 export function answeredWords(
   answer: CheckAnswer,
   keys: { unknown: Key; option: Key; choice: Key },
