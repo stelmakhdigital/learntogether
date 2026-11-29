@@ -981,14 +981,18 @@ try {
   await step("живая приёмка: верный выбор + причина ⇒ шаг принят ⇒ узел и «Удержано»", async () => {
     if (openCheckSession === "") throw new Error("урока с открытой проверкой не было — живую приёмку проверять негде");
     const domainPkg = await import(new URL("../../packages/domain/src/index.ts", import.meta.url));
+    // Открытая choice-карточка без вердикта: шаг 5 (клавиатура) съедает первую,
+    // брать надо ту, что ещё жива, а не первую запись в журнале.
     const openChoiceFact = async (): Promise<{ id: string; stem: string } | null> => {
       const journal = await api<ApiJournal>(`/sessions/${openCheckSession}/journal?limit=500`);
-      const fact = journal.journal.facts.map((f) => f.trim()).find((f) => /^Открытая проверка \S+ \(choice\)/.test(f));
-      if (!fact) return null;
-      return {
-        id: fact.match(/^Открытая проверка (\S+) \(choice\)/)?.[1] ?? "",
-        stem: fact.replace(/^Открытая проверка \S+ \(choice\): /, ""),
-      };
+      const facts = journal.journal.facts.map((f) => f.trim()).filter((f) => /^Открытая проверка \S+ \(choice\)/.test(f));
+      const events = (await api<{ events: { type: string; payload: Record<string, unknown> }[] }>(`/sessions/${openCheckSession}/events?limit=500`)).events;
+      for (const fact of facts.reverse()) {
+        const id = fact.match(/^Открытая проверка (\S+) \(choice\)/)?.[1] ?? "";
+        const answered = events.some((e) => e.type === "verdict" && e.payload.check_id === id);
+        if (!answered) return { id, stem: fact.replace(/^Открытая проверка \S+ \(choice\): /, "") };
+      }
+      return null;
     };
     const acceptedCount = async (): Promise<number> =>
       (await api<{ events: { type: string }[] }>(`/sessions/${openCheckSession}/events?limit=500`)).events.filter(
