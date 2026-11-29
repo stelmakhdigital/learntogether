@@ -111,3 +111,16 @@ test("е/ё: one spelling finds the other", () => {
   put(db, sessionId, "рычаг момент сила опора тепло работа энергия давление");
   assert.equal(searchClaims(db, "рычаг момент сила опора тепло работа энергия давление", 10).length, 1, "восемь слов с написаниями должны находить, а не ронять поиск");
 });
+
+test("morphology: an exact miss retries on the stem, not on a coin flip", () => {
+  const { db, sessionId } = fresh();
+  // Ни одного вхождении «энтропия» словоформа́ми — только согнутые падежи и числа.
+  const forms = ["энтропии", "энтропию", "энтропией", "энтропией же", "энтропиями", "об энтропии"];
+  for (let i = 0; i < 20; i += 1) put(db, sessionId, `про ${forms[i % forms.length] ?? "энтропии"} узел ${i}`);
+  put(db, sessionId, "про момент импульса совсем про другое");
+  assert.equal(searchClaims(db, "энтропия", 50).length, 0 + 20, "ноль по точной форме — не приговор: стебловый повтор обязан найти все 20");
+  assert.equal(searchClaims(db, "момент импульса", 50).length, 1, "точное попадание до стебла не дожидается");
+  assert.equal(searchClaims(db, "сопротивление", 50).length, 0, "ни точных, ни стебловых — честный ноль");
+  put(db, sessionId, "про счёта и счёту ни слова");
+  assert.equal(searchClaims(db, "счёт", 50).length, 1, "четырёхбуквенное слово тоже стеблится: «счёт» ловит «счёта»");
+});

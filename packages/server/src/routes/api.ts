@@ -3,7 +3,7 @@
 // app.ts keeps the assembly (what is built, what is served) and the UI.
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { FastifyInstance } from "fastify";
-import { createSession, getSession, listEvents, listSessions, moveSubtree, searchClaims, windowOf, type Db } from "@lth/data";
+import { createSession, getSession, listEvents, listSessions, moveSubtree, nodeScreen, searchClaims, windowOf, type Db } from "@lth/data";
 import { MODEL_FIELD_LIMITS } from "@lth/domain";
 import type { Transport } from "@lth/models";
 import type { ModelInfo } from "../app.ts";
@@ -88,6 +88,15 @@ export function registerApiRoutes(app: FastifyInstance, deps: ApiDeps): void {
         const limit = Number.isInteger(asked) && asked >= 1 ? Math.min(asked, 500) : 300;
         // A cut list says so: 3b must not read «limit» as «all».
         return windowOf(deps.db, { x0: nums[0]!, y0: nums[1]!, x1: nums[2]!, y1: nums[3]! }, limit);
+      });
+
+      // The node screen reads this: what holds the node, what leans on it,
+      // what an open contradiction puts it against, and the lesson it was born in.
+      api.get("/graph/node/:id", async (req, reply) => {
+        const { id } = req.params as { id: string };
+        const node = nodeScreen(deps.db, id);
+        if (node === null) return reply.code(404).send({ error: `узла ${id} нет`, code: "claim_missing" });
+        return { node };
       });
 
       // Drag: one node to a new place, its support-subtree follows by the same

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { createSession, layoutGraph, migrate, moveSubtree, openDb, placeNewClaim, windowOf, LAYER_GAP, NODE_GAP, type Db } from "@lth/data";
+import { createSession, layoutGraph, migrate, moveSubtree, openDb, placeNewClaim, windowOf, LAYER_GAP, NODE_GAP, WINDOW_EDGE_LIMIT, type Db } from "@lth/data";
 
 const MIGRATIONS = fileURLToPath(new URL("../migrations", import.meta.url));
 
@@ -182,7 +182,7 @@ test("window carries the words and the lesson, and says when it cut", () => {
   const cut = windowOf(db, { x0: -1e6, y0: -1e6, x1: 1e6, y1: 1e6 }, 5);
   assert.equal(cut.nodes.length, 5);
   assert.equal(cut.truncated, true, "срезка обязана быть названа");
-  assert.deepEqual(Object.keys(cut.nodes[0]!).sort(), ["id", "layer", "session_id", "text", "x", "y"]);
+  assert.deepEqual(Object.keys(cut.nodes[0]!).sort(), ["group", "id", "layer", "session_id", "status", "text", "x", "y"]);
   assert.equal(cut.nodes[0]!.session_id, sessionId);
 
   // Ровно-7 при limit=7 — не «обрезано»: обещание держится на limit+1, не на длине.
@@ -208,4 +208,53 @@ test("node with no parents and no children (a lone root) still lands", () => {
   layoutGraph(db);
   const row = db.prepare("select x, y, layer from claim where id = 'cl_alone'").get() as { x: number | null; y: number | null; layer: number | null };
   assert.deepEqual(row, { x: 0, y: 0, layer: 0 });
+});
+
+test("window carries the real links: support inside the box, open doubt, nothing else", () => {
+  const { db, sessionId } = fresh();
+  build(db, sessionId);
+  layoutGraph(db);
+  // противоречие между двумя видимыми узлами
+  const a = "cl_r0";
+  const b = "cl_1";
+  db.prepare(`insert into contradiction (id, session_id, claim_id, against_claim_id, evidence, opened_at)
+    values ('cr_1', ?, ?, ?, 'в ответах: …', '2026-01-01T00:00:00Z')`).run(sessionId, b, a);
+  const win = windowOf(db, { x0: -1e6, y0: -1e6, x1: 1e6, y1: 1e6 }, 500);
+  const hold = win.edges.filter((e) => e.kind === "hold");
+  const doubt = win.edges.filter((e) => e.kind === "doubt");
+  assert.ok(hold.some((e) => e.from === b && e.to === a), "опора из окна обязана приехать");
+  assert.deepEqual(doubt, [{ from: b, to: a, kind: "doubt" }], "открытое противоречие едет стрелкой от сомневающегося");
+  assert.equal(win.total, (db.prepare("select count(*) n from claim").get() as { n: number }).n);
+
+  // закрытое противоречие — не сомнение
+  db.prepare("update contradiction set resolved_at = '2026-01-02T00:00:00Z', outcome = 'kept' where id = 'cr_1'").run();
+  assert.deepEqual(windowOf(db, { x0: -1e6, y0: -1e6, x1: 1e6, y1: 1e6 }, 500).edges.filter((e) => e.kind === "doubt"), []);
+
+  // ребро к узлу за окном не рисуется
+  const tiny = windowOf(db, { x0: -1, y0: -1, x1: 1, y1: 1 }, 500);
+  assert.ok(tiny.edges.every((e) => tiny.nodes.some((n) => n.id === e.from) && tiny.nodes.some((n) => n.id === e.to)),
+    "призрачных рёбер за вьюпорт быть не может");
+});
+
+test("edge ceiling has its own truth flag, independent of the node cut", () => {
+  const { db, sessionId } = fresh();
+  build(db, sessionId);
+  layoutGraph(db);
+  // Раздуваем паутину до потолка: все рёбра — между узлами одного окна.
+  // Паутина плотная: нужно >4000 пар, значит ≥65 узлов в окне.
+  const n0 = (db.prepare("select count(*) n from claim").get() as { n: number }).n;
+  const insClaim = db.prepare(`insert into claim (id, session_id, text, is_root, status, x, y, layer, created_at)
+    values (?, ?, ?, 0, 'ok', ?, 10, 0, '2026-01-01T00:00:00Z')`);
+  db.exec("begin");
+  for (let i = 0; i < 70; i += 1) insClaim.run(`web_${i}`, sessionId, `паутина ${i}`, 1000 + i * 20);
+  const ids = Array.from({ length: 70 }, (_, i) => `web_${i}`);
+  for (const a of ids) {
+    for (const b of ids) if (a !== b) db.prepare("insert into claim_support (claim_id, depends_on_claim_id) values (?, ?)").run(a, b);
+  }
+  db.exec("commit");
+  void n0;
+  const win = windowOf(db, { x0: -1e6, y0: -1e6, x1: 1e6, y1: 1e6 }, 500);
+  assert.equal(win.edges.length, WINDOW_EDGE_LIMIT, "за потолок рёбер окно не вывозит");
+  assert.equal(win.edges_truncated, true, "подрезка рёбер обязана быть названа");
+  assert.equal(win.truncated, false, "узлы при этом целы — флаг рёбер сам по себе");
 });
