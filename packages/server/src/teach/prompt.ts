@@ -50,8 +50,22 @@ function payload(row: EventRow): Record<string, unknown> {
   return typeof row.payload === "object" && row.payload !== null ? (row.payload as Record<string, unknown>) : {};
 }
 
+/**
+ * One transcript line never enters the window whole-longer: a monologuing
+ * reasoning model writes thousands of characters per turn, and a transcript
+ * of such turns overflows the turn budget no matter how few of them fit.
+ * The head of a line is where the question and the point live; the tail
+ * goes with the cut said out loud.
+ */
+export const TRANSCRIPT_LINE_CAP = 1200;
+
+function capLine(text: string): string {
+  if (text.length <= TRANSCRIPT_LINE_CAP) return text;
+  return `${text.slice(0, TRANSCRIPT_LINE_CAP)}\n[реплика длиннее — остальное отсечено для бюджета хода]`;
+}
+
 function spoken(row: EventRow): Message | null {
-  if (row.type === "teacher_text") return { role: "assistant", content: String(payload(row).text ?? "") };
+  if (row.type === "teacher_text") return { role: "assistant", content: capLine(String(payload(row).text ?? "")) };
   if (row.type === "answer") {
     const data = payload(row);
     if (data.unknown === true) return { role: "user", content: "Ученик сказал, что не знает (уверенность 0)" };
@@ -202,9 +216,10 @@ export function teacherPrompt(db: Db, sessionId: string, options: { cap?: number
   // teacher loses the power to act for the rest of the lesson (seen live at
   // ~8.2k with a reasoning model's monologues). Facts re-read from the base,
   // so dropping old lines costs no truth; the newest exchanges stay.
-  // shortcut: chars/3 is a standing estimate (ru+en mix ≈ 3–4 chars/token),
-  // not a tokenizer; if the endpoint still overflows, trim by measured usage.
-  const budgetChars = TURN_LIMITS.contextTokens * 3;
+  // shortcut: chars/2 is a pessimistic estimate — Cyrillic tokenises near
+  // 2 chars/token, and overestimating the token count is what keeps the
+  // measured usage under the limit; a tokenizer would be the next step.
+  const budgetChars = TURN_LIMITS.contextTokens * 2;
   let chars = system.content.length;
   for (const row of spokenRows) chars += row.message!.content.length;
   while (chars > budgetChars && spokenRows.length > 2) {
