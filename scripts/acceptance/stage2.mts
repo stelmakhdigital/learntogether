@@ -208,7 +208,7 @@ try {
           return;
         } catch (error) {
           last = error instanceof Error ? error.message : String(error);
-          if (!/не вернула ни текста/.test(last)) throw error;
+          if (!/не вернула ни текста|нет ответа за/.test(last)) throw error; // эндпоинт под чужой нагрузкой то молчит, то молчит в reasoning — ретраим и то, и то
         }
       }
       throw new Error(`модель трижды подряд вернула пустой ход: ${last.slice(0, 160)}`);
@@ -253,6 +253,10 @@ try {
   const page = await context.newPage();
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
+  const turnStatuses: number[] = [];
+  page.on("response", (response) => {
+    if (/\/api\/sessions\/[^/]+\/turn/.test(response.url())) turnStatuses.push(response.status());
+  });
   await page.goto(url, { waitUntil: "load" });
 
   let lessonOpened = false;
@@ -303,6 +307,7 @@ try {
     const before = await selectedRadio(page);
     await radios.first().focus();
     await page.keyboard.press("ArrowDown");
+    await page.waitForTimeout(150); // фокус переезжает после re-render — даём кадр
     const focused = await focusedInfo(page);
     if (focused.index !== 1) throw new Error(`ArrowDown: фокус на позиции ${focused.index}, ожидался 1`);
     const afterArrow = await selectedRadio(page);
@@ -406,6 +411,299 @@ try {
     const numbers = `заполнение ${filledMs} мс, хвост ${tailMs} мс, все ${FEED_RECORDS} за ${allMs} мс, longest task ${longest} мс, blocking ${Math.round(probe.blocking)} мс`;
     if (bad.length > 0) throw new Error(`${numbers}; тормозит: ${bad.join(", ")}`);
     return numbers;
+  });
+
+  // --- SSE: ход дорастает, стоп прерывает, отказ повторяем ----------------------
+
+  async function startTurn(text: string): Promise<void> {
+    const field = page.getByPlaceholder(/сказать/i);
+    await field.fill(text);
+    await page.getByRole("button", { name: /^сказать$/i }).click();
+  }
+
+  const turnEnd = async (): Promise<void> => {
+    await page.getByRole("status").filter({ hasText: /говорит/i }).waitFor({ state: "hidden", timeout: 120_000 });
+  };
+
+  // Сиротский ход отравляет все последующие шаги: любой шаг с ходом обязан
+  // оставить сервер свободным, даже когда утверждение упало посреди стрима.
+  async function ensureQuiet(): Promise<void> {
+    const st = page.getByRole("status").filter({ hasText: /говорит/i });
+    if (await st.isVisible().catch(() => false)) {
+      const stop = page.getByRole("button", { name: /^стоп$/i });
+      if (await stop.isVisible().catch(() => false)) await stop.click().catch(() => undefined);
+      await st.waitFor({ state: "hidden", timeout: 30_000 }).catch(() => undefined);
+      await page.waitForTimeout(1000); // замок снимается на финализации
+    }
+  }
+
+  await step("ход по SSE: текст учителя дорастает", async () => {
+    try {
+    // После шага про ленту страница осталась на уроке «Лента 500» — возвращаемся к карточному.
+    await page.goto(url, { waitUntil: "load" });
+    await enterLesson(CARD_LESSON);
+    if (!process.env.LLM_BASE_URL || !process.env.LLM_MODEL) throw new Error("не заданы LLM_* — хода не будет");
+    await startTurn("Объясни, пожалуйста, чуть подробнее, где в быту видно неубывание энтропии. Два абзаца.");
+    const status = page.getByRole("status").filter({ hasText: /говорит/i });
+    await status.waitFor({ timeout: 20_000 });
+    const live = page.locator(".live-text");
+    await live.waitFor({ timeout: 90_000 });
+    // Один присланный кусок — это не стрим: ловим не меньше двух приростов подряд.
+    let last = (await live.textContent())?.length ?? 0;
+    let growths = 0;
+    for (let i = 0; i < 60 && growths < 2; i += 1) {
+      await page.waitForTimeout(400);
+      const len = (await live.textContent({ timeout: 2_000 }).catch(() => null))?.length ?? last;
+      if (len > last) {
+        growths += 1;
+        last = len;
+      }
+      if (!(await status.isVisible().catch(() => false))) break;
+    }
+    await turnEnd();
+    if (growths < 2) throw new Error(`текст учителя дорос всего ${String(growths)} раз(а) до конца хода — SSE не виден, ответ пришёл куском`);
+    await page.screenshot({ path: path.join(outDir, "stream-text.png"), fullPage: false });
+    return `живой текст рос ${String(growths)}+ раз, итоговая длина ${String(last)} знаков`;
+    } finally {
+      await ensureQuiet();
+    }
+  });
+
+  await step("стоп прерывает ход, в ленте видно событие остановки", async () => {
+    try {
+    await startTurn("Теперь большой вопрос: разбери подробно, почему само обратное не собирается. Три абзаца.");
+    const stop = page.getByRole("button", { name: /^стоп$/i });
+    await stop.waitFor({ timeout: 20_000 });
+    await stop.click();
+    const status = page.getByRole("status").filter({ hasText: /говорит/i });
+    await status.waitFor({ state: "hidden", timeout: 15_000 });
+    const note = page.getByText(/ход остановлен/i).first();
+    try {
+      await note.waitFor({ timeout: 10_000 });
+    } catch {
+      const shot = "fail-stop.png";
+      await page.screenshot({ path: path.join(outDir, shot), fullPage: true }).catch(() => undefined);
+      throw new Error(`стоп нажат, но события «ход остановлен» в ленте нет за 10 с (снимок ${shot}${pageErrors.length > 0 ? `; ошибки: ${pageErrors.slice(0, 2).join(" | ")}` : ""})`);
+    }
+    await page.screenshot({ path: path.join(outDir, "stop-event.png"), fullPage: false });
+    return "кнопка «стоп» прервала ход, «ход остановлен» видно в ленте";
+    } finally {
+      await ensureQuiet();
+    }
+  });
+
+  await step("отказ у кнопки, «повторить ход» повторяет запрос", async () => {
+    // Второй сервер с заведомо мёртвым эндпоинтом: отказ настолько честный, насколько воспроизводимый.
+    const deadPort = await freePort();
+    const deadDb = path.join(mkdtempSync(path.join(tmpdir(), "lth-dead-")), "dead.db");
+    const dead: ChildProcess = spawn(process.execPath, ["packages/server/src/main.ts"], {
+      cwd: root,
+      env: {
+        ...process.env,
+        LTH_PORT: String(deadPort),
+        LTH_DB: deadDb,
+        LTH_TOKEN: apiToken,
+        LLM_BASE_URL: "http://127.0.0.1:9/v1",
+        LLM_MODEL: "отказной-стенд",
+        LLM_API_KEY: "dead-endpoint-key",
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let deadLog = "";
+    const deadUrl = await new Promise<string>((resolve, reject) => {
+      dead.stdout?.setEncoding("utf8");
+      dead.stderr?.setEncoding("utf8");
+      const onData = (chunk: string): void => {
+        deadLog += chunk;
+        const ready = /LTH_READY url=(\S+)/.exec(deadLog);
+        if (ready?.[1]) resolve(ready[1]);
+      };
+      dead.stdout?.on("data", onData);
+      dead.stderr?.on("data", onData);
+      setTimeout(() => reject(new Error(`отказной сервер не поднялся:\n${deadLog}`)), 20_000);
+    });
+    try {
+      const created = await fetch(`${deadUrl}/api/sessions`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${apiToken}`, "content-type": "application/json" },
+        body: JSON.stringify({ title: "Отказной стенд" }),
+      }).then((r) => r.json() as Promise<{ session?: { id: string } }>);
+      if (!created.session) throw new Error(`отказной сервер не создал урок: ${JSON.stringify(created)}`);
+      const deadPage = await context.newPage();
+      await deadPage.goto(deadUrl, { waitUntil: "load" });
+      await deadPage.getByText("Отказной стенд", { exact: true }).first().click({ timeout: 5_000 });
+      await deadPage.getByPlaceholder(/сказать/i).fill("Скажи что-нибудь");
+      await deadPage.getByRole("button", { name: /^сказать$/i }).click();
+      const retry = deadPage.getByRole("button", { name: /повторить ход/i });
+      try {
+        await retry.waitFor({ timeout: 30_000 });
+      } catch {
+        const shot = "fail-refusal.png";
+        await deadPage.screenshot({ path: path.join(outDir, shot), fullPage: true }).catch(() => undefined);
+        throw new Error(`при недоступной модели нет «повторить ход» у кнопки (снимок ${shot})`);
+      }
+      await deadPage.screenshot({ path: path.join(outDir, "refusal-retry.png"), fullPage: false });
+      // Повтор = новый запрос: ошибка гаснет на время хода и возвращается снова.
+      await retry.click();
+      const alert = deadPage.getByRole("alert").filter({ hasText: /не ответил|не отвечает|connect|ECONN/i });
+      await alert.waitFor({ state: "hidden", timeout: 10_000 });
+      await alert.waitFor({ state: "visible", timeout: 30_000 });
+      return "отказ показан у кнопки, клик «повторить ход» переотправил ход и получил отказ снова";
+    } finally {
+      dead.kill("SIGTERM");
+    }
+  });
+
+  await step("submit одна: фокус живёт через Сказать→стоп→Сказать", async () => {
+    try {
+    await page.goto(url, { waitUntil: "load" });
+    await enterLesson(CARD_LESSON);
+    await page.getByPlaceholder(/сказать/i).fill("Одно предложение: чем измеряется энтропия?");
+    await page.keyboard.press("Tab");
+    const s1 = await page.evaluate(() => {
+      const el = document.activeElement;
+      if (!(el instanceof HTMLElement)) return null;
+      el.dataset.probe = "submit";
+      return { name: el.textContent?.trim() ?? "", disabled: el.hasAttribute("disabled") };
+    });
+    if (s1 === null || !/сказать/i.test(s1.name) || s1.disabled) throw new Error(`Tab не встал на активную «Сказать»: ${JSON.stringify(s1)}`);
+    await page.keyboard.press("Enter");
+    const status = page.getByRole("status").filter({ hasText: /говорит/i });
+    await status.waitFor({ timeout: 20_000 });
+    const s2 = await page.evaluate(() => {
+      const el = document.activeElement;
+      return el instanceof HTMLElement
+        ? { same: el.dataset.probe === "submit", name: (el.textContent?.trim() ?? "").slice(0, 60), tag: el.tagName }
+        : null;
+    });
+    if (s2?.same !== true) throw new Error(`на переходе Сказать→стоп фокус пропал (submit перестал быть тем же элементом): ${JSON.stringify(s2)}`);
+    await page.keyboard.press("Enter"); // тот же узел теперь «стоп»
+    await status.waitFor({ state: "hidden", timeout: 20_000 });
+    const s3 = await page.evaluate(() => {
+      const el = document.activeElement;
+      if (!(el instanceof HTMLElement)) return { same: false, where: "ничего" };
+      return { same: el.dataset.probe === "submit", where: `${el.tagName} ${(el.getAttribute("aria-label") ?? el.textContent?.trim().slice(0, 30) ?? el.placeholder ?? "").slice(0, 30)}`.trim() };
+    });
+    if (s3?.same !== true && /BODY|html/i.test(s3?.where ?? "BODY")) {
+      throw new Error(`после «стоп» фокус упал в никуда (${s3?.where}) — кнопка стала disabled вместе с пустым полем, экранному диктору негде продолжить`);
+    }
+    return `Сказать→стоп: фокус на том же узле (${s2.name}); после стопа: ${s3?.same === true ? "тот же узел" : s3?.where}`;
+    } finally {
+      await ensureQuiet();
+    }
+  });
+
+  await step("дельты скрыты от скринридера, статус один, готовая реплика приходит лентой", async () => {
+    try {
+    await startTurn("Объясни двумя абзацами, почему разлитое тепло само не собирается обратно.");
+    const status = page.getByRole("status").filter({ hasText: /говорит/i });
+    await status.waitFor({ timeout: 20_000 });
+    const statusCount = await page.getByRole("status").filter({ hasText: /говорит/i }).count();
+    const live = page.locator(".live-text");
+    await live.waitFor({ timeout: 90_000 });
+    const spoken = (await live.textContent())?.replace(/\s+/g, " ").trim().slice(0, 40) ?? "";
+    if ((await live.getAttribute("aria-hidden")) !== "true") throw new Error("растущий текст не скрыт от скринридера (aria-hidden != true)");
+    const inside = await page.evaluate((t) => {
+      const st = document.querySelector('[role="status"]');
+      return st !== null && (st.textContent ?? "").replace(/\s+/g, " ").includes(t.slice(0, 20));
+    }, spoken);
+    if (inside) throw new Error("дельты сидят внутри role=status — скринридер перечитает их все");
+    await page.getByRole("button", { name: /^стоп$/i }).click();
+    await status.waitFor({ state: "hidden", timeout: 15_000 });
+    // Лента перезапрашивает события через ~500 мс после стопа — ждём строку, а не гадаем.
+    let inFeed = false;
+    for (let i = 0; i < 15 && !inFeed; i += 1) {
+      inFeed = await page.getByText(spoken.slice(0, 30), { exact: false }).first().isVisible().catch(() => false);
+      if (!inFeed) await page.waitForTimeout(500);
+    }
+    if (!inFeed) throw new Error(`дошедшая реплика (${spoken.slice(0, 40)}…) не появилась строкой ленты — скринридер её не прочитает`);
+    if (statusCount !== 1) throw new Error(`элементов role=status с «говорит»: ${String(statusCount)}`);
+    return "дельты aria-hidden, статус «учитель говорит…» один, реплика дошла в ленту как обычная строка";
+    } finally {
+      await ensureQuiet();
+    }
+  });
+
+  await step("двойной клик по «сказать» не заводит второй ход", async () => {
+    try {
+    const { sessions } = await api<{ sessions: { id: string; title: string }[] }>("/sessions");
+    const lessonId = sessions.find((s) => s.title === CARD_LESSON)?.id ?? "";
+    if (lessonId === "") throw new Error(`урок «${CARD_LESSON}» не найден в списке — считать ходы негде`);
+    const before = await api<{ events: { type: string }[] }>(`/sessions/${lessonId}/events?limit=500`);
+    const closedBefore = before.events.filter((e) => e.type === "teacher_text" || e.type === "turn_stopped").length;
+    await page.getByPlaceholder(/сказать/i).fill("Коротко: одно измерение энтропии своими словами.");
+    // Синхронно два клика из JS — второй ловит кнопку до ре-рендера, когда disabled ещё не проставлен.
+    const clicked = await page.evaluate(() => {
+      const btn = [...document.querySelectorAll("button")].find((b) => /^сказать$/i.test(b.textContent?.trim() ?? ""));
+      if (!btn) return 0;
+      btn.click();
+      btn.click();
+      return 2;
+    });
+    if (clicked !== 2) throw new Error("кнопка «сказать» не найдена для двойного клика");
+    const status = page.getByRole("status").filter({ hasText: /говорит/i });
+    await status.waitFor({ timeout: 20_000 });
+    const blockedByLock = turnStatuses.filter((s) => s === 409).length;
+    await page.getByRole("button", { name: /^стоп$/i }).click();
+    await status.waitFor({ state: "hidden", timeout: 15_000 });
+    await page.waitForTimeout(3000);
+    const statusAgain = await status.isVisible().catch(() => false);
+    if (statusAgain) throw new Error("после стопа ход ожил второй раз — двойной клик завёл второй стрим");
+    await page.waitForTimeout(8000); // события после стопа оседают: и свой, и сиротский ход
+    const after = await api<{ events: { type: string }[] }>(`/sessions/${lessonId}/events?limit=500`);
+    const closed = (rows: { type: string }[]) => rows.filter((e) => e.type === "teacher_text" || e.type === "turn_stopped").length;
+    const says = (rows: { type?: string; payload?: string }[]) => rows.filter((e) => e.type === "say").length;
+    const closedDelta = closed(after.events) - closedBefore;
+    const sayDelta = says(after.events as { type: string }[]) - says(before.events as { type: string }[]);
+    if (closedDelta > 1) throw new Error(`двойной клик породил ${String(closedDelta)} хода вместо одного (say-событий: +${String(sayDelta)}, 409 от замка: ${String(blockedByLock)})`);
+    return `два клика в один тик: закрытых ходов ${String(closedDelta)}, ответов 409 от серверного замка: ${String(blockedByLock)}${sayDelta > 1 ? `; say записано ${String(sayDelta)} — клиентский say-guard не держит тик, но замок не пускает второй ход` : ""}`;
+    } finally {
+      await ensureQuiet();
+    }
+  });
+
+  await step("замок хода: второй клиент ловит 409, после конца — 200", async () => {
+    try {
+    const { sessions } = await api<{ sessions: { id: string; title: string }[] }>("/sessions");
+    const lessonId = sessions.find((s) => s.title === CARD_LESSON)?.id ?? "";
+    if (lessonId === "") throw new Error(`урок «${CARD_LESSON}» не найден — проверять замок не на чём`);
+    await page.goto(url, { waitUntil: "load" });
+    await enterLesson(CARD_LESSON);
+    await startTurn("Короткий вопрос для замка: одно предложение про энтропию.");
+    const status = page.getByRole("status").filter({ hasText: /говорит/i });
+    await status.waitFor({ timeout: 20_000 });
+    // Второй вкладкой быть не обязательно: замок серверный, лезем тем же токеном из того же origins.
+    const rival = await page.evaluate(async (id) => {
+      const cfg = (globalThis as unknown as { __LTH__?: { token?: string } }).__LTH__;
+      const response = await fetch(`/api/sessions/${id}/turn`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${cfg?.token ?? ""}`, "content-type": "application/json" },
+        body: "{}",
+      });
+      const body = (await response.json().catch(() => null)) as { code?: string } | null;
+      return { status: response.status, code: body?.code ?? "" };
+    }, lessonId);
+    if (rival.status !== 409 || rival.code !== "turn_in_progress") {
+      throw new Error(`второй клиент получил ${String(rival.status)} (${rival.code}) вместо 409 turn_in_progress`);
+    }
+    await page.getByRole("button", { name: /^стоп$/i }).click();
+    await status.waitFor({ state: "hidden", timeout: 20_000 });
+    await page.waitForTimeout(1000); // замок снимается на финализации хода
+    const rivalAfter = await page.evaluate(async (id) => {
+      const cfg = (globalThis as unknown as { __LTH__?: { token?: string } }).__LTH__;
+      const response = await fetch(`/api/sessions/${id}/turn`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${cfg?.token ?? ""}`, "content-type": "application/json" },
+        body: "{}",
+      });
+      await response.body?.cancel();
+      return response.status;
+    }, lessonId);
+    if (rivalAfter !== 200) throw new Error(`после конца хода второй клиент получил ${String(rivalAfter)}, ждали 200`);
+    return "во время хода — 409 turn_in_progress, после конца — 200 (ход второй вкладке разрешили)";
+    } finally {
+      await ensureQuiet();
+    }
   });
 
   await context.close();
