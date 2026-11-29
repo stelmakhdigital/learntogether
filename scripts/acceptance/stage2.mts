@@ -25,7 +25,8 @@ const FEED_RECORDS = 500;
 const MAX_TURNS = 16; // живая модель открывает проверку не сразу: в базовом прогоне — на ходу 11
 const CARD_LESSON = "Приёмка карточки";
 // Пороги ленты: «не тормозит» обязано быть числом. Правятся здесь, а не в prose.
-const FEED_LIMITS = { longestTaskMs: 250, blockingMs: 700, revealMs: 1000 };
+// Лента окна этапно: хвост FEED_PAGE=100 + «Показать ещё» по сотне — мерим и это.
+const FEED_LIMITS = { longestTaskMs: 250, blockingMs: 1500, tailMs: 1000, allMs: 3000 };
 
 mkdirSync(outDir, { recursive: true });
 
@@ -234,6 +235,8 @@ try {
     }).observe({ entryTypes: ["longtask"] });
   });
   const page = await context.newPage();
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
   await page.goto(url, { waitUntil: "load" });
 
   let lessonOpened = false;
@@ -244,7 +247,10 @@ try {
     try {
       await card.or(composer).waitFor({ timeout: 8_000 });
     } catch {
-      throw new Error(`после клика по уроку «${title}» нет ни ленты, ни композера — экрана урока на этой ветке ещё нет`);
+      const shot = `fail-${title.replace(/\W+/g, "_")}.png`;
+      await page.screenshot({ path: path.join(outDir, shot), fullPage: true }).catch(() => undefined);
+      const why = pageErrors.length > 0 ? `; ошибки страницы: ${pageErrors.slice(0, 2).join(" | ")}` : "";
+      throw new Error(`после клика по уроку «${title}» нет ни ленты, ни композера — экран урока не открылся (снимок ${shot}${why})`);
     }
     lessonOpened = true;
     return card;
@@ -337,35 +343,37 @@ try {
     }
     const filledMs = Date.now() - t0;
     await page.goto(url, { waitUntil: "load" });
+    const tClick = Date.now();
     await page.getByText("Лента 500", { exact: true }).first().click({ timeout: 5_000 });
+    const lastRecord = `запись ${String(FEED_RECORDS).padStart(3, "0")}`;
     try {
-      await page.getByText("запись 001", { exact: false }).first().waitFor({ timeout: 10_000 });
+      await page.getByText(lastRecord, { exact: false }).first().waitFor({ timeout: 10_000 });
     } catch {
-      throw new Error("после клика по уроку «Лента 500» записей не видно — ленты урока на этой ветке ещё нет");
+      const shot = "fail-feed.png";
+      await page.screenshot({ path: path.join(outDir, shot), fullPage: true }).catch(() => undefined);
+      throw new Error(`после клика по уроку «Лента 500» нет даже свежих записей (${lastRecord}) — ленты урока ещё нет (снимок ${shot}${pageErrors.length > 0 ? `; ошибки: ${pageErrors.slice(0, 2).join(" | ")}` : ""})`);
     }
-    const tJump = Date.now();
-    await page.evaluate(() => {
-      let best: HTMLElement | null = null;
-      let bestGap = 0;
-      for (const el of [...document.querySelectorAll<HTMLElement>("body *")]) {
-        const gap = el.scrollHeight - el.clientHeight;
-        if (gap > bestGap) {
-          bestGap = gap;
-          best = el;
-        }
+    const tailMs = Date.now() - tClick;
+    // Старые записи достаются окном: жмём «Показать ещё», пока не дойдём до самой первой.
+    const tAll = Date.now();
+    for (let i = 0; i < Math.ceil(FEED_RECORDS / 100) + 1; i += 1) {
+      if (await page.getByText("запись 001", { exact: false }).first().isVisible().catch(() => false)) break;
+      const more = page.getByRole("button", { name: /показать ещё|show .* more/i }).first();
+      if (!(await more.isVisible().catch(() => false))) {
+        throw new Error(`до «запись 001» не дойти: кнопки «Показать ещё» нет — старые записи недоступны (загружен хвост за ${tailMs} мс)`);
       }
-      if (best !== null && bestGap > 200) best.scrollTop = best.scrollHeight;
-      else globalThis.scrollTo(0, document.body.scrollHeight);
-    });
-    await page.getByText(`запись ${String(FEED_RECORDS).padStart(3, "0")}`, { exact: false }).first().waitFor({ timeout: 10_000 });
-    const revealMs = Date.now() - tJump;
+      await more.click();
+    }
+    await page.getByText("запись 001", { exact: false }).first().waitFor({ timeout: 10_000 });
+    const allMs = Date.now() - tAll;
     const probe = await page.evaluate(() => (globalThis as unknown as { __probe?: { longTasks: number[]; blocking: number } }).__probe ?? { longTasks: [], blocking: 0 });
     const longest = probe.longTasks.length > 0 ? Math.max(...probe.longTasks) : 0;
     const bad: string[] = [];
     if (longest > FEED_LIMITS.longestTaskMs) bad.push(`длиннейшая задача ${longest} мс > ${FEED_LIMITS.longestTaskMs}`);
     if (probe.blocking > FEED_LIMITS.blockingMs) bad.push(`суммарная блокировка ${Math.round(probe.blocking)} мс > ${FEED_LIMITS.blockingMs}`);
-    if (revealMs > FEED_LIMITS.revealMs) bad.push(`прокрутка до последней записи ${revealMs} мс > ${FEED_LIMITS.revealMs}`);
-    const numbers = `заполнение ${filledMs} мс, показ последней из ${FEED_RECORDS} ${revealMs} мс, longest task ${longest} мс, blocking ${Math.round(probe.blocking)} мс`;
+    if (tailMs > FEED_LIMITS.tailMs) bad.push(`показ хвоста ленты ${tailMs} мс > ${FEED_LIMITS.tailMs}`);
+    if (allMs > FEED_LIMITS.allMs) bad.push(`разворот всех ${FEED_RECORDS} записей ${allMs} мс > ${FEED_LIMITS.allMs}`);
+    const numbers = `заполнение ${filledMs} мс, хвост ${tailMs} мс, все ${FEED_RECORDS} за ${allMs} мс, longest task ${longest} мс, blocking ${Math.round(probe.blocking)} мс`;
     if (bad.length > 0) throw new Error(`${numbers}; тормозит: ${bad.join(", ")}`);
     return numbers;
   });
