@@ -977,6 +977,7 @@ try {
   });
 
   await step("живая приёмка: верный выбор + причина ⇒ шаг принят ⇒ узел и «Удержано»", async () => {
+    if (openCheckSession === "") throw new Error("урока с открытой проверкой не было — живую приёмку проверять негде");
     const domainPkg = await import(new URL("../../packages/domain/src/index.ts", import.meta.url));
     const openChoiceFact = async (): Promise<{ id: string; stem: string } | null> => {
       const journal = await api<ApiJournal>(`/sessions/${openCheckSession}/journal?limit=500`);
