@@ -69,7 +69,11 @@ function replyFrom(payload: unknown, asked: string): Reply {
   const choices = Array.isArray(root.choices) ? root.choices : [];
   const first = choices[0] as Record<string, unknown> | undefined;
   const message = (first?.message ?? {}) as Record<string, unknown>;
-  const text = typeof message.content === "string" ? message.content : "";
+  const content = typeof message.content === "string" ? message.content : "";
+  // A reasoning-channel endpoint can hand back an empty content with the
+  // answer sitting in `reasoning`; on the non-stream path the caller wants
+  // the final text either way, so take it rather than throw the call away.
+  const text = content !== "" ? content : typeof message.reasoning === "string" ? message.reasoning : "";
   const toolCalls = toolCallsFrom(message);
   if (choices.length === 0 || (text === "" && toolCalls.length === 0)) {
     throw new EmptyReplyError(`модель ${asked} не вернула ни текста, ни вызова: ${snippet(JSON.stringify(payload))}`);
@@ -103,6 +107,10 @@ function requestBody(request: ChatRequest, config: ModelConfig, stream: boolean)
     ...(stream && config.streamUsage !== false ? { stream_options: { include_usage: true } } : {}),
     ...(request.temperature === undefined ? {} : { temperature: request.temperature }),
     ...(request.maxTokens === undefined ? {} : { max_tokens: request.maxTokens }),
+    // vLLM extension: per-request chat template flags. The baseline endpoint
+    // is vLLM (README); strict proxies that 400 on the field keep their
+    // thinking-on answers, which the reasoning fallback above still reads.
+    ...(request.noThinking === true ? { chat_template_kwargs: { enable_thinking: false } } : {}),
   });
 }
 

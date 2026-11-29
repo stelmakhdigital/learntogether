@@ -68,6 +68,9 @@ export async function gradeAnswer(
       ],
       temperature: 0,
       maxTokens: GRADER_MAX_TOKENS,
+      // Grading is a shape task; the thinking channel only eats the budget
+      // (Qwen spent all of it on monologue and left the content empty).
+      noThinking: true,
       ...(input.signal ? { signal: input.signal } : {}),
     });
 

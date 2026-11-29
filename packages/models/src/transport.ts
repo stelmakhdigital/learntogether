@@ -33,6 +33,11 @@ export type ChatRequest = {
   maxTokens?: number;
   /** Offered to the model with this request; the server still checks everything on arrival. */
   tools?: ToolSpec[];
+  /**
+   * Ask a reasoning-channel endpoint to answer directly, without the thinking
+   * channel. Grading is a shape task — monologue is budget spent for nothing.
+   */
+  noThinking?: boolean;
   signal?: AbortSignal;
 };
 
