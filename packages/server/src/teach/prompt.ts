@@ -6,7 +6,6 @@ import {
   currentStep,
   type Db,
   type EventRow,
-  getCheck,
   getSession,
   heldClaims,
   lastEventSeq,
@@ -15,10 +14,11 @@ import {
   openCheckOf,
   planNodes,
   steps,
+  verdictCounts,
   verdictDetail,
   viewOf,
 } from "@lth/data";
-import { TURN_LIMITS, type Phase, wordsKey } from "@lth/domain";
+import { TURN_LIMITS, type Phase } from "@lth/domain";
 import type { Message } from "@lth/models";
 import { toolJournal } from "./tools.ts";
 
@@ -58,12 +58,10 @@ function spokenVerdict(db: Db, row: EventRow): Message | null {
   const data = payload(row);
   const checkId = String(data.check_id);
   if (data.reason_code !== "reference_item") return spoken(row, verdictDetail(db, checkId));
-  const detail = verdictDetail(db, checkId) ?? "";
-  const reference = getCheck(db, checkId)?.reference ?? "";
-  const key = wordsKey(reference);
-  const items = detail.split("; ").filter((one) => one.trim() !== "");
-  const n = items.filter((one) => key.includes(wordsKey(one)) || wordsKey(one).includes(key)).length;
-  return spoken(row, null, { n: Math.max(n, 1), m: Math.max(items.length, 1) });
+  // Counted by the grader pass before the items were joined into a string —
+  // re-splitting the detail on «; » inflates M on items that carry one inside.
+  const counts = verdictCounts(db, checkId);
+  return counts === null ? spoken(row) : spoken(row, null, { n: counts.echoes, m: counts.items });
 }
 
 function payload(row: EventRow): Record<string, unknown> {

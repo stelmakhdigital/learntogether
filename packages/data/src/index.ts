@@ -16,6 +16,7 @@ export {
   openCheckOf,
   recordAnswer,
   recordVerdict,
+  verdictCounts,
   verdictDetail,
   VERDICT_DETAIL_LIMIT,
   verdictOf,

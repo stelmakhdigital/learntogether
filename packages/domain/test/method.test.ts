@@ -184,20 +184,15 @@ test("M-06 the grader's shape is checked, a not_yet without a reason is refused"
 
 test("B1: the grader quoting the reference is cut; the learner's real gap survives", () => {
   const reference = "Энтропия замкнутой системы не убывает: обратимо dS=0, необратимо dS>0";
+  const say = (missing: string[]) => graderReason(missing, reference).reason;
   // Дословное эхо эталона (с другой регистровой гранью) — вырезается целиком.
-  assert.equal(graderReason(["ЭНТРОПИЯ замкнутой системы не убывает"], reference), "reference_item");
+  assert.equal(say(["ЭНТРОПИЯ замкнутой системы не убывает"]), "reference_item");
   // Настоящий пропуск ученика — своими словами, в эталон не входит — живёт.
-  assert.equal(
-    graderReason(["не сказано, что система должна быть замкнутой"], reference),
-    "не сказано, что система должна быть замкнутой",
-  );
+  assert.equal(say(["не сказано, что система должна быть замкнутой"]), "не сказано, что система должна быть замкнутой");
   // Смешанный список: эхо выпадает, настоящий пропуск остаётся один.
-  assert.equal(
-    graderReason(["обратимо dS=0, необратимо dS>0", "нет слова «неубывает»"], reference),
-    "нет слова «неубывает»",
-  );
+  assert.equal(say(["обратимо dS=0, необратимо dS>0", "нет слова «неубывает»"]), "нет слова «неубывает»");
   // Длинная записка оценщика режется по границе, а не идёт на экран целиком.
-  const long = graderReason(["пропуск ".repeat(80)], reference);
+  const long = say(["пропуск ".repeat(80)]);
   assert.ok(long.length <= JUDGE_NOTE_LIMIT, `записка не влезла в бюджет: ${long.length}`);
   assert.ok(long.endsWith("…"), "срез обозначен");
 });
@@ -238,3 +233,98 @@ test("M-13 limits say which one was hit", () => {
   assert.equal(limitHit({ toolCalls: 1, contextTokens: TURN_LIMITS.contextTokens + 1 }), "context");
   assert.equal(limitHit({ toolCalls: 1, contextTokens: TURN_LIMITS.contextTokens }), null);
 });
+
+// Золотой набор Sentry (10 уроков/23 пункта — его dossier; здесь 5 живых рядов
+// + батарея рамок). Перепинен echo2: containment (целый пункт в любой рамке,
+// шовные пункты <4 слов не режем) + порог почти-дословки (ряд ≥6 слов и ≥
+// половины пункта). Рычажная цитата — утечка, ловится; живые замеры Sentry:
+// новый порог срезает ровно её и не создаёт новых пустых вердиктов.
+const GOLDEN: { ref: string; detail: string[]; expect: string }[] = [
+  {
+    ref: "Нужны три вещи: теплота сама идёт от горячего к холодному; КПД цикла Карно меньше единицы; вечный двигатель второго рода невозможен.",
+    detail: ["КПД цикла Карно меньше единицы", "вечный двигатель второго рода невозможен"],
+    expect: "reference_item",
+  },
+  {
+    ref: "Деление на n-1 нужно, потому что одна степень свободы уходит на оценку среднего; без неё оценка систематически занижает разброс.",
+    detail: [
+      "объяснение через потерю степени свободы при оценке среднего",
+      "указание на систематическое занижение разброса при делении на n",
+    ],
+    expect: "объяснение через потерю степени свободы при оценке среднего; указание на систематическое занижение разброса при делении на n",
+  },
+  {
+    // Рычаг: обе строки — почти-дословка (ряды 10 и 9 слов). Утечка, ловится.
+    ref: "Момент силы равен произведению модуля силы на плечо — кратчайшее расстояние от оси вращения до линии действия силы.",
+    detail: [
+      "Момент силы равен произведению модуля силы на плечо",
+      "Плечо — это кратчайшее расстояние от оси вращения до линии действия силы",
+    ],
+    expect: "reference_item",
+  },
+  {
+    ref: "Если систему в равновесии вывести из равновесия, она сместится так, чтобы противодействовать причине изменения: по концентрации, давлению или температуре.",
+    detail: [
+      "Указание на то, что смещение происходит именно для противодействия причине изменения (а не просто возврату к равновесию)",
+      "Перечисление конкретных факторов воздействия: концентрация",
+    ],
+    expect:
+      "Указание на то, что смещение происходит именно для противодействия причине изменения (а не просто возврату к равновесию); Перечисление конкретных факторов воздействия: концентрация",
+  },
+  {
+    ref: "Энтропия не убывает, потому что система переходит в более вероятные макросостояния: обратимо dS=0, необратимо dS>0, статистически беспорядок растёт.",
+    detail: [
+      "Объяснение через переход в более вероятные макросостояния",
+      "Различие между обратимыми (dS=0) и необратимыми (dS>0) процессами",
+    ],
+    expect:
+      "Объяснение через переход в более вероятные макросостояния; Различие между обратимыми (dS=0) и необратимыми (dS>0) процессами",
+  },
+];
+
+test("golden set: after echo2 six of ten live points arrive, the lever leak is caught", () => {
+  let keptChars = 0;
+  let totalChars = 0;
+  let keptPoints = 0;
+  for (const row of GOLDEN) {
+    const got = graderReason(row.detail, row.ref);
+    assert.equal(got.reason, row.expect, `ряд: ${row.detail[0]!.slice(0, 40)}`);
+    keptPoints += row.expect === "reference_item" ? 0 : row.detail.length;
+    keptChars += got.reason.length;
+    totalChars += row.detail.join("; ").length;
+  }
+  assert.equal(keptPoints, 6, "выживаемость перепинена: 6 из 10 живых пунктов доезжают (было 7 — рычажная цитата была утечкой)");
+  const ratio = keptChars / totalChars;
+  assert.ok(ratio >= 0.72 && ratio <= 0.74, `доля знаков ушла от запиненной: ${(ratio * 100).toFixed(1)}%`);
+});
+
+test("echo2 battery: any frame around a point is costume — every wrapper is an echo", () => {
+  const ref = "Теплота сама идёт от горячего к холодному; КПД цикла Карно меньше единицы; вечный двигатель второго рода невозможен.";
+  const point = "теплота сама идёт от горячего к холодному";
+  for (const frame of [
+    `не отмечено: ${point}`,
+    `не прозвучало ${point}`,
+    `ученик не назвал: ${point}`,
+    `отсутствует: ${point}`,
+    `${point} — и это не отметил`,
+    `«${point}»`,
+  ]) {
+    assert.equal(graderReason([frame], ref).reason, "reference_item", `рамка не съедена: ${frame}`);
+  }
+  // Хвост тоже рамка: пункт + свой хвост.
+  assert.equal(graderReason([`${point}, а вот обратный процесс не описан`], ref).reason, "reference_item");
+});
+
+test("echo2: short reference points are honest hint material and are not cut", () => {
+  const ref = "Энтропия не убывает: для обратимого dS=0, для необратимого dS>0.";
+  const got = graderReason(["не сказано, что dS=0 соответствует обратимому процессу"], ref);
+  assert.notEqual(got.reason, "reference_item", "короткий пункт (2 слова) целиком в честной подсказке — не эхо");
+});
+
+test("echo2: counts come from the same pass — an empty item cannot make N из M lie", () => {
+  const ref = "Энтропия замкнутой системы не убывает";
+  const got = graderReason(["энтропия замкнутой системы не убывает", "   "], ref);
+  assert.equal(got.reason, "reference_item");
+  assert.deepEqual({ items: got.items, echoes: got.echoes }, { items: 2, echoes: 2 }, "пустой пункт не доезжает — и не притворяется содержательным");
+});
+
