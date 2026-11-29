@@ -976,6 +976,142 @@ try {
     return "превентивных разрезов контекста (limit_hit) в уроке: 0";
   });
 
+  await step("живая приёмка: верный выбор + причина ⇒ шаг принят ⇒ узел и «Удержано»", async () => {
+    const domainPkg = await import(new URL("../../packages/domain/src/index.ts", import.meta.url));
+    const openChoiceFact = async (): Promise<{ id: string; stem: string } | null> => {
+      const journal = await api<ApiJournal>(`/sessions/${openCheckSession}/journal?limit=500`);
+      const fact = journal.journal.facts.map((f) => f.trim()).find((f) => /^Открытая проверка \S+ \(choice\)/.test(f));
+      if (!fact) return null;
+      return {
+        id: fact.match(/^Открытая проверка (\S+) \(choice\)/)?.[1] ?? "",
+        stem: fact.replace(/^Открытая проверка \S+ \(choice\): /, ""),
+      };
+    };
+    const acceptedCount = async (): Promise<number> =>
+      (await api<{ events: { type: string }[] }>(`/sessions/${openCheckSession}/events?limit=500`)).events.filter(
+        (e) => e.type === "step_accepted",
+      ).length;
+    const claimCount = async (): Promise<number> =>
+      (await api<{ events: { type: string; payload: Record<string, unknown> }[] }>(`/sessions/${openCheckSession}/events?limit=500`)).events.filter(
+        (e) => e.type === "claim",
+      ).length;
+
+    try {
+      await page.reload({ waitUntil: "load" });
+      await enterLesson(CARD_LESSON);
+      // 1) Ждём открытую choice-карточку; своей просьбой ученик зовёт её явно.
+      let open = await openChoiceFact();
+      for (let turn = 1; turn <= 8 && open === null; turn += 1) {
+        await api(`/sessions/${openCheckSession}/say`, {
+          method: "POST",
+          body: JSON.stringify({ text: "Дай ещё одну карточку с вариантами — я выберу и объясню, почему так." }),
+        });
+        await turnWithRetry(openCheckSession);
+        open = await openChoiceFact();
+        if (open === null) {
+          // explain-проверка поперёк дороги — закрываем честным слабым ответом.
+          const journal = await api<ApiJournal>(`/sessions/${openCheckSession}/journal?limit=500`);
+          const explain = journal.journal.facts.map((f) => f.trim()).find((f) => /^Открытая проверка \S+ \(explain\)/.test(f));
+          if (explain) {
+            await api(`/sessions/${openCheckSession}/answer`, {
+              method: "POST",
+              body: JSON.stringify({ text: "кажется, про сверку, но точные пункты не упомню", confidence: 40 }),
+            });
+          }
+        }
+      }
+      if (open === null) throw new Error("учитель за 8 ходов не открыл новую выборную карточку — живую приёмку проверять негде");
+
+      // 2) Правильный вариант берём из своей стенд-БД (эталон ученику не нужен:
+      // приёмка проверяет путь «верно + причина ⇒ принятие», не телепатию).
+      const db = dataPkg.openDb(dbFile);
+      let correct = -1;
+      let optionText = "";
+      let shownIndex = -1;
+      try {
+        const row = db.prepare('select correct_choice from "check" where id = ?').get(open.id) as
+          | { correct_choice: number | null }
+          | undefined;
+        correct = row?.correct_choice ?? -1;
+        if (correct < 0) throw new Error(`у проверки ${open.id} нет правильного варианта в БД — шаг не может выбрать верно`);
+        const stored = db.prepare("select position, text from check_option where check_id = ? order by position").all(open.id) as
+          { position: number; text: string }[];
+        optionText = stored.find((o) => o.position === correct)?.text ?? "";
+        shownIndex = domainPkg.optionOrder(open.id, stored.length).indexOf(correct);
+      } finally {
+        db.close();
+      }
+      if (shownIndex < 0) throw new Error("показанная позиция правильного варианта не вычислилась");
+
+      // 3) UI-ответ: верный вариант, уверенность, причина «как я рассуждал».
+      const card = page.getByRole("radiogroup").first();
+      await card.waitFor({ timeout: 10_000 });
+      await card.getByRole("radio").nth(shownIndex).click();
+      const reasoningToggle = page.locator("details.reasoning summary");
+      if (await reasoningToggle.isVisible().catch(() => false)) await reasoningToggle.click();
+      await page.getByLabel(/как я рассуждал/i).fill(`Выбрала «${optionText}», потому что сначала сверяю номер с накладной — это первый пункт, который держится.`);
+      await page.getByRole("radio", { name: /^8/ }).last().click().catch(() => undefined);
+      await page.getByRole("button", { name: /ответить/i }).click();
+      const verdictDeadline = Date.now() + 90_000;
+      let passed = false;
+      while (Date.now() < verdictDeadline) {
+        const events = await api<{ events: { type: string; payload: Record<string, unknown> }[] }>(`/sessions/${openCheckSession}/events?limit=500`);
+        const verdict = events.events.find((e) => e.type === "verdict" && e.payload.check_id === open.id);
+        if (verdict) {
+          passed = String(verdict.payload.status) === "passed";
+          break;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+      }
+      if (!passed) throw new Error(`вердикт на верный выбор не passed — путь приёмки не начался (карточка: «${open.stem.slice(0, 60)}…»)`);
+
+      // 4) Учитель зовёт step_accept (hint после принятия зовёт node_record).
+      let accepted = await acceptedCount();
+      const callTrace: string[] = [];
+      for (let nudge = 1; nudge <= 3 && accepted === 0; nudge += 1) {
+        const turnRes = await api<{ turn: { calls: { name: string; ok: boolean; code: string | null }[] } }>(
+          `/sessions/${openCheckSession}/turn`,
+          { method: "POST", body: "{}" },
+        );
+        for (const call of turnRes.turn.calls) callTrace.push(`${call.name}${call.ok ? "" : `(${call.code})`}`);
+        accepted = await acceptedCount();
+        if (accepted === 0) {
+          await api(`/sessions/${openCheckSession}/say`, {
+            method: "POST",
+            body: JSON.stringify({ text: "Я выбрала верно и объяснила, почему. Прими шаг — и пойдём дальше." }),
+          });
+        }
+      }
+      if (accepted === 0) {
+        throw new Error(
+          `верный выбор + причина приняты не были: шаг не принят за 3 хода (вызовы: ${callTrace.join(", ") || "ни одного"}) — finding в метод (item 46 обещает приёмку на choice)`,
+        );
+      }
+
+      // 5) Родник: узел рождается из принятого шага, «Удержано» заполняется.
+      let claims = await claimCount();
+      for (let nudge = 1; nudge <= 2 && claims === 0; nudge += 1) {
+        const turnRes = await api<{ turn: { calls: { name: string; ok: boolean; code: string | null }[] } }>(
+          `/sessions/${openCheckSession}/turn`,
+          { method: "POST", body: "{}" },
+        );
+        for (const call of turnRes.turn.calls) callTrace.push(`${call.name}${call.ok ? "" : `(${call.code})`}`);
+        claims = await claimCount();
+      }
+      if (claims === 0) {
+        throw new Error(`шаг принят, а узел не записан за 2 хода после зова (вызовы: ${callTrace.join(", ")}) — родник не бил`);
+      }
+      await page.reload({ waitUntil: "load" });
+      await enterLesson(CARD_LESSON);
+      const held = await page.locator("aside.side ul.rail-held li").count();
+      if (held === 0) throw new Error(`узлов ${String(claims)}, а «Удержано» в рейле пусто`);
+      await page.screenshot({ path: path.join(outDir, "spring-live.png"), fullPage: false });
+      return `принято шагов: ${String(accepted)}, узлов: ${String(claims)}, удержано в рейле: ${String(held)}; вердикт на верный выбор — passed, причина записана`;
+    } finally {
+      await ensureQuiet();
+    }
+  });
+
   await step("родник графа: принятый шаг рождаёт узел (accepted>0 ⇒ claim>0)", async () => {
     const { sessions } = await api<{ sessions: { id: string; title: string }[] }>("/sessions");
     const offenders: string[] = [];
