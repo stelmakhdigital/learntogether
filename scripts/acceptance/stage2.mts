@@ -1048,16 +1048,34 @@ try {
 
       // 3) UI-ответ: верный вариант, уверенность, причина «как я рассуждал».
       // Активная карточка — та, где ещё жива кнопка «ответить»; эхо-карточки
-      // несут те же метки и ловят strict mode.
+      // несут те же метки и ловят strict mode. Пока учитель говорит, карточка
+      // mute (busy) и клики в неё гаснут — ждём тишины и сверяем aria-checked.
       const card = page.locator(".check-card").filter({ has: page.getByRole("button", { name: /ответить/i }) }).last();
       await card.waitFor({ timeout: 25_000 });
-      await card.getByRole("radiogroup").first().locator("input[type=radio], [role=radio]").nth(shownIndex).click();
+      const speaking = page.getByRole("status").filter({ hasText: /говорит/i });
+      const clickChecked = async (loc: Locator, label: string): Promise<void> => {
+        for (let attempt = 1; attempt <= 30; attempt += 1) {
+          await speaking.waitFor({ state: "hidden", timeout: 30_000 }).catch(() => undefined);
+          await loc.click({ timeout: 5_000 }).catch(() => undefined);
+          await page.waitForTimeout(250);
+          if ((await card.locator('[role="radio"][aria-checked="true"]').count()) > 0) return;
+          await page.waitForTimeout(500);
+        }
+        await page.screenshot({ path: path.join(outDir, "live-accept-fail.png"), fullPage: false }).catch(() => undefined);
+        throw new Error(`выбор «${label}» не проставился (aria-checked пусто после 30 попыток) — снимок live-accept-fail.png`);
+      };
+      await clickChecked(card.getByRole("radiogroup").first().locator('[role="radio"]').nth(shownIndex), "верный вариант");
       const reasoningToggle = card.locator("details.reasoning summary");
       if (await reasoningToggle.isVisible().catch(() => false)) await reasoningToggle.click();
       await card.getByLabel(/как я рассуждал/i).fill(`Выбрала «${optionText}», потому что сначала сверяю номер с накладной — это первый пункт, который держится.`);
-      // «Ответить» disabled без выставленной уверенности — шкала тоже в карточке.
-      await card.getByRole("radiogroup").last().locator("input[type=radio], [role=radio]").nth(3).click();
-      await card.getByRole("button", { name: /ответить/i }).click();
+      // Уверенность по умолчанию вне шкалы — без клика по стопу «Ответить» остаётся disabled.
+      const confBefore = await card.locator('[role="radio"][aria-checked="true"]').count();
+      for (let attempt = 1; attempt <= 10; attempt += 1) {
+        await card.getByRole("radiogroup").last().locator('[role="radio"]').nth(3).click({ timeout: 5_000 }).catch(() => undefined);
+        await page.waitForTimeout(250);
+        if ((await card.locator('[role="radio"][aria-checked="true"]').count()) !== confBefore) break;
+      }
+      await card.getByRole("button", { name: /ответить/i }).click({ timeout: 15_000 });
       const verdictDeadline = Date.now() + 90_000;
       let passed = false;
       while (Date.now() < verdictDeadline) {
