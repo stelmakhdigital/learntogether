@@ -110,6 +110,15 @@ export type LessonState = {
   plan: { value: number; source: string };
   held: { value: number; source: string };
   expectation: { code: "open_check" | "open_step" | "phase"; phase: Phase; source: string };
+  /**
+   * The right column, from the same base reads as the prose: every row on it
+   * has its source event, the screen invents nothing. Plan nodes come whole —
+   * the rail trims (10 + «… ещё N»), the server does not.
+   */
+  rail: {
+    plan: { id: string; title: string; why: string; status: "done" | "now" | "queue" }[];
+    held: string[];
+  };
 };
 
 export function lessonFactsAndState(db: Db, sessionId: string): { lines: string[]; state: LessonState } {
@@ -173,12 +182,23 @@ export function lessonFactsAndState(db: Db, sessionId: string): { lines: string[
       : open.length > 0
         ? { code: "open_step", phase, source: stepsLine }
         : { code: "phase", phase, source: phaseLine };
+  const currentStepRow = currentStep(db, sessionId);
+  const rail = {
+    plan: nodes.map((node) => ({
+      id: node.id,
+      title: node.title,
+      why: node.why,
+      status: node.accepted_at !== null ? ("done" as const) : currentStepRow?.plan_node_id === node.id ? ("now" as const) : ("queue" as const),
+    })),
+    held: heldClaims(db, sessionId).map((claim) => claim.text),
+  };
   return {
     lines,
     state: {
       plan: { value: nodes.length, source: planLine },
       held: { value: heldNow, source: heldLine },
       expectation,
+      rail,
     },
   };
 }
