@@ -317,6 +317,7 @@ button.ghost:hover {
   color: var(--warning);
 }
 
+/* Signal map (design.md): verdict is a fact, not a celebration — plain text. */
 .verdict.passed {
   color: var(--text);
 }

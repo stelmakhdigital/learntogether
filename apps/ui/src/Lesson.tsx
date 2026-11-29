@@ -326,12 +326,13 @@ function FeedItem({ event, language, t }: { event: LessonEvent; language: Langua
   }
 
   const label = NOTE_LABELS[event.type];
+  const detail = [payload.text, payload.title, payload.aim].find((value) => typeof value === "string" && value !== "");
   return (
     <li className="entry server note">
       <span className="who">{t("feed.server")}</span>
       <p className="muted">
         {label !== undefined ? t(label) : event.type}
-        {typeof payload.text === "string" && payload.text !== "" && `: ${payload.text}`}
+        {detail !== undefined && `: ${detail}`}
       </p>
       {stamp}
     </li>
