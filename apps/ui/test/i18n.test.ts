@@ -50,3 +50,12 @@ test("language is remembered, and nonsense falls back to russian", () => {
   saveLanguage(storage, "en");
   assert.equal(readLanguage(storage), "en");
 });
+
+test("the lesson screen keeps no screen strings inside the component", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { fileURLToPath } = await import("node:url");
+  for (const name of ["../src/Lesson.tsx", "../src/feed.ts"]) {
+    const source = readFileSync(fileURLToPath(new URL(name, import.meta.url)), "utf8");
+    assert.doesNotMatch(source, /[\u0400-\u04FF]/, `${name}: экранная строка живёт в компоненте, а не в i18n.ts`);
+  }
+});

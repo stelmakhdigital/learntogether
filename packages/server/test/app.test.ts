@@ -4,8 +4,9 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { migrate, openDb, type Db } from "@lth/data";
+import { addPlanNode, appendEvent, migrate, openCheck, openDb, openStep, recordAnswer, type Db } from "@lth/data";
 import { buildApp, uiIsBuilt } from "../src/index.ts";
+import { SAY_LIMIT } from "../src/teach/lesson.ts";
 
 const TOKEN = "check-token-01";
 const MIGRATIONS = fileURLToPath(new URL("../../data/migrations", import.meta.url));
@@ -203,5 +204,92 @@ test("a page that does not wait for configuration is served unchanged, and says 
 
   assert.equal(body, "<title>без конфигурации</title>");
   assert.match(warnings.join(""), /нет метки __LTH_CONFIG__/);
+  await app.close();
+});
+
+// The feed reads events; the feed must not read the check key or the reference.
+// These payloads are written by the repos, so the rule is pinned on the wire.
+function appWithDb() {
+  const opened = db();
+  const app = buildApp({ db: opened, token: TOKEN, uiDist: join(tmpdir(), "lth-нет-интерфейса") });
+  return { app, opened };
+}
+
+test("events come back oldest first, and the limit is enforced like the journal's", async () => {
+  const { app, opened } = appWithDb();
+  const created = await app.inject({ method: "POST", url: "/api/sessions", headers: { authorization: auth() }, payload: { title: "Ряды" } });
+  const id = created.json().session.id as string;
+
+  for (let i = 1; i <= 60; i += 1) {
+    appendEvent(opened, { sessionId: id, type: "say", actor: "learner", payload: { text: `реплика ${i}` } });
+  }
+
+  const all = await app.inject({ url: `/api/sessions/${id}/events?limit=500`, headers: { authorization: auth() } });
+  assert.equal(all.statusCode, 200);
+  const events = all.json().events as { seq: number }[];
+  assert.equal(events.length, 60);
+  assert.deepEqual(events.map((event) => event.seq), Array.from({ length: 60 }, (_, i) => i + 1));
+
+  const firstPage = await app.inject({ url: `/api/sessions/${id}/events?limit=10`, headers: { authorization: auth() } });
+  assert.deepEqual(firstPage.json().events.map((event: { seq: number }) => event.seq), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  const next = await app.inject({ url: `/api/sessions/${id}/events?limit=10&after_seq=10`, headers: { authorization: auth() } });
+  assert.equal(next.json().events[0].seq, 11);
+
+  for (const url of ["limit=0", "limit=501", "limit=abc", "after_seq=-1", "after_seq=abc"]) {
+    assert.equal((await app.inject({ url: `/api/sessions/${id}/events?${url}`, headers: { authorization: auth() } })).statusCode, 400, url);
+  }
+  assert.equal((await app.inject({ url: `/api/sessions/nope/events`, headers: { authorization: auth() } })).statusCode, 404);
+  assert.equal((await app.inject({ url: `/api/sessions/${id}/events` })).statusCode, 401);
+  await app.close();
+});
+
+test("events carry neither the check key nor the reference", async () => {
+  const { app, opened } = appWithDb();
+  const created = await app.inject({ method: "POST", url: "/api/sessions", headers: { authorization: auth() }, payload: { title: "Множества" } });
+  const sessionId = created.json().session.id as string;
+
+  const node = addPlanNode(opened, { sessionId, title: "Мощность", why: "база", readyWhen: "скажет сам" });
+  const step = openStep(opened, { sessionId, planNodeId: node.id });
+  const { check } = openCheck(opened, {
+    sessionId,
+    stepId: step.id,
+    kind: "choice",
+    stem: "Что не убывает?",
+    options: ["энтропия", "порядок", "свобода"],
+    correct: 2,
+  });
+  recordAnswer(opened, { checkId: check.id, chosen: 1, confidence: 70 });
+
+  const body = (await app.inject({ url: `/api/sessions/${sessionId}/events?limit=500`, headers: { authorization: auth() } })).body;
+  assert.doesNotMatch(body, /correct|reference|answer_key/i, "в событиях протёк ключ проверки");
+
+  const events = JSON.parse(body).events as { type: string; payload: Record<string, unknown> }[];
+  const openedEvent = events.find((event) => event.type === "check_opened")!;
+  // Options travel in the shown order — the card is built from them — while the
+  // key stays in the row: no correct/reference anywhere on the wire.
+  assert.deepEqual(
+    [...(openedEvent.payload.options as string[])].sort(),
+    ["порядок", "свобода", "энтропия"],
+    "варианты едут показанными текстами",
+  );
+  assert.equal("correct" in openedEvent.payload, false);
+  assert.equal("step_id" in openedEvent.payload, true);
+
+  // A free-answer check keeps its reference on the server side of the wire too.
+  await app.inject({ method: "POST", url: `/api/sessions/${sessionId}/answer`, headers: { authorization: auth() }, payload: { chosen: 0, confidence: 50 } });
+  const node2 = addPlanNode(opened, { sessionId, title: "Меры", why: "продолжаем", readyWhen: "объяснит" });
+  const step2 = openStep(opened, { sessionId, planNodeId: node2.id });
+  openCheck(opened, { sessionId, stepId: step2.id, kind: "explain", stem: "Что такое мера?", reference: "ЭТАЛОН-НЕ-НАРУЖУ про сигма-алгебру" });
+  const after = (await app.inject({ url: `/api/sessions/${sessionId}/events?limit=500`, headers: { authorization: auth() } })).body;
+  assert.ok(!after.includes("ЭТАЛОН-НЕ-НАРУЖУ"), "эталон ушёл в ленту");
+  await app.close();
+});
+
+test("journal names the composer limit so the screen can show its source", async () => {
+  const { app } = appWithDb();
+  const created = await app.inject({ method: "POST", url: "/api/sessions", headers: { authorization: auth() }, payload: { title: "Мера" } });
+  const id = created.json().session.id as string;
+  const journal = (await app.inject({ url: `/api/sessions/${id}/journal`, headers: { authorization: auth() } })).json().journal;
+  assert.equal(journal.say_limit, SAY_LIMIT);
   await app.close();
 });

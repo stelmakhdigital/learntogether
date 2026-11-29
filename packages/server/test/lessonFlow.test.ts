@@ -158,6 +158,12 @@ test("a lesson is driven over HTTP: the teacher speaks, the learner answers, the
     ["node_record", true, null],
   ]);
 
+  // B3/M-06: the teacher hears the server's verdict and names the
+  // learner's choice by the option's words, not by the stored shuffle position.
+  const heard = JSON.stringify(asked.at(-1)?.messages ?? []);
+  assert.match(heard, /Сервер: проверка chk_\S+ → passed, matched/, "учитель не услышал вердикт");
+  assert.ok(heard.includes("«энтропия»"), "выбор назван не показанным вариантом");
+
   const journal = (await app.inject({ url: `/api/sessions/${id}/journal`, headers: auth })).json().journal as {
     facts: string[];
     calls_total: number;
@@ -171,7 +177,13 @@ test("a lesson is driven over HTTP: the teacher speaks, the learner answers, the
   assert.equal(journal.transcript_cap, 40);
 
   assert.ok(asked[0]?.tools?.some((tool) => tool.name === "probe_record"), "модели не отдали инструменты фазы замера");
-  assert.ok(!asked.some((request) => JSON.stringify(request).includes("correct_choice")), "ключ проверки уехал в запрос");
+  // N2: what is held here is the shape of the whole wire — messages and tools.
+  // The anti-leak rule has its own tests at each surface (journal body below,
+  // prompt in prompt.test.ts), not a guess about a database column name.
+  assert.ok(
+    asked.every((request) => request.messages.length > 1 && (request.tools?.length ?? 0) > 0),
+    "wire хода неполон: запрос модели — это messages + tools",
+  );
   await app.close();
 });
 
@@ -300,6 +312,7 @@ test("without a configured model the lesson says so instead of pretending", asyn
   const turned = await turn(app, id);
   assert.equal(turned.statusCode, 503);
   assert.match(turned.json().error, /модель не настроена/);
+  assert.equal(turned.json().code, "model_not_configured", "отказ хода назван кодом, как /answer и /say");
 
   const journal = await app.inject({ url: `/api/sessions/${id}/journal`, headers: auth });
   assert.equal(journal.statusCode, 200, "журнал читается и без модели");
@@ -318,6 +331,7 @@ test("a model that does not answer is a bad gateway, not a blank lesson", async 
   const turned = await turn(app, id);
   assert.equal(turned.statusCode, 502);
   assert.match(turned.json().error, /учитель не ответил: соединение с моделью сброшено/);
+  assert.equal(turned.json().code, "teacher_failed", "отказ хода назван кодом, как /answer и /say");
 
   const journal = (await app.inject({ url: `/api/sessions/${id}/journal`, headers: auth })).json().journal as { calls_total: number };
   assert.equal(journal.calls_total, 0, "полухода в журнале не осталось");
@@ -339,5 +353,131 @@ test("the routes refuse what is not theirs: no lesson, no token, no shapes", asy
   assert.equal((await answer(app, id, { text: 12, confidence: 50 })).statusCode, 400);
   assert.equal((await app.inject({ url: `/api/sessions/${id}/journal?limit=0`, headers: auth })).statusCode, 400);
   assert.equal((await app.inject({ url: `/api/sessions/${id}/journal?limit=900`, headers: auth })).statusCode, 400);
+
+  // N1: the answer and «how I reasoned» carry the same ceiling /say names.
+  const tooLong = await answer(app, id, { text: "а".repeat(4001), confidence: 50 });
+  assert.equal(tooLong.statusCode, 413, tooLong.body);
+  assert.equal(tooLong.json().code, "answer_too_long");
+  assert.equal(tooLong.json().limit, 4000, "предел назван: экран покажет его, а не обрежет молча");
+  assert.equal((await answer(app, id, { confidence: 50, reasoning: "б".repeat(4001) })).statusCode, 413);
+  await app.close();
+});
+
+test("B1 N6 the journal shows the lesson's work without the key or the reference", async () => {
+  const { app, db } = lesson([
+    ...prepared,
+    (db2, id) =>
+      calls([
+        ["c1", "step_open", { planNodeId: planNodes(db2, id)[0]!.id }],
+        ["c2", "set_phase", { to: "teaching", reason: "шаг открыт" }],
+        ["c3", "check_ask", { kind: "choice", stem: "Что не убывает?", options: ["ЭТО-НЕ-НАРУЖУ энтропия", "порядок", "шум"], correct: 0 }],
+      ]),
+    () => "Выбери вариант.",
+    (db2, id) =>
+      calls([
+        ["d1", "step_open", { planNodeId: planNodes(db2, id)[1]!.id }],
+        ["d2", "check_ask", { kind: "explain", stem: "Что такое энтропия?", reference: "ЭТАЛОН-НЕ-НАРУЖУ: мера числа состояний" }],
+      ]),
+    () => "Напиши своими словами.",
+  ]);
+
+  const id = await create(app);
+  await turn(app, id);
+  await turn(app, id);
+  const facts = await factsOf(app, id);
+  const checkId = /Открытая проверка (\S+) \(choice\)/.exec(facts)?.[1] ?? "";
+  assert.match(checkId, /^chk_/);
+  const first = await answer(app, id, { chosen: optionOrder(checkId, 3).indexOf(0), confidence: 70 });
+  assert.equal(first.statusCode, 200, first.body);
+  await turn(app, id);
+
+  const response = await app.inject({ url: `/api/sessions/${id}/journal?limit=100`, headers: auth });
+  assert.equal(response.statusCode, 200);
+  const journal = response.json().journal as {
+    calls: { name: string; args: Record<string, unknown>; denial: string | null; created_at: string }[];
+    calls_total: number;
+  };
+
+  // The journal did not go quiet to hide the leak: calls are there, refusals read.
+  const askedChecks = journal.calls.filter((call) => call.name === "check_ask");
+  assert.equal(askedChecks.length, 2, "обе проверки остались видны в журнале");
+  assert.ok(journal.calls.length > 5, "журнал — журнал, а не пустой список");
+  assert.ok(journal.calls.every((call) => "denial" in call && "created_at" in call), "отказ читается у каждого вызова");
+  const rows = db.prepare("select count(*) as n from tool_call where session_id = ?").get(id) as { n: number };
+  assert.equal(journal.calls_total, rows.n, "calls_total — строки tool_call за уроком, без вытаскивания 100 000");
+
+  // And there is nothing to leak: by the actual body of the route.
+  assert.doesNotMatch(response.body, /"correct"|"reference"|correct_choice|ЭТАЛОН-НЕ-НАРУЖУ/);
+  assert.doesNotMatch(response.body, /ЭТО-НЕ-НАРУЖУ/, "текст правильного варианта уехал в журнал");
+  // The journal is newest first: [0] is the explain, [1] the answered choice.
+  assert.deepEqual(askedChecks[0]!.args, { kind: "explain", stem: "Что такое энтропия?" }, "эталона в аргументах экрана нет");
+  assert.deepEqual(askedChecks[1]!.args, { kind: "choice", stem: "Что не убывает?", options: 3 }, "варианты — числом, не списком");
+  await app.close();
+});
+
+test("B2 a dead grader does not lock the lesson: the same answer is re-graded", async () => {
+  const { app, db } = lesson([
+    ...prepared,
+    (db2, id) =>
+      calls([
+        ["c1", "step_open", { planNodeId: planNodes(db2, id)[0]!.id }],
+        ["c2", "set_phase", { to: "teaching", reason: "шаг открыт" }],
+        ["c3", "check_ask", { kind: "explain", stem: "Сформулируй второе начало", reference: "энтропия не убывает" }],
+      ]),
+    () => "Напиши своими словами.",
+    () => {
+      throw new Error("оценщик упал");
+    },
+    () => '{"status":"passed","missing":[]}',
+    () => calls([["e1", "step_accept", {}]]),
+    () => "Принято.",
+  ]);
+
+  const id = await create(app);
+  await turn(app, id);
+  await turn(app, id);
+
+  const failed = await answer(app, id, { text: "в замкнутой системе энтропия не убывает", confidence: 60 });
+  assert.equal(failed.statusCode, 502, failed.body);
+  assert.equal(failed.json().code, "judge_failed");
+  assert.match(await factsOf(app, id), /Открытая проверка chk_/);
+
+  const retry = await answer(app, id, { confidence: 60 });
+  assert.equal(retry.statusCode, 200, retry.body);
+  assert.deepEqual(retry.json().answer.verdict, { status: "passed", reason: "reference_covered" });
+  assert.equal((db.prepare("select count(*) as n from answer").get() as { n: number }).n, 1, "переоценка не записала второй ответ");
+  assert.match(await factsOf(app, id), /Открытых проверок нет/);
+
+  const moved = await turn(app, id);
+  assert.deepEqual(names(moved.json()), [["step_accept", true, null]], "урок идёт дальше: шаг принимается");
+  await app.close();
+});
+
+test("B2 after judge_shape the retry grades the stored answer too", async () => {
+  const { app } = lesson([
+    ...prepared,
+    (db2, id) =>
+      calls([
+        ["c1", "step_open", { planNodeId: planNodes(db2, id)[0]!.id }],
+        ["c2", "set_phase", { to: "teaching", reason: "шаг открыт" }],
+        ["c3", "check_ask", { kind: "explain", stem: "Сформулируй второе начало", reference: "энтропия не убывает" }],
+      ]),
+    () => "Напиши своими словами.",
+    () => "Ну, ответ такой: не знаю как сказать",
+    () => "Извини, не умею в JSON",
+    () => '{"status":"not_yet","missing":["про замкнутую систему"]}',
+  ]);
+
+  const id = await create(app);
+  await turn(app, id);
+  await turn(app, id);
+
+  const failed = await answer(app, id, { text: "энтропия растёт", confidence: 40 });
+  assert.equal(failed.statusCode, 409, failed.body);
+  assert.equal(failed.json().code, "judge_shape");
+
+  const retry = await answer(app, id, { confidence: 40 });
+  assert.equal(retry.statusCode, 200, retry.body);
+  assert.deepEqual(retry.json().answer.verdict, { status: "not_yet", reason: "про замкнутую систему" });
   await app.close();
 });
