@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { optionOrder } from "../packages/domain/src/index.ts";
-import { acceptStep, addPlanNode, appendEvent, createSession, layoutGraph, migrate, openCheck, openDb, openStep, recordAnswer, recordClaim } from "../packages/data/src/index.ts";
+import { acceptStep, addPlanNode, appendEvent, createSession, layoutGraph, migrate, openCheck, openContradiction, openDb, openStep, recordAnswer, recordClaim } from "../packages/data/src/index.ts";
 import { buildApp } from "../packages/server/src/app.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -528,16 +528,18 @@ const insClaim = db.prepare(`insert into claim (id, session_id, text, is_root, s
 const insEdge = db.prepare("insert into claim_support (claim_id, depends_on_claim_id) values (?, ?)");
 const firstHeld = (db.prepare("select id from claim limit 1").get() as { id: string }).id;
 db.exec("begin");
-insClaim.run("cl_shot_q", sesForMap, "узел под вопросом", "question");
+// «Под вопросом» рождается инструментом, не SQL-вставкой: иначе нарушается
+// инвариант «question ⇔ открытое сомнение».
+insClaim.run("cl_shot_q", sesForMap, "узел под вопросом", "ok");
 insEdge.run("cl_shot_q", firstHeld);
 insClaim.run("cl_shot_doubt", sesForMap, "энтропия сомнительная", "ok");
-db.prepare(`insert into contradiction (id, session_id, claim_id, against_claim_id, evidence, opened_at)
-  values ('cr_shot', ?, 'cl_shot_doubt', ?, 'в ответах: ученик спутал множество и состояние', '2026-12-01T00:00:00Z')`).run(sesForMap, firstHeld);
 for (let i = 0; i < 200; i += 1) {
   insClaim.run(`cl_syn${i}`, sesForMap, `узел синтетики ${i} про энтропию`, "ok");
   insEdge.run(`cl_syn${i}`, i % 8 === 0 ? firstHeld : `cl_syn${Math.max(0, Math.floor(i / 2))}`);
 }
 db.exec("commit");
+openContradiction(db, { sessionId: sesForMap, claimId: "cl_shot_doubt", againstClaimId: firstHeld, evidence: "в ответах: ученик спутал множество и состояние" });
+openContradiction(db, { sessionId: sesForMap, claimId: "cl_shot_doubt", againstClaimId: "cl_shot_q", evidence: "в ответах: усомнился в самом существовании узла" });
 const laid = layoutGraph(db);
 if (laid.placed < 202) throw new Error(`раскладка расставила ${laid.placed} — мало`);
 

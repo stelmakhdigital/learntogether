@@ -226,11 +226,11 @@ test("openContradiction puts the doubted node under question — not the challen
   assert.equal(getClaim(db, b!)!.status, "ok", "сомневающийся не под вопросом");
 });
 
-test("a fresh accepted support closes the doubt it answers and clears the mark", () => {
+test("one support snuffs exactly one doubt — the freshest of this lesson", () => {
   const { db, sessionId } = lesson();
   const [a, b, c] = claimsTrio(db, sessionId);
-  const d1 = openContradiction(db, { sessionId, claimId: b!, againstClaimId: a!, evidence: "в ответах: спутал с изобарой" });
-  const d2 = openContradiction(db, { sessionId, claimId: c!, againstClaimId: a!, evidence: "в ответах: отрицает рост" });
+  const d1 = openContradiction(db, { sessionId, claimId: b!, againstClaimId: a!, evidence: "в ответах: спутал с изобарой", now: () => new Date("2026-01-01T00:00:00Z") });
+  const d2 = openContradiction(db, { sessionId, claimId: c!, againstClaimId: a!, evidence: "в ответах: отрицает рост", now: () => new Date("2026-01-02T00:00:00Z") });
 
   const freshClaim = recordClaim(db, {
     sessionId,
@@ -239,16 +239,62 @@ test("a fresh accepted support closes the doubt it answers and clears the mark",
     originStepId: acceptedStep(db, sessionId, "закрепление"),
   });
   assert.deepEqual(freshClaim.depends_on, [a!]);
-  assert.equal(getClaim(db, a!)!.status, "ok", "перепринят — сомнение снято");
-  for (const doubt of [d1, d2]) {
-    const row = getContradiction(db, doubt.id)!;
-    assert.notEqual(row.resolved_at, null, "отвеченное сомнение закрыто, а не забыто");
-    assert.equal(row.outcome, "kept");
-  }
+  assert.equal(getContradiction(db, d2.id)!.resolved_at !== null, true, "погашено самое свежее");
+  assert.equal(getContradiction(db, d1.id)!.resolved_at, null, "второе сомнение ждёт своего ответа");
+  assert.equal(getClaim(db, a!)!.status, "question", "знак держится, пока есть открытое");
   assert.ok(listEvents(db, sessionId).some((row) => row.type === "contradiction_resolved"), "закрытие — событие, не молчаливый update");
+
+  // Вторая опора гасит следующее сомнение — и только тогда узел снова ok.
+  recordClaim(db, {
+    sessionId,
+    text: "ещё одно опирание на a",
+    dependsOn: [a!],
+    originStepId: acceptedStep(db, sessionId, "закрепление 2"),
+  });
+  assert.equal(getContradiction(db, d1.id)!.resolved_at !== null, true);
+  assert.equal(getClaim(db, a!)!.status, "ok", "открытых сомнений не осталось");
 
   // Сомнение в узел, которого новое опирание не касается, остаётся.
   const d3 = openContradiction(db, { sessionId, claimId: b!, againstClaimId: c!, evidence: "в ответах: перепутал b и c" });
   assert.equal(getClaim(db, c!)!.status, "question");
   assert.equal(getContradiction(db, d3.id)!.resolved_at, null);
+});
+
+test("a doubt from another lesson is not snuffed by this lesson's support", () => {
+  const { db, sessionId: mine } = lesson();
+  const other = createSession(db, { title: "Чужой урок" }).id;
+  const [a] = claimsTrio(db, mine);
+  const their = recordClaim(db, { sessionId: other, text: "их сомнительное", isRoot: true, originStepId: acceptedStep(db, other, "их шаг") });
+  openContradiction(db, { sessionId: other, claimId: their.id, againstClaimId: a!, evidence: "их ответ" });
+
+  recordClaim(db, { sessionId: mine, text: "моя опора на a", dependsOn: [a!], originStepId: acceptedStep(db, mine, "моё закрепление") });
+  assert.equal(
+    (db.prepare("select count(*) as n from contradiction where resolved_at is null").get() as { n: number }).n,
+    1,
+    "чужое сомнение не растаяло от моей опоры",
+  );
+  assert.equal(getClaim(db, a!)!.status, "question");
+});
+
+test("resolve kept lifts the mark when nothing is open; replaced keeps it", () => {
+  const { db, sessionId } = lesson();
+  const [a, b, c] = claimsTrio(db, sessionId);
+  const d1 = openContradiction(db, { sessionId, claimId: b!, againstClaimId: a!, evidence: "первое" });
+  const d2 = openContradiction(db, { sessionId, claimId: c!, againstClaimId: a!, evidence: "второе" });
+
+  resolveContradiction(db, { id: d1.id, outcome: "kept" });
+  assert.equal(getClaim(db, a!)!.status, "question", "второе сомнение ещё открыто — знак держим");
+  resolveContradiction(db, { id: d2.id, outcome: "kept" });
+  assert.equal(getClaim(db, a!)!.status, "ok", "открытых не осталось — kept снял знак");
+
+  // replaced: узел заменён другим — знак остаётся, снять его может только опора.
+  const d3 = openContradiction(db, { sessionId, claimId: b!, againstClaimId: a!, evidence: "третье" });
+  resolveContradiction(db, { id: d3.id, outcome: "replaced" });
+  assert.equal(getClaim(db, a!)!.status, "question", "replaced знак не снимает");
+});
+
+test("claim.status outside the domain is refused by the data itself", () => {
+  const { db, sessionId } = lesson();
+  const [a] = claimsTrio(db, sessionId);
+  assert.throws(() => db.prepare("update claim set status = 'как-то' where id = ?").run(a!), /только ok или question/);
 });
