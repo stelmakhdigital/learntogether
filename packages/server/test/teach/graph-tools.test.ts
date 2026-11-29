@@ -179,7 +179,7 @@ test("graph_search finds held claims by word, without coordinates, capped", () =
   };
   assert.equal(found.shown, 1);
   assert.equal(found.results[0]!.id, first);
-  assert.deepEqual(Object.keys(found.results[0]!).sort(), ["group", "id", "layer", "text"], "учителю не положены ни координаты, ни урок");
+  assert.deepEqual(Object.keys(found.results[0]!).sort(), ["group", "id", "layer", "session_id", "text"], "учителю положен урок и не положены координаты");
   assert.equal(found.cap, GRAPH_SEARCH_LIMIT);
 
   assert.equal(code(call(db, sessionId, "graph_search", { q: "   " })), "bad_args", "пустой запрос — отказ по имени");

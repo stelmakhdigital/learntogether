@@ -1,5 +1,6 @@
 // Tools of the knowledge graph: what the learner holds, what clashes with
 // what, and the reading of the graph the teacher is allowed to see.
+import { MODEL_FIELD_LIMITS } from "@lth/domain";
 import {
   heldClaims,
   openContradiction,
@@ -10,7 +11,7 @@ import {
   type ClaimView,
 } from "@lth/data";
 import { optionalFlag, optionalList, optionalText, requiredChoice, requiredText } from "../args.ts";
-import { GRAPH_LOOKUP_LIMIT, lastAcceptedStep, object, STRING, withNow, type ToolSpec } from "./shared.ts";
+import { capField, GRAPH_LOOKUP_LIMIT, lastAcceptedStep, object, STRING, withNow, type ToolSpec } from "./shared.ts";
 
 /** The teacher reads a handful of hits, not a page of them. */
 export const GRAPH_SEARCH_LIMIT = 10;
@@ -100,7 +101,7 @@ export const graphTools: readonly ToolSpec[] = [
     purpose: "найти в удержанном по словам: что уже держит человек и в каком уроке",
     parameters: object({ q: { type: "string" }, limit: { type: "integer", minimum: 1 } }),
     run: (db, ctx) => {
-      const raw = requiredText(ctx.args, "q").trim();
+      const raw = capField(requiredText(ctx.args, "q").trim(), MODEL_FIELD_LIMITS.q);
       if (raw === "") {
         throw new RefusedError("bad_args", "поле «q»: поисковому запросу нужны слова");
       }
@@ -111,7 +112,7 @@ export const graphTools: readonly ToolSpec[] = [
       const limit = Math.min(typeof asked === "number" ? asked : GRAPH_SEARCH_LIMIT, GRAPH_SEARCH_LIMIT);
       const rows = searchClaims(db, raw, limit);
       return {
-        results: rows.map((row) => ({ id: row.id, text: row.text, group: row.group, layer: row.layer })),
+        results: rows.map((row) => ({ id: row.id, text: row.text, group: row.group, layer: row.layer, session_id: row.session_id })),
         shown: rows.length,
         cap: GRAPH_SEARCH_LIMIT,
       };

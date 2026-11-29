@@ -14,7 +14,7 @@ import {
   type Db,
 } from "@lth/data";
 import type { Clock, Verdict, VerdictWire } from "@lth/domain";
-import { verdictWire } from "@lth/domain";
+import { MODEL_FIELD_LIMITS, verdictWire } from "@lth/domain";
 import type { Transport, Usage } from "@lth/models";
 import { gradeAnswer } from "./judge.ts";
 import { lessonFactsAndState, teacherPrompt, TRANSCRIPT_CAP, type Prompt } from "./prompt.ts";
@@ -281,6 +281,9 @@ function screenArgs(name: string, args: unknown): Record<string, unknown> {
     if (given[key] !== undefined) shown[key] = given[key];
   }
   if (name === "check_ask" && Array.isArray(given.options)) shown.options = given.options.length;
+  // The model may ramble a search line; the journal repeats it only under the
+  // same ceiling the tool itself obeys (MODEL_FIELD_LIMITS.q).
+  if (name === "graph_search" && typeof shown.q === "string") shown.q = shown.q.slice(0, MODEL_FIELD_LIMITS.q);
   return shown;
 }
 

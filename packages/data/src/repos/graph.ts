@@ -216,14 +216,37 @@ export type SearchedClaim = {
  * User words into a safe FTS5 expression: only word runs survive, a trailing
  * `*` stays as a prefix. Garbage in, empty out — never a syntax error from
  * somebody's quote.
+ *
+ * е/ё: the unicode61 index treats them as different letters, so a learner who
+ * types «счет» would get an honest-looking «ничего не найдено» over «счёт».
+ * Every word that carries either letter is expanded to a pair — measured:
+ * «счет»→0 vs «счёт»→25 without it.
  */
+const YO_SWAP: Record<string, string> = { е: "ё", ё: "е", Е: "Ё", Ё: "Е" };
+
+function yoPair(word: string): string[] {
+  if (!/[еёЕЁ]/.test(word)) return [word];
+  const swapped = [...word].map((c) => YO_SWAP[c] ?? c).join("");
+  return swapped === word ? [word] : [word, swapped];
+}
+
 export function ftsQuery(raw: string): string | null {
   const words = (raw.match(/[\p{L}\p{Nd}]+(?:\*)?/gu) ?? [])
     .map((w) => (w.endsWith("*") && w.length > 1 ? `${w.slice(0, -1)}*` : w.replace(/\*/g, "")))
     .filter((w) => w !== "" && w !== "*")
     .slice(0, 8);
   if (words.length === 0) return null;
-  return words.map((w) => (w.endsWith("*") ? w : `"${w}"`)).join(" AND ");
+  return words
+    .map((w) => {
+      if (w.endsWith("*")) {
+        const stem = w.slice(0, -1);
+        const parts = yoPair(stem).map((p) => `${p}*`);
+        return parts.length === 1 ? parts[0]! : `(${parts.join(" OR ")})`;
+      }
+      const parts = yoPair(w).map((p) => `"${p}"`);
+      return parts.length === 1 ? parts[0]! : `(${parts.join(" OR ")})`;
+    })
+    .join(" AND ");
 }
 
 /** Full-text search over held claims, bm25 order. Global: the graph is one, not per lesson. */
