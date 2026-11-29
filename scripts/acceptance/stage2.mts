@@ -1062,7 +1062,9 @@ try {
           await speaking.waitFor({ state: "hidden", timeout: 30_000 }).catch(() => undefined);
           await loc.click({ timeout: 5_000 }).catch(() => undefined);
           await page.waitForTimeout(250);
-          if ((await card.locator('[role="radio"][aria-checked="true"]').count()) > 0) return;
+          // Сверяем aria-checked именно на кликнутом радио: дефолтная уверенность
+          // даёт «есть отмеченные» и маскировала промах по варианту.
+          if ((await loc.getAttribute("aria-checked").catch(() => null)) === "true") return;
           await page.waitForTimeout(500);
         }
         await page.screenshot({ path: path.join(outDir, "live-accept-fail.png"), fullPage: false }).catch(() => undefined);
@@ -1073,12 +1075,8 @@ try {
       if (await reasoningToggle.isVisible().catch(() => false)) await reasoningToggle.click();
       await card.getByLabel(/как я рассуждал/i).fill(`Выбрала «${optionText}», потому что сначала сверяю номер с накладной — это первый пункт, который держится.`);
       // Уверенность по умолчанию вне шкалы — без клика по стопу «Ответить» остаётся disabled.
-      const confBefore = await card.locator('[role="radio"][aria-checked="true"]').count();
-      for (let attempt = 1; attempt <= 10; attempt += 1) {
-        await card.getByRole("radiogroup").last().locator('[role="radio"]').nth(3).click({ timeout: 5_000 }).catch(() => undefined);
-        await page.waitForTimeout(250);
-        if ((await card.locator('[role="radio"][aria-checked="true"]').count()) !== confBefore) break;
-      }
+      const confStop = card.getByRole("radiogroup").last().locator('[role="radio"]').nth(3);
+      await clickChecked(confStop, "уверенность 60");
       await card.getByRole("button", { name: /ответить/i }).click({ timeout: 15_000 });
       const verdictDeadline = Date.now() + 90_000;
       let passed = false;
