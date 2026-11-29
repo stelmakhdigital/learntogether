@@ -64,13 +64,20 @@ export type AnswerOutcome = {
  * already on the record wins — the caller gets it instead of a 500, so two
  * «grade again» clicks cannot hurt the lesson.
  */
-function closeVerdict(db: Db, checkId: string, verdict: Verdict, detail: string | null, now?: Clock): VerdictWire {
+function closeVerdict(
+  db: Db,
+  checkId: string,
+  verdict: Verdict,
+  graded: { detail: string | null; counts: { items: number; echoes: number } | null },
+  now?: Clock,
+): VerdictWire {
   try {
     recordVerdict(db, {
       checkId,
       status: verdict.status,
       reason: verdict.reason,
-      ...(detail === null ? {} : { detail }),
+      ...(graded.detail === null ? {} : { detail: graded.detail }),
+      ...(graded.counts === null ? {} : { detailCounts: graded.counts }),
       ...(now ? { now } : {}),
     });
   } catch (error) {
@@ -140,7 +147,7 @@ export async function submitAnswer(
     // M-12: the words graded are the ones recorded; anything else the body
     // carried is said out loud to be ignored, not ignored in silence.
     const redo = input.text !== undefined || input.chosen !== undefined || input.unknown === true;
-    const verdict = closeVerdict(db, open.id, retried.verdict, retried.detail, input.now);
+    const verdict = closeVerdict(db, open.id, retried.verdict, retried, input.now);
     const after = openCheckOf(db, input.sessionId);
     return {
       answerId: stored.id,
@@ -207,7 +214,7 @@ export async function submitAnswer(
     }
     if (!graded.ok) return { ok: false, code: graded.code, hint: graded.hint };
     usage = graded.usage;
-    verdict = closeVerdict(db, open.id, graded.verdict, graded.detail, input.now);
+    verdict = closeVerdict(db, open.id, graded.verdict, graded, input.now);
   }
 
   const next = openCheckOf(db, input.sessionId);
