@@ -164,6 +164,9 @@ export const MODEL_FIELD_LIMITS = {
   readyWhen: 500,
   title: 200,
   why: 500,
+  // The search line is model-written and screen-shown (journal); it obeys the
+  // same ceilings as every other model field.
+  q: 200,
 } as const;
 
 /**

@@ -1,8 +1,20 @@
 // Tools of the knowledge graph: what the learner holds, what clashes with
 // what, and the reading of the graph the teacher is allowed to see.
-import { heldClaims, openContradiction, recordClaim, RefusedError, resolveContradiction, type ClaimView } from "@lth/data";
+import { MODEL_FIELD_LIMITS } from "@lth/domain";
+import {
+  heldClaims,
+  openContradiction,
+  recordClaim,
+  RefusedError,
+  resolveContradiction,
+  searchClaims,
+  type ClaimView,
+} from "@lth/data";
 import { optionalFlag, optionalList, optionalText, requiredChoice, requiredText } from "../args.ts";
-import { GRAPH_LOOKUP_LIMIT, lastAcceptedStep, object, STRING, withNow, type ToolSpec } from "./shared.ts";
+import { capField, GRAPH_LOOKUP_LIMIT, lastAcceptedStep, object, STRING, withNow, type ToolSpec } from "./shared.ts";
+
+/** The teacher reads a handful of hits, not a page of them. */
+export const GRAPH_SEARCH_LIMIT = 10;
 
 export const graphTools: readonly ToolSpec[] = [
   {
@@ -80,6 +92,29 @@ export const graphTools: readonly ToolSpec[] = [
         shown: Math.min(rows.length, limit),
         total: rows.length,
         cap: GRAPH_LOOKUP_LIMIT,
+      };
+    },
+  },
+  {
+    name: "graph_search",
+    capability: "graph.read",
+    purpose: "найти в удержанном по словам: что уже держит человек и в каком уроке",
+    parameters: object({ q: { type: "string" }, limit: { type: "integer", minimum: 1 } }),
+    run: (db, ctx) => {
+      const raw = capField(requiredText(ctx.args, "q").trim(), MODEL_FIELD_LIMITS.q);
+      if (raw === "") {
+        throw new RefusedError("bad_args", "поле «q»: поисковому запросу нужны слова");
+      }
+      const asked = ctx.args.limit;
+      if (asked !== undefined && (typeof asked !== "number" || !Number.isInteger(asked) || asked < 1)) {
+        throw new RefusedError("bad_args", "поле «limit»: нужно целое число от 1");
+      }
+      const limit = Math.min(typeof asked === "number" ? asked : GRAPH_SEARCH_LIMIT, GRAPH_SEARCH_LIMIT);
+      const rows = searchClaims(db, raw, limit);
+      return {
+        results: rows.map((row) => ({ id: row.id, text: row.text, group: row.group, layer: row.layer, session_id: row.session_id })),
+        shown: rows.length,
+        cap: GRAPH_SEARCH_LIMIT,
       };
     },
   },

@@ -76,7 +76,10 @@ export {
   openContradictions,
   recordClaim,
   resolveContradiction,
+  ftsQuery,
+  searchClaims,
   type Claim,
   type ClaimView,
   type Contradiction,
+  type SearchedClaim,
 } from "./repos/graph.ts";

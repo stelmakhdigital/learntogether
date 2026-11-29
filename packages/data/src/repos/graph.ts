@@ -202,3 +202,76 @@ function decorate(db: Db, claims: readonly Claim[]): ClaimView[] {
     contradicted: open.has(claim.id),
   }));
 }
+
+/** A search hit: what the map and the teacher may see. Coordinates never leave here. */
+export type SearchedClaim = {
+  id: string;
+  text: string;
+  session_id: string;
+  group: number | null;
+  layer: number | null;
+};
+
+/**
+ * User words into a safe FTS5 expression: only word runs survive, a trailing
+ * `*` stays as a prefix. Garbage in, empty out — never a syntax error from
+ * somebody's quote.
+ *
+ * е/ё: the unicode61 index treats them as different letters, so a learner who
+ * types «счет» would get an honest-looking «ничего не найдено» over «счёт».
+ * Words carrying either letter expand to their е↔ё spellings (per position,
+ * after the 8-word slice) — measured: «счет»→0 vs «счёт»→25 without it.
+ */
+const YO_SWAP: Record<string, string> = { е: "ё", ё: "е", Е: "Ё", Ё: "Е" };
+
+/**
+ * Spellings a word may have been indexed under: the word itself plus one
+ * е↔ё flip per position («еще» → еще|ёще|ещё). Flipping every е at
+ * once invented «ёщё» and returned 0 over «ещё» — measured, never again.
+ */
+function yoVariants(word: string): string[] {
+  const chars = [...word];
+  const out = new Set<string>([word]);
+  chars.forEach((c, i) => {
+    const flipped = YO_SWAP[c];
+    if (flipped === undefined) return;
+    const next = [...chars];
+    next[i] = flipped;
+    out.add(next.join(""));
+  });
+  return [...out];
+}
+
+export function ftsQuery(raw: string): string | null {
+  const words = (raw.match(/[\p{L}\p{Nd}]+(?:\*)?/gu) ?? [])
+    .map((w) => (w.endsWith("*") && w.length > 1 ? `${w.slice(0, -1)}*` : w.replace(/\*/g, "")))
+    .filter((w) => w !== "" && w !== "*")
+    .slice(0, 8);
+  if (words.length === 0) return null;
+  return words
+    .map((w) => {
+      if (w.endsWith("*")) {
+        const parts = yoVariants(w.slice(0, -1)).map((p) => `${p}*`);
+        return parts.length === 1 ? parts[0]! : `(${parts.join(" OR ")})`;
+      }
+      const parts = yoVariants(w).map((p) => `"${p}"`);
+      return parts.length === 1 ? parts[0]! : `(${parts.join(" OR ")})`;
+    })
+    .join(" AND ");
+}
+
+/** Full-text search over held claims, bm25 order. Global: the graph is one, not per lesson. */
+export function searchClaims(db: Db, raw: string, limit: number): SearchedClaim[] {
+  const query = ftsQuery(raw);
+  if (query === null) return [];
+  const rows = db
+    .prepare(
+      `select c.id, c.text, c.session_id, c."group" as "group", c.layer
+         from claim_fts join claim c on c.rowid = claim_fts.rowid
+        where claim_fts match ?
+        order by bm25(claim_fts)
+        limit ?`,
+    )
+    .all(query, limit) as SearchedClaim[];
+  return rows;
+}
