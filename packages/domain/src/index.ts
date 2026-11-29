@@ -23,6 +23,8 @@ export {
   CAPABILITIES,
   PHASES,
   PHASE_CAPABILITIES,
+  TOKEN_RATE,
+  tokenRate,
   TURN_LIMITS,
   UNKNOWN_CONFIDENCE,
   calibration,

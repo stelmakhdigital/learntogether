@@ -336,7 +336,20 @@ export function capabilitiesFor(phase: Phase): readonly Capability[] {
   return PHASE_CAPABILITIES[phase] ?? [];
 }
 
-export const TURN_LIMITS = { toolCalls: 8, contextTokens: 8000, responseTokens: 1200 } as const;
+export const TURN_LIMITS = { toolCalls: 8, contextTokens: 20000, responseTokens: 1200 } as const;
+
+/**
+ * chars-per-token course for the context budget (item 15). Cyrillic-heavy
+ * transcripts measured 2.84–3.04 chars/token on the live endpoint; the course
+ * starts at the pessimistic floor of 2 and is re-measured after every model
+ * call from that call's own usage, clamped so one odd call cannot run away.
+ */
+export const TOKEN_RATE = { start: 2, min: 2, max: 4 } as const;
+
+export function tokenRate(chars: number, inputTokens: number): number {
+  if (!(chars > 0) || !(inputTokens > 0)) return TOKEN_RATE.start;
+  return Math.min(TOKEN_RATE.max, Math.max(TOKEN_RATE.min, chars / inputTokens));
+}
 
 export type TurnState = { toolCalls: number; contextTokens: number | null };
 

@@ -1,12 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  CALIBRATION_MIN_CHECKS,
-  TURN_LIMITS,
-  CAPABILITIES,
-  PHASES,
-  UNKNOWN_CONFIDENCE,
   calibration,
+  CALIBRATION_MIN_CHECKS,
+  CAPABILITIES,
   capabilitiesFor,
   checkClaimDependencies,
   checkContradiction,
@@ -19,10 +16,15 @@ import {
   nextPhase,
   optionOrder,
   parseJudgeVerdict,
+  PHASES,
   reachedHalfOfPlan,
-  verdictForChoice,
+  TOKEN_RATE,
+  tokenRate,
+  TURN_LIMITS,
   type Phase,
   type PhaseFacts,
+  UNKNOWN_CONFIDENCE,
+  verdictForChoice,
 } from "../src/index.ts";
 
 const empty: PhaseFacts = {
@@ -369,4 +371,12 @@ test("echo3: Sentry's battery — diluted frames, oblique case, word edges", () 
     !cut("нет опоры на накладную как подтверждение", "Нужны на накладной подписи двух сторон"),
     "граница слова: «на» не сидит внутри «накладную»",
   );
+});
+
+test("item 15: the chars/token course starts low and is clamped to 2..4", () => {
+  assert.equal(TOKEN_RATE.start, 2, "старт — пессимистичный пол");
+  assert.equal(tokenRate(6000, 2000), 3, "живой курс считается из usage");
+  assert.equal(tokenRate(60000, 2000), 4, "скачок зажат сверху — странный вызов не разгоняет бюджет");
+  assert.equal(tokenRate(1000, 2000), 2, "тихий вызов не роняет бюджет ниже пола");
+  assert.equal(tokenRate(100, 0), 2, "эндпоинт без usage не двигает курс");
 });

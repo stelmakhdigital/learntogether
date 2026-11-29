@@ -1,8 +1,9 @@
 import { appendEvent, type Db } from "@lth/data";
-import { limitHit, type Clock, type TurnState } from "@lth/domain";
+import { limitHit, tokenRate, TURN_LIMITS, type Clock, type TurnState } from "@lth/domain";
 import type { Message, Transport, Usage } from "@lth/models";
 import { EmptyReplyError } from "@lth/models";
 import { executeTool, toolSchemas } from "./tools.ts";
+import { rateOf, setRate } from "./rates.ts";
 
 export type TurnOutcome = {
   /** The teacher's last spoken line, empty if it only worked. */
@@ -92,6 +93,24 @@ export async function runTurn(
   for (;;) {
     if (aborted()) return stoppedOutcome("");
     const tools = toolSchemas(db, input.sessionId);
+    const sentChars = JSON.stringify(messages).length + JSON.stringify(tools).length;
+    // Pre-emptive context limit (item 15): a multi-call turn grows with every
+    // tool tail, and the endpoint's usage reports the overshoot only after it
+    // happened. The estimate of the NEXT request cuts the turn before sending
+    // it; every tool answer is already in the transcript, so it stays whole.
+    if (calls.length > 0) {
+      const estTokens = Math.floor(sentChars / rateOf(input.sessionId));
+      if (estTokens > TURN_LIMITS.contextTokens) {
+        appendEvent(db, {
+          sessionId: input.sessionId,
+          type: "limit_hit",
+          actor: "server",
+          payload: { limit: "context", tool_calls: calls.length, context_tokens: estTokens },
+          ...(clock ? { now: clock } : {}),
+        });
+        return { text, calls, usage, stopped: "limit", limit: "context", noise };
+      }
+    }
     let partial = "";
     const onDelta = (piece: string): void => {
       partial += piece;
@@ -113,6 +132,11 @@ export async function runTurn(
     }
     usage = addUsage(usage, reply.usage);
     noise += reply.noise ?? 0;
+    if (reply.usage !== null) {
+      // The course is measured from this very call: what we sent, what the
+      // endpoint counted. It steers the next trim, not this one.
+      setRate(input.sessionId, tokenRate(sentChars, reply.usage.input));
+    }
 
     if (reply.text !== "") {
       text = reply.text;

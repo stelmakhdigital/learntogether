@@ -19,8 +19,9 @@ import {
   viewOf,
 } from "@lth/data";
 import { TURN_LIMITS, type Phase } from "@lth/domain";
+import { rateOf } from "./rates.ts";
 import type { Message } from "@lth/models";
-import { toolJournal } from "./tools.ts";
+import { toolJournal, toolSchemas } from "./tools.ts";
 
 /**
  * M-13: how much of the lesson the teacher is shown. The window is the tail of
@@ -269,11 +270,16 @@ export function teacherPrompt(db: Db, sessionId: string, options: { cap?: number
   // teacher loses the power to act for the rest of the lesson (seen live at
   // ~8.2k with a reasoning model's monologues). Facts re-read from the base,
   // so dropping old lines costs no truth; the newest exchanges stay.
-  // shortcut: chars/2 is a deliberate pessimistic floor — Sentry measured this
-  // endpoint at 3.81 chars/token, so the window runs about half the turn
-  // budget and the measured usage stays under the limit with room to spare;
-  // a real tokenizer would be the honest upgrade if a leaner model overfits.
-  const budgetChars = TURN_LIMITS.contextTokens * 2;
+  // The course is measured per session from real usage (item 15): one fixed
+  // chars/token was wrong in both directions across models — too tight for a
+  // reasoning model's monologues, too loose for Cyrillic. Starts at the
+  // pessimistic floor of 2 and clamps to 4.
+  // The schemas ride along with every request, outside the transcript: a
+  // budget that ignores them overshoots the limit on the turn's first
+  // request (measured 27k against 20k live). They are the same size the
+  // request will carry, so this is arithmetic, not a guess.
+  const schemaChars = JSON.stringify(toolSchemas(db, sessionId)).length;
+  const budgetChars = TURN_LIMITS.contextTokens * rateOf(sessionId) - schemaChars;
   let chars = system.content.length;
   for (const row of spokenRows) chars += row.message!.content.length;
   while (chars > budgetChars && spokenRows.length > 2) {
