@@ -265,8 +265,15 @@ test("events carry neither the check key nor the reference", async () => {
 
   const events = JSON.parse(body).events as { type: string; payload: Record<string, unknown> }[];
   const openedEvent = events.find((event) => event.type === "check_opened")!;
-  assert.deepEqual(openedEvent.payload.options, 3, "варианты — числом, не текстом с ключом");
-  assert.ok(!("stem" in openedEvent.payload) || typeof openedEvent.payload.stem === "string");
+  // Options travel in the shown order — the card is built from them — while the
+  // key stays in the row: no correct/reference anywhere on the wire.
+  assert.deepEqual(
+    [...(openedEvent.payload.options as string[])].sort(),
+    ["порядок", "свобода", "энтропия"],
+    "варианты едут показанными текстами",
+  );
+  assert.equal("correct" in openedEvent.payload, false);
+  assert.equal("step_id" in openedEvent.payload, true);
 
   // A free-answer check keeps its reference on the server side of the wire too.
   await app.inject({ method: "POST", url: `/api/sessions/${sessionId}/answer`, headers: { authorization: auth() }, payload: { chosen: 0, confidence: 50 } });

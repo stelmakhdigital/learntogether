@@ -125,11 +125,14 @@ export function openCheck(
     });
 
     const check = getCheck(db, id)!;
+    const shown = viewOf(db, check);
     appendEvent(db, {
       sessionId: input.sessionId,
       type: "check_opened",
       actor: "teacher",
-      payload: { check_id: id, step_id: input.stepId, kind: input.kind, stem: check.stem, options: options.length },
+      // Options in the order the learner sees them: the card needs their texts,
+      // and the key/reference stay in the row, not in this payload (M-04/M-05).
+      payload: { check_id: id, step_id: input.stepId, kind: input.kind, stem: check.stem, options: shown.options },
       ...(input.now ? { now: input.now } : {}),
     });
     return { check, view: viewOf(db, check) };

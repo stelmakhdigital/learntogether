@@ -19,6 +19,8 @@ import {
   showCounter,
   visibleEvents,
 } from "./feed.ts";
+import { buildChecks, type CheckCard } from "./card.ts";
+import { CheckCardView } from "./Check.tsx";
 import type { Key, Language } from "./i18n.ts";
 import { when } from "./time.ts";
 import { begin, failed, kindOf, loaded, type Load } from "./state.ts";
@@ -101,6 +103,7 @@ export function LessonScreen({
   const rows = rowsOf(events);
   const openCheck = openCheckId(rows) !== null;
   const view = visibleEvents(rows, pages);
+  const { cards, absorbedEventIds } = buildChecks(rows);
 
   return (
     <div className="lesson">
@@ -116,7 +119,19 @@ export function LessonScreen({
 
       <div className="lesson-grid">
         <section className="feed-col" aria-label={t("feed.title")}>
-          <Feed state={events} view={view} language={language} t={t} onMore={() => setPages((p) => p + 1)} onRetry={() => setAttempt((n) => n + 1)} />
+          <Feed
+            state={events}
+            view={view}
+            language={language}
+            t={t}
+            cards={cards}
+            absorbed={absorbedEventIds}
+            config={config}
+            sessionId={session.id}
+            onAnswered={() => setAttempt((n) => n + 1)}
+            onMore={() => setPages((p) => p + 1)}
+            onRetry={() => setAttempt((n) => n + 1)}
+          />
           <Composer
             draft={draft}
             setDraft={setDraft}
@@ -181,6 +196,11 @@ function Feed({
   view,
   language,
   t,
+  cards,
+  absorbed,
+  config,
+  sessionId,
+  onAnswered,
   onMore,
   onRetry,
 }: {
@@ -188,6 +208,11 @@ function Feed({
   view: { hidden: number; items: LessonEvent[] };
   language: Language;
   t: Translate;
+  cards: CheckCard[];
+  absorbed: Set<string>;
+  config: ApiConfig;
+  sessionId: string;
+  onAnswered: () => void;
   onMore: () => void;
   onRetry: () => void;
 }) {
@@ -228,9 +253,20 @@ function Feed({
             </p>
           )}
           <ol className="feed">
-            {view.items.map((event) => (
-              <FeedItem key={event.id} event={event} language={language} t={t} />
-            ))}
+            {view.items.map((event) => {
+              if (event.type === "check_opened") {
+                const card = cards.find((one) => one.id === String(payloadOf(event).check_id ?? ""));
+                if (card === undefined) return null;
+                return (
+                  <li key={event.id} className="entry">
+                    <CheckCardView card={card} config={config} sessionId={sessionId} t={t} onAnswered={onAnswered} />
+                    {stampOf(event, language)}
+                  </li>
+                );
+              }
+              if (absorbed.has(event.id)) return null;
+              return <FeedItem key={event.id} event={event} language={language} t={t} />;
+            })}
           </ol>
         </>
       )}
@@ -238,9 +274,13 @@ function Feed({
   );
 }
 
+function stampOf(event: LessonEvent, language: Language) {
+  return <time dateTime={event.created_at}>{when(event.created_at, language)}</time>;
+}
+
 function FeedItem({ event, language, t }: { event: LessonEvent; language: Language; t: Translate }) {
   const payload = payloadOf(event);
-  const stamp = <time dateTime={event.created_at}>{when(event.created_at, language)}</time>;
+  const stamp = stampOf(event, language);
 
   if (event.type === "teacher_text") {
     const text = payloadText(event);
@@ -257,29 +297,6 @@ function FeedItem({ event, language, t }: { event: LessonEvent; language: Langua
             <blockquote className="speech">{text}</blockquote>
           )}
         </figure>
-        {stamp}
-      </li>
-    );
-  }
-
-  if (event.type === "check_opened") {
-    const stem = typeof payload.stem === "string" ? payload.stem : "";
-    const kind = payload.kind === "explain" ? t("feed.check.free") : t("feed.check.options", { count: Number(payload.options ?? 0) });
-    return (
-      <li className="entry">
-        <article className="check-stub" aria-label={stem}>
-          <p className="stem">{stem}</p>
-          <p className="muted">{kind}</p>
-          <p className="warning">{t("feed.check.stub")}</p>
-          <div className="check-actions">
-            <button type="button" disabled>
-              {t("feed.check.answer")}
-            </button>
-            <button type="button" disabled>
-              {t("feed.check.unknown")}
-            </button>
-          </div>
-        </article>
         {stamp}
       </li>
     );

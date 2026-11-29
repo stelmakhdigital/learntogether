@@ -28,11 +28,14 @@ export type FailureKind = "offline" | "notoken" | "http" | "parse";
 /** A request that did not succeed, said in one of four ways the screen can show. */
 export class ApiError extends Error {
   readonly kind: FailureKind;
+  /** The machine code the server sent with a refusal, when it named one. */
+  readonly code: string | null;
 
-  constructor(kind: FailureKind, message: string) {
+  constructor(kind: FailureKind, message: string, code: string | null = null) {
     super(message);
     this.name = "ApiError";
     this.kind = kind;
+    this.code = code;
   }
 }
 
@@ -51,18 +54,21 @@ export function endpointOf(config: ApiConfig): string {
   return typeof globalThis.location === "undefined" ? "" : globalThis.location.origin;
 }
 
-/** The server's own words, when a refusal is JSON with an `error` field. */
-function serverWords(body: string): string | null {
+/** The server's own words and machine code, when a refusal is JSON. */
+function serverRefusal(body: string): { error: string | null; code: string | null } {
   try {
     const parsed: unknown = JSON.parse(body);
-    if (parsed !== null && typeof parsed === "object" && "error" in parsed) {
-      const error = (parsed as { error: unknown }).error;
-      if (typeof error === "string" && error !== "") return error;
+    if (parsed !== null && typeof parsed === "object") {
+      const row = parsed as { error?: unknown; code?: unknown };
+      return {
+        error: typeof row.error === "string" && row.error !== "" ? row.error : null,
+        code: typeof row.code === "string" && row.code !== "" ? row.code : null,
+      };
     }
   } catch {
     /* a plain-text refusal has no words to pull out */
   }
-  return null;
+  return { error: null, code: null };
 }
 
 export function failureFromResponse(status: number, body: string): ApiError {
@@ -72,8 +78,8 @@ export function failureFromResponse(status: number, body: string): ApiError {
   }
   // A JSON refusal is quoted verbatim: the screen must show the server's reason,
   // not our guess about it (ui.md: «текст отказа сервера дословно»).
-  const words = serverWords(body);
-  if (words !== null) return new ApiError("http", `сервер ответил ${status}: ${words}`);
+  const refusal = serverRefusal(body);
+  if (refusal.error !== null) return new ApiError("http", `сервер ответил ${status}: ${refusal.error}`, refusal.code);
   return new ApiError("http", `сервер ответил ${status}${excerpt === "" ? "" : `: ${excerpt}`}`);
 }
 
@@ -154,4 +160,30 @@ export function sayToTeacher(config: ApiConfig, sessionId: string, text: string)
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ text }),
   }).then((data) => data.said);
+}
+
+/** What the learner sends to a check: shown coordinates, never stored ones. */
+export type AnswerRequest = {
+  chosen?: number;
+  text?: string;
+  unknown?: boolean;
+  confidence: number;
+  reasoning?: string;
+};
+
+export type AnswerVerdict = { status: "passed" | "not_yet"; reason: string } | null;
+
+export type AnswerResult = {
+  answerId: string;
+  verdict: AnswerVerdict;
+  check: unknown;
+  usage: unknown;
+};
+
+export function answerToCheck(config: ApiConfig, sessionId: string, request: AnswerRequest): Promise<AnswerResult> {
+  return call<{ answer: AnswerResult }>(config, `/api/sessions/${sessionId}/answer`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(request),
+  }).then((data) => data.answer);
 }
