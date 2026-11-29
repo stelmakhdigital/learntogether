@@ -111,7 +111,7 @@ function requestBody(request: ChatRequest, config: ModelConfig, stream: boolean)
     // is vLLM (README); strict proxies that 400 on the field answer with
     // thinking on, and the reasoning fallback above still reads the text.
     // LLM_KEEP_THINKING=1 drops the field entirely for such proxies.
-    ...(request.noThinking === true && config.keepThinking !== true
+    ...((request.noThinking === true || config.noThinking === true) && config.keepThinking !== true
       ? { chat_template_kwargs: { enable_thinking: false } }
       : {}),
   });

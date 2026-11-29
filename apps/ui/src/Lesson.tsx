@@ -166,6 +166,9 @@ export function LessonScreen({
   const sayLimit = journal.status === "ready" ? (journal.items[0]?.say_limit ?? null) : null;
   const rows = rowsOf(events);
   const openCheck = openCheckId(rows) !== null;
+  // The last word was the server's limit note: the teacher stopped mid-turn and
+  // the next /turn continues from the transcript as it stands (docs/tool-contracts).
+  const limitStopped = events.status === "ready" && !speaking && rows.at(-1)?.type === "limit_hit";
   const view = visibleEvents(rows, pages);
   const { cards, absorbedEventIds } = buildChecks(rows);
 
@@ -212,6 +215,14 @@ export function LessonScreen({
                 </p>
               )}
             </>
+          )}
+          {limitStopped && (
+            <p className="limit-continue" role="status">
+              <span>{t("turn.limit.hint")}</span>{" "}
+              <button type="button" className="ghost" onClick={() => void startTurn()}>
+                {t("turn.limit.continue")}
+              </button>
+            </p>
           )}
           <Composer
             draft={draft}

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { createSession, getSession, listEvents, migrate, openDb, type Db } from "@lth/data";
 import { scriptedTransport, type ToolCall } from "@lth/models";
-import { rateOf } from "../../src/teach/rates.ts";
+import { rateOf, setRate } from "../../src/teach/rates.ts";
 import { runTurn } from "../../src/teach/turn.ts";
 import { toolJournal } from "../../src/teach/tools.ts";
 
@@ -173,4 +173,10 @@ test("item 15: the tool tail is budgeted before the next request, not after", as
   assert.equal(transport.asked.length, 1, "второй запрос не ушёл: лимит сработал превентивно");
   const event = listEvents(db, sessionId).find((row) => row.type === "limit_hit");
   assert.equal((event?.payload as { limit: string }).limit, "context");
+});
+
+test("item 40: the course map is bounded — the oldest session is evicted", () => {
+  for (let i = 0; i < 101; i += 1) setRate(`ses_lru_${String(i)}`, 3);
+  assert.equal(rateOf("ses_lru_100"), 3, "последний курс жив");
+  assert.equal(rateOf("ses_lru_0"), 2, "первый вытеснен — карта не растёт вечно");
 });
