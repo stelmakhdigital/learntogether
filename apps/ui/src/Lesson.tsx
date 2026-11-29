@@ -90,6 +90,7 @@ export function LessonScreen({
   // connection (the server records the turn as stopped), a refusal stands at the
   // button with its retry. The feed already on screen never clears.
   async function streamTurn(): Promise<void> {
+    if (speaking) return; // one turn at a time: a second start would orphan the first stream
     const controller = new AbortController();
     controllerRef.current = controller;
     setSpeaking(true);
@@ -179,11 +180,20 @@ export function LessonScreen({
             onRetry={() => setAttempt((n) => n + 1)}
           />
           {speaking && (
-            <p role="status" className="speaking">
-              <span className="pulse" aria-hidden={true} />
-              <span className="speaking-label">{t("turn.speaking")}</span>
-              {liveText !== "" && <span className="live-text">{liveText}</span>}
-            </p>
+            <>
+              <p role="status" className="speaking">
+                <span className="pulse" aria-hidden={true} />
+                <span className="speaking-label">{t("turn.speaking")}</span>
+              </p>
+              {/* The growing words are progress for the eye, not a live region:
+                  the screen reader is told the teacher is speaking, then reads
+                  the finished line from the feed — not every delta. */}
+              {liveText !== "" && (
+                <p className="live-text" aria-hidden={true}>
+                  {liveText}
+                </p>
+              )}
+            </>
           )}
           <Composer
             draft={draft}
@@ -462,16 +472,16 @@ function Composer({
             {draft.length}/{limit}
           </span>
         )}
-        {/* While the teacher speaks, the button the learner pressed becomes the stop. */}
-        {speaking ? (
-          <button type="button" className="ghost" onClick={onStop}>
-            {t("turn.stop")}
-          </button>
-        ) : (
-          <button type="submit" disabled={sending || draft.trim() === ""}>
-            {t("composer.say")}
-          </button>
-        )}
+        {/* One button, never swapped: the same element changes its work and
+            caption, so a keyboard user keeps the focus it already had. */}
+        <button
+          type={speaking ? "button" : "submit"}
+          className={speaking ? "ghost" : undefined}
+          disabled={speaking ? false : sending || draft.trim() === ""}
+          onClick={speaking ? onStop : undefined}
+        >
+          {speaking ? t("turn.stop") : t("composer.say")}
+        </button>
       </div>
       {error !== null && <p role="alert">{error}</p>}
       {turnError !== null && (

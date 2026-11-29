@@ -24,6 +24,36 @@ function reason(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/**
+ * Does the client prefer an SSE turn over a plain JSON one? `text/event-stream`
+ * only wins when it is acceptable AND preferred: higher q, or listed before
+ * `application/json` at equal q. A bare wildcard (browser default) stays JSON,
+ * and so does `application/json, text/event-stream` — so a client asking for
+ * both is not silently redirected into a stream it may not read.
+ */
+export function prefersStream(accept: string): boolean {
+  type Entry = { weight: number; order: number };
+  let sse: Entry | null = null;
+  let json: Entry | null = null;
+  const entries = accept.split(",").map((part, order) => {
+    const [type = "", ...params] = part.trim().split(";");
+    const q = params.find((param) => param.trim().startsWith("q="));
+    const weight = q === undefined ? 1 : Number(q.trim().slice(2)) || 0;
+    return { type: type.trim().toLowerCase(), weight, order };
+  });
+  for (const entry of entries) {
+    if (entry.type === "text/event-stream" && sse === null) sse = { weight: entry.weight, order: entry.order };
+    if (entry.type === "application/json" && json === null) json = { weight: entry.weight, order: entry.order };
+  }
+  // Only an explicit text/event-stream asks for a stream; a wildcard or
+  // anything else means the old JSON answer (compat). When both are named,
+  // higher q wins, then the earlier listing.
+  if (sse === null) return false;
+  if (json === null) return sse.weight > 0;
+  if (sse.weight !== json.weight) return sse.weight > json.weight;
+  return sse.order < json.order;
+}
+
 function tokenMatches(given: string, expected: string): boolean {
   const a = createHash("sha256").update(given).digest();
   const b = createHash("sha256").update(expected).digest();
@@ -112,7 +142,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
         }
 
         // Plain POST stays exactly as it was: one JSON answer at the end.
-        if (!String(req.headers.accept ?? "").includes("text/event-stream")) {
+        if (!prefersStream(String(req.headers.accept ?? ""))) {
           try {
             return { turn: await teacherTurn(options.db, { sessionId: id, transport: options.transport() }) };
           } catch (error) {
