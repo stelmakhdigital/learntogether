@@ -151,6 +151,7 @@ function focusedInfo(page: Page): Promise<{ inGroup: boolean; index: number; lab
 }
 
 let cardQuestion = "";
+let cardCheckId = "";
 let openCheckSession = "";
 
 try {
@@ -216,6 +217,7 @@ try {
       const openChoice = facts.find((f) => /^Открытая проверка \S+ \(choice\)/.test(f));
       if (openChoice) {
         cardQuestion = openChoice.replace(/^Открытая проверка \S+ \(choice\): /, "");
+        cardCheckId = openChoice.match(/^Открытая проверка (\S+) \(choice\)/)?.[1] ?? "";
         openCheckSession = id;
         return `открыта на ходу ${turn}: ${cardQuestion.slice(0, 80)}`;
       }
@@ -327,15 +329,24 @@ try {
       const info = await focusedInfo(page);
       if (/ответить/i.test(info.label)) {
         await page.keyboard.press("Enter");
+        // Шаг называется «ответ уходит на сервер» и меряет именно провод:
+        // событие answer (v:1) с этим check_id записано. Закрылась ли проверка
+        // — судьба выбора, не контракт клавиатуры: не_yet честно оставляет
+        // проверку открытой для переспроса.
         const deadline = Date.now() + 30_000;
         while (Date.now() < deadline) {
-          const journal = await api<ApiJournal>(`/sessions/${openCheckSession}/journal?limit=500`);
-          if (!journal.journal.facts.some((f) => /^Открытая проверка/.test(f.trim()))) {
-            return "проверка закрыта на сервере: ответ отправлен с клавиатуры";
+          const events = await api<{ events: { type: string; payload: Record<string, unknown> }[] }>(
+            `/sessions/${openCheckSession}/events?limit=500`,
+          );
+          if (events.events.some((e) => e.type === "answer" && e.payload.check_id === cardCheckId)) {
+            const verdict = events.events.find((e) => e.type === "verdict" && e.payload.check_id === cardCheckId);
+            return verdict
+              ? `ответ с клавиатуры записан, вердикт: ${String(verdict.payload.status)}`
+              : "ответ с клавиатуры записан (вердикт ещё не пришёл)";
           }
           await page.waitForTimeout(500);
         }
-        throw new Error("кнопка «ответить» нажата Enter, но проверка на сервере осталась открытой за 30 с");
+        throw new Error("кнопка «ответить» нажата Enter, но событие answer не записано за 30 с");
       }
     }
     throw new Error("Tab не довёл до кнопки «ответить» за 6 шагов — порядок обхода ломает контракт");
