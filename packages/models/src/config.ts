@@ -10,6 +10,8 @@ export type ModelConfig = {
   streamUsage?: boolean;
   /** LLM_KEEP_THINKING=1: never send chat_template_kwargs and let the grader think. */
   keepThinking?: boolean;
+  /** LLM_NO_THINKING=1: every request (the teacher too) asks for thinking off. */
+  noThinking?: boolean;
 };
 
 /**
@@ -41,6 +43,7 @@ export function configFromEnv(env: Record<string, string | undefined>): ModelCon
   const key = env.LLM_API_KEY?.trim() ?? "";
   const usageOff = ["0", "off", "false"].includes((env.LLM_STREAM_USAGE ?? "").trim().toLowerCase());
   const keepThinking = ["1", "on", "true"].includes((env.LLM_KEEP_THINKING ?? "").trim().toLowerCase());
+  const noThinking = ["1", "on", "true"].includes((env.LLM_NO_THINKING ?? "").trim().toLowerCase());
   return {
     baseUrl: raw.replace(/\/+$/, ""),
     model,
@@ -48,6 +51,7 @@ export function configFromEnv(env: Record<string, string | undefined>): ModelCon
     timeoutMs,
     streamUsage: !usageOff,
     keepThinking,
+    noThinking,
   };
 }
 
