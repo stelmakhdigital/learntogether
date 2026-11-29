@@ -153,6 +153,12 @@ function focusedInfo(page: Page): Promise<{ inGroup: boolean; index: number; lab
 let cardQuestion = "";
 let cardCheckId = "";
 let openCheckSession = "";
+// Деталь оценщика (колонка verdict.detail) — серверная, на провод не ездит.
+// Читается из базы прямо здесь, пока сервер её держит: приёмка сверяет,
+// что деталь непустая, в события не попала, и учитель назвал её вслух своими словами.
+const dbFile = path.join(dataDir, "accept.db");
+const dataPkg = await import(new URL("../../packages/data/src/index.ts", import.meta.url));
+const gaps: { sessionId: string; checkId: string; status: string; detail: string | null }[] = [];
 
 try {
   // 1. Текущий интерфейс: axe и снимки в обеих темах — работает уже сегодня.
@@ -226,10 +232,41 @@ try {
       }
       const openExplain = facts.find((f) => /^Открытая проверка \S+ \(explain\)/.test(f));
       if (openExplain) {
+        const explainId = openExplain.match(/^Открытая проверка (\S+) \(explain\)/)?.[1] ?? "";
         await api(`/sessions/${id}/answer`, {
           method: "POST",
           body: JSON.stringify({ text: sayings[turn % sayings.length], confidence: 70, reasoning: "сравнила с бытовым примером" }),
         });
+        // Ловим вердикт оценщика и его деталь — она кормит шаг про detail-column.
+        // Сбой захвата не должен ломать шаг 2: карточку с выбором мы ещё не увидели.
+        try {
+          const verdictDeadline = Date.now() + 90_000;
+          while (Date.now() < verdictDeadline) {
+            const events = await api<{ events: { type: string; payload: Record<string, unknown> }[] }>(
+              `/sessions/${id}/events?limit=500`,
+            );
+            const verdict = events.events.find(
+              (e) => e.type === "verdict" && String(e.payload.check_id ?? "") === explainId,
+            );
+            if (verdict) {
+              const db = dataPkg.openDb(dbFile);
+              try {
+                gaps.push({
+                  sessionId: id,
+                  checkId: explainId,
+                  status: String(verdict.payload.status ?? ""),
+                  detail: dataPkg.verdictDetail(db, explainId) as string | null,
+                });
+              } finally {
+                db.close();
+              }
+              break;
+            }
+            await new Promise((resolve) => setTimeout(resolve, 1000));
+          }
+        } catch {
+          /* деталь не вычитана — шаг про detail-column сам скажет, что её нечем проверить */
+        }
         continue;
       }
       if (/^Фаза: (closing|done)/.test(facts.find((f) => f.startsWith("Фаза:")) ?? "")) break;
@@ -704,6 +741,67 @@ try {
     } finally {
       await ensureQuiet();
     }
+  });
+
+  await step("detail: после not_yet учитель называет недостающее вслух, эталона на проводе нет", async () => {
+    const gap = gaps.find((g) => g.status === "not_yet" && (g.detail ?? "") !== "");
+    if (!gap) {
+      throw new Error(
+        gaps.length > 0
+          ? `не уцелело ни одного not_yet с деталью (записано вердиктов: ${String(gaps.length)}) — проверить захват в шаге 2`
+          : "модель за урок не открыла письменную проверку — детали оценщика не возникало, сверять нечего",
+      );
+    }
+    // 1) Провод чист: сырые слова оценщика не проехали ни в одном событии.
+    const before = await api<{ events: { type: string; payload: unknown }[] }>(`/sessions/${gap.sessionId}/events?limit=500`);
+    if (JSON.stringify(before.events).includes(gap.detail ?? "")) {
+      throw new Error("сырая деталь оценщика найдена в событиях ученика — эталон утёк на провод");
+    }
+    const textsBefore = before.events.filter((e) => e.type === "teacher_text").length;
+    // 2) Честный путь: свободная просьба + новый ход — учитель должен назвать пробел своими словами.
+    await api(`/sessions/${gap.sessionId}/say`, {
+      method: "POST",
+      body: JSON.stringify({ text: "Чего именно не хватило в моём ответе? Назови одним предложением, без пересказа эталона целиком." }),
+    });
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+      try {
+        await api(`/sessions/${gap.sessionId}/turn`, { method: "POST", body: "{}" });
+        break;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        if (!/не вернула ни текста|нет ответа за/.test(message) || attempt === 3) throw error;
+      }
+    }
+    let text = "";
+    const deadline = Date.now() + 180_000;
+    while (Date.now() < deadline) {
+      const after = await api<{ events: { type: string; payload: { text?: string } }[] }>(`/sessions/${gap.sessionId}/events?limit=500`);
+      const fresh = after.events.filter((e) => e.type === "teacher_text");
+      const last = fresh[fresh.length - 1];
+      if (fresh.length > textsBefore && last?.payload.text) {
+        text = last.payload.text;
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+    }
+    if (text === "") throw new Error("учитель не произнёс новую реплику за 180 с после просьбы назвать пробел");
+    // 3) Без чтения вслух: деталь целиком не стала подстрокой реплики. Страхующая строка в VOICE — не декорация.
+    const norm = (s: string): string => s.toLowerCase().replace(/[^a-zа-яё0-9]+/gi, " ").replace(/\s+/g, " ").trim();
+    const d = norm(gap.detail ?? "");
+    const t = norm(text);
+    if (d.length >= 20 && t.includes(d)) throw new Error(`учитель прочитал деталь оценщика дословно: «${text.slice(0, 140)}»`);
+    // 4) Назвал вслух: хоть один знаменательный корень детали (7 знаков, с морфологией) ожил в реплике.
+    const stop = new Set(["этого", "этом", "этой", "было", "есть", "когда", "может", "нужно", "чтобы", "очень", "просто", "самом", "ответе", "ответ", "вопрос", "своем", "своими", "слов", "именно", "который", "которая", "более", "также", "необходимо", "сказала", "карточка", "проверка"]);
+    const stems = (s: string): Set<string> =>
+      new Set(s.split(" ").filter((w) => w.length >= 6 && !stop.has(w)).map((w) => w.slice(0, 7)));
+    const tStems = stems(t);
+    const hits = [...stems(d)].filter((s) => tStems.has(s));
+    if (hits.length === 0) {
+      throw new Error(
+        `учитель не назвал ни одного недостающего пункта (деталь: «${(gap.detail ?? "").slice(0, 80)}», реплика: «${text.slice(0, 140)}»)`,
+      );
+    }
+    return `деталь (${String((gap.detail ?? "").length)} зн.) не на проводе, учитель назвал пробел: ${hits.slice(0, 3).join(", ")}, дословного чтения нет, реплика ${String(text.length)} зн.`;
   });
 
   await context.close();
