@@ -52,6 +52,18 @@ test("a fenced code block keeps its lines whole", () => {
   assert.deepEqual(blocks, [{ t: "code", lines: ["x = 1", "y = 2"] }]);
 });
 
+test("identifiers and money are not markup", () => {
+  assert.deepEqual(parseInline("Сравни check_ask и step_open"), [
+    { t: "text", s: "Сравни check_ask и step_open" },
+  ]);
+  assert.deepEqual(parseInline("цена $5 и $10"), [{ t: "text", s: "цена $5 и $10" }]);
+  // Tight span and a signal still open math.
+  assert.deepEqual(parseInline("$x$"), [
+    { t: "math", atoms: [{ t: "txt", s: "x" }] },
+  ]);
+  assert.deepEqual(parseInline("a_1"), [{ t: "text", s: "a_1" }]);
+});
+
 test("math: sub, sup, frac and known glyphs compose", () => {
   const word = (s: string) => ({ t: "txt", s });
   assert.deepEqual(parseMath("x_1 + y^{12}"), [
