@@ -90,11 +90,11 @@
 - `step_open`: вход `planNodeId` (обязателен — узел плана этого урока). Пишет шаг и событие
   `step_open`. Ошибки: `bad_args`, `step_needs_plan_node`
 - `check_ask`: вход `kind` (`choice` | `explain`), `stem`, для choice — `options`
-  (не менее двух) и `correct`, для explain — `reference`; шаг — `stepId` или текущий
+  (2…8, список не подрезается — отказ) и `correct`, для explain — `reference`; шаг — `stepId` или текущий
   открытый (`no_open_step`, если нет). Пишет проверку, её варианты и событие
   `check_opened` (`check_id`, `step_id`, `kind`, `stem`, `options` — тексты показанных
   вариантов в показанном порядке; ключ и эталон в нём не появляются).
-  Ошибки: `check_stem_missing`, `check_needs_options` (меньше двух),
+  Ошибки: `check_stem_missing`, `check_needs_options` (меньше двух), `check_too_many_options` (больше 8 — карточка ходит стрелками),
   `check_reference_missing`, `check_key_missing` (нет `correct` для choice),
   `check_already_open` (открытая проверка уже есть), `step_not_open`, `step_missing`
 - `step_accept`: вход `stepId` (или текущий открытый). Ошибки: `step_missing`,

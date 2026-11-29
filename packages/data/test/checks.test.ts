@@ -214,6 +214,8 @@ test("M-05 nothing in the repository rewrites a key or a reference", () => {
   assert.deepEqual(
     Object.keys(checks).sort(),
     [
+      // MAX_CHOICE_OPTIONS is a ceiling constant, not a writer.
+      "MAX_CHOICE_OPTIONS",
       "getCheck",
       // lastAnswerOf reads the learner's words back for re-grading; it rewrites nothing.
       "lastAnswerOf",

@@ -21,6 +21,9 @@ export type StoredCheck = {
 };
 
 /** What the window is allowed to see: never the key, never the reference. */
+/** Card ceiling: the answer card is arrow-navigated, so a longer list is a bad question, not a UI problem. */
+export const MAX_CHOICE_OPTIONS = 8;
+
 export type CheckView = { id: string; kind: CheckKind; stem: string; options: string[] };
 
 export type AnswerInput = {
@@ -104,6 +107,11 @@ export function openCheck(
     if (input.kind === "choice") {
       options.push(...(input.options ?? []).map((text) => text.trim()).filter((text) => text !== ""));
       if (options.length < 2) throw new RefusedError("check_needs_options", "у проверки с выбором нужно два варианта");
+      // The list is never silently trimmed: the key is a position in the
+      // model's own list, and a dropped option would eat the key (class B3).
+      if (options.length > MAX_CHOICE_OPTIONS) {
+        throw new RefusedError("check_too_many_options", `вариантов нужно от 2 до ${MAX_CHOICE_OPTIONS} — перезапроси короче`);
+      }
       if (input.correct === undefined || !Number.isInteger(input.correct) || input.correct < 0 || input.correct >= options.length) {
         throw new RefusedError("check_key_missing", "проверка с выбором обязана знать правильный вариант");
       }
