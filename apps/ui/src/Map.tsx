@@ -1,0 +1,445 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { graphNode, graphWindow, moveNode, parseHits, searchGraph, type ApiConfig, type MapEdge, type MapNode, type NodeScreen as NodeDto, type SearchHit } from "./api.ts";
+import { centerOn, fitView, LABELS_MIN_ZOOM, parseNode, parseWindow, viewportBox, zoomAround } from "./graph.ts";
+import type { Key } from "./i18n.ts";
+import { failed, kindOf, loaded, type Load } from "./state.ts";
+
+type T = (key: Key, params?: Record<string, string | number>) => string;
+
+type View = { x: number; y: number; k: number };
+
+const NODE_R = 10;
+
+/** A window of the map: the Load state of its nodes plus the facts drawn with them. */
+type WinState = Load<MapNode> & { edges: MapEdge[]; truncated: boolean; total: number };
+
+function technical(error: unknown, fallback: string): string {
+  return error instanceof Error ? error.message : fallback;
+}
+
+/** The node screen's list of jumps; empty sections do not print their title. */
+function NodeLinks({ title, items, onGo }: { title: string; items: { id: string; text: string; evidence?: string }[]; onGo: (id: string) => void }) {
+  if (items.length === 0) return null;
+  return (
+    <>
+      <h3>{title}</h3>
+      <ul>
+        {items.map((item) => (
+          <li key={item.id}>
+            <button type="button" onClick={() => onGo(item.id)}>
+              {item.text}
+            </button>
+            {item.evidence !== undefined && <p className="evidence">{item.evidence}</p>}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+export function MapScreen({ config, t, currentSessionId }: { config: ApiConfig; t: T; currentSessionId: string | null }) {
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const [view, setView] = useState<View>({ x: 40, y: 40, k: 1 });
+  const [win, setWin] = useState<WinState | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [node, setNode] = useState<Load<NodeDto>>({ status: "idle" });
+  const [query, setQuery] = useState("");
+  const [hits, setHits] = useState<SearchHit[] | null>(null);
+  const [noHit, setNoHit] = useState<string | null>(null);
+  const [clipOn, setClipOn] = useState(false);
+  const [drag, setDrag] = useState<{ id: string; x: number; y: number } | null>(null);
+  const dragRef = useRef<{ id: string; x0: number; y0: number; moved: boolean } | null>(null);
+  const panRef = useRef<{ x: number; y: number } | null>(null);
+
+  const size = () => {
+    const el = svgRef.current;
+    return { w: el?.clientWidth ?? 0, h: el?.clientHeight ?? 0 };
+  };
+
+  // Viewport read: settled views fetch, jitter does not. `fit` pulls the wider
+  // limit once, the census needs the whole placed count either way.
+  const box = viewportBox(view, size().w, size().h);
+  const boxKey = `${Math.round(box.x0)}:${Math.round(box.y0)}:${Math.round(box.x1)}:${Math.round(box.y1)}`;
+  useEffect(() => {
+    if (size().w === 0) {
+      // The canvas has no pixels before the first layout — ask again after it paints.
+      const timer = setTimeout(() => setAttempt((n) => n + 1), 0);
+      return () => clearTimeout(timer);
+    }
+    let alive = true;
+    const timer = setTimeout(() => {
+      graphWindow(config, viewportBox(view, size().w, size().h))
+        .then((raw) => {
+          if (!alive) return;
+          const parsed = parseWindow(raw);
+          setWin({
+            ...loaded(parsed.nodes),
+            edges: parsed.edges,
+            truncated: parsed.truncated,
+            total: parsed.total,
+          });
+        })
+        .catch((error: unknown) => {
+          if (!alive) return;
+          setWin((previous) => ({
+            ...failed(technical(error, t("map.error")), previous ?? undefined),
+            edges: previous?.edges ?? [],
+            truncated: false,
+            total: previous?.total ?? 0,
+          }));
+        });
+    }, 150);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+    // view is read through the settled boxKey, not as a raw dependency.
+  }, [boxKey, attempt, config]);
+
+  const nodes: MapNode[] = win === null ? [] : win.status === "ready" ? win.items : "stale" in win ? win.stale ?? [] : [];
+  const edges = win && "edges" in win && win.edges ? win.edges : [];
+  const byId = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes]);
+  const shown = nodes.length;
+
+  const openNode = useCallback((id: string) => {
+    setOpenId(id);
+    setNode({ status: "loading", stale: null });
+    graphNode(config, id)
+      .then((raw) => {
+        const parsed = parseNode(raw);
+        setNode(parsed === null ? failed(t("map.error")) : loaded([parsed]));
+      })
+      .catch((error: unknown) => setNode(failed(technical(error, t("map.error")))));
+  }, [config, t]);
+
+  const goTo = useCallback((id: string) => {
+    const target = byId.get(id);
+    if (target) {
+      const { w, h } = size();
+      setView((previous) => centerOn(previous, { x: target.x, y: target.y }, w, h));
+    }
+    void openNode(id);
+  }, [byId, openNode]);
+
+  // Esc closes the reading column, wherever the focus happens to be.
+  useEffect(() => {
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") setOpenId(null);
+    };
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  }, []);
+
+  // Search: the server's FTS, the screen's honesty.
+  useEffect(() => {
+    const words = query.trim();
+    if (words === "") {
+      setHits(null);
+      setNoHit(null);
+      return;
+    }
+    let alive = true;
+    const timer = setTimeout(() => {
+      searchGraph(config, words)
+        .then((raw) => {
+          if (!alive) return;
+          const found = parseHits(raw);
+          setHits(found);
+          setNoHit(found.length === 0 ? words : null);
+        })
+        .catch(() => {
+          if (alive) setHits(null);
+        });
+    }, 250);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [config, query]);
+
+  const zoom = (factor: number) => {
+    const { w, h } = size();
+    setView((previous) => zoomAround(previous, previous.k * factor, w / 2, h / 2));
+  };
+
+  const onWheel = (event: React.WheelEvent<SVGSVGElement>) => {
+    event.preventDefault();
+    const rect = svgRef.current?.getBoundingClientRect();
+    const px = (event.clientX ?? 0) - (rect?.left ?? 0);
+    const py = (event.clientY ?? 0) - (rect?.top ?? 0);
+    setView((previous) => zoomAround(previous, previous.k * (event.deltaY < 0 ? 1.12 : 0.9), px, py));
+  };
+
+  const onBackgroundDown = (event: ReactPointerEvent<SVGSVGElement>) => {
+    if (event.button !== 0) return;
+    panRef.current = { x: event.clientX, y: event.clientY };
+    const move = (ev: PointerEvent) => {
+      const last = panRef.current;
+      if (!last) return;
+      setView((previous) => ({ ...previous, x: previous.x + (ev.clientX - last.x), y: previous.y + (ev.clientY - last.y) }));
+      panRef.current = { x: ev.clientX, y: ev.clientY };
+    };
+    const up = () => {
+      panRef.current = null;
+      removeEventListener("pointermove", move);
+      removeEventListener("pointerup", up);
+    };
+    addEventListener("pointermove", move);
+    addEventListener("pointerup", up);
+  };
+
+  const onNodeDown = (event: ReactPointerEvent<SVGGElement>, node: MapNode) => {
+    if (event.button !== 0) return;
+    event.stopPropagation();
+    dragRef.current = { id: node.id, x0: node.x, y0: node.y, moved: false };
+    const start = { x: event.clientX, y: event.clientY };
+    const move = (ev: PointerEvent) => {
+      const grip = dragRef.current;
+      if (!grip) return;
+      if (Math.abs(ev.clientX - start.x) + Math.abs(ev.clientY - start.y) > 3) grip.moved = true;
+      if (!grip.moved) return;
+      setDrag({ id: grip.id, x: node.x + (ev.clientX - start.x) / view.k, y: node.y + (ev.clientY - start.y) / view.k });
+    };
+    const up = (ev: PointerEvent) => {
+      removeEventListener("pointermove", move);
+      removeEventListener("pointerup", up);
+      const grip = dragRef.current;
+      dragRef.current = null;
+      const dropped = drag;
+      setDrag(null);
+      if (grip && grip.moved && dropped) {
+        // The commit rides on release — one PATCH, the subtree follows server-side.
+        void moveNode(config, grip.id, Math.round(dropped.x), Math.round(dropped.y)).catch(() => undefined);
+        setAttempt((n) => n + 1);
+      } else if (!grip?.moved) {
+        void openNode(node.id);
+      }
+      void ev;
+    };
+    addEventListener("pointermove", move);
+    addEventListener("pointerup", up);
+  };
+
+  const onNodeKey = (event: KeyboardEvent<SVGGElement>, id: string) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      void openNode(id);
+    }
+  };
+
+  const fit = () => {
+    const { w, h } = size();
+    if (w === 0 || nodes.length === 0) return;
+    graphWindow(config, { x0: -1e9, y0: -1e9, x1: 1e9, y1: 1e9 }, 500)
+      .then((raw) => {
+        const parsed = parseWindow(raw);
+        setView(fitView(parsed.nodes, w, h));
+      })
+      .catch(() => undefined);
+  };
+
+  const kind = kindOf(win ?? ({ status: "idle" } as WinState));
+  const dto = node.status === "ready" ? node.items[0] ?? null : null;
+  const empty = kind === "empty";
+  const clip = clipOn ? viewportBox(view, size().w, size().h, 0) : null;
+  const groupWords = t("map.group.none");
+
+  return (
+    <section className="map-shell" aria-label={t("map.title")}>
+      <h2 className="vh">{t("map.title")}</h2>
+      <div className="map-wrap">
+        <svg
+          ref={svgRef}
+          className={`map${view.k < LABELS_MIN_ZOOM ? " no-labels" : ""}`}
+          role="group"
+          aria-label={t("map.map.label")}
+          onPointerDown={onBackgroundDown}
+          onWheel={onWheel}
+        >
+          <defs>
+            <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0 0L8 4L0 8z" className="arr-hold" />
+            </marker>
+            <marker id="arrd" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0 0L8 4L0 8z" className="arr-doubt" />
+            </marker>
+          </defs>
+          <g transform={`translate(${view.x} ${view.y}) scale(${view.k})`}>
+            <g aria-hidden="true">
+              {edges.map((edge, index) => {
+                const a = byId.get(edge.from);
+                const b = byId.get(edge.to);
+                if (!a || !b) return null;
+                const ax = drag && drag.id === a.id ? drag.x : a.x;
+                const ay = drag && drag.id === a.id ? drag.y : a.y;
+                const bx = drag && drag.id === b.id ? drag.x : b.x;
+                const by = drag && drag.id === b.id ? drag.y : b.y;
+                const dx = bx - ax;
+                const dy = by - ay;
+                const len = Math.hypot(dx, dy) || 1;
+                return (
+                  <line
+                    key={`${edge.kind}:${index}`}
+                    className={edge.kind === "hold" ? "edge-hold" : "edge-doubt"}
+                    x1={ax + (dx * 12) / len}
+                    y1={ay + (dy * 12) / len}
+                    x2={bx - (dx * 18) / len}
+                    y2={by - (dy * 18) / len}
+                    markerEnd={edge.kind === "hold" ? "url(#arr)" : "url(#arrd)"}
+                  />
+                );
+              })}
+            </g>
+            <g aria-hidden="true" pointer-events="none">
+              {nodes.map((node) => {
+                const x = drag && drag.id === node.id ? drag.x : node.x;
+                const y = drag && drag.id === node.id ? drag.y : node.y;
+                return (
+                  <text key={`label:${node.id}`} className="label" x={x} y={y + NODE_R + 16}>
+                    {node.text.length > 24 ? `${node.text.slice(0, 24)}…` : node.text}
+                  </text>
+                );
+              })}
+              {nodes.map((node) => {
+                if (node.status !== "question") return null;
+                const x = drag && drag.id === node.id ? drag.x : node.x;
+                const y = drag && drag.id === node.id ? drag.y : node.y;
+                return (
+                  <text key={`mark:${node.id}`} className="mark" x={x + NODE_R - 4} y={y - NODE_R + 6}>?</text>
+                );
+              })}
+            </g>
+            <g>
+              {nodes.map((node) => {
+                const x = drag && drag.id === node.id ? drag.x : node.x;
+                const y = drag && drag.id === node.id ? drag.y : node.y;
+                const doubt = node.status === "question";
+                const label = t("map.node.label", {
+                  text: node.text,
+                  group: groupWords,
+                  state: doubt ? t("map.state.question") : t("map.state.accepted"),
+                });
+                return (
+                  <g
+                    key={node.id}
+                    className={`node${doubt ? " doubt" : ""}`}
+                    data-id={node.id}
+                    tabIndex={0}
+                    role="button"
+                    aria-label={label}
+
+                    onPointerDown={(event) => onNodeDown(event, node)}
+                    onKeyDown={(event) => onNodeKey(event, node.id)}
+                  >
+                    {currentSessionId !== null && node.session_id === currentSessionId && (
+                      <circle className="halo" r={NODE_R + 5} cx={x} cy={y} />
+                    )}
+                    <circle className="body" r={NODE_R} cx={x} cy={y} />
+                    <circle className="hit" r={NODE_R + 8} cx={x} cy={y} fill="transparent" />
+                  </g>
+                );
+              })}
+            </g>
+          </g>
+          {clip !== null && (
+            <rect className="clip-box" x={clip.x0 * view.k + view.x} y={clip.y0 * view.k + view.y} width={(clip.x1 - clip.x0) * view.k} height={(clip.y1 - clip.y0) * view.k} />
+          )}
+        </svg>
+
+        <form className="find" role="search" onSubmit={(event) => event.preventDefault()}>
+          <input
+            type="search"
+            value={query}
+            placeholder={t("map.search.placeholder")}
+            aria-label={t("map.search.label")}
+            role="combobox"
+            aria-expanded={hits !== null || noHit !== null}
+            aria-controls="map-hits"
+            autoComplete="off"
+            onChange={(event) => setQuery(event.target.value)}
+          />
+          {hits !== null && hits.length > 0 && (
+            <ul id="map-hits" role="listbox" className="hits">
+              {hits.map((hit) => (
+                <li key={hit.id} role="option" aria-selected="false">
+                  <button type="button" onClick={() => { goTo(hit.id); setHits(null); }}>
+                    {hit.text}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {noHit !== null && (
+            <p id="map-hits" className="none" role="status">
+              {t("search.empty", { query: noHit })}
+            </p>
+          )}
+        </form>
+
+        <div className="hud">
+          <button type="button" aria-label={t("map.hud.in")} onClick={() => zoom(1.2)}>＋</button>
+          <button type="button" aria-label={t("map.hud.out")} onClick={() => zoom(1 / 1.2)}>－</button>
+          <button type="button" aria-label={t("map.hud.fit")} onClick={fit}>⤢</button>
+          <button type="button" aria-pressed={clipOn} aria-label={t("map.clip")} onClick={() => setClipOn((on) => !on)}>▢</button>
+        </div>
+
+        <p className="census" aria-live="polite">
+          {win === null || kind === "loading" ? t("map.loading") : t("map.census", { shown, total: (win && "total" in win ? win.total : 0) ?? shown, zoom: view.k.toFixed(2) })}
+        </p>
+        {!empty && (
+          <div className="legend" aria-hidden="true">
+            <span><i className="dot none" />{t("map.legend.none")}</span>
+            <span><i className="dot q" />{t("map.state.question")}</span>
+            <span><i className="edge solid" />{t("map.legend.hold")}</span>
+            <span><i className="edge dashed" />{t("map.legend.doubt")}</span>
+          </div>
+        )}
+        {kind === "error" && (
+          <p role="alert" className="error map-error">
+            {win?.status === "error" ? win.message : t("map.error")}{" "}
+            <button type="button" className="ghost" onClick={() => setAttempt((n) => n + 1)}>{t("common.retry")}</button>
+          </p>
+        )}
+        {empty && (
+          <div className="empty-map">
+            <p>{t("map.empty")}</p>
+          </div>
+        )}
+      </div>
+
+      {openId !== null && (
+        <aside className="node-view" aria-label={t("map.title")}>
+          <button type="button" className="ghost" onClick={() => setOpenId(null)}>{t("map.node.close")}</button>
+          {kindOf(node) === "loading" && <p role="status">{t("map.loading")}</p>}
+          {node.status === "error" && <p role="alert" className="error">{node.message}</p>}
+          {dto !== null && (
+            <>
+              <h2>{dto.text}</h2>
+              <p className="chip"><i className="dot none" />{groupWords}</p>
+              <p className={`status ${dto.status === "question" ? "q" : "ok"}`}>
+                {dto.status === "question" ? t("map.node.status.question") : t("map.node.status.accepted")}
+              </p>
+              {dto.doubted_by.length > 0 && <p className="status q">{t("map.node.status.question")}</p>}
+              {dto.supports.length === 0 && dto.supported_by.length === 0 && dto.status !== "question" && (
+                <p className="plain">{t("map.node.orphan")}</p>
+              )}
+              <NodeLinks title={t("map.node.holds")} items={dto.supports} onGo={goTo} />
+              <NodeLinks title={t("map.node.heldBy")} items={dto.supported_by} onGo={goTo} />
+              <NodeLinks title={t("map.node.doubts")} items={dto.doubts} onGo={goTo} />
+              <NodeLinks title={t("map.node.shakes")} items={dto.doubted_by} onGo={goTo} />
+              <h3>{t("map.node.lessonHeading")}</h3>
+              <p className="plain">
+                {dto.origin_step_accepted
+                  ? t("map.node.lesson", { title: dto.session_title })
+                  : t("map.node.origin.unknown")}
+              </p>
+              <h3>{t("map.node.reviewHeading")}</h3>
+              <p className="plain">{t("map.node.review.none")}</p>
+            </>
+          )}
+        </aside>
+      )}
+    </section>
+  );
+}

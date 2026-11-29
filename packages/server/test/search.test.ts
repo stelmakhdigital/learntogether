@@ -104,6 +104,8 @@ test("map routes: window refuses garbage, drag moves the subtree, missing node i
   assert.equal(ok.json().truncated, true, "срезка обязана быть названа — 3b не прочитает её как «все»");
   const all = await app.inject({ method: "GET", url: "/api/graph/window?x0=-100&y0=-100&x1=1000&y1=1000", headers: auth });
   assert.equal(all.json().truncated, false);
+  assert.ok(all.json().edges.some((e: { kind: string }) => e.kind === "hold"), "опора из окна не доехала");
+  assert.equal(typeof all.json().total, "number", "счётчику нужно знаменатель");
   assert.ok(all.json().nodes.length >= 2, "оба узла seeded видны из старта");
   assert.ok(all.json().nodes[0].text && all.json().nodes[0].session_id, "окно подписывает узел и даёт урок");
 
@@ -192,4 +194,29 @@ test("the documented start path (main.ts) lays old nodes out — window shows th
   } finally {
     child.kill("SIGTERM");
   }
+});
+
+test("node screen answers the roadmap questions or 404s", async () => {
+  const { app, db } = seeded();
+  const root = (db.prepare("select id from claim where is_root = 1 limit 1").get() as { id: string }).id;
+  const child = (db.prepare("select id from claim where is_root = 0 limit 1").get() as { id: string }).id;
+  const sessionId = (db.prepare("select id from session limit 1").get() as { id: string }).id;
+  db.prepare(`insert into contradiction (id, session_id, claim_id, against_claim_id, evidence, opened_at)
+    values ('cr_x', ?, ?, ?, 'в ответах: ученик спутал…', '2026-01-01T00:00:00Z')`).run(sessionId, child, root);
+
+  const auth = { authorization: `Bearer ${TOKEN}` };
+  const res = await app.inject({ method: "GET", url: `/api/graph/node/${root}`, headers: auth });
+  assert.equal(res.statusCode, 200);
+  const { node } = res.json();
+  assert.deepEqual(node.supports, [], "корень ни за что не держится");
+  assert.equal(node.supported_by[0].id, child, "что держится на нём — видно");
+  assert.equal(node.doubted_by[0].id, child, "кто шатает — видно, с основанием");
+  assert.match(node.doubted_by[0].evidence, /ученик/);
+  assert.equal(node.session_title, "Энтропия", "происхождение — фактом");
+  assert.equal(node.review_at, null, "FSRS ещё не назначал повторов");
+
+  const gone = await app.inject({ method: "GET", url: "/api/graph/node/cl_нету", headers: auth });
+  assert.equal(gone.statusCode, 404);
+  const anon = await app.inject({ method: "GET", url: `/api/graph/node/${root}` });
+  assert.equal(anon.statusCode, 401);
 });

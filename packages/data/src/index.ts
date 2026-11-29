@@ -77,11 +77,14 @@ export {
   recordClaim,
   resolveContradiction,
   ftsQuery,
+  nodeScreen,
   searchClaims,
   type Claim,
   type ClaimView,
   type Contradiction,
+  type NodeBrief,
+  type NodeScreen,
   type SearchedClaim,
 } from "./repos/graph.ts";
-export { layoutGraph, moveSubtree, placeNewClaim, windowOf, LAYER_GAP, NODE_GAP } from "./repos/layout.ts";
-export type { MapNode, Placed } from "./repos/layout.ts";
+export { layoutGraph, moveSubtree, placeNewClaim, windowOf, WINDOW_EDGE_LIMIT, LAYER_GAP, NODE_GAP } from "./repos/layout.ts";
+export type { MapEdge, MapNode, MapWindow, Placed } from "./repos/layout.ts";

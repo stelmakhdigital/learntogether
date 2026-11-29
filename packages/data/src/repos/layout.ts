@@ -2,14 +2,18 @@
 // (the probe chose it; force-directed died at 4.3 min on 20k nodes).
 import type { Db } from "../db.ts";
 
+/** A viewport can carry a dense web; past this the edges stop being honest anyway. */
+export const WINDOW_EDGE_LIMIT = 4000;
+
 /** Column per layer, nodes stacked vertically inside the layer (probe geometry). */
 export const LAYER_GAP = 320;
 export const NODE_GAP = 36;
 
 export type Placed = { id: string; x: number; y: number; layer: number };
 
-/** What a map marker needs: the node, its words, and the lesson to jump back to. */
-export type MapNode = Placed & { text: string; session_id: string };
+/** What a map marker needs: the node, its words, the lesson to jump back to,
+ * and whether it stands under a question. */
+export type MapNode = Placed & { text: string; session_id: string; status: string };
 
 type Row = { id: string; layer: number | null; x: number | null; y: number | null };
 
@@ -147,19 +151,54 @@ export function moveSubtree(db: Db, id: string, x: number, y: number): { moved: 
 }
 
 /** Viewport read: deterministic order, hard limit; the bbox rides claim_pos(x,y). */
+/** A drawn link: an support (a holds onto b) or an open contradiction (a doubts b). */
+export type MapEdge = { from: string; to: string; kind: "hold" | "doubt" };
+
+export type MapWindow = { nodes: MapNode[]; edges: MapEdge[]; truncated: boolean; total: number };
+
 export function windowOf(
   db: Db,
   box: { x0: number; y0: number; x1: number; y1: number },
   limit: number,
-): { nodes: MapNode[]; truncated: boolean } {
+): MapWindow {
   // Ask for one more than we show: only a real extra row says «cut». A list
   // exactly as long as the limit is not «truncated» — it is just that long.
   const rows = db
     .prepare(
-      `select id, text, session_id, x, y, layer from claim
+      `select id, text, session_id, status, x, y, layer from claim
         where x is not null and y is not null and x between ? and ? and y between ? and ?
         order by x, y, id limit ?`,
     )
     .all(box.x0, box.x1, box.y0, box.y1, limit + 1) as MapNode[];
-  return { nodes: rows.slice(0, limit), truncated: rows.length > limit };
+  const nodes = rows.slice(0, limit);
+  // Edges ride the same box, both ends inside: the map draws what the viewport
+  // can actually see, and an edge to an unseen node would draw a ghost.
+  const box4 = [box.x0, box.x1, box.y0, box.y1] as const;
+  const edges = db
+    .prepare(
+      `select s.claim_id as from_id, s.depends_on_claim_id as to_id, 'hold' as kind
+         from claim_support s
+         join claim a on a.id = s.claim_id
+         join claim b on b.id = s.depends_on_claim_id
+        where a.x between ? and ? and a.y between ? and ?
+          and b.x between ? and ? and b.y between ? and ?
+        union all
+       select c.claim_id, c.against_claim_id, 'doubt'
+         from contradiction c
+         join claim a on a.id = c.claim_id
+         join claim b on b.id = c.against_claim_id
+        where c.resolved_at is null
+          and a.x between ? and ? and a.y between ? and ?
+          and b.x between ? and ? and b.y between ? and ?
+        order by kind, from_id, to_id limit ?`,
+    )
+    .all(...box4, ...box4, ...box4, ...box4, WINDOW_EDGE_LIMIT) as { from_id: string; to_id: string; kind: "hold" | "doubt" }[];
+  const total = (db.prepare("select count(*) as n from claim where x is not null and y is not null").get() as { n: number }).n;
+  return {
+    nodes,
+    edges: edges.map((e) => ({ from: e.from_id, to: e.to_id, kind: e.kind })),
+    truncated: rows.length > limit,
+    // The census says «drawn N of M»: M is every placed node, not just this box.
+    total,
+  };
 }

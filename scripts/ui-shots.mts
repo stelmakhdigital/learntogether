@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { optionOrder } from "../packages/domain/src/index.ts";
-import { acceptStep, addPlanNode, appendEvent, createSession, migrate, openCheck, openDb, openStep, recordAnswer, recordClaim } from "../packages/data/src/index.ts";
+import { acceptStep, addPlanNode, appendEvent, createSession, layoutGraph, migrate, openCheck, openDb, openStep, recordAnswer, recordClaim } from "../packages/data/src/index.ts";
 import { buildApp } from "../packages/server/src/app.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -511,6 +511,110 @@ await page.reload();
 await page.getByRole("button", { name: "Энтропия: лекция" }).click();
 await page.locator("details.speech > summary").waitFor();
 ok("375: рейл свёрнут в строку, разворот на всю ширину, таблица скроллится");
+
+// ---- Карта графа (Этап 3b): пустой → расставленный → узел → поиск; axe везде. ----
+await page.getByRole("button", { name: "К списку уроков" }).click();
+await page.getByRole("button", { name: "Граф", exact: true }).click();
+// Узлы ещё не расставлены — карта честно говорит «графа пока нет», а не пустой canvas.
+await page.locator(".empty-map p").waitFor();
+await shot("20-graph-empty.png");
+const emptyCensus = await page.textContent(".census");
+if (!emptyCensus?.includes("из 0")) throw new Error(`счётчик пустой карты врёт: ${emptyCensus}`);
+ok("карта: ни одного расставленного узла — честная пустота и нулевой счётчик");
+
+// 200 синтетических узлов + опора + одно открытое сомнение + узел под вопросом.
+const sesForMap = (db.prepare("select id from session limit 1").get() as { id: string }).id;
+const insClaim = db.prepare(`insert into claim (id, session_id, text, is_root, status, created_at) values (?, ?, ?, 0, ?, '2026-12-01T00:00:00Z')`);
+const insEdge = db.prepare("insert into claim_support (claim_id, depends_on_claim_id) values (?, ?)");
+const firstHeld = (db.prepare("select id from claim limit 1").get() as { id: string }).id;
+db.exec("begin");
+insClaim.run("cl_shot_q", sesForMap, "узел под вопросом", "question");
+insEdge.run("cl_shot_q", firstHeld);
+insClaim.run("cl_shot_doubt", sesForMap, "энтропия сомнительная", "ok");
+db.prepare(`insert into contradiction (id, session_id, claim_id, against_claim_id, evidence, opened_at)
+  values ('cr_shot', ?, 'cl_shot_doubt', ?, 'в ответах: ученик спутал множество и состояние', '2026-12-01T00:00:00Z')`).run(sesForMap, firstHeld);
+for (let i = 0; i < 200; i += 1) {
+  insClaim.run(`cl_syn${i}`, sesForMap, `узел синтетики ${i} про энтропию`, "ok");
+  insEdge.run(`cl_syn${i}`, i % 8 === 0 ? firstHeld : `cl_syn${Math.max(0, Math.floor(i / 2))}`);
+}
+db.exec("commit");
+const laid = layoutGraph(db);
+if (laid.placed < 202) throw new Error(`раскладка расставила ${laid.placed} — мало`);
+
+await page.reload();
+await page.getByRole("button", { name: "Граф", exact: true }).click();
+await page.locator("g.node").first().waitFor();
+const census = await page.textContent(".census");
+if (!census?.match(/отрисовано \d+ из (214|215|216|217|218|219|220)/)) throw new Error(`счётчик не про тот граф: ${census}`);
+await shot("21-graph-200-dark.png");
+await page.emulateMedia({ colorScheme: "light" });
+await shot("22-graph-200-light.png");
+await page.emulateMedia({ colorScheme: "dark" });
+ok(`карта: ${census?.split(" ·")[0]} в обеих темах`);
+
+// Поиск ведёт к узлу — и заодно открывает экран с шатающим и основанием.
+await page.fill('input[role="combobox"]', "энтропия сомнительная");
+await page.locator("#map-hits li button").first().waitFor();
+await page.locator("#map-hits li button").first().click();
+await page.locator(".node-view h2").waitFor();
+if (!(await page.textContent(".node-view"))?.includes("ученик спутал")) throw new Error("основание сомнения не доехало в экран узла");
+await shot("23-node-view.png");
+ok("карта: поиск ведёт к узлу, экран показывает шатающего с основанием");
+
+// Промах поиска — отдельная строка статуса, а не пустой список.
+await page.fill('input[role="combobox"]', "момент импульса");
+await page.locator('p[role="status"].none').waitFor();
+await shot("24-search-nothing.png");
+ok("карта: поиск ведёт к узлу, промах назван строкой-статусом");
+
+// Клавиатура: Tab до узла, Enter открывает, Esc закрывает.
+await page.getByRole("button", { name: "← к карте" }).click();
+await page.locator("g.node").first().focus();
+await page.keyboard.press("Enter");
+await page.locator(".node-view h2").waitFor();
+await page.keyboard.press("Escape");
+await page.locator(".node-view").waitFor({ state: "detached" });
+ok("карта: узел открывается с клавиатуры (Tab/Enter/Esc)");
+
+// axe: граф с открытым узлом, обе темы.
+for (const scheme of ["dark", "light"] as const) {
+  await page.emulateMedia({ colorScheme: scheme });
+  await page.locator("g.node").first().focus();
+  await page.keyboard.press("Enter");
+  await page.locator(".node-view h2").waitFor();
+  await page.addScriptTag({ path: createRequire(import.meta.url).resolve("axe-core/axe.min.js") });
+  const mapAudit = await page.evaluate(async () =>
+    await (window as unknown as { axe: { run(el: Element, opts: object): Promise<{ violations: { id: string; nodes: unknown[] }[] }> } })
+      .axe.run(document, { resultTypes: ["violations"] }),
+  );
+  if (mapAudit.violations.length > 0) {
+    console.log(JSON.stringify(mapAudit.violations.map((v) => ({ id: v.id, nodes: v.nodes.map((n) => { const node = n as unknown as { target: string[]; failureSummary?: string }; return { target: node.target, why: node.failureSummary }; }) })), null, 2));
+    throw new Error(`axe нашёл замечания на карте (${scheme})`);
+  }
+}
+ok("карта: axe 0 — узел открыт, тёмная и светлая");
+
+// 375: карта входит в центр на 0.55×, экран узла — под картой.
+await page.setViewportSize({ width: 375, height: 812 });
+await page.reload();
+await page.getByRole("button", { name: "Граф", exact: true }).click();
+await page.locator("g.node").first().waitFor();
+await page.getByRole("button", { name: "показать весь граф" }).click();
+await page.waitForTimeout(50);
+const phoneZoom = await page.textContent(".census");
+const zoomValue = Number(/зум ([\d.]+)×/.exec(phoneZoom ?? "")?.[1] ?? "1");
+if (zoomValue < 0.55) throw new Error(`на 375 зум ${zoomValue} — птичий полёт запрещён`);
+await page.locator("g.node").first().focus();
+await page.keyboard.press("Enter");
+await page.locator(".node-view h2").waitFor();
+await shot("25-graph-375-node.png");
+ok(`375: карта входит в центр (зум ${zoomValue}×), экран узла под картой`);
+await page.setViewportSize({ width: 1280, height: 900 });
+await page.reload();
+await page.getByRole("button", { name: "Граф", exact: true }).click();
+await page.getByRole("button", { name: "Граф", exact: true }).click();
+await page.getByRole("button", { name: "Ряды" }).click();
+await page.getByRole("button", { name: "К списку уроков" }).waitFor();
 
 // The server dies: the refusal appears at the button the learner pressed,
 // and the feed that was already on screen does not vanish.
