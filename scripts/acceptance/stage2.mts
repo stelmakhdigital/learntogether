@@ -900,7 +900,7 @@ try {
       const summaryText = (await summary.innerText()).replace(/\s+/g, " ").trim();
       if (!/план: \d+/i.test(summaryText)) throw new Error(`summary-строка на 375 не видна/не про план: «${summaryText}»`);
       const summaryBox = await summary.boundingBox();
-      const feedBox = await mp.locator("ul.feed li").first().boundingBox();
+      const feedBox = await mp.locator(".feed > li").first().boundingBox(); // лента — ol.feed, не ul
       if (summaryBox === null || feedBox === null) throw new Error("не померить положение summary и первой записи ленты");
       if (summaryBox.y > feedBox.y) throw new Error("на 375 summary-строка не над лентой");
       await summary.click();
