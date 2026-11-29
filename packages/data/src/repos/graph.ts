@@ -275,3 +275,54 @@ export function searchClaims(db: Db, raw: string, limit: number): SearchedClaim[
     .all(query, limit) as SearchedClaim[];
   return rows;
 }
+
+/** The node screen: one reading column's worth of facts, nothing invented. */
+export type NodeBrief = { id: string; text: string };
+export type NodeScreen = {
+  id: string;
+  text: string;
+  group: number | null;
+  status: string;
+  session_id: string;
+  session_title: string;
+  origin_step_accepted: boolean;
+  supports: NodeBrief[];
+  supported_by: NodeBrief[];
+  doubts: NodeBrief[];
+  doubted_by: (NodeBrief & { evidence: string })[];
+  /** FSRS arrives with its own piece; until then the screen says «not scheduled». */
+  review_at: null;
+};
+
+export function nodeScreen(db: Db, id: string): NodeScreen | null {
+  const row = db
+    .prepare(
+      `select c.id, c.text, c."group" as "group", c.status, c.session_id, s.title as session_title,
+              case when st.status = 'accepted' then 1 else 0 end as origin_step_accepted
+         from claim c join session s on s.id = c.session_id
+         left join step st on st.id = c.origin_step_id
+        where c.id = ?`,
+    )
+    .get(id) as Omit<NodeScreen, "supports" | "supported_by" | "doubts" | "doubted_by" | "review_at"> | undefined;
+  if (!row) return null;
+  const supports = db
+    .prepare("select o.id, o.text from claim_support s join claim o on o.id = s.depends_on_claim_id where s.claim_id = ? order by o.id")
+    .all(id) as NodeBrief[];
+  const supported_by = db
+    .prepare("select o.id, o.text from claim_support s join claim o on o.id = s.claim_id where s.depends_on_claim_id = ? order by o.id")
+    .all(id) as NodeBrief[];
+  // Основание спорa — часть сомнения, экран показывает его под пунктом списка.
+  const doubts = db
+    .prepare(
+      `select o.id, o.text, c.evidence from contradiction c join claim o on o.id = c.against_claim_id
+        where c.claim_id = ? and c.resolved_at is null order by o.id`,
+    )
+    .all(id) as (NodeBrief & { evidence: string })[];
+  const doubted_by = db
+    .prepare(
+      `select o.id, o.text, c.evidence from contradiction c join claim o on o.id = c.claim_id
+        where c.against_claim_id = ? and c.resolved_at is null order by o.id`,
+    )
+    .all(id) as (NodeBrief & { evidence: string })[];
+  return { ...row, supports, supported_by, doubts, doubted_by, review_at: null };
+}
