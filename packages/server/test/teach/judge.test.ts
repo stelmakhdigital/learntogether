@@ -18,6 +18,8 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { scriptedTransport } from "@lth/models";
 import { buildApp } from "../../src/app.ts";
+import { teacherPrompt } from "../../src/teach/prompt.ts";
+import { verdictDetail } from "@lth/data";
 import { GRADER_MAX_TOKENS, firstJsonObject, gradeAnswer } from "../../src/teach/judge.ts";
 
 const MIGRATIONS = fileURLToPath(new URL("../../../../packages/data/migrations", import.meta.url));
@@ -139,6 +141,11 @@ test("B1: a judge that quotes the reference verbatim does not put the key on the
     headers: { authorization: "Bearer b1-probe" },
   });
   assert.ok(!ev.body.includes(REFERENCE), "эталон в событии verdict на /events");
+  const checkId = sessionId && (db.prepare(`select id from "check" where session_id = ?`).get(sessionId) as { id: string }).id;
+  assert.equal(verdictDetail(db, checkId), `${REFERENCE}.`, "деталь оценщика лежит в базе сервера");
+  const prompt = teacherPrompt(db, sessionId);
+  const teacherSaw = prompt.messages.some((m) => m.content.includes(`${REFERENCE}.`));
+  assert.ok(teacherSaw, "линия учителя построена из детали: учитель знает, чего не хватило");
   await app.close();
 });
 
@@ -155,5 +162,11 @@ test("B1: the learner's own phrasing of the gap stays on the wire as a judge not
   assert.equal(res.statusCode, 200, res.body);
   assert.equal(res.json().answer.verdict.reason_code, "judge_note");
   assert.equal(res.json().answer.verdict.reason_data.text, "не сказано, что система замкнутая");
+  const checkId = (db.prepare(`select id from "check" where session_id = ?`).get(sessionId) as { id: string }).id;
+  assert.equal(verdictDetail(db, checkId), "не сказано, что система замкнутая");
+  assert.ok(
+    teacherPrompt(db, sessionId).messages.some((m) => m.content.includes(", judge_note: не сказано, что система замкнутая")),
+    "учитель читает ту же подробность в транскрипте",
+  );
   await app.close();
 });

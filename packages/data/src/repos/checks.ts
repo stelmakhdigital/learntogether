@@ -24,6 +24,10 @@ export type StoredCheck = {
 /** Card ceiling: the answer card is arrow-navigated, so a longer list is a bad question, not a UI problem. */
 export const MAX_CHOICE_OPTIONS = 8;
 
+/** Ceiling for the grader's detail: the teacher's transcript line is not a
+ * place where the grader gets to monologue. Server-side only — never a wire. */
+export const VERDICT_DETAIL_LIMIT = 600;
+
 export type CheckView = { id: string; kind: CheckKind; stem: string; options: string[] };
 
 export type AnswerInput = {
@@ -238,7 +242,7 @@ export function recordAnswer(db: Db, input: AnswerInput): AnswerResult {
 /** Server-side verdict for a free answer, produced by the grader. */
 export function recordVerdict(
   db: Db,
-  input: { checkId: string; status: "passed" | "not_yet"; reason: string; now?: Clock },
+  input: { checkId: string; status: "passed" | "not_yet"; reason: string; detail?: string; now?: Clock },
 ): void {
   const check = getCheck(db, input.checkId);
   if (!check) throw new RefusedError("check_missing", `проверки ${input.checkId} нет`);
@@ -246,7 +250,24 @@ export function recordVerdict(
   if (check.answered_at === null) throw new RefusedError("answer_missing", "сначала нужен ответ ученика");
   if (input.reason.trim() === "") throw new RefusedError("verdict_reason_missing", "вердикт обязан называть причину");
 
-  closeWithVerdict(db, check, { status: input.status, reason: input.reason.trim() }, (input.now ?? systemClock)().toISOString());
+  const detail = input.detail === undefined ? null : input.detail.trim().slice(0, VERDICT_DETAIL_LIMIT);
+  closeWithVerdict(
+    db,
+    check,
+    { status: input.status, reason: input.reason.trim() },
+    (input.now ?? systemClock)().toISOString(),
+    detail,
+  );
+}
+
+/**
+ * The grader's own words about what was missing (server-side only). They are
+ * not the wire's `reason`: they may quote the reference, so they go to the
+ * teacher's transcript and nowhere a learner's screen can reach.
+ */
+export function verdictDetail(db: Db, checkId: string): string | null {
+  const row = db.prepare("select detail from verdict where check_id = ?").get(checkId) as { detail: string | null } | undefined;
+  return row?.detail ?? null;
 }
 
 export function verdictOf(db: Db, checkId: string): { status: "passed" | "not_yet"; reason: string } | null {
@@ -275,12 +296,19 @@ function optionCount(db: Db, checkId: string): number {
   return (db.prepare("select count(*) as n from check_option where check_id = ?").get(checkId) as { n: number }).n;
 }
 
-function closeWithVerdict(db: Db, check: StoredCheck, verdict: { status: "passed" | "not_yet"; reason: string }, now: string): void {
-  db.prepare("insert into verdict (id, check_id, status, reason, created_at) values (?, ?, ?, ?, ?)").run(
+function closeWithVerdict(
+  db: Db,
+  check: StoredCheck,
+  verdict: { status: "passed" | "not_yet"; reason: string },
+  now: string,
+  detail: string | null = null,
+): void {
+  db.prepare("insert into verdict (id, check_id, status, reason, detail, created_at) values (?, ?, ?, ?, ?, ?)").run(
     newId("vrd"),
     check.id,
     verdict.status,
     verdict.reason,
+    detail,
     now,
   );
   db.prepare('update "check" set closed_at = ? where id = ?').run(now, check.id);
