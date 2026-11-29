@@ -431,3 +431,21 @@ test("a call may ask the endpoint to answer without the thinking channel", async
     },
   );
 });
+
+test("LLM_NO_THINKING=1 asks for thinking off on every request, KEEP wins", async () => {
+  const bodies: Record<string, unknown>[] = [];
+  await withServer(
+    (_req, raw, res) => {
+      bodies.push(JSON.parse(raw) as Record<string, unknown>);
+      json(res, 200, { choices: [{ message: { content: "ок" }, finish_reason: "stop" }] });
+    },
+    async (url) => {
+      const off = openAiCompatible(config(url, { noThinking: true }));
+      await off.chat({ messages: [{ role: "user", content: "ход учителя" }] });
+      assert.deepEqual(bodies[0]?.chat_template_kwargs, { enable_thinking: false }, "учитель тоже без thinking");
+      const both = openAiCompatible(config(url, { noThinking: true, keepThinking: true }));
+      await both.chat({ messages: [{ role: "user", content: "страховка прокси" }] });
+      assert.equal("chat_template_kwargs" in (bodies[1] ?? {}), false, "KEEP_THINKING отменяет и глобальный NO_THINKING");
+    },
+  );
+});
