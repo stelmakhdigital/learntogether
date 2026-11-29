@@ -204,3 +204,51 @@ test("M-09 a contradicted node stops counting as held until the clash is closed"
     ["contradiction_opened", "contradiction_resolved"],
   );
 });
+
+// ————— Статус «под вопросом» живёт инструментом, не SQL-вставками. —————
+
+function claimsTrio(db: Db, sessionId: string): string[] {
+  return [0, 1, 2].map((i) =>
+    recordClaim(db, {
+      sessionId,
+      text: `узел ${i}`,
+      isRoot: true,
+      originStepId: acceptedStep(db, sessionId, `шаг ${i}`),
+    }).id,
+  );
+}
+
+test("openContradiction puts the doubted node under question — not the challenger", () => {
+  const { db, sessionId } = lesson();
+  const [a, b] = claimsTrio(db, sessionId);
+  openContradiction(db, { sessionId, claimId: b!, againstClaimId: a!, evidence: "в ответах: назвал адиабату изотермой" });
+  assert.equal(getClaim(db, a!)!.status, "question", "сомневаются в a — a и носит вопрос");
+  assert.equal(getClaim(db, b!)!.status, "ok", "сомневающийся не под вопросом");
+});
+
+test("a fresh accepted support closes the doubt it answers and clears the mark", () => {
+  const { db, sessionId } = lesson();
+  const [a, b, c] = claimsTrio(db, sessionId);
+  const d1 = openContradiction(db, { sessionId, claimId: b!, againstClaimId: a!, evidence: "в ответах: спутал с изобарой" });
+  const d2 = openContradiction(db, { sessionId, claimId: c!, againstClaimId: a!, evidence: "в ответах: отрицает рост" });
+
+  const freshClaim = recordClaim(db, {
+    sessionId,
+    text: "новое опирание на a",
+    dependsOn: [a!],
+    originStepId: acceptedStep(db, sessionId, "закрепление"),
+  });
+  assert.deepEqual(freshClaim.depends_on, [a!]);
+  assert.equal(getClaim(db, a!)!.status, "ok", "перепринят — сомнение снято");
+  for (const doubt of [d1, d2]) {
+    const row = getContradiction(db, doubt.id)!;
+    assert.notEqual(row.resolved_at, null, "отвеченное сомнение закрыто, а не забыто");
+    assert.equal(row.outcome, "kept");
+  }
+  assert.ok(listEvents(db, sessionId).some((row) => row.type === "contradiction_resolved"), "закрытие — событие, не молчаливый update");
+
+  // Сомнение в узел, которого новое опирание не касается, остаётся.
+  const d3 = openContradiction(db, { sessionId, claimId: b!, againstClaimId: c!, evidence: "в ответах: перепутал b и c" });
+  assert.equal(getClaim(db, c!)!.status, "question");
+  assert.equal(getContradiction(db, d3.id)!.resolved_at, null);
+});

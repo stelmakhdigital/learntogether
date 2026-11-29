@@ -92,10 +92,14 @@
 
 - `contradiction_open`: вход `claimId`, `againstClaimId`, `evidence` (не пуст);
   ошибки `contradiction_missing` (узла нет), `contradiction_needs_evidence`,
-  `contradiction_same_claim`
+  `contradiction_same_claim`. Ставит `againstClaimId` под вопрос (`status = question`) —
+  карта рисует такой узел пунктиром с `?`
 - `contradiction_resolve`: вход `contradictionId`, `outcome` (`kept` | `replaced`);
   ошибки `contradiction_missing`, `contradiction_outcome_unknown`,
   `contradiction_resolved` (уже закрыта)
+- возврат из-под вопроса: `node_record` с принятой опорой на узел закрывает открытые
+  сомнения в него (`kept`) и возвращает `status = ok`; второе ещё открытое сомнение
+  остаётся на узле
 - тест: `graph-tools.test.ts`, `graph.test.ts`
 
 ### step_open · check_ask · step_accept — шаг, проверка, приёмка
