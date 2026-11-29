@@ -86,7 +86,9 @@ export function registerApiRoutes(app: FastifyInstance, deps: ApiDeps): void {
         }
         const asked = Number(q.limit ?? 300);
         const limit = Number.isInteger(asked) && asked >= 1 ? Math.min(asked, 500) : 300;
-        return { nodes: windowOf(deps.db, { x0: nums[0]!, y0: nums[1]!, x1: nums[2]!, y1: nums[3]! }, limit) };
+        const nodes = windowOf(deps.db, { x0: nums[0]!, y0: nums[1]!, x1: nums[2]!, y1: nums[3]! }, limit);
+        // A cut list says so: 3b must not read «limit» as «all».
+        return { nodes, truncated: nodes.length === limit };
       });
 
       // Drag: one node to a new place, its support-subtree follows by the same
@@ -95,10 +97,19 @@ export function registerApiRoutes(app: FastifyInstance, deps: ApiDeps): void {
       api.patch("/graph/node/:id/position", async (req, reply) => {
         const { id } = req.params as { id: string };
         const body = (req.body ?? {}) as { x?: unknown; y?: unknown };
-        if (typeof body.x !== "number" || typeof body.y !== "number" || !Number.isFinite(body.x) || !Number.isFinite(body.y)) {
-          return reply.code(400).send({ error: "позиция — числа x и y", code: "bad_position" });
+        // A map that accepts 1e308 ends with x=-Infinity and a node that no
+        // layout will ever place again.
+        if (
+          typeof body.x !== "number" || typeof body.y !== "number" ||
+          !Number.isFinite(body.x) || !Number.isFinite(body.y) ||
+          Math.abs(body.x) > 1e7 || Math.abs(body.y) > 1e7
+        ) {
+          return reply.code(400).send({ error: "позиция — числа x и y в пределах карты", code: "bad_position" });
         }
         const moved = moveSubtree(deps.db, id, body.x, body.y);
+        if (moved === "unplaced") {
+          return reply.code(409).send({ error: "у узла нет координаты: дождитесь раскладки (pnpm migrate)", code: "claim_not_placed" });
+        }
         if (moved === null) return reply.code(404).send({ error: `узла ${id} нет`, code: "claim_missing" });
         return { moved: moved.moved, delta: moved.delta };
       });

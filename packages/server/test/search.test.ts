@@ -98,9 +98,17 @@ test("map routes: window refuses garbage, drag moves the subtree, missing node i
   const bad = await app.inject({ method: "GET", url: "/api/graph/window?x0=1&y0=1&x1=0&y1=5", headers: auth });
   assert.equal(bad.statusCode, 400);
   assert.equal(bad.json().code, "bad_box");
-  const ok = await app.inject({ method: "GET", url: "/api/graph/window?x0=-100&y0=-100&x1=1000&y1=1000", headers: auth });
+  const ok = await app.inject({ method: "GET", url: "/api/graph/window?x0=-100&y0=-100&x1=1000&y1=1000&limit=1", headers: auth });
   assert.equal(ok.statusCode, 200);
-  assert.ok(ok.json().nodes.length >= 2, "оба узлаseeded видны из старта");
+  assert.equal(ok.json().nodes.length, 1);
+  assert.equal(ok.json().truncated, true, "срезка обязана быть названа — 3b не прочитает её как «все»");
+  const all = await app.inject({ method: "GET", url: "/api/graph/window?x0=-100&y0=-100&x1=1000&y1=1000", headers: auth });
+  assert.equal(all.json().truncated, false);
+  assert.ok(all.json().nodes.length >= 2, "оба узла seeded видны из старта");
+  assert.ok(all.json().nodes[0].text && all.json().nodes[0].session_id, "окно подписывает узел и даёт урок");
+
+  const far = await app.inject({ method: "PATCH", url: "/api/graph/node/anything/position", headers: auth, payload: { x: 1e308, y: -1e308 } });
+  assert.equal(far.statusCode, 400, "страж границ обязан не пускать ±1e308");
 
   const drag = await app.inject({ method: "PATCH", url: "/api/graph/node/claude/position", headers: auth, payload: { x: 10, y: 20 } });
   assert.equal(drag.statusCode, 404, "несуществующий узел не двигается");
@@ -112,6 +120,14 @@ test("map routes: window refuses garbage, drag moves the subtree, missing node i
   assert.ok(moved.json().moved >= 2, "ребёнок едет за родителем");
   const row = db.prepare("select x, y from claim where id = ?").get(first) as { x: number; y: number };
   assert.deepEqual(row, { x: 500, y: 600 });
+
+  // Узел без координаты — не свалка в точку, а честный 409.
+  const sessionId2 = (db.prepare("select id from session limit 1").get() as { id: string }).id;
+  void 0;
+  db.prepare(`insert into claim (id, session_id, text, is_root, created_at) values ('cl_null', ?, 'без координат', 0, '2026-01-01T00:00:00Z')`).run(sessionId2);
+  const unplaced = await app.inject({ method: "PATCH", url: "/api/graph/node/cl_null/position", headers: auth, payload: { x: 10, y: 10 } });
+  assert.equal(unplaced.statusCode, 409);
+  assert.equal(unplaced.json().code, "claim_not_placed");
 });
 
 test("node_record drops a coordinate onto the map immediately", async () => {
