@@ -219,15 +219,27 @@ export type SearchedClaim = {
  *
  * е/ё: the unicode61 index treats them as different letters, so a learner who
  * types «счет» would get an honest-looking «ничего не найдено» over «счёт».
- * Every word that carries either letter is expanded to a pair — measured:
- * «счет»→0 vs «счёт»→25 without it.
+ * Words carrying either letter expand to their е↔ё spellings (per position,
+ * after the 8-word slice) — measured: «счет»→0 vs «счёт»→25 without it.
  */
 const YO_SWAP: Record<string, string> = { е: "ё", ё: "е", Е: "Ё", Ё: "Е" };
 
-function yoPair(word: string): string[] {
-  if (!/[еёЕЁ]/.test(word)) return [word];
-  const swapped = [...word].map((c) => YO_SWAP[c] ?? c).join("");
-  return swapped === word ? [word] : [word, swapped];
+/**
+ * Spellings a word may have been indexed under: the word itself plus one
+ * е↔ё flip per position («еще» → еще|ёще|ещё). Flipping every е at
+ * once invented «ёщё» and returned 0 over «ещё» — measured, never again.
+ */
+function yoVariants(word: string): string[] {
+  const chars = [...word];
+  const out = new Set<string>([word]);
+  chars.forEach((c, i) => {
+    const flipped = YO_SWAP[c];
+    if (flipped === undefined) return;
+    const next = [...chars];
+    next[i] = flipped;
+    out.add(next.join(""));
+  });
+  return [...out];
 }
 
 export function ftsQuery(raw: string): string | null {
@@ -239,11 +251,10 @@ export function ftsQuery(raw: string): string | null {
   return words
     .map((w) => {
       if (w.endsWith("*")) {
-        const stem = w.slice(0, -1);
-        const parts = yoPair(stem).map((p) => `${p}*`);
+        const parts = yoVariants(w.slice(0, -1)).map((p) => `${p}*`);
         return parts.length === 1 ? parts[0]! : `(${parts.join(" OR ")})`;
       }
-      const parts = yoPair(w).map((p) => `"${p}"`);
+      const parts = yoVariants(w).map((p) => `"${p}"`);
       return parts.length === 1 ? parts[0]! : `(${parts.join(" OR ")})`;
     })
     .join(" AND ");

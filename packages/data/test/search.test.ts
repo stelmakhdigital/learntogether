@@ -26,9 +26,8 @@ test("ftsQuery: words survive, syntax garbage cannot break the match", () => {
   assert.equal(ftsQuery("***"), null);
   assert.equal(
     ftsQuery("рычаг момент сила опора тепло работа энергия давление объём"),
-    // Deliberately naive е→ё swap in the second variant: a pair per word,
-    // both spellings indexed, only eight words ever reach the match.
-    '"рычаг" AND ("момент" OR "момёнт") AND "сила" AND "опора" AND ("тепло" OR "тёпло") AND "работа" AND ("энергия" OR "энёргия") AND ("давление" OR "давлёниё")',
+    // Spellings per е-position (original first); only eight words ever reach the match.
+    '"рычаг" AND ("момент" OR "момёнт") AND "сила" AND "опора" AND ("тепло" OR "тёпло") AND "работа" AND ("энергия" OR "энёргия") AND ("давление" OR "давлёние" OR "давлениё")',
   );
 });
 
@@ -94,15 +93,21 @@ test("20k claims: the roadmap acceptance — prefix search under 150 ms at p95",
 test("е/ё: one spelling finds the other", () => {
   const { db, sessionId } = fresh();
   put(db, sessionId, "счёт тепла в калориметре");
+  put(db, sessionId, "еще одна грань: её учёли");
+  put(db, sessionId, "нее и её — одно и то же");
   assert.equal(searchClaims(db, "счет", 10).length, 1, "«счет» не нашёл «счёт»");
+  assert.equal(searchClaims(db, "еще", 10).length, 1, "«еще» не нашёл «ещё» (замер Sentry: было 0)");
+  assert.equal(searchClaims(db, "ее", 10).length, 2, "«ее» не нашёл «её» в обоих узлах");
+  assert.equal(searchClaims(db, "неё", 10).length, 1, "«неё» не нашёл «нее»");
   assert.equal(searchClaims(db, "СЧЁТ", 10).length, 1, "регистр и ё должны быть при своих");
   const root = put(db, sessionId, "счет времени");
   assert.equal(searchClaims(db, "счёт*", 10).filter((hit) => hit.id === root).length, 1, "префикс с ё не нашёл е-написание");
 
-  assert.equal(ftsQuery("счет"), '("счет" OR "счёт")');
+  assert.equal(ftsQuery("еще"), '("еще" OR "ёще" OR "ещё")', "позиционные написания, не один переворот всех е");
   assert.equal(ftsQuery("рычаг"), '"рычаг"');
-  // Кап 8 слов держится и с парами: восемь слов — это восемь склеек, не шестнадцать.
-  const eight = ftsQuery("свет цвет счет цвет свет цвет счет свет")!;
+  // Кап 8 слов держится и с написаниями: восемь слов — восемь склеек.
+  const eight = ftsQuery("рычаг момент сила опора тепло работа энергия давление")!;
   assert.equal(eight.split(" AND ").length, 8);
-  assert.equal(searchClaims(db, "счет свет цвет", 10).length >= 0, true, "восемь пар не роняют поиск");
+  put(db, sessionId, "рычаг момент сила опора тепло работа энергия давление");
+  assert.equal(searchClaims(db, "рычаг момент сила опора тепло работа энергия давление", 10).length, 1, "восемь слов с написаниями должны находить, а не ронять поиск");
 });

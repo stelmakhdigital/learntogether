@@ -3,7 +3,7 @@
 // graph (claims, clashes, the reading); the registry and the guarded
 // execution are in ./tools/run.ts.
 export type { ToolEffect, ToolOutcome, ToolSpec } from "./tools/shared.ts";
-export { GRAPH_LOOKUP_LIMIT } from "./tools/shared.ts";
+export { capField, GRAPH_LOOKUP_LIMIT } from "./tools/shared.ts";
 export {
   TOOLS,
   availableTools,

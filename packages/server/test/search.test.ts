@@ -66,7 +66,8 @@ test("the tool answers the lesson too, and the journal keeps q under the ceiling
   executeTool(db, { sessionId, name: "graph_search", args: { q: runaway } });
   const journal = lessonJournal(db, sessionId) as { calls: { name: string; args: Record<string, unknown> }[] };
   const call = journal.calls.find((row) => row.name === "graph_search" && typeof row.args.q === "string" && (row.args.q as string).length > 10)!;
-  assert.ok((call.args.q as string).length <= MODEL_FIELD_LIMITS.q, "q в журнале длиннее потолка поля");
+  // capField оставляет потолок плюс «…» — как у всех полей.
+  assert.ok((call.args.q as string).length <= MODEL_FIELD_LIMITS.q + 1 && (call.args.q as string).endsWith("…"), "q в журнале длиннее потолка поля");
 
   const http = await app.inject({ method: "GET", url: `/api/search?q=${encodeURIComponent(runaway)}`, headers: { authorization: `Bearer ${TOKEN}` } });
   assert.equal(http.statusCode, 200, "длинный запрос клиента режется потолком, а не падает");
