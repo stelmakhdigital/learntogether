@@ -52,6 +52,9 @@ export function openCheckId(events: readonly Pick<LessonEvent, "type" | "payload
 
 /** Server events that are neither speech nor a check, by their transcript type. */
 export const NOTE_LABELS: Record<string, Key> = {
+  plan_node: "feed.note.plan_node",
+  goal: "feed.note.goal",
+  phase: "feed.note.phase",
   step_opened: "feed.note.step_opened",
   step_accepted: "feed.note.step_accepted",
   claim: "feed.note.claim",
