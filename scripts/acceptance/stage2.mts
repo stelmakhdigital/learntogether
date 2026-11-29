@@ -309,7 +309,9 @@ try {
     const card = page.getByRole("radiogroup").first();
     const composer = page.getByPlaceholder(/сказать/i).first();
     try {
-      await card.or(composer).waitFor({ timeout: 8_000 });
+      // Первый кадр полного урока с Prose-лентой рисуется дольше короткой таймы —
+      // 8 с ловили рендер не всегда, ждём 25.
+      await card.or(composer).waitFor({ timeout: 25_000 });
     } catch {
       const shot = `fail-${title.replace(/\W+/g, "_")}.png`;
       await page.screenshot({ path: path.join(outDir, shot), fullPage: true }).catch(() => undefined);
@@ -969,11 +971,175 @@ try {
   await step("бюджет: превентивный разрез контекста за урок ни разу не сработал", async () => {
     if (openCheckSession === "") throw new Error("урока с ходами не было — смотреть нечего");
     const events = await api<{ events: { type: string; payload: Record<string, unknown> }[] }>(`/sessions/${openCheckSession}/events?limit=500`);
+    // Контракт бюджета — конец контекста (limit:"context"). Попотолк на 8 tool-вызовов
+    // за ход — рабочий лимит болтливой модели, контракт он не нарушает.
     const hits = events.events.filter((e) => e.type === "limit_hit");
-    if (hits.length > 0) {
-      throw new Error(`limit_hit за урок: ${String(hits.length)} — ${hits.map((h) => JSON.stringify(h.payload)).join(" | ").slice(0, 200)}`);
+    const ctx = hits.filter((h) => String(h.payload.limit) === "context");
+    const tool = hits.length - ctx.length;
+    if (ctx.length > 0) {
+      throw new Error(`limit_hit(context) за урок: ${String(ctx.length)} — ${ctx.map((h) => JSON.stringify(h.payload)).join(" | ").slice(0, 200)}`);
     }
-    return "превентивных разрезов контекста (limit_hit) в уроке: 0";
+    return `разрезов контекста: 0${tool > 0 ? `; рабочих лимитов tool_calls: ${String(tool)} (не нарушение)` : ""}`;
+  });
+
+  await step("живая приёмка: верный выбор + причина ⇒ шаг принят ⇒ узел и «Удержано»", async () => {
+    if (openCheckSession === "") throw new Error("урока с открытой проверкой не было — живую приёмку проверять негде");
+    const domainPkg = await import(new URL("../../packages/domain/src/index.ts", import.meta.url));
+    // Открытая choice-карточка без вердикта: шаг 5 (клавиатура) съедает первую,
+    // брать надо ту, что ещё жива, а не первую запись в журнале.
+    const openChoiceFact = async (): Promise<{ id: string; stem: string } | null> => {
+      const journal = await api<ApiJournal>(`/sessions/${openCheckSession}/journal?limit=500`);
+      const facts = journal.journal.facts.map((f) => f.trim()).filter((f) => /^Открытая проверка \S+ \(choice\)/.test(f));
+      const events = (await api<{ events: { type: string; payload: Record<string, unknown> }[] }>(`/sessions/${openCheckSession}/events?limit=500`)).events;
+      for (const fact of facts.reverse()) {
+        const id = fact.match(/^Открытая проверка (\S+) \(choice\)/)?.[1] ?? "";
+        const answered = events.some((e) => e.type === "verdict" && e.payload.check_id === id);
+        if (!answered) return { id, stem: fact.replace(/^Открытая проверка \S+ \(choice\): /, "") };
+      }
+      return null;
+    };
+    const acceptedCount = async (): Promise<number> =>
+      (await api<{ events: { type: string }[] }>(`/sessions/${openCheckSession}/events?limit=500`)).events.filter(
+        (e) => e.type === "step_accepted",
+      ).length;
+    const claimCount = async (): Promise<number> =>
+      (await api<{ events: { type: string; payload: Record<string, unknown> }[] }>(`/sessions/${openCheckSession}/events?limit=500`)).events.filter(
+        (e) => e.type === "claim",
+      ).length;
+
+    try {
+      await page.reload({ waitUntil: "load" });
+      await enterLesson(CARD_LESSON);
+      // 1) Ждём открытую choice-карточку; своей просьбой ученик зовёт её явно.
+      let open = await openChoiceFact();
+      for (let turn = 1; turn <= 8 && open === null; turn += 1) {
+        await api(`/sessions/${openCheckSession}/say`, {
+          method: "POST",
+          body: JSON.stringify({ text: "Дай ещё одну карточку с вариантами — я выберу и объясню, почему так." }),
+        });
+        await turnWithRetry(openCheckSession);
+        open = await openChoiceFact();
+        if (open === null) {
+          // explain-проверка поперёк дороги — закрываем честным слабым ответом.
+          const journal = await api<ApiJournal>(`/sessions/${openCheckSession}/journal?limit=500`);
+          const explain = journal.journal.facts.map((f) => f.trim()).find((f) => /^Открытая проверка \S+ \(explain\)/.test(f));
+          if (explain) {
+            await api(`/sessions/${openCheckSession}/answer`, {
+              method: "POST",
+              body: JSON.stringify({ text: "кажется, про сверку, но точные пункты не упомню", confidence: 40 }),
+            });
+          }
+        }
+      }
+      if (open === null) throw new Error("учитель за 8 ходов не открыл новую выборную карточку — живую приёмку проверять негде");
+
+      // 2) Правильный вариант берём из своей стенд-БД (эталон ученику не нужен:
+      // приёмка проверяет путь «верно + причина ⇒ принятие», не телепатию).
+      const db = dataPkg.openDb(dbFile);
+      let correct = -1;
+      let optionText = "";
+      let shownIndex = -1;
+      try {
+        const row = db.prepare('select correct_choice from "check" where id = ?').get(open.id) as
+          | { correct_choice: number | null }
+          | undefined;
+        correct = row?.correct_choice ?? -1;
+        if (correct < 0) throw new Error(`у проверки ${open.id} нет правильного варианта в БД — шаг не может выбрать верно`);
+        const stored = db.prepare("select position, text from check_option where check_id = ? order by position").all(open.id) as
+          { position: number; text: string }[];
+        optionText = stored.find((o) => o.position === correct)?.text ?? "";
+        shownIndex = domainPkg.optionOrder(open.id, stored.length).indexOf(correct);
+      } finally {
+        db.close();
+      }
+      if (shownIndex < 0) throw new Error("показанная позиция правильного варианта не вычислилась");
+
+      // 3) UI-ответ: верный вариант, уверенность, причина «как я рассуждал».
+      // Активная карточка — та, где ещё жива кнопка «ответить»; эхо-карточки
+      // несут те же метки и ловят strict mode. Пока учитель говорит, карточка
+      // mute (busy) и клики в неё гаснут — ждём тишины и сверяем aria-checked.
+      const card = page.locator(".check-card").filter({ has: page.getByRole("button", { name: /ответить/i }) }).last();
+      await card.waitFor({ timeout: 25_000 });
+      const speaking = page.getByRole("status").filter({ hasText: /говорит/i });
+      const clickChecked = async (loc: Locator, label: string): Promise<void> => {
+        for (let attempt = 1; attempt <= 30; attempt += 1) {
+          await speaking.waitFor({ state: "hidden", timeout: 30_000 }).catch(() => undefined);
+          await loc.click({ timeout: 5_000 }).catch(() => undefined);
+          await page.waitForTimeout(250);
+          // Сверяем aria-checked именно на кликнутом радио: дефолтная уверенность
+          // даёт «есть отмеченные» и маскировала промах по варианту.
+          if ((await loc.getAttribute("aria-checked").catch(() => null)) === "true") return;
+          await page.waitForTimeout(500);
+        }
+        await page.screenshot({ path: path.join(outDir, "live-accept-fail.png"), fullPage: false }).catch(() => undefined);
+        throw new Error(`выбор «${label}» не проставился (aria-checked пусто после 30 попыток) — снимок live-accept-fail.png`);
+      };
+      await clickChecked(card.getByRole("radiogroup").first().locator('[role="radio"]').nth(shownIndex), "верный вариант");
+      const reasoningToggle = card.locator("details.reasoning summary");
+      if (await reasoningToggle.isVisible().catch(() => false)) await reasoningToggle.click();
+      await card.getByLabel(/как я рассуждал/i).fill(`Выбрала «${optionText}», потому что сначала сверяю номер с накладной — это первый пункт, который держится.`);
+      // Уверенность по умолчанию вне шкалы — без клика по стопу «Ответить» остаётся disabled.
+      const confStop = card.getByRole("radiogroup").last().locator('[role="radio"]').nth(3);
+      await clickChecked(confStop, "уверенность 60");
+      await card.getByRole("button", { name: /ответить/i }).click({ timeout: 15_000 });
+      const verdictDeadline = Date.now() + 90_000;
+      let passed = false;
+      while (Date.now() < verdictDeadline) {
+        const events = await api<{ events: { type: string; payload: Record<string, unknown> }[] }>(`/sessions/${openCheckSession}/events?limit=500`);
+        const verdict = events.events.find((e) => e.type === "verdict" && e.payload.check_id === open.id);
+        if (verdict) {
+          passed = String(verdict.payload.status) === "passed";
+          break;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+      }
+      if (!passed) throw new Error(`вердикт на верный выбор не passed — путь приёмки не начался (карточка: «${open.stem.slice(0, 60)}…»)`);
+
+      // 4) Учитель зовёт step_accept (hint после принятия зовёт node_record).
+      let accepted = await acceptedCount();
+      const callTrace: string[] = [];
+      for (let nudge = 1; nudge <= 3 && accepted === 0; nudge += 1) {
+        const turnRes = await api<{ turn: { calls: { name: string; ok: boolean; code: string | null }[] } }>(
+          `/sessions/${openCheckSession}/turn`,
+          { method: "POST", body: "{}" },
+        );
+        for (const call of turnRes.turn.calls) callTrace.push(`${call.name}${call.ok ? "" : `(${call.code})`}`);
+        accepted = await acceptedCount();
+        if (accepted === 0) {
+          await api(`/sessions/${openCheckSession}/say`, {
+            method: "POST",
+            body: JSON.stringify({ text: "Я выбрала верно и объяснила, почему. Прими шаг — и пойдём дальше." }),
+          });
+        }
+      }
+      if (accepted === 0) {
+        throw new Error(
+          `верный выбор + причина приняты не были: шаг не принят за 3 хода (вызовы: ${callTrace.join(", ") || "ни одного"}) — finding в метод (item 46 обещает приёмку на choice)`,
+        );
+      }
+
+      // 5) Родник: узел рождается из принятого шага, «Удержано» заполняется.
+      let claims = await claimCount();
+      for (let nudge = 1; nudge <= 2 && claims === 0; nudge += 1) {
+        const turnRes = await api<{ turn: { calls: { name: string; ok: boolean; code: string | null }[] } }>(
+          `/sessions/${openCheckSession}/turn`,
+          { method: "POST", body: "{}" },
+        );
+        for (const call of turnRes.turn.calls) callTrace.push(`${call.name}${call.ok ? "" : `(${call.code})`}`);
+        claims = await claimCount();
+      }
+      if (claims === 0) {
+        throw new Error(`шаг принят, а узел не записан за 2 хода после зова (вызовы: ${callTrace.join(", ")}) — родник не бил`);
+      }
+      await page.reload({ waitUntil: "load" });
+      await enterLesson(CARD_LESSON);
+      const held = await page.locator("aside.side ul.rail-held li").count();
+      if (held === 0) throw new Error(`узлов ${String(claims)}, а «Удержано» в рейле пусто`);
+      await page.screenshot({ path: path.join(outDir, "spring-live.png"), fullPage: false });
+      return `принято шагов: ${String(accepted)}, узлов: ${String(claims)}, удержано в рейле: ${String(held)}; вердикт на верный выбор — passed, причина записана`;
+    } finally {
+      await ensureQuiet();
+    }
   });
 
   await step("родник графа: принятый шаг рождаёт узел (accepted>0 ⇒ claim>0)", async () => {
