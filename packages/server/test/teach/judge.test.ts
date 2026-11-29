@@ -24,7 +24,7 @@ import { GRADER_MAX_TOKENS, firstJsonObject, gradeAnswer } from "../../src/teach
 
 const MIGRATIONS = fileURLToPath(new URL("../../../../packages/data/migrations", import.meta.url));
 
-function explainCheck(): { db: Db; sessionId: string; checkId: string } {
+function explainCheck(reference = REFERENCE): { db: Db; sessionId: string; checkId: string } {
   const db = openDb(":memory:");
   migrate(db, { dir: MIGRATIONS, file: ":memory:" });
   const session = createSession(db, { title: "Энтропия" });
@@ -35,7 +35,7 @@ function explainCheck(): { db: Db; sessionId: string; checkId: string } {
     stepId: step.id,
     kind: "explain",
     stem: "Сформулируйте второе начало",
-    reference: "Энтропия замкнутой системы не убывает",
+    reference,
   });
   recordAnswer(db, { checkId: check.id, text: "энтропия не убывает", confidence: 70 });
   return { db, sessionId: session.id, checkId: check.id };
@@ -211,4 +211,20 @@ test("item 22: items are counted before the join — a «; » inside an item doe
   assert.deepEqual(grade.ok && grade.counts, { items: 1, echoes: 1 }, "один пункт со «; » внутри — это один пункт");
   recordVerdict(db, { checkId, status: "not_yet", reason: "reference_item", detail: joined, detailCounts: { items: 1, echoes: 1 } });
   assert.deepEqual(verdictCounts(db, checkId), { items: 1, echoes: 1 }, "счётчик читается сервером для линии учителя");
+});
+
+test("echo3: a six-word point in a frame is cut the same way", async () => {
+  const { db, sessionId } = explainCheck("Энтропия замкнутой системы никогда не убывает");
+  const judge = scriptedTransport(['{"status":"not_yet","missing":["ученик не назвал: энтропия замкнутой системы никогда не убывает"]}']);
+  const app = buildApp({ db, token: "b1-probe", uiDist: join(tmpdir(), "lth-нет-интерфейса"), transport: () => judge });
+  const res = await app.inject({
+    method: "POST",
+    url: `/api/sessions/${sessionId}/answer`,
+    headers: { authorization: "Bearer b1-probe" },
+    payload: { text: "как-то так", confidence: 40 },
+  });
+  assert.equal(res.statusCode, 200, res.body);
+  assert.equal(res.json().answer.verdict.reason_code, "reference_item");
+  assert.ok(!res.body.includes("энтропия замкнутой"), "шестисловный пункт в рамке не на проводе");
+  await app.close();
 });

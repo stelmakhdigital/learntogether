@@ -1,12 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  CALIBRATION_MIN_CHECKS,
-  TURN_LIMITS,
-  CAPABILITIES,
-  PHASES,
-  UNKNOWN_CONFIDENCE,
   calibration,
+  CALIBRATION_MIN_CHECKS,
+  CAPABILITIES,
   capabilitiesFor,
   checkClaimDependencies,
   checkContradiction,
@@ -19,10 +16,15 @@ import {
   nextPhase,
   optionOrder,
   parseJudgeVerdict,
+  PHASES,
   reachedHalfOfPlan,
-  verdictForChoice,
+  TOKEN_RATE,
+  tokenRate,
+  TURN_LIMITS,
   type Phase,
   type PhaseFacts,
+  UNKNOWN_CONFIDENCE,
+  verdictForChoice,
 } from "../src/index.ts";
 
 const empty: PhaseFacts = {
@@ -328,3 +330,53 @@ test("echo2: counts come from the same pass — an empty item cannot make N из
   assert.deepEqual({ items: got.items, echoes: got.echoes }, { items: 2, echoes: 2 }, "пустой пункт не доезжает — и не притворяется содержательным");
 });
 
+test("echo3: Sentry's battery — diluted frames, oblique case, word edges", () => {
+  const refLong = "Нужны три вещи: теплота сама идёт от горячего к холодному; КПД цикла Карно меньше единицы; вечный двигатель второго рода невозможен.";
+  const refShort = "Обратимо dS=0, необратимо dS>0; система идёт в более вероятные макросостояния.";
+  const refLever = "Момент силы равен произведению модуля силы на плечо — кратчайшее расстояние от оси вращения до линии действия силы.";
+  const cut = (item: string, ref: string) => graderReason([item], ref).reason === "reference_item";
+  // Рамка, разбавившая цитату до 33% — целый пункт внутри, containment после
+  // дробности «: , .» его видит.
+  assert.ok(cut("ученик не объяснил теплота сама идёт от горячего к холодному", refLong), "рамка 11 слов");
+  assert.ok(
+    cut(
+      "ученик не объяснил, почему теплота сама идёт от горячего к холодному, и что из этого следует для любой реальной тепловой машины",
+      refLong,
+    ),
+    "разбавленная рамка 20 слов",
+  );
+  // Косой падеж с длинной рамкой: ряд 9 слов ≥ абсолютного порога — эхо (44%).
+  assert.ok(
+    cut(
+      "здесь не показано, что речь про кратчайшее расстояние от оси вращения до линии действия силы, а не про длину самого рычага в метрах",
+      refLever,
+    ),
+    "косой падеж, длинная рамка",
+  );
+  // Косой падеж с короткой рамкой: ряд 7 из 12 — половина пункта цитатой,
+  // резётся порогом доли (как резал уже echo2).
+  assert.ok(
+    cut("не названо отсутствие кратчайшего расстояния от оси вращения до линии действия силы", refLever),
+    "косой падеж, короткая рамка",
+  );
+  // Короткий пункт в честной подсказке — не резать.
+  assert.ok(!cut("не сказано, что обратимо dS=0", refShort), "dS=0");
+  // Пункт из шести слов целиком — резать.
+  assert.ok(cut("не названо, что система идёт в более вероятные макросостояния", refShort), "шесть слов целиком");
+  // Своими словами и честный термин — живы.
+  assert.ok(!cut("не сказано, что часть теплоты обязана уйти в холодный нагреватель", refLong), "своими словами");
+  assert.ok(!cut("нет опоры на более вероятные макросостояния как объяснение", refShort), "термин три слова");
+  // Границы слов: «на» не находится внутри «накладная».
+  assert.ok(
+    !cut("нет опоры на накладную как подтверждение", "Нужны на накладной подписи двух сторон"),
+    "граница слова: «на» не сидит внутри «накладную»",
+  );
+});
+
+test("item 15: the chars/token course starts low and is clamped to 2..4", () => {
+  assert.equal(TOKEN_RATE.start, 2, "старт — пессимистичный пол");
+  assert.equal(tokenRate(6000, 2000), 3, "живой курс считается из usage");
+  assert.equal(tokenRate(60000, 2000), 4, "скачок зажат сверху — странный вызов не разгоняет бюджет");
+  assert.equal(tokenRate(1000, 2000), 2, "тихий вызов не роняет бюджет ниже пола");
+  assert.equal(tokenRate(100, 0), 2, "эндпоинт без usage не двигает курс");
+});

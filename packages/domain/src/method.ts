@@ -189,11 +189,18 @@ export const MODEL_FIELD_LIMITS = {
  * (never kept, never a hint) cannot make the «N из M» line lie.
  */
 const NEAR_VERBATIM_RUN = 6;
+// A run this long is a quote whatever the item's length: diluting it with a
+// longer frame is the oldest costume (Sentry's 44% leak).
+const ABSOLUTE_RUN = 8;
+// Four, not six: 4–5-word points are the most frequent size, and at six they
+// walked onto the wire again (Sentry measured 6 of 8 leak forms). The cost of
+// four — a fragment torn off by the «: , .» splitting — measured zero false
+// cuts on the live corpus (9/9 quotes cut alike, no honest hint lost).
 const MIN_CONTAINED_POINT = 4;
 
 function referencePoints(reference: string): string[] {
   return reference
-    .split(/[;\n•]+/)
+    .split(/[;:,.\n•]+/)
     .map(wordsKey)
     .filter((point) => point !== "");
 }
@@ -204,7 +211,8 @@ function sharedRun(item: readonly string[], ref: string): number {
     // The window must stay inside the item: a short slice matched as a long k
     // is how «на n» became a nine-word run.
     for (let k = item.length - i; k > best; k -= 1) {
-      if (ref.includes(item.slice(i, i + k)!.join(" "))) {
+      // Spaces around the gram: without them «на» is found inside «накладная».
+      if (ref.includes(" " + item.slice(i, i + k)!.join(" ") + " ")) {
         best = k;
         break;
       }
@@ -216,12 +224,18 @@ function sharedRun(item: readonly string[], ref: string): number {
 function isEchoItem(item: string, points: readonly string[], ref: string): boolean {
   const key = wordsKey(item);
   if (key === "" || ref === "") return false;
-  if (points.some((point) => point.split(" ").length >= MIN_CONTAINED_POINT && key.includes(point))) return true;
+  const keyPad = " " + key + " ";
+  if (
+    points.some((point) => point.split(" ").length >= MIN_CONTAINED_POINT && keyPad.includes(" " + point + " "))
+  ) {
+    return true;
+  }
   const words = key.split(" ").filter((one) => one !== "");
   const run = sharedRun(words, ref);
   // A whole item that is reference text (≥5 words) is a quote, not a term —
   // the honest shared terms measured at most four words.
   if (run === words.length && run >= 5) return true;
+  if (run >= ABSOLUTE_RUN) return true;
   return run >= NEAR_VERBATIM_RUN && run * 2 >= words.length;
 }
 
@@ -229,7 +243,8 @@ export type GraderReason = { reason: string; items: number; echoes: number };
 
 export function graderReason(missing: readonly string[], reference: string): GraderReason {
   const points = referencePoints(reference);
-  const ref = wordsKey(reference);
+  // Padded so every gram match sees word edges on both sides.
+  const ref = " " + wordsKey(reference) + " ";
   const kept = missing.filter((item) => wordsKey(item) !== "" && !isEchoItem(item, points, ref));
   const counts = { items: missing.length, echoes: missing.length - kept.length };
   if (kept.length === 0) return { reason: "reference_item", ...counts };
@@ -321,7 +336,20 @@ export function capabilitiesFor(phase: Phase): readonly Capability[] {
   return PHASE_CAPABILITIES[phase] ?? [];
 }
 
-export const TURN_LIMITS = { toolCalls: 8, contextTokens: 8000, responseTokens: 1200 } as const;
+export const TURN_LIMITS = { toolCalls: 8, contextTokens: 20000, responseTokens: 1200 } as const;
+
+/**
+ * chars-per-token course for the context budget (item 15). Cyrillic-heavy
+ * transcripts measured 2.84–3.04 chars/token on the live endpoint; the course
+ * starts at the pessimistic floor of 2 and is re-measured after every model
+ * call from that call's own usage, clamped so one odd call cannot run away.
+ */
+export const TOKEN_RATE = { start: 2, min: 2, max: 4 } as const;
+
+export function tokenRate(chars: number, inputTokens: number): number {
+  if (!(chars > 0) || !(inputTokens > 0)) return TOKEN_RATE.start;
+  return Math.min(TOKEN_RATE.max, Math.max(TOKEN_RATE.min, chars / inputTokens));
+}
 
 export type TurnState = { toolCalls: number; contextTokens: number | null };
 
