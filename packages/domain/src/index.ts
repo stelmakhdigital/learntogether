@@ -33,7 +33,6 @@ export {
   checkPlanNode,
   checkStepAccept,
   graderReason,
-  isGraderEcho,
   MODEL_FIELD_LIMITS,
   JUDGE_NOTE_LIMIT,
   limitHit,
