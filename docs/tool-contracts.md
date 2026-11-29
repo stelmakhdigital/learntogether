@@ -92,10 +92,17 @@
 
 - `contradiction_open`: вход `claimId`, `againstClaimId`, `evidence` (не пуст);
   ошибки `contradiction_missing` (узла нет), `contradiction_needs_evidence`,
-  `contradiction_same_claim`
+  `contradiction_same_claim`. Ставит `againstClaimId` под вопрос (`status = question`) —
+  карта рисует такой узел пунктиром с `?`
 - `contradiction_resolve`: вход `contradictionId`, `outcome` (`kept` | `replaced`);
   ошибки `contradiction_missing`, `contradiction_outcome_unknown`,
-  `contradiction_resolved` (уже закрыта)
+  `contradiction_resolved` (уже закрыта). `kept` снимает знак «?» с узла, только когда
+  на нём не осталось открытых сомнений; `replaced` знак **оставляет** — узел заменён
+  другим, сомнение в нём не снято, и снять его может только принятая опора
+- возврат из-под вопроса: `node_record` с принятой опорой на узел гасит **одно самое
+  свежее** открытое сомнение **того же урока** (исход `kept`); второй опорой гасится
+  следующее. Знак держится, пока на узле есть хоть одно открытое сомнение, — в том
+  числе чужого урока: чужие сомнения своей опорой не гасятся
 - тест: `graph-tools.test.ts`, `graph.test.ts`
 
 ### step_open · check_ask · step_accept — шаг, проверка, приёмка

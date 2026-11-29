@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { createSession, heldClaims, migrate, observations, openDb, recordAnswer, type Db } from "@lth/data";
+import { createSession, heldClaims, layoutGraph, migrate, observations, openDb, recordAnswer, windowOf, type Db } from "@lth/data";
 import { optionOrder } from "@lth/domain";
 import { executeTool, toolJournal, GRAPH_LOOKUP_LIMIT, type ToolOutcome } from "../../src/teach/tools.ts";
 import { GRAPH_SEARCH_LIMIT } from "../../src/teach/tools/graph.ts";
@@ -186,4 +186,21 @@ test("graph_search finds held claims by word, without coordinates, capped", () =
   assert.equal(code(call(db, sessionId, "graph_search", { q: "рычаг", limit: 0 })), "bad_args");
   const miss = effect(call(db, sessionId, "graph_search", { q: "космология" })) as { shown: number };
   assert.equal(miss.shown, 0, "промах — пустой список, не отказ");
+});
+
+test("a doubt on the map: contradiction_open paints the node under question, full tool path", () => {
+  const { db, sessionId } = lesson();
+  const { nodes } = readyToTeach(db, sessionId);
+  const root = claimFromNode(db, sessionId, nodes[0]!, "энтропия не убывает", []);
+  const doubt = claimFromNode(db, sessionId, nodes[1]!, "всегда растёт", [root]);
+  const opened = effect(call(db, sessionId, "contradiction_open", { claimId: doubt, againstClaimId: root, evidence: "в ответах: назвал адиабату изотермой" }));
+  layoutGraph(db);
+
+  const win = windowOf(db, { x0: -1e6, y0: -1e6, x1: 1e6, y1: 1e6 }, 100);
+  const doubted = win.nodes.find((n) => n.id === root);
+  const doubter = win.nodes.find((n) => n.id === doubt);
+  assert.equal(doubted?.status, "question", "окно везёт вопрос узла — карта нарисует пунктир и ?");
+  assert.equal(doubter?.status, "ok");
+  assert.ok(win.edges.some((e) => e.kind === "doubt" && e.from === doubt && e.to === root));
+  void opened;
 });
