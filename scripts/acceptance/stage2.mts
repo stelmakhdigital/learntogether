@@ -971,11 +971,15 @@ try {
   await step("бюджет: превентивный разрез контекста за урок ни разу не сработал", async () => {
     if (openCheckSession === "") throw new Error("урока с ходами не было — смотреть нечего");
     const events = await api<{ events: { type: string; payload: Record<string, unknown> }[] }>(`/sessions/${openCheckSession}/events?limit=500`);
+    // Контракт бюджета — конец контекста (limit:"context"). Попотолк на 8 tool-вызовов
+    // за ход — рабочий лимит болтливой модели, контракт он не нарушает.
     const hits = events.events.filter((e) => e.type === "limit_hit");
-    if (hits.length > 0) {
-      throw new Error(`limit_hit за урок: ${String(hits.length)} — ${hits.map((h) => JSON.stringify(h.payload)).join(" | ").slice(0, 200)}`);
+    const ctx = hits.filter((h) => String(h.payload.limit) === "context");
+    const tool = hits.length - ctx.length;
+    if (ctx.length > 0) {
+      throw new Error(`limit_hit(context) за урок: ${String(ctx.length)} — ${ctx.map((h) => JSON.stringify(h.payload)).join(" | ").slice(0, 200)}`);
     }
-    return "превентивных разрезов контекста (limit_hit) в уроке: 0";
+    return `разрезов контекста: 0${tool > 0 ? `; рабочих лимитов tool_calls: ${String(tool)} (не нарушение)` : ""}`;
   });
 
   await step("живая приёмка: верный выбор + причина ⇒ шаг принят ⇒ узел и «Удержано»", async () => {
