@@ -516,7 +516,9 @@ try {
     await status.waitFor({ timeout: 20_000 });
     const s2 = await page.evaluate(() => {
       const el = document.activeElement;
-      return el instanceof HTMLElement ? { same: el.dataset.probe === "submit", name: el.textContent?.trim() ?? "" } : null;
+      return el instanceof HTMLElement
+        ? { same: el.dataset.probe === "submit", name: (el.textContent?.trim() ?? "").slice(0, 60), tag: el.tagName }
+        : null;
     });
     if (s2?.same !== true) throw new Error(`на переходе Сказать→стоп фокус пропал (submit перестал быть тем же элементом): ${JSON.stringify(s2)}`);
     await page.keyboard.press("Enter"); // тот же узел теперь «стоп»
@@ -524,7 +526,7 @@ try {
     const s3 = await page.evaluate(() => {
       const el = document.activeElement;
       if (!(el instanceof HTMLElement)) return { same: false, where: "ничего" };
-      return { same: el.dataset.probe === "submit", where: `${el.tagName} ${el.getAttribute("aria-label") ?? el.textContent?.trim().slice(0, 30) ?? el.placeholder ?? ""}`.trim() };
+      return { same: el.dataset.probe === "submit", where: `${el.tagName} ${(el.getAttribute("aria-label") ?? el.textContent?.trim().slice(0, 30) ?? el.placeholder ?? "").slice(0, 30)}`.trim() };
     });
     if (s3?.same !== true && /BODY|html/i.test(s3?.where ?? "BODY")) {
       throw new Error(`после «стоп» фокус упал в никуда (${s3?.where}) — кнопка стала disabled вместе с пустым полем, экранному диктору негде продолжить`);
@@ -539,23 +541,26 @@ try {
     const statusCount = await page.getByRole("status").filter({ hasText: /говорит/i }).count();
     const live = page.locator(".live-text");
     await live.waitFor({ timeout: 40_000 });
-    const spoken = (await live.textContent())?.slice(0, 40)?.trim() ?? "";
+    const spoken = (await live.textContent())?.replace(/\s+/g, " ").trim().slice(0, 40) ?? "";
     if ((await live.getAttribute("aria-hidden")) !== "true") throw new Error("растущий текст не скрыт от скринридера (aria-hidden != true)");
     const inside = await page.evaluate((t) => {
       const st = document.querySelector('[role="status"]');
-      return st !== null && st.textContent !== null && st.textContent.includes(t.slice(0, 20));
+      return st !== null && (st.textContent ?? "").replace(/\s+/g, " ").includes(t.slice(0, 20));
     }, spoken);
     if (inside) throw new Error("дельты сидят внутри role=status — скринридер перечитает их все");
     await page.getByRole("button", { name: /^стоп$/i }).click();
     await status.waitFor({ state: "hidden", timeout: 15_000 });
     const inFeed = await page.getByText(spoken.slice(0, 30), { exact: false }).first().isVisible().catch(() => false);
-    if (!inFeed) throw new Error("дошедшая реплика не появилась строкой ленты — скринридер её не прочитает");
+    if (!inFeed) throw new Error(`дошедшая реплика (${spoken.slice(0, 40)}…) не появилась строкой ленты — скринридер её не прочитает`);
     if (statusCount !== 1) throw new Error(`элементов role=status с «говорит»: ${String(statusCount)}`);
     return "дельты aria-hidden, статус «учитель говорит…» один, реплика дошла в ленту как обычная строка";
   });
 
   await step("двойной клик по «сказать» не заводит второй ход", async () => {
-    const before = await api<{ events: { type: string }[] }>(`/sessions/${openCheckSession}/events?limit=500`);
+    const { sessions } = await api<{ sessions: { id: string; title: string }[] }>("/sessions");
+    const lessonId = sessions.find((s) => s.title === CARD_LESSON)?.id ?? "";
+    if (lessonId === "") throw new Error(`урок «${CARD_LESSON}» не найден в списке — считать ходы негде`);
+    const before = await api<{ events: { type: string }[] }>(`/sessions/${lessonId}/events?limit=500`);
     const closedBefore = before.events.filter((e) => e.type === "teacher_text" || e.type === "turn_stopped").length;
     await page.getByPlaceholder(/сказать/i).fill("Коротко: одно измерение энтропии своими словами.");
     // Синхронно два клика из JS — второй ловит кнопку до ре-рендера, когда disabled ещё не проставлен.
@@ -574,7 +579,7 @@ try {
     await page.waitForTimeout(3000);
     const statusAgain = await status.isVisible().catch(() => false);
     if (statusAgain) throw new Error("после стопа ход ожил второй раз — двойной клик завёл второй стрим");
-    const after = await api<{ events: { type: string }[] }>(`/sessions/${openCheckSession}/events?limit=500`);
+    const after = await api<{ events: { type: string }[] }>(`/sessions/${lessonId}/events?limit=500`);
     const closedAfter = after.events.filter((e) => e.type === "teacher_text" || e.type === "turn_stopped").length;
     if (closedAfter - closedBefore > 1) throw new Error(`двойной клик породил ${String(closedAfter - closedBefore)} закрытия хода вместо одного`);
     return `два клика в один тик: закрытий хода ${String(closedAfter - closedBefore)}, статус гаснет и не возвращается`;
