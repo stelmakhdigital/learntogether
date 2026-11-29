@@ -17,13 +17,13 @@ import type { Clock } from "@lth/domain";
 import type { Transport, Usage } from "@lth/models";
 import { gradeAnswer } from "./judge.ts";
 import { lessonFacts, teacherPrompt, TRANSCRIPT_CAP, type Prompt } from "./prompt.ts";
-import { runTurn, type TurnOutcome } from "./turn.ts";
+import { runTurn, type TurnEvent, type TurnOutcome } from "./turn.ts";
 import { toolJournal, toolJournalCount } from "./tools.ts";
 
 /** A turn of the teacher: what it said, what it called, what it cost. */
 export async function teacherTurn(
   db: Db,
-  input: { sessionId: string; transport: Transport; now?: Clock },
+  input: { sessionId: string; transport: Transport; now?: Clock; signal?: AbortSignal; onEvent?: (event: TurnEvent) => void },
 ): Promise<TurnOutcome & Prompt["events"]> {
   const prompt = teacherPrompt(db, input.sessionId);
   const outcome = await runTurn(db, {
@@ -31,6 +31,8 @@ export async function teacherTurn(
     transport: input.transport,
     messages: prompt.messages,
     ...(input.now ? { now: input.now } : {}),
+    ...(input.signal ? { signal: input.signal } : {}),
+    ...(input.onEvent ? { onEvent: input.onEvent } : {}),
   });
   return { ...outcome, ...prompt.events };
 }

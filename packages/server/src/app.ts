@@ -24,6 +24,36 @@ function reason(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/**
+ * Does the client prefer an SSE turn over a plain JSON one? `text/event-stream`
+ * only wins when it is acceptable AND preferred: higher q, or listed before
+ * `application/json` at equal q. A bare wildcard (browser default) stays JSON,
+ * and so does `application/json, text/event-stream` — so a client asking for
+ * both is not silently redirected into a stream it may not read.
+ */
+export function prefersStream(accept: string): boolean {
+  type Entry = { weight: number; order: number };
+  let sse: Entry | null = null;
+  let json: Entry | null = null;
+  const entries = accept.split(",").map((part, order) => {
+    const [type = "", ...params] = part.trim().split(";");
+    const q = params.find((param) => param.trim().startsWith("q="));
+    const weight = q === undefined ? 1 : Number(q.trim().slice(2)) || 0;
+    return { type: type.trim().toLowerCase(), weight, order };
+  });
+  for (const entry of entries) {
+    if (entry.type === "text/event-stream" && sse === null) sse = { weight: entry.weight, order: entry.order };
+    if (entry.type === "application/json" && json === null) json = { weight: entry.weight, order: entry.order };
+  }
+  // Only an explicit text/event-stream asks for a stream; a wildcard or
+  // anything else means the old JSON answer (compat). When both are named,
+  // higher q wins, then the earlier listing.
+  if (sse === null) return false;
+  if (json === null) return sse.weight > 0;
+  if (sse.weight !== json.weight) return sse.weight > json.weight;
+  return sse.order < json.order;
+}
+
 function tokenMatches(given: string, expected: string): boolean {
   const a = createHash("sha256").update(given).digest();
   const b = createHash("sha256").update(expected).digest();
@@ -110,11 +140,59 @@ export function buildApp(options: AppOptions): FastifyInstance {
             .code(503)
             .send({ error: "модель не настроена: урок некому вести (задай LLM_BASE_URL и LLM_MODEL)", code: "model_not_configured" });
         }
-        try {
-          return { turn: await teacherTurn(options.db, { sessionId: id, transport: options.transport() }) };
-        } catch (error) {
-          return reply.code(502).send({ error: `учитель не ответил: ${reason(error)}`, code: "teacher_failed" });
+
+        // Plain POST stays exactly as it was: one JSON answer at the end.
+        if (!prefersStream(String(req.headers.accept ?? ""))) {
+          try {
+            return { turn: await teacherTurn(options.db, { sessionId: id, transport: options.transport() }) };
+          } catch (error) {
+            return reply.code(502).send({ error: `учитель не ответил: ${reason(error)}`, code: "teacher_failed" });
+          }
         }
+
+        // SSE: deltas and tool outcomes as they happen. Closing the connection
+        // is a stop: the model call is aborted and the lesson events record
+        // what was heard (docs/tool-contracts). The answer ending normally also
+        // closes the socket — by then the turn is already recorded, so nothing
+        // is lost either way.
+        // The watcher is the response socket: when the learner's client goes
+        // away, it closes — req.raw "close" only marks the body having been
+        // read and would say nothing about the client leaving mid-turn.
+        const controller = new AbortController();
+        reply.hijack();
+        const raw = reply.raw;
+        raw.on("close", () => controller.abort());
+        raw.writeHead(200, {
+          "content-type": "text/event-stream; charset=utf-8",
+          "cache-control": "no-cache, no-transform",
+          connection: "keep-alive",
+          "x-accel-buffering": "no",
+        });
+        const send = (event: string, data: unknown): void => {
+          if (raw.writableEnded || !raw.writable) return;
+          raw.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+        };
+        try {
+          const turn = await teacherTurn(options.db, {
+            sessionId: id,
+            transport: options.transport(),
+            signal: controller.signal,
+            onEvent: (event) => {
+              if (event.kind === "delta") send("delta", { text: event.text });
+              if (event.kind === "tool") send("tool", { name: event.name, ok: event.ok, code: event.code });
+            },
+          });
+          send("done", {
+            text: turn.text,
+            calls: turn.calls,
+            usage: turn.usage,
+            stopped: turn.stopped,
+            limit: turn.limit,
+          });
+        } catch (error) {
+          send("error", { error: `учитель не ответил: ${reason(error)}`, code: "teacher_failed" });
+        }
+        raw.end();
       });
 
       // The learner's answer. There is no route by which a model answers for them.

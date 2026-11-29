@@ -82,6 +82,159 @@ function replyFrom(payload: unknown, asked: string): Reply {
   };
 }
 
+/** Body for one request; stream flips the endpoint into chunked answers. */
+function requestBody(request: ChatRequest, config: ModelConfig, stream: boolean): string {
+  return JSON.stringify({
+    model: request.model ?? config.model,
+    messages: wireMessages(request.messages),
+    ...(request.tools === undefined || request.tools.length === 0
+      ? {}
+      : {
+          tools: request.tools.map((tool) => ({
+            type: "function",
+            function: { name: tool.name, description: tool.description, parameters: tool.parameters },
+          })),
+          tool_choice: "auto",
+        }),
+    stream,
+    // include_usage is an extension, not every OpenAI-compatible endpoint has it;
+    // LLM_STREAM_USAGE=0 turns it off for those that answer 400 to the field.
+    ...(stream && config.streamUsage !== false ? { stream_options: { include_usage: true } } : {}),
+    ...(request.temperature === undefined ? {} : { temperature: request.temperature }),
+    ...(request.maxTokens === undefined ? {} : { max_tokens: request.maxTokens }),
+  });
+}
+
+/** What a stream has accumulated: text, calls keyed by their index, and the end marks. */
+type StreamState = {
+  text: string;
+  calls: Map<number, { id: string; name: string; args: string }>;
+  usage: Usage | null;
+  stop: string | null;
+  model: string | null;
+  /** Lines the stream sent that no one could read — noise, counted, never swallowed blind. */
+  noise: number;
+  /** Where the last tool_call piece belonged; endpoints may omit index on continuations. */
+  lastIndex: number;
+};
+
+/**
+ * One chunk of a streamed answer: text deltas, tool-call pieces keyed by their
+ * index (the endpoint splits a call across chunks), finish_reason, usage.
+ * Says whether this chunk declared the end (finish_reason).
+ */
+function feedChunk(chunk: Record<string, unknown>, held: StreamState): { delta: string; done: boolean } {
+  let delta = "";
+  let done = false;
+  if (typeof chunk.model === "string") held.model = chunk.model;
+  const usage = usageFrom(chunk.usage);
+  if (usage !== null) held.usage = usage;
+  const choices = Array.isArray(chunk.choices) ? chunk.choices : [];
+  const first = choices[0] as Record<string, unknown> | undefined;
+  if (!first) return { delta: "", done };
+  if (typeof first.finish_reason === "string") {
+    held.stop = first.finish_reason;
+    done = true;
+  }
+  const piece = (first.delta ?? {}) as Record<string, unknown>;
+  if (typeof piece.content === "string" && piece.content !== "") {
+    held.text += piece.content;
+    delta = piece.content;
+  }
+  const calls = Array.isArray(piece.tool_calls) ? piece.tool_calls : [];
+  for (const item of calls) {
+    const call = (item ?? {}) as Record<string, unknown>;
+    // A piece without index continues the call we were stitching, not a new one.
+    const index =
+      typeof call.index === "number" ? call.index : held.lastIndex >= 0 ? held.lastIndex : held.calls.size;
+    held.lastIndex = index;
+    const fn = (call.function ?? {}) as Record<string, unknown>;
+    const held_call = held.calls.get(index) ?? { id: "", name: "", args: "" };
+    if (typeof call.id === "string") held_call.id = call.id;
+    if (typeof fn.name === "string") held_call.name = fn.name;
+    if (typeof fn.arguments === "string") held_call.args += fn.arguments;
+    held.calls.set(index, held_call);
+  }
+  return { delta, done };
+}
+
+function assembledReply(held: StreamState, asked: string): Reply {
+  const toolCalls: ToolCall[] = [...held.calls.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .flatMap(([, call]) =>
+      call.id === "" || call.name === "" ? [] : [{ id: call.id, name: call.name, args: parseArguments(call.args) }],
+    );
+  if (held.text === "" && toolCalls.length === 0) {
+    throw new Error(`модель ${asked} не вернула ни текста, ни вызова (стрим пуст)`);
+  }
+  return { text: held.text, toolCalls, usage: held.usage, stop: held.stop, model: held.model };
+}
+
+function heldState(): StreamState {
+  return {
+    text: "",
+    calls: new Map<number, { id: string; name: string; args: string }>(),
+    usage: null,
+    stop: null,
+    model: null,
+    noise: 0,
+    lastIndex: -1,
+  };
+}
+
+/** Parse an SSE byte stream of OpenAI-style chunks, handing text deltas over. */
+async function readSse(
+  body: ReadableStream<Uint8Array>,
+  onDelta: (text: string) => void,
+  signal: AbortSignal,
+): Promise<{ held: StreamState; done: boolean }> {
+  const held = heldState();
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let done = false;
+  const consume = (line: string): boolean => {
+    if (!line.startsWith("data:")) return false;
+    const data = line.slice(5).trimStart();
+    if (data === "[DONE]") {
+      done = true;
+      return true;
+    }
+    try {
+      const chunk = JSON.parse(data) as Record<string, unknown>;
+      const fed = feedChunk(chunk, held);
+      if (fed.delta !== "") onDelta(fed.delta);
+      if (fed.done) done = true;
+    } catch {
+      // Noise from a proxy is not a reason to kill a lesson — but it is counted,
+      // so a stream that dies reads as «cut, N unreadable lines», not silence.
+      held.noise += 1;
+    }
+    return false;
+  };
+
+  for (;;) {
+    if (signal.aborted) {
+      await reader.cancel().catch(() => undefined);
+      break;
+    }
+    const { done: ended, value } = await reader.read();
+    if (ended) break;
+    buffer += decoder.decode(value, { stream: true });
+    let cut = buffer.indexOf("\n");
+    while (cut >= 0) {
+      const line = buffer.slice(0, cut).replace(/\r$/, "");
+      buffer = buffer.slice(cut + 1);
+      if (consume(line)) {
+        await reader.cancel().catch(() => undefined);
+        return { held, done };
+      }
+      cut = buffer.indexOf("\n");
+    }
+  }
+  return { held, done };
+}
+
 /**
  * Talks to any OpenAI-compatible chat endpoint (vLLM, llama.cpp, cloud).
  * Failures name the endpoint and the status: an unexplained hang or a bare
@@ -91,49 +244,35 @@ export function openAiCompatible(config: ModelConfig): Transport {
   const where = describeModel(config);
   const label = `${where.model} @ ${where.endpoint}`;
 
+  const open = async (request: ChatRequest, stream: boolean): Promise<Response> => {
+    const signals = [AbortSignal.timeout(config.timeoutMs)];
+    if (request.signal) signals.push(request.signal);
+    try {
+      return await fetch(`${config.baseUrl}/chat/completions`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          ...(config.apiKey === undefined ? {} : { authorization: `Bearer ${config.apiKey}` }),
+        },
+        body: requestBody(request, config, stream),
+        signal: AbortSignal.any(signals),
+      });
+    } catch (cause) {
+      const name = cause instanceof Error || cause instanceof DOMException ? cause.name : "";
+      const reason =
+        name === "TimeoutError"
+          ? `нет ответа за ${config.timeoutMs} мс`
+          : name === "AbortError"
+            ? "запрос остановлен по команде"
+            : "эндпоинт не отвечает";
+      throw new Error(`${reason}: ${label}`, { cause });
+    }
+  };
+
   return {
     label,
     async chat(request: ChatRequest): Promise<Reply> {
-      const signals = [AbortSignal.timeout(config.timeoutMs)];
-      if (request.signal) signals.push(request.signal);
-
-      let response: Response;
-      try {
-        response = await fetch(`${config.baseUrl}/chat/completions`, {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            ...(config.apiKey === undefined ? {} : { authorization: `Bearer ${config.apiKey}` }),
-          },
-          body: JSON.stringify({
-            model: request.model ?? config.model,
-            messages: wireMessages(request.messages),
-            ...(request.tools === undefined || request.tools.length === 0
-              ? {}
-              : {
-                  tools: request.tools.map((tool) => ({
-                    type: "function",
-                    function: { name: tool.name, description: tool.description, parameters: tool.parameters },
-                  })),
-                  tool_choice: "auto",
-                }),
-            stream: false,
-            ...(request.temperature === undefined ? {} : { temperature: request.temperature }),
-            ...(request.maxTokens === undefined ? {} : { max_tokens: request.maxTokens }),
-          }),
-          signal: AbortSignal.any(signals),
-        });
-      } catch (cause) {
-        const name = cause instanceof Error || cause instanceof DOMException ? cause.name : "";
-        const reason =
-          name === "TimeoutError"
-            ? `нет ответа за ${config.timeoutMs} мс`
-            : name === "AbortError"
-              ? "запрос остановлен по команде"
-              : "эндпоинт не отвечает";
-        throw new Error(`${reason}: ${label}`, { cause });
-      }
-
+      const response = await open(request, false);
       const body = await response.text();
       if (!response.ok) throw new Error(`модель ответила ${response.status}: ${snippet(body)}`);
 
@@ -144,6 +283,25 @@ export function openAiCompatible(config: ModelConfig): Transport {
         throw new Error(`модель вернула не JSON (${response.status}): ${snippet(body)}`);
       }
       return replyFrom(payload, request.model ?? config.model);
+    },
+
+    async chatStream(request: ChatRequest, onDelta: (text: string) => void): Promise<Reply> {
+      const response = await open(request, true);
+      if (!response.ok) {
+        const body = await response.text().catch(() => "");
+        throw new Error(`модель ответила ${response.status}: ${snippet(body)}`);
+      }
+      if (response.body === null) throw new Error(`модель открыла ответ без тела: ${label}`);
+      const stream = await readSse(response.body, onDelta, request.signal ?? new AbortController().signal);
+      if (request.signal?.aborted === true) throw new Error(`запрос остановлен по команде: ${label}`, { cause: new Error("abort") });
+      // A stream that stops without [DONE] or finish_reason died on the way, it
+      // did not end: half an answer must never be recorded as a whole one.
+      if (!stream.done) {
+        throw new Error(
+          `модель оборвала ответ без конца: ${label}${stream.held.noise > 0 ? ` (битых строк: ${stream.held.noise})` : ""}`,
+        );
+      }
+      return assembledReply(stream.held, request.model ?? config.model);
     },
   };
 }

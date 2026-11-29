@@ -187,3 +187,132 @@ export function answerToCheck(config: ApiConfig, sessionId: string, request: Ans
     body: JSON.stringify(request),
   }).then((data) => data.answer);
 }
+
+/** A guard the other calls share: a token must exist and be header-safe. */
+function guarded(config: ApiConfig): void {
+  if (config.token === null) throw new ApiError("notoken", "токен доступа не передан");
+  if (!/^[!-~]+$/.test(config.token)) {
+    throw new ApiError("notoken", "токен доступа не перевозится заголовком: нужны ASCII-символы без пробелов");
+  }
+}
+
+/** Outcome of one teacher turn, as the SSE `done` frame reports it. */
+export type TurnResult = {
+  text: string;
+  calls: unknown[];
+  usage: unknown;
+  stopped: "model_finished" | "limit" | "stopped";
+  limit: string | null;
+};
+
+export type TurnProgress = { kind: "delta"; text: string } | { kind: "tool"; name: string; ok: boolean; code: string | null };
+
+/** One `event: X\ndata: Y` SSE frame, the way the turn endpoint writes them. */
+function parseSseFrame(frame: string): { event: string; data: unknown } | null {
+  let event = "message";
+  let dataLine = "";
+  for (const line of frame.split("\n")) {
+    if (line.startsWith("event:")) event = line.slice(6).trim();
+    else if (line.startsWith("data:")) dataLine += (dataLine === "" ? "" : "\n") + line.slice(5).trimStart();
+  }
+  if (dataLine === "") return null;
+  try {
+    return { event, data: JSON.parse(dataLine) as unknown };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * One teacher turn over SSE: text arrives in deltas handed to onProgress, the
+ * promise resolves with the server's `done` outcome. A stop (the signal firing)
+ * is not a failure: it returns null, having closed the connection so the server
+ * records the turn as stopped. A refusal before the stream opens — no model, no
+ * lesson — is a plain JSON failure; a server `error` frame rejects with its words.
+ */
+export async function runTurn(
+  config: ApiConfig,
+  sessionId: string,
+  onProgress: (event: TurnProgress) => void,
+  signal: AbortSignal,
+): Promise<TurnResult | null> {
+  guarded(config);
+  let response: Response;
+  try {
+    response = await fetch(`${config.base}/api/sessions/${sessionId}/turn`, {
+      method: "POST",
+      headers: {
+        accept: "text/event-stream",
+        authorization: `Bearer ${config.token}`,
+        "content-type": "application/json",
+      },
+      body: "{}",
+      signal,
+    });
+  } catch (error) {
+    if (signal.aborted) return null;
+    throw failureFromError(error, endpointOf(config));
+  }
+
+  if (!response.ok || response.body === null) {
+    const text = await response.text().catch(() => "");
+    if (signal.aborted) return null;
+    throw failureFromResponse(response.status, text);
+  }
+
+  // One object, not two lets: a closure writes these, and TS must not narrow
+  // a plain `let` to its empty initial value across the reading loop.
+  const outcome: { done: TurnResult | null; refusal: { error: string; code: string | null } | null } = {
+    done: null,
+    refusal: null,
+  };
+
+  const consume = (frame: string): void => {
+    const parsed = parseSseFrame(frame);
+    if (parsed === null) return;
+    const row = (parsed.data ?? {}) as Record<string, unknown>;
+    if (parsed.event === "delta" && typeof row.text === "string") onProgress({ kind: "delta", text: row.text });
+    if (parsed.event === "tool") {
+      onProgress({ kind: "tool", name: String(row.name ?? ""), ok: row.ok === true, code: typeof row.code === "string" ? row.code : null });
+    }
+    if (parsed.event === "done") {
+      outcome.done = {
+        text: String(row.text ?? ""),
+        calls: Array.isArray(row.calls) ? row.calls : [],
+        usage: row.usage ?? null,
+        stopped: row.stopped === "limit" || row.stopped === "stopped" ? row.stopped : "model_finished",
+        limit: typeof row.limit === "string" ? row.limit : null,
+      };
+    }
+    if (parsed.event === "error") {
+      outcome.refusal = { error: String(row.error ?? "учитель не ответил"), code: typeof row.code === "string" ? row.code : null };
+    }
+  };
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for (;;) {
+    let chunk: ReadableStreamReadResult<Uint8Array>;
+    try {
+      chunk = await reader.read();
+    } catch (error) {
+      if (signal.aborted) return null;
+      throw failureFromError(error, endpointOf(config));
+    }
+    if (chunk.done) break;
+    buffer += decoder.decode(chunk.value, { stream: true });
+    let cut = buffer.indexOf("\n\n");
+    while (cut >= 0) {
+      consume(buffer.slice(0, cut));
+      buffer = buffer.slice(cut + 2);
+      cut = buffer.indexOf("\n\n");
+    }
+  }
+  if (buffer.trim() !== "") consume(buffer);
+
+  if (signal.aborted) return null;
+  if (outcome.refusal !== null) throw new ApiError("http", outcome.refusal.error, outcome.refusal.code);
+  if (outcome.done === null) throw new ApiError("parse", `ход оборвался без итога: ${endpointOf(config)}`);
+  return outcome.done;
+}
