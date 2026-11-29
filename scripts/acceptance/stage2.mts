@@ -759,10 +759,30 @@ try {
           : "модель за урок не открыла письменную проверку — детали оценщика не возникало, сверять нечего",
       );
     }
-    // 1) Провод чист: сырые слова оценщика не проехали ни в одном событии.
+    // 1) Провод чист от ЭТАЛОНА (это обещано контрактом, а не «слов оценщика»:
+    // reason на проводе — сохранённые B1-фильтром слова оценщика, они честно
+    // делят начало с detail). Критерий тот же, что у продукта: общий ряд из
+    // 8+ слов эталона не имеет права встречаться ни в одном событии.
     const before = await api<{ events: { type: string; payload: unknown }[] }>(`/sessions/${gap.sessionId}/events?limit=500`);
-    if (JSON.stringify(before.events).includes(gap.detail ?? "")) {
-      throw new Error("сырая деталь оценщика найдена в событиях ученика — эталон утёк на провод");
+    const wireDb = dataPkg.openDb(dbFile);
+    let reference: string | null = null;
+    try {
+      reference = (wireDb.prepare('select reference from "check" where id = ?').get(gap.checkId) as
+        | { reference: string | null }
+        | undefined)?.reference ?? null;
+    } finally {
+      wireDb.close();
+    }
+    if (reference !== null && reference.trim() !== "") {
+      const normWire = (JSON.stringify(before.events) + " ").toLowerCase().replace(/[^a-zа-яё0-9]+/gi, " ");
+      const refWords = reference.toLowerCase().replace(/[^a-zа-яё0-9]+/gi, " ").split(/\s+/).filter((w) => w !== "");
+      const leak = refWords.slice(0, Math.max(0, refWords.length - 7)).find((_, i) =>
+        normWire.includes(" " + refWords.slice(i, i + 8).join(" ") + " "),
+      );
+      if (leak !== undefined) {
+        const i = refWords.indexOf(leak);
+        throw new Error(`ряд эталона из 8+ слов проехал на провод: «${refWords.slice(i, i + 8).join(" ")}…»`);
+      }
     }
     const textsBefore = before.events.filter((e) => e.type === "teacher_text").length;
     // 2) Честный путь: свободная просьба + новый ход — учитель должен назвать пробел своими словами.
