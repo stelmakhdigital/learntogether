@@ -188,6 +188,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
             usage: turn.usage,
             stopped: turn.stopped,
             limit: turn.limit,
+            noise: turn.noise,
           });
         } catch (error) {
           send("error", { error: `учитель не ответил: ${reason(error)}`, code: "teacher_failed" });

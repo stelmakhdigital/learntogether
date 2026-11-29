@@ -145,6 +145,9 @@ function feedChunk(chunk: Record<string, unknown>, held: StreamState): { delta: 
   for (const item of calls) {
     const call = (item ?? {}) as Record<string, unknown>;
     // A piece without index continues the call we were stitching, not a new one.
+    // shortcut: an endpoint that never sends index and interleaves two calls
+    // would stitch them into one; live vLLM sends index in every chunk — revisit
+    // when a different provider shows up.
     const index =
       typeof call.index === "number" ? call.index : held.lastIndex >= 0 ? held.lastIndex : held.calls.size;
     held.lastIndex = index;
@@ -167,7 +170,7 @@ function assembledReply(held: StreamState, asked: string): Reply {
   if (held.text === "" && toolCalls.length === 0) {
     throw new Error(`модель ${asked} не вернула ни текста, ни вызова (стрим пуст)`);
   }
-  return { text: held.text, toolCalls, usage: held.usage, stop: held.stop, model: held.model };
+  return { text: held.text, toolCalls, usage: held.usage, stop: held.stop, model: held.model, noise: held.noise };
 }
 
 function heldState(): StreamState {

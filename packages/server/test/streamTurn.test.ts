@@ -57,6 +57,7 @@ test("SSE: the turn speaks in deltas, names every tool, and ends with its cost",
   assert.equal(done.text, "Держи две части одной мысли");
   assert.deepEqual(done.usage, { input: 50, output: 12, cacheRead: 0 });
   assert.equal(done.stopped, "model_finished");
+  assert.equal((done as { noise?: number }).noise, 0, "чистый стрим не несёт шума");
 });
 
 test("SSE: a tool outcome is an event of its own — the refusal travels too", async () => {
