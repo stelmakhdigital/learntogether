@@ -1,4 +1,4 @@
-import { graderReason, isGraderEcho, parseJudgeVerdict, type Verdict } from "@lth/domain";
+import { graderReason, parseJudgeVerdict, type Verdict } from "@lth/domain";
 import type { Transport, Usage } from "@lth/models";
 
 export type Grade =
@@ -100,12 +100,11 @@ export async function gradeAnswer(
     const missing = Array.isArray((parsed as { missing?: unknown }).missing)
       ? (parsed as { missing: unknown[] }).missing.filter((item): item is string => typeof item === "string")
       : [];
-    const reason = verdict.status === "passed" ? "reference_covered" : graderReason(missing, input.reference);
+    const graded =
+      verdict.status === "passed" ? null : graderReason(missing, input.reference);
+    const reason = verdict.status === "passed" ? "reference_covered" : graded!.reason;
     const detail = verdict.status === "passed" || missing.length === 0 ? null : missing.join("; ");
-    const counts =
-      verdict.status === "passed" || missing.length === 0
-        ? null
-        : { items: missing.length, echoes: missing.filter((one) => isGraderEcho(one, input.reference)).length };
+    const counts = graded === null || missing.length === 0 ? null : { items: graded.items, echoes: graded.echoes };
     return { ok: true, verdict: { status: verdict.status, reason }, detail, counts, usage: reply.usage };
   }
 

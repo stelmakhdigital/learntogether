@@ -177,51 +177,65 @@ export const MODEL_FIELD_LIMITS = {
  * been. Long notes are cut at JUDGE_NOTE_LIMIT.
  */
 /**
- * The grader's verbal tics: a lead that introduces a quote is not new content.
- * Stripped before the echo test — «не названо, что <пункт эталона>» is the
- * reference item wearing a coat, and it reached both the learner (as
- * judge_note) and the teacher's transcript verbatim (Sentry verdict 0cb3dcf).
- * A whitelist, not «strip any first words»: on the golden set a general rule
- * (or any n-gram run threshold) also cuts honest physics retellings — a lever
- * item «Плечо — это кратчайшее расстояние…» shares nine reference words with
- * the reference and is exactly what a hint is made of. There is NO threshold
- * of run length that catches the coat and keeps that item: the shared run
- * (9) is longer than any synthetic echo's (7). So: whole-item echo, or a
- * whitelisted lead + whole-item echo. Measured on the golden set: live rows
- * survive exactly as before (71.6%), both synthetics are caught.
+ * Echo predicate (echo2, decided with Sentry over his live measures).
+ * An item is an echo when either:
+ *  — it wholly contains a reference POINT (any frame around it — a lead, a
+ *    tail, a colon, quotes — is costume, not content). Short points (under
+ *    four words: «dS=0», «КПД<1») are skipped: honest hints quote them whole;
+ *  — or it shares a run of ≥6 reference words AND that run is at least half
+ *    the item: two such leaks measured 9/11 and 7/14 words, the longest
+ *    honest shared term measured 4 — the gap between them is the threshold.
+ * Counts come from the same pass: echoes = items − kept, so an empty item
+ * (never kept, never a hint) cannot make the «N из M» line lie.
  */
-const GRADER_LEADS = [
-  "не названо что", "не указано что", "не сказано что", "не упомянуто что",
-  "не отражено что", "не описано что", "не приведено что", "не показано что",
-  "нет указания на то что", "нет указания что", "нет упоминания о том что",
-  "указание на то что", "указание на", "объяснение через", "отсутствие объяснения",
-  "отсутствие указания на то что", "отсутствие упоминания о",
-] as const;
+const NEAR_VERBATIM_RUN = 6;
+const MIN_CONTAINED_POINT = 4;
 
-function stripGraderLead(key: string): string {
-  for (const lead of GRADER_LEADS) {
-    if (key.startsWith(lead + " ")) return key.slice(lead.length + 1);
-  }
-  return key;
+function referencePoints(reference: string): string[] {
+  return reference
+    .split(/[;\n•]+/)
+    .map(wordsKey)
+    .filter((point) => point !== "");
 }
 
-/** True when the grader's item is the reference itself, with or without a lead. */
-export function isGraderEcho(item: string, reference: string): boolean {
-  const ref = wordsKey(reference);
+function sharedRun(item: readonly string[], ref: string): number {
+  let best = 0;
+  for (let i = 0; i + best < item.length; i += 1) {
+    // The window must stay inside the item: a short slice matched as a long k
+    // is how «на n» became a nine-word run.
+    for (let k = item.length - i; k > best; k -= 1) {
+      if (ref.includes(item.slice(i, i + k)!.join(" "))) {
+        best = k;
+        break;
+      }
+    }
+  }
+  return best;
+}
+
+function isEchoItem(item: string, points: readonly string[], ref: string): boolean {
   const key = wordsKey(item);
   if (key === "" || ref === "") return false;
-  if (ref.includes(key) || key.includes(ref)) return true;
-  const stripped = stripGraderLead(key);
-  return stripped !== key && ref.includes(stripped);
+  if (points.some((point) => point.split(" ").length >= MIN_CONTAINED_POINT && key.includes(point))) return true;
+  const words = key.split(" ").filter((one) => one !== "");
+  const run = sharedRun(words, ref);
+  // A whole item that is reference text (≥5 words) is a quote, not a term —
+  // the honest shared terms measured at most four words.
+  if (run === words.length && run >= 5) return true;
+  return run >= NEAR_VERBATIM_RUN && run * 2 >= words.length;
 }
 
-export function graderReason(missing: readonly string[], reference: string): string {
-  const kept = missing
-    .map((item) => item.trim())
-    .filter((item) => wordsKey(item) !== "" && !isGraderEcho(item, reference));
-  if (kept.length === 0) return "reference_item";
-  const joined = kept.join("; ");
-  return joined.length <= JUDGE_NOTE_LIMIT ? joined : `${joined.slice(0, JUDGE_NOTE_LIMIT - 1)}…`;
+export type GraderReason = { reason: string; items: number; echoes: number };
+
+export function graderReason(missing: readonly string[], reference: string): GraderReason {
+  const points = referencePoints(reference);
+  const ref = wordsKey(reference);
+  const kept = missing.filter((item) => wordsKey(item) !== "" && !isEchoItem(item, points, ref));
+  const counts = { items: missing.length, echoes: missing.length - kept.length };
+  if (kept.length === 0) return { reason: "reference_item", ...counts };
+  const joined = kept.map((item) => item.trim()).join("; ");
+  const trimmed = joined.length <= JUDGE_NOTE_LIMIT ? joined : `${joined.slice(0, JUDGE_NOTE_LIMIT - 1)}…`;
+  return { reason: trimmed, ...counts };
 }
 
 export function verdictWire(verdict: Verdict): VerdictWire {
