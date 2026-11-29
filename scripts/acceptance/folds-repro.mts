@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { chromium } from "playwright";
 import { fileURLToPath } from "node:url";
-import { migrate, openDb } from "./packages/data/src/index.ts";
+import { migrate, openDb } from "../../packages/data/src/index.ts";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const SPEECH =

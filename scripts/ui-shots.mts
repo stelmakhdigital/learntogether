@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { optionOrder } from "../packages/domain/src/index.ts";
-import { addPlanNode, appendEvent, createSession, migrate, openCheck, openDb, openStep, recordAnswer } from "../packages/data/src/index.ts";
+import { acceptStep, addPlanNode, appendEvent, createSession, migrate, openCheck, openDb, openStep, recordAnswer, recordClaim } from "../packages/data/src/index.ts";
 import { buildApp } from "../packages/server/src/app.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -147,6 +147,90 @@ for (let i = 1; i <= 520; i += 1) {
   appendEvent(db, i % 2 === 0
     ? { sessionId: long.id, type: "teacher_text", actor: "teacher", payload: { text: `Ход учителя номер ${i}: держи мысль про ${i} и попробуй связать её с предыдущей.` } }
     : { sessionId: long.id, type: "say", actor: "learner", payload: { text: `моя реплика ${i}` } });
+}
+
+const HELD = [
+  "энтропия — логарифм числа микросостояний",
+  "в замкнутой системе энтропия не убывает",
+  "обратимо — dS=0, необратимо — dS>0",
+  "температура — средняя кинетическая энергия",
+  "порядок локален, суммарно платим энтропией",
+  "теплота сама не течёт от холодного к горячему",
+  "число способов растёт быстрее числа частиц",
+  "логарифм превращает перемножение состояний в сложение",
+  "макросостояние — это сколько микросостояний его дают",
+  "равновероятны микросостояния, а не макросостояния",
+  "максимум энтропии — равновесие",
+  "тепловая смерть — предел, а не событие календаря",
+  "информация Шеннона совпадает по форме с энтропией",
+  "для малых систем флуктуации не запрещены, а редки",
+];
+// Проза и рейл (design/wave2-rail): живой markdown учителя, план из 12 узлов,
+// 14 удержанных — всё через те же репозитории, что читает экран (state.rail).
+const prose = createSession(db, { title: "Энтропия: лекция" });
+appendEvent(db, { sessionId: prose.id, type: "teacher_text", actor: "teacher", payload: { text: [
+  "## Второе начало одним взглядом",
+  "",
+  "Ты держишь **две** вещи: число способов и стрелу времени. Соберём их вместе.",
+  "",
+  "- энтропия — это $S = k \\ln W$, логарифм числа микросостояний;",
+  "- рост энтропии — не запрет порядка, а **перевес** вероятностей;",
+  "- локальный порядок оплачивается ростом где-то ещё.",
+  "",
+  "| величина | смысл | единица СИ | как держится | откуда пришла | куда пойдёт |",
+  "|---|---|---|---|---|---|",
+  "| S | энтропия, логарифм числа микросостояний | Дж/К | держу твёрдо | статфизика, счётчик состояний | учебник и задача |",
+  "| T | температура, средняя кинетическая энергия | К | держу твёрдо | кинетическая теория газа | лабораторная работа |",
+  "| W | число микросостояний макросостояния | безразмерно | держу твёрдо | комбинаторика | карточка проверки |",
+  "| Q | теплота как способ передачи энергии | Дж | держу с подсказки | теплообмен, остывающий чай | расчёт смеси |",
+  "| ΔS | изменение энтропии процесса | Дж/К | держу твёрдо | второе начало, доска | необратимые процессы |",
+  "| k | постоянная Больцмана, масштаб К в Дж | Дж/К | пока не держу | справочная таблица | пересчёт энергии |",
+  "",
+  "Скорость изменения энтропии пишем как $\\frac{dS}{dt} \\geq 0$; если формально,",
+  "$$\\int_0^{\\infty} \\frac{dS}{dt}\\,dt \\geq 0$$",
+  "",
+  "> Запомни одну строку: энтропия — про число способов, а не про беспорядок в бытовом смысле.",
+  "",
+  "Плохо набранная формула выглядит так: $\\warpcore{S}$ — я её отдаю как есть.",
+  "",
+  "`entropy(state) = k * log(W(state))`",
+].join("\n") } });
+const proseNodes: string[] = [];
+for (const [title, why] of [
+  ["число способов", "без счётчика состояний всё остальное — слова"],
+  ["равновероятность", "на чём стоит подсчёт"],
+  ["энтропия как логарифм", "чтобы складывать, а не перемножать"],
+  ["стрела времени", "зачем вообще второе начало"],
+  ["неубывание в замкнутой", "формулировка, которую держишь сам"],
+  ["обратимый предел", "где стрела стоит"],
+  ["необратимость", "почему чай остывает"],
+  ["локальные убыли", "порядок возможен, кто платит"],
+  ["тепловая смерть", "далёкий предел стрелы"],
+  ["энтропия и информация", "где формула встречается снова"],
+  ["границы применимости", "где закон молчит"],
+  ["мост к термодинамике", "связка с привычными величинами"],
+] as const) {
+  proseNodes.push(addPlanNode(db, { sessionId: prose.id, title, why, readyWhen: "назовёт своими словами" }).id);
+}
+// Шаг открыт на третьем узле — он «сейчас». Каждое удержанное рождается из
+// принятого шага — правило графа, поэтому держим 14 принятых шагов.
+openStep(db, { sessionId: prose.id, planNodeId: proseNodes[2]! });
+db.prepare("update plan_node set accepted_at = ? where session_id = ? and position <= 2").run(new Date().toISOString(), prose.id);
+let rootClaimId = "";
+const holderNodes = [0, 1, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+for (let n = 0; n < 14; n += 1) {
+  const holder = openStep(db, { sessionId: prose.id, planNodeId: proseNodes[holderNodes[n % holderNodes.length]!]! });
+  const passed = openCheck(db, { sessionId: prose.id, stepId: holder.id, kind: "explain", stem: `Повтори узел ${n + 1} одним словом`, reference: `ЭТАЛОН-НЕ-НАРУЖУ ${n}` });
+  closeRow(passed.check.id);
+  db.prepare("insert into verdict (id, check_id, status, reason, detail, created_at) values (?, ?, 'passed', 'reference_covered', null, ?)").run(`vrd_shot_${passed.check.id.slice(4)}`, passed.check.id, new Date().toISOString());
+  acceptStep(db, { sessionId: prose.id, stepId: holder.id });
+  const claim = recordClaim(db, {
+    sessionId: prose.id,
+    originStepId: holder.id,
+    text: HELD[n]!,
+    ...(n === 0 ? { isRoot: true } : { dependsOn: [rootClaimId] }),
+  });
+  if (n === 0) rootClaimId = claim.id;
 }
 
 await page.reload();
@@ -341,6 +425,72 @@ if (shown !== 100) throw new Error(`окно ленты сломалось: ${sh
 await shot("03-feed-520.png");
 await more.click();
 console.log(`после нажатия: ${await page.getByRole("listitem").count()}`);
+
+// ---- Проза и рейл (design/wave2-rail): разметка живёт элементами. ----
+await page.getByRole("button", { name: "К списку уроков" }).click();
+await page.getByRole("button", { name: "Энтропия: лекция" }).click();
+// Речь длиннее порога — она свёрнута; предпросмотр не должен таить синтаксис.
+const proseSummary = page.locator("details.speech > summary");
+await proseSummary.waitFor();
+const previewLine = (await proseSummary.textContent()) ?? "";
+if (previewLine.includes("**") || previewLine.includes("$")) throw new Error(`в предпросмотре синтаксис: ${previewLine.slice(0, 80)}`);
+await proseSummary.click();
+await page.getByRole("heading", { name: "Второе начало одним взглядом" }).waitFor();
+if ((await page.locator("table").count()) !== 1) throw new Error("таблица не собралась элементами");
+const tableHolds = await page.evaluate(() => {
+  const box = document.querySelector(".table-scroll");
+  const speech = document.querySelector(".speech");
+  if (box === null || speech === null) return false;
+  return box.scrollWidth > box.clientWidth && box.getBoundingClientRect().width <= speech.getBoundingClientRect().width + 1;
+});
+if (!tableHolds) throw new Error("шестиколонная таблица не скроллится внутри блока (или рвёт 70ch)");
+if ((await page.locator(".frac").count()) < 2) throw new Error("дроби не собраны в атомы");
+if ((await page.getByText("набрал как есть", { exact: false }).count()) === 0) throw new Error("отказ набора формулы не подписан");
+if ((await page.getByText("warpcore", { exact: false }).count()) === 0) throw new Error("исходник отказной формулы не показан");
+const proseAudit = await page.evaluate(async () =>
+  await (window as unknown as { axe: { run(el: Element, opts: object): Promise<{ violations: { id: string; nodes: unknown[] }[] }> } })
+    .axe.run(document, { resultTypes: ["violations"] }),
+);
+if (proseAudit.violations.length > 0) {
+  console.log(JSON.stringify(proseAudit.violations.map((v) => ({ id: v.id, nodes: v.nodes.map((n) => { const node = n as unknown as { target: string[] }; return node.target; }) })), null, 2));
+  throw new Error("axe нашёл замечания на prose-состоянии");
+}
+await shot("15-prose-light.png");
+await page.locator("aside.side").screenshot({ path: join(out, "16-rail-plan.png") });
+await page.emulateMedia({ colorScheme: "dark" });
+await shot("17-prose-dark.png");
+await page.emulateMedia({ colorScheme: "light" });
+const railNodes = page.locator(".rail-node");
+if ((await railNodes.count()) !== 12) throw new Error(`в рейле ${(await railNodes.count())} узлов, ждали 12`);
+if ((await page.locator(".rail-node.now").count()) !== 1) throw new Error("текущий узел не один");
+if ((await page.locator(".rail-node.now .rail-why").count()) !== 1) throw new Error("у текущего узла нет строки «зачем»");
+if ((await page.locator(".rail-held li").count()) !== 14) throw new Error("удержанное не доехало в рейл");
+if ((await page.content()).includes("ЭТАЛОН-НЕ-НАРУЖУ")) throw new Error("эталон протёк в prose-экран");
+ok("проза: таблица скроллится в блоке, дробь — атом, отказ формулы виден; рейл: 12 узлов, why, 14 удержанных; axe 0");
+
+// 375px: рейл — свёрнутая строка над лентой, разворачивается на всю ширину.
+await page.setViewportSize({ width: 375, height: 780 });
+await page.reload();
+await page.getByRole("button", { name: "Энтропия: лекция" }).click();
+await page.locator("details.speech > summary").click();
+await page.getByRole("heading", { name: "Второе начало одним взглядом" }).waitFor();
+const railOpen = await page.evaluate(() => (document.querySelector(".rail") as HTMLDetailsElement | null)?.open ?? null);
+if (railOpen !== false) throw new Error("на 375 рейл раскрыт по умолчанию");
+const summaryText = await page.locator(".rail-summary").textContent();
+if (!summaryText?.includes("план: 12 узлов · удержано: 14")) throw new Error(`строка рейла не та: ${summaryText}`);
+await page.locator(".rail-summary").click();
+await page.locator(".rail-held li").first().waitFor();
+await shot("18-rail-375-open.png");
+const narrowHolds = await page.evaluate(() => {
+  const box = document.querySelector(".table-scroll");
+  return box !== null && box.scrollWidth > box.clientWidth;
+});
+if (!narrowHolds) throw new Error("на 375 таблица не скроллится внутри блока");
+await page.setViewportSize({ width: 1280, height: 900 });
+await page.reload();
+await page.getByRole("button", { name: "Энтропия: лекция" }).click();
+await page.locator("details.speech > summary").waitFor();
+ok("375: рейл свёрнут в строку, разворот на всю ширину, таблица скроллится");
 
 // The server dies: the refusal appears at the button the learner pressed,
 // and the feed that was already on screen does not vanish.

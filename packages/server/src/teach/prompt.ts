@@ -1,5 +1,24 @@
-import {capabilities, claimsOf, currentGoal, currentPhase, currentStep, type Db, type EventRow, getSession, heldClaims, lastEventSeq, listEvents, observations, openCheckOf, planNodes, steps, verdictDetail, viewOf} from "@lth/data";
-import { TURN_LIMITS, type Phase } from "@lth/domain";
+import {
+  capabilities,
+  claimsOf,
+  currentGoal,
+  currentPhase,
+  currentStep,
+  type Db,
+  type EventRow,
+  getCheck,
+  getSession,
+  heldClaims,
+  lastEventSeq,
+  listEvents,
+  observations,
+  openCheckOf,
+  planNodes,
+  steps,
+  verdictDetail,
+  viewOf,
+} from "@lth/data";
+import { TURN_LIMITS, type Phase, wordsKey } from "@lth/domain";
 import type { Message } from "@lth/models";
 import { toolJournal } from "./tools.ts";
 
@@ -30,6 +49,23 @@ const VOICE = [
   "Ученика не торопи и не перехваливай. Одно сообщение — один шаг вперёд.",
 ].join("\n");
 
+/**
+ * The verdict line for the teacher. `judge_note` keeps the grader's words;
+ * `reference_item` hands a count only (A′): its detail is reference echo, and
+ * a teacher who repeats it would walk the key onto the learner's screen.
+ */
+function spokenVerdict(db: Db, row: EventRow): Message | null {
+  const data = payload(row);
+  const checkId = String(data.check_id);
+  if (data.reason_code !== "reference_item") return spoken(row, verdictDetail(db, checkId));
+  const detail = verdictDetail(db, checkId) ?? "";
+  const reference = getCheck(db, checkId)?.reference ?? "";
+  const key = wordsKey(reference);
+  const items = detail.split("; ").filter((one) => one.trim() !== "");
+  const n = items.filter((one) => key.includes(wordsKey(one)) || wordsKey(one).includes(key)).length;
+  return spoken(row, null, { n: Math.max(n, 1), m: Math.max(items.length, 1) });
+}
+
 function payload(row: EventRow): Record<string, unknown> {
   return typeof row.payload === "object" && row.payload !== null ? (row.payload as Record<string, unknown>) : {};
 }
@@ -48,7 +84,7 @@ function capLine(text: string): string {
   return `${text.slice(0, TRANSCRIPT_LINE_CAP)}\n[реплика длиннее — остальное отсечено для бюджета хода]`;
 }
 
-function spoken(row: EventRow, detail: string | null = null): Message | null {
+function spoken(row: EventRow, detail: string | null = null, echo: { n: number; m: number } | null = null): Message | null {
   if (row.type === "teacher_text") return { role: "assistant", content: capLine(String(payload(row).text ?? "")) };
   if (row.type === "answer") {
     const data = payload(row);
@@ -74,7 +110,11 @@ function spoken(row: EventRow, detail: string | null = null): Message | null {
     // payload — they may quote the reference, and events reach the learner's
     // screen. The teacher owns the reference, so the detail is safe here and
     // only here: it is what «не хватает пункта эталона» actually was.
-    const note = detail ?? ((data.reason_data as { text?: string } | undefined)?.text ?? "");
+    const note = echo !== null
+      ? // A′ (Sentry): an echo verdict hands the teacher a count, not words —
+        // there is nothing to read aloud that is not already the reference.
+        `недостаёт ${echo.n} из ${echo.m} пунктов эталона — назови их своими словами`
+      : detail ?? ((data.reason_data as { text?: string } | undefined)?.text ?? "");
     return {
       role: "user",
       content: `Сервер: проверка ${String(data.check_id)} → ${String(data.status)}, ${code}${note ? `: ${note}` : ""}`,
@@ -110,6 +150,15 @@ export type LessonState = {
   plan: { value: number; source: string };
   held: { value: number; source: string };
   expectation: { code: "open_check" | "open_step" | "phase"; phase: Phase; source: string };
+  /**
+   * The right column, from the same base reads as the prose: every row on it
+   * has its source event, the screen invents nothing. Plan nodes come whole —
+   * the rail trims (10 + «… ещё N»), the server does not.
+   */
+  rail: {
+    plan: { id: string; title: string; why: string; status: "done" | "now" | "queue" }[];
+    held: string[];
+  };
 };
 
 export function lessonFactsAndState(db: Db, sessionId: string): { lines: string[]; state: LessonState } {
@@ -173,12 +222,23 @@ export function lessonFactsAndState(db: Db, sessionId: string): { lines: string[
       : open.length > 0
         ? { code: "open_step", phase, source: stepsLine }
         : { code: "phase", phase, source: phaseLine };
+  const currentStepRow = currentStep(db, sessionId);
+  const rail = {
+    plan: nodes.map((node) => ({
+      id: node.id,
+      title: node.title,
+      why: node.why,
+      status: node.accepted_at !== null ? ("done" as const) : currentStepRow?.plan_node_id === node.id ? ("now" as const) : ("queue" as const),
+    })),
+    held: heldClaims(db, sessionId).map((claim) => claim.text),
+  };
   return {
     lines,
     state: {
       plan: { value: nodes.length, source: planLine },
       held: { value: heldNow, source: heldLine },
       expectation,
+      rail,
     },
   };
 }
@@ -202,10 +262,7 @@ export function teacherPrompt(db: Db, sessionId: string, options: { cap?: number
 
   const system = { role: "system" as const, content: [VOICE, "", "Ход урока:", ...lessonFacts(db, sessionId)].join("\n") };
   const spokenRows = rows
-    .map((row) => ({
-      seq: row.seq,
-      message: spoken(row, row.type === "verdict" ? verdictDetail(db, String(payload(row).check_id)) : null),
-    }))
+    .map((row) => ({ seq: row.seq, message: row.type === "verdict" ? spokenVerdict(db, row) : spoken(row) }))
     .filter((row) => row.message !== null);
 
   // The per-turn budget applies to what is actually sent. If the tail does not

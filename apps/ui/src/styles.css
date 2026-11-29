@@ -332,6 +332,263 @@ button.ghost:hover {
   cursor: pointer;
 }
 
+/* ——— Teacher's speech as real elements (design/wave2-rail) ——— */
+.prose h2 {
+  font-family: var(--font-text);
+  font-size: 18px;
+  font-weight: 700;
+  margin: 18px 0 6px;
+}
+
+.prose h2:first-child {
+  margin-top: 0;
+}
+
+.prose p {
+  margin: 0 0 8px;
+}
+
+.prose ul,
+.prose ol {
+  margin: 0 0 8px;
+  padding-left: 22px;
+}
+
+.prose li {
+  margin: 2px 0;
+}
+
+.prose blockquote {
+  margin: 0 0 8px;
+  padding-left: 10px;
+  border-left: 2px solid var(--line);
+  color: var(--muted);
+}
+
+/* Wide things scroll inside their own block; the 70ch column never breaks. */
+.table-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.prose table {
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  border-collapse: collapse;
+}
+
+.prose th {
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 600;
+  text-align: left;
+}
+
+.prose th,
+.prose td {
+  padding: 3px 10px 3px 0;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.prose code {
+  font-family: var(--font-ui);
+  font-size: 14px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  padding: 0 4px;
+}
+
+.prose pre {
+  overflow-x: auto;
+  max-width: 100%;
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+.prose pre code {
+  border: 0;
+  padding: 0;
+  background: none;
+  white-space: pre;
+}
+
+/* Math without an engine: serif italic variables, sub/sup that do not push
+   the baseline, a fraction that breaks the line only around itself. */
+.math-inline {
+  font-family: var(--font-text);
+  font-style: italic;
+}
+
+.math-inline sub,
+.math-inline sup {
+  font-size: 0.72em;
+  line-height: 0;
+}
+
+.frac {
+  display: inline-flex;
+  flex-direction: column;
+  font-size: 0.86em;
+  text-align: center;
+  vertical-align: middle;
+  line-height: 1.15;
+}
+
+.frac-num {
+  border-bottom: 1px solid currentColor;
+  padding: 0 2px;
+}
+
+.frac-den {
+  padding: 0 2px;
+}
+
+.math-block {
+  font-family: var(--font-text);
+  font-style: italic;
+  font-size: 17px;
+  text-align: center;
+  overflow-x: auto;
+  max-width: 100%;
+  margin: 6px 0 8px;
+}
+
+.math-block sub,
+.math-block sup {
+  font-size: 0.72em;
+  line-height: 0;
+}
+
+/* A formula that did not compose is not a square and not silence: the
+   author's source, grotesque, with the screen's own words about it. */
+.math-fail code {
+  font-style: normal;
+}
+
+.math-fail-note {
+  font-style: normal;
+  font-family: var(--font-ui);
+  font-size: 12px;
+}
+
+/* ——— Rail: the plan and what is held (design/wave2-rail) ——— */
+.rail {
+  font-size: 13px;
+}
+
+.rail-summary {
+  display: none;
+  cursor: pointer;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  padding: 6px 0;
+}
+
+.rail h2 {
+  font-family: var(--font-ui);
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  margin: 12px 0 4px;
+}
+
+.rail h2:first-child {
+  margin-top: 0;
+}
+
+.rail-plan,
+.rail-held {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.rail-node {
+  display: flex;
+  gap: 6px;
+  padding: 3px 0;
+  align-items: baseline;
+}
+
+.rail-node .rail-marker {
+  width: 12px;
+  flex: none;
+  text-align: center;
+}
+
+.rail-node.done .rail-marker {
+  color: var(--muted);
+}
+
+.rail-node.now {
+  color: var(--accent);
+}
+
+.rail-node.now .rail-marker {
+  color: var(--accent);
+}
+
+.rail-node.queue,
+.rail-node.queue .rail-marker {
+  color: var(--muted);
+}
+
+.rail-why {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.rail-more {
+  color: var(--muted);
+  padding: 3px 0;
+}
+
+.rail-held li {
+  padding: 2px 0;
+}
+
+.rail-held-empty {
+  color: var(--muted);
+  font-style: italic;
+  margin: 0;
+}
+
+.vh {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Narrow: the rail is one summary line above the feed, expanded full-width. */
+@media (max-width: 620px) {
+  .rail-summary {
+    display: block;
+  }
+
+  .rail-body {
+    display: none;
+  }
+
+  .rail[open] .rail-body {
+    display: block;
+    width: 100%;
+  }
+}
+
 .free,
 .answer {
   max-width: var(--measure);

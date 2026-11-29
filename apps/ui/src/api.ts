@@ -19,6 +19,10 @@ export type Journal = {
     plan: { value: number; source: string };
     held: { value: number; source: string };
     expectation: { code: "open_check" | "open_step" | "phase"; phase: string; source: string };
+    rail: {
+      plan: { id: string; title: string; why: string; status: "done" | "now" | "queue" }[];
+      held: string[];
+    };
   };
   calls: unknown[];
   calls_total: number;
