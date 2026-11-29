@@ -36,6 +36,15 @@ export function payloadText(event: Pick<LessonEvent, "payload">): string {
 }
 
 /**
+ * The teacher writes in markdown; the feed is plain text, so the markup stars
+ * are noise — and a preview cut mid-phrase leaves them unclosed. Only the
+ * paired mark goes; a lone star stays, it may be the teacher's own.
+ */
+export function stripEmphasis(text: string): string {
+  return text.replaceAll("**", "");
+}
+
+/**
  * The check the learner has not been given a verdict for. It is read from the
  * transcript rather than guessed: an answered-but-ungraded check stays open.
  */

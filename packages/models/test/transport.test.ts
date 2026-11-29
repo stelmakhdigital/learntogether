@@ -354,6 +354,7 @@ test("unreadable noise between good chunks does not kill the answer, it is count
     async (url) => {
       const reply = await openAiCompatible(config(url)).chatStream!({ messages: [] }, () => undefined);
       assert.equal(reply.text, "чистый текст");
+      assert.equal(reply.noise, 1, "битая строка посчитана и ушла наружу, а не проглочена");
     },
   );
 });

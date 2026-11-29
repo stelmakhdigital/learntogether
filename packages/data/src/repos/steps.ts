@@ -18,7 +18,7 @@ export type Step = {
 export const STEP_HINT: Record<string, string> = {
   already_accepted: "этот шаг уже принят",
   step_without_check: "у шага ещё не было проверки: check_ask",
-  check_unanswered: "ученик ещё не ответил на проверку этого шага",
+  check_unanswered: "на шаге нет пройденной проверки: ученик не ответил или вердикт ещё не записан",
   check_not_passed: "вердикт not_yet: объясните иначе и откройте новую проверку",
 };
 

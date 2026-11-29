@@ -9,6 +9,7 @@ import {
   openCheckId,
   payloadText,
   showCounter,
+  stripEmphasis,
   visibleEvents,
   windowOf,
 } from "../src/feed.ts";
@@ -69,4 +70,9 @@ test("payload text survives nonsense instead of throwing", () => {
   assert.equal(payloadText({ payload: { text: "сказано" } }), "сказано");
   assert.equal(payloadText({ payload: null }), "");
   assert.equal(payloadText({ payload: { text: 7 } }), "");
+});
+
+test("teacher markdown stars are stripped for the plain feed, a lone star survives", () => {
+  assert.equal(stripEmphasis("главное — **практика**, а не звёздочка *"), "главное — практика, а не звёздочка *");
+  assert.equal(stripEmphasis("без разметки"), "без разметки");
 });

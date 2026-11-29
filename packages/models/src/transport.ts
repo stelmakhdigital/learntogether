@@ -21,6 +21,8 @@ export type Reply = {
   stop: string | null;
   /** What the endpoint answered for the model; may differ from what we asked for. */
   model: string | null;
+  /** Lines the stream sent that no one could read; absent on the non-stream path. */
+  noise?: number;
 };
 
 export type ChatRequest = {

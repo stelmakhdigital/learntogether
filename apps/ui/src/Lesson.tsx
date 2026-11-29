@@ -18,6 +18,7 @@ import {
   payloadOf,
   payloadText,
   showCounter,
+  stripEmphasis,
   visibleEvents,
 } from "./feed.ts";
 import { buildChecks, type CheckCard } from "./card.ts";
@@ -352,7 +353,7 @@ function FeedItem({ event, language, t }: { event: LessonEvent; language: Langua
   const stamp = stampOf(event, language);
 
   if (event.type === "teacher_text") {
-    const text = payloadText(event);
+    const text = stripEmphasis(payloadText(event));
     return (
       <li className="entry teacher">
         <figure>

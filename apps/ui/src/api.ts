@@ -203,6 +203,8 @@ export type TurnResult = {
   usage: unknown;
   stopped: "model_finished" | "limit" | "stopped";
   limit: string | null;
+  /** Unreadable stream lines the turn stepped over. */
+  noise: number;
 };
 
 export type TurnProgress = { kind: "delta"; text: string } | { kind: "tool"; name: string; ok: boolean; code: string | null };
@@ -282,6 +284,7 @@ export async function runTurn(
         usage: row.usage ?? null,
         stopped: row.stopped === "limit" || row.stopped === "stopped" ? row.stopped : "model_finished",
         limit: typeof row.limit === "string" ? row.limit : null,
+        noise: typeof row.noise === "number" ? row.noise : 0,
       };
     }
     if (parsed.event === "error") {

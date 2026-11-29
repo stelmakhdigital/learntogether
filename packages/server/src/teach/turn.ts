@@ -12,6 +12,8 @@ export type TurnOutcome = {
   /** "stopped": the turn was cut short (a stop pressed); the events say what was recorded. */
   stopped: "model_finished" | "limit" | "stopped";
   limit: "tool_calls" | "context" | null;
+  /** Unreadable stream lines the turn stepped over — visible, never swallowed. */
+  noise: number;
 };
 
 /** What a watching client sees while the turn runs: text as it grows, tools as they land. */
@@ -57,6 +59,7 @@ export async function runTurn(
   const aborted = (): boolean => signal?.aborted === true;
   let usage: Usage | null = null;
   let text = "";
+  let noise = 0;
 
   const stoppedOutcome = (partial: string): TurnOutcome => {
     // Only deltas that were not recorded yet arrive as `partial`; a completed
@@ -79,7 +82,7 @@ export async function runTurn(
       payload: { reason: "stopped", text_len: recorded.length },
       ...(clock ? { now: clock } : {}),
     });
-    return { text: recorded === "" ? text : partial, calls, usage, stopped: "stopped", limit: null };
+    return { text: recorded, calls, usage, stopped: "stopped", limit: null, noise };
   };
 
   for (;;) {
@@ -101,6 +104,7 @@ export async function runTurn(
       throw error;
     }
     usage = addUsage(usage, reply.usage);
+    noise += reply.noise ?? 0;
 
     if (reply.text !== "") {
       text = reply.text;
@@ -116,7 +120,7 @@ export async function runTurn(
     }
 
     if (reply.toolCalls.length === 0) {
-      return { text, calls, usage, stopped: "model_finished", limit: null };
+      return { text, calls, usage, stopped: "model_finished", limit: null, noise };
     }
 
     messages.push({ role: "assistant", content: reply.text, toolCalls: reply.toolCalls });
@@ -142,7 +146,7 @@ export async function runTurn(
           payload: { limit, tool_calls: calls.length, context_tokens: inputTokens },
           ...(clock ? { now: clock } : {}),
         });
-        return { text, calls, usage, stopped: "limit", limit };
+        return { text, calls, usage, stopped: "limit", limit, noise };
       }
 
       const call = reply.toolCalls[index]!;
