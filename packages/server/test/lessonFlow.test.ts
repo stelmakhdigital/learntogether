@@ -528,6 +528,13 @@ test("a wrong option: the wire carries the code and the shown position, not a se
   assert.match(journal.state.plan.source, /План: 3 узел\(ов\)\./);
   assert.equal(journal.state.expectation.code, "open_check");
   assert.equal(journal.state.expectation.phase, "teaching");
+  // Рейл берёт те же узлы, что и facts-блок: заголовок, «зачем», состояние.
+  assert.deepEqual(
+    journal.state.rail.plan.map((node: { title: string; status: string }) => [node.title, node.status]),
+    [["корень", "now"], ["неубывание", "queue"], ["границы", "queue"]],
+    "шаг открыт на первом узле — он «сейчас», остальные в очереди; принятого ещё нет",
+  );
+  assert.ok(journal.state.rail.plan.every((node: { why: string }) => node.why.length > 0), "why узла доезжает");
 
   const checkId = (db.prepare(`select id from "check"`).get() as { id: string }).id;
   const wrongChoice = (optionOrder(checkId, 2).indexOf(0) + 1) % 2;

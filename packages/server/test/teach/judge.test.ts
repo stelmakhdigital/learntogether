@@ -143,9 +143,16 @@ test("B1: a judge that quotes the reference verbatim does not put the key on the
   assert.ok(!ev.body.includes(REFERENCE), "эталон в событии verdict на /events");
   const checkId = sessionId && (db.prepare(`select id from "check" where session_id = ?`).get(sessionId) as { id: string }).id;
   assert.equal(verdictDetail(db, checkId), `${REFERENCE}.`, "деталь оценщика лежит в базе сервера");
+  // A′: эхо-вердикт не отдаёт учителю слов — только счёт. Цитировать нечего.
   const prompt = teacherPrompt(db, sessionId);
-  const teacherSaw = prompt.messages.some((m) => m.content.includes(`${REFERENCE}.`));
-  assert.ok(teacherSaw, "линия учителя построена из детали: учитель знает, чего не хватило");
+  assert.ok(
+    prompt.messages.some((m) => m.content.includes("reference_item: недостаёт 1 из 1 пунктов эталона")),
+    "учитель получил счёт недостающих пунктов",
+  );
+  assert.ok(
+    !prompt.messages.some((m) => m.content.includes(REFERENCE)),
+    "эталон встает в транскрипт учителя через эхо-деталь",
+  );
   await app.close();
 });
 
