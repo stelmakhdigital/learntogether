@@ -19,11 +19,13 @@ import {
   payloadOf,
   payloadText,
   showCounter,
-  stripEmphasis,
   visibleEvents,
 } from "./feed.ts";
 import { buildChecks, type CheckCard } from "./card.ts";
 import { CheckCardView } from "./Check.tsx";
+import { Prose } from "./Prose.tsx";
+import { previewText } from "./markdown.ts";
+import { Rail } from "./Rail.tsx";
 import type { Key, Language } from "./i18n.ts";
 import { when } from "./time.ts";
 import { begin, failed, kindOf, loaded, type Load } from "./state.ts";
@@ -227,9 +229,11 @@ export function LessonScreen({
           />
         </section>
 
-        <aside className="side" aria-label={t("lesson.side")}>
-          <p className="muted">{t("lesson.side.soon")}</p>
-        </aside>
+        {journal.status === "ready" && (
+          <aside className="side" aria-label={t("lesson.side")}>
+            <Rail rail={journal.items[0]!.state.rail} t={t} />
+          </aside>
+        )}
       </div>
     </div>
   );
@@ -408,18 +412,21 @@ function FeedItem({ event, language, t }: { event: LessonEvent; language: Langua
   const stamp = stampOf(event, language);
 
   if (event.type === "teacher_text") {
-    const text = stripEmphasis(payloadText(event));
+    const text = payloadText(event);
     return (
       <li className="entry teacher">
         <figure>
           <figcaption className="who">{t("feed.teacher")}</figcaption>
           {foldsSpeech(text.length) ? (
+            // The preview is words only: markdown syntax never shows folded.
             <details className="speech">
-              <summary>{text.slice(0, 160)}…</summary>
-              <p>{text}</p>
+              <summary>{previewText(text).slice(0, 160)}…</summary>
+              <Prose text={text} t={t} />
             </details>
           ) : (
-            <blockquote className="speech">{text}</blockquote>
+            <div className="speech">
+              <Prose text={text} t={t} />
+            </div>
           )}
         </figure>
         {stamp}
