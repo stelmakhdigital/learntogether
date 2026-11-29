@@ -3,7 +3,7 @@
 // app.ts keeps the assembly (what is built, what is served) and the UI.
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { FastifyInstance } from "fastify";
-import { createSession, getSession, listEvents, listSessions, searchClaims, type Db } from "@lth/data";
+import { createSession, getSession, listEvents, listSessions, moveSubtree, searchClaims, windowOf, type Db } from "@lth/data";
 import { MODEL_FIELD_LIMITS } from "@lth/domain";
 import type { Transport } from "@lth/models";
 import type { ModelInfo } from "../app.ts";
@@ -75,6 +75,33 @@ export function registerApiRoutes(app: FastifyInstance, deps: ApiDeps): void {
       });
 
       api.get("/sessions", async () => ({ sessions: listSessions(deps.db) }));
+
+      // Map window (Stage 3, piece 3a): a viewport read over claim_pos(x,y).
+      // Deterministic order — the same box answers the same list every time.
+      api.get("/graph/window", async (req, reply) => {
+        const q = (req.query ?? {}) as Record<string, unknown>;
+        const nums = ["x0", "y0", "x1", "y1"].map((k) => Number(q[k]));
+        if (nums.some((n) => !Number.isFinite(n)) || nums[2]! <= nums[0]! || nums[3]! <= nums[1]!) {
+          return reply.code(400).send({ error: "нужен окно-прямоугольник: x0 < x1 и y0 < y1", code: "bad_box" });
+        }
+        const asked = Number(q.limit ?? 300);
+        const limit = Number.isInteger(asked) && asked >= 1 ? Math.min(asked, 500) : 300;
+        return { nodes: windowOf(deps.db, { x0: nums[0]!, y0: nums[1]!, x1: nums[2]!, y1: nums[3]! }, limit) };
+      });
+
+      // Drag: one node to a new place, its support-subtree follows by the same
+      // delta — in a single transaction (263 ms of autocommit per subtree is a
+      // drag that drops frames; 5 ms does not).
+      api.patch("/graph/node/:id/position", async (req, reply) => {
+        const { id } = req.params as { id: string };
+        const body = (req.body ?? {}) as { x?: unknown; y?: unknown };
+        if (typeof body.x !== "number" || typeof body.y !== "number" || !Number.isFinite(body.x) || !Number.isFinite(body.y)) {
+          return reply.code(400).send({ error: "позиция — числа x и y", code: "bad_position" });
+        }
+        const moved = moveSubtree(deps.db, id, body.x, body.y);
+        if (moved === null) return reply.code(404).send({ error: `узла ${id} нет`, code: "claim_missing" });
+        return { moved: moved.moved, delta: moved.delta };
+      });
 
       // Graph search (Stage 3, piece 2). The words are the learner's; the hit list
       // is id/text/group/layer/lesson — coordinates belong to the map, not to
