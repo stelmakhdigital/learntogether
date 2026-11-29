@@ -381,6 +381,26 @@ await page.getByRole("button", { name: "повторить ход" }).click();
 await page.getByText("Ход сложился.").waitFor({ timeout: 15000 });
 ok("«повторить ход» работает: учитель ответил");
 
+// The turn stopped at the limit: the feed's «предел хода» gains a line with
+// «продолжить», and pressing it is one more turn from the transcript as is.
+appendEvent(db, { sessionId: short.id, type: "limit_hit", actor: "server", payload: { limit: "tool_calls", tool_calls: 8, context_tokens: null } });
+// Back to the list and in again — events reload without a page.reload()
+// (which would wash out the axe tag injected for the prose audit).
+await page.getByRole("button", { name: "К списку уроков" }).click();
+await page.getByRole("button", { name: "Ряды" }).click();
+await page.getByText("предел хода", { exact: true }).waitFor();
+if ((await page.getByText("Учитель остановился на пределе хода.").count()) === 0)
+  throw new Error("строка о пределе не появилась");
+await shot("19-limit-continue.png");
+await page.getByRole("button", { name: "продолжить" }).click();
+await pulse.waitFor();
+if ((await page.getByRole("button", { name: "продолжить" }).count()) > 0)
+  throw new Error("кнопка «продолжить» не спряталась на время хода");
+await pulse.waitFor({ state: "detached", timeout: 15000 });
+if ((await page.getByRole("button", { name: "продолжить" }).count()) > 0)
+  throw new Error("«продолжить» висит после того, как учитель заговорил");
+ok("предел хода: строка с «продолжить» есть, ход идёт, строка гаснет после реплики");
+
 // FAIL-1 (probe): the single submit button must never go dark, or focus falls
 // to <body> and «стоп» arrives un-focused. The same node survives the whole
 // say→stop→say cycle; the learner keeps the focus they already placed.
