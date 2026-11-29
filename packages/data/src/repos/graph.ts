@@ -78,18 +78,17 @@ export function recordClaim(
     const link = db.prepare("insert into claim_support (claim_id, depends_on_claim_id) values (?, ?)");
     for (const dependency of new Set(dependencies)) {
       link.run(id, dependency);
-      // A fresh accepted support is re-acceptance: the doubt it answers is
-      // closed «kept» and the node stops wearing question status. This is the
-      // cheap honest return — no new tool, the support itself is the event.
-      const doubts = db
-        .prepare("select id from contradiction where against_claim_id = ? and resolved_at is null")
-        .all(dependency) as { id: string }[];
-      for (const doubt of doubts) resolveContradiction(db, { id: doubt.id, outcome: "kept", ...(input.now ? { now: input.now } : {}) });
-      db.prepare(
-        `update claim set status = 'ok'
-           where id = ? and status = 'question'
-             and not exists (select 1 from contradiction where against_claim_id = ? and resolved_at is null)`,
-      ).run(dependency, dependency);
+      // One support answers one doubt: the freshest open contradiction on
+      // this node, voiced in this same lesson. Other lessons' doubts belong
+      // to their own answers. The mark wears off only when nothing is open.
+      const doubt = db
+        .prepare(
+          `select id from contradiction
+             where against_claim_id = ? and resolved_at is null and session_id = ?
+             order by opened_at desc, id desc limit 1`,
+        )
+        .get(dependency, input.sessionId) as { id: string } | undefined;
+      if (doubt) resolveContradiction(db, { id: doubt.id, outcome: "kept", ...(input.now ? { now: input.now } : {}) });
     }
 
     appendEvent(db, {
@@ -179,6 +178,15 @@ export function resolveContradiction(
   return db.transaction(() => {
     const now = (input.now ?? systemClock)().toISOString();
     db.prepare("update contradiction set outcome = ?, resolved_at = ? where id = ?").run(input.outcome, now, input.id);
+    // «kept» answers the doubt: if nothing else is open on that node, the mark
+    // comes off. «replaced» does not — the old node stays under question by design.
+    if (input.outcome === "kept") {
+      db.prepare(
+        `update claim set status = 'ok'
+           where id = ? and status = 'question'
+             and not exists (select 1 from contradiction where against_claim_id = ? and resolved_at is null)`,
+      ).run(existing.against_claim_id, existing.against_claim_id);
+    }
     appendEvent(db, {
       sessionId: existing.session_id,
       type: "contradiction_resolved",
