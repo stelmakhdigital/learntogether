@@ -887,7 +887,8 @@ button.primary:disabled {
 
 .map-shell { display: grid; grid-template-columns: minmax(0, 1fr) 320px; min-height: 420px; }
 .map-shell:has(.node-view:empty), .map-shell:not(:has(.node-view)) { grid-template-columns: minmax(0, 1fr); }
-.map-wrap { position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; min-height: 420px; }
+.map-wrap { display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; border: 1px solid var(--line); border-radius: 8px; height: calc(100vh - 200px); min-height: 420px; }
+.map-canvas { position: relative; min-height: 380px; }
 svg.map { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
 svg.map.panning { cursor: grabbing; }
 
@@ -919,8 +920,8 @@ svg.map.no-labels .label { display: none; }
 
 .clip-box { fill: none; stroke: var(--accent); stroke-dasharray: 2 5; stroke-width: 1; }
 
-.find { position: absolute; top: 10px; left: 12px; width: min(320px, 70%); }
-.find input { width: 100%; }
+.find { position: static; width: auto; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.find input { width: min(320px, 100%); }
 .find .hits { list-style: none; margin: 6px 0 0; padding: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
 .find .hits li { padding: 0; border-bottom: 1px solid var(--line); font-size: 14px; }
 .find .hits li:last-child { border-bottom: 0; }

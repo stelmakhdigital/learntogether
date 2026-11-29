@@ -53,6 +53,7 @@ export function MapScreen({ config, t, currentSessionId }: { config: ApiConfig; 
   const [hits, setHits] = useState<SearchHit[] | null>(null);
   const [noHit, setNoHit] = useState<string | null>(null);
   const [clipOn, setClipOn] = useState(false);
+  const [edgesCut, setEdgesCut] = useState(false);
   const [drag, setDrag] = useState<{ id: string; x: number; y: number } | null>(null);
   // The live drag lives in a ref: the pointer listeners are made once and must
   // read the newest coordinates, never the render that created them.
@@ -79,6 +80,7 @@ export function MapScreen({ config, t, currentSessionId }: { config: ApiConfig; 
         .then((raw) => {
           if (!alive) return;
           const parsed = parseWindow(raw);
+          setEdgesCut(parsed.edgesTruncated);
           setWin({
             ...loaded(parsed.nodes),
             edges: parsed.edges,
@@ -149,7 +151,10 @@ export function MapScreen({ config, t, currentSessionId }: { config: ApiConfig; 
 
   useEffect(() => {
     const onKey = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape" && openIdRef.current !== null) closeNode();
+      // Escape inside the search field belongs to the field. A synthetic
+      // stopPropagation cannot silence a window listener — the source checks here.
+      const target = event.target instanceof HTMLElement && event.target.closest(".find");
+      if (event.key === "Escape" && !target && openIdRef.current !== null) closeNode();
     };
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
@@ -275,8 +280,8 @@ export function MapScreen({ config, t, currentSessionId }: { config: ApiConfig; 
     <section className="map-shell" aria-label={t("map.title")}>
       <h2 className="vh">{t("map.title")}</h2>
       <div className="map-wrap">
-        {/* Search and HUD come before the canvas in the DOM: the first Tab
-            reaches a control, not a hundred nodes. */}
+        {/* Grid rows, not an overlay: a floating search bar used to sit on the
+            graph's root — layer 0 always lands top-left, where the bar lives. */}
         <form className="find" role="search" onSubmit={(event) => event.preventDefault()}>
           <input
             type="search"
@@ -285,6 +290,13 @@ export function MapScreen({ config, t, currentSessionId }: { config: ApiConfig; 
             aria-label={t("map.search.label")}
             autoComplete="off"
             onChange={(event) => setQuery(event.target.value)}
+            // Escape here belongs to the field: clear the words, keep the column.
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                event.stopPropagation();
+                setQuery("");
+              }
+            }}
           />
           {hits !== null && hits.length > 0 && (
             <ul id="map-hits" className="hits">
@@ -304,13 +316,7 @@ export function MapScreen({ config, t, currentSessionId }: { config: ApiConfig; 
           )}
         </form>
 
-        <div className="hud">
-          <button type="button" aria-label={t("map.hud.in")} onClick={() => zoom(1.2)}>＋</button>
-          <button type="button" aria-label={t("map.hud.out")} onClick={() => zoom(1 / 1.2)}>－</button>
-          <button type="button" aria-label={t("map.hud.fit")} onClick={fit}>⤢</button>
-          <button type="button" aria-pressed={clipOn} aria-label={t("map.clip")} onClick={() => setClipOn((on) => !on)}>▢</button>
-        </div>
-
+        <div className="map-canvas">
         <svg
           ref={svgRef}
           className={`map${view.k < LABELS_MIN_ZOOM ? " no-labels" : ""}`}
@@ -410,6 +416,13 @@ export function MapScreen({ config, t, currentSessionId }: { config: ApiConfig; 
           )}
         </svg>
 
+        <div className="hud">
+          <button type="button" aria-label={t("map.hud.in")} onClick={() => zoom(1.2)}>＋</button>
+          <button type="button" aria-label={t("map.hud.out")} onClick={() => zoom(1 / 1.2)}>－</button>
+          <button type="button" aria-label={t("map.hud.fit")} onClick={fit}>⤢</button>
+          <button type="button" aria-pressed={clipOn} aria-label={t("map.clip")} onClick={() => setClipOn((on) => !on)}>▢</button>
+        </div>
+
         <p className="census">
           {win === null || kind === "loading" ? (
             <span aria-live="polite">{t("map.loading")}</span>
@@ -426,6 +439,7 @@ export function MapScreen({ config, t, currentSessionId }: { config: ApiConfig; 
             <span><i className="dot q" />{t("map.state.question")}</span>
             <span><i className="edge solid" />{t("map.legend.hold")}</span>
             <span><i className="edge dashed" />{t("map.legend.doubt")}</span>
+            {edgesCut && <span>{t("map.legend.edgesCut")}</span>}
           </div>
         )}
         {kind === "error" && (
@@ -444,6 +458,7 @@ export function MapScreen({ config, t, currentSessionId }: { config: ApiConfig; 
             <p role="status">{t("map.empty.here", { total })}</p>
           </div>
         )}
+        </div>
       </div>
 
       {openId !== null && (

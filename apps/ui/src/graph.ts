@@ -41,7 +41,7 @@ export function parseWindow(raw: unknown): MapWindow {
     edges.push({ from, to, kind });
   }
   const total = num(body.total) ?? nodes.length;
-  return { nodes, edges, truncated: body.truncated === true, total };
+  return { nodes, edges, truncated: body.truncated === true, edgesTruncated: body.edges_truncated === true, total };
 }
 
 function briefs(raw: unknown): NodeBrief[] {
@@ -113,7 +113,12 @@ export function fitView(nodes: MapNode[], width: number, height: number) {
   const h = Math.max(...ys) + 100 - minY;
   const minK = width < 620 ? 0.55 : 0.25;
   const k = Math.max(minK, Math.min(1.2, Math.min(width / w, height / h)));
-  return { x: (width - w * k) / 2 - minX * k, y: (height - h * k) / 2 - minY * k, k };
+  // The floor says «no bird flight». When the graph still overflows at the floor,
+  // centering would clip it on both ends — pin the top-left corner instead, so
+  // the root is always on screen and the rest is one pan away.
+  const x = w * k > width ? 20 - minX * k : (width - w * k) / 2 - minX * k;
+  const y = h * k > height ? 20 - minY * k : (height - h * k) / 2 - minY * k;
+  return { x, y, k };
 }
 
 /** Center one node (search and node-to-node jumps). */

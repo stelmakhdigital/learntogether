@@ -121,4 +121,6 @@ test("morphology: an exact miss retries on the stem, not on a coin flip", () => 
   assert.equal(searchClaims(db, "энтропия", 50).length, 0 + 20, "ноль по точной форме — не приговор: стебловый повтор обязан найти все 20");
   assert.equal(searchClaims(db, "момент импульса", 50).length, 1, "точное попадание до стебла не дожидается");
   assert.equal(searchClaims(db, "сопротивление", 50).length, 0, "ни точных, ни стебловых — честный ноль");
+  put(db, sessionId, "про счёта и счёту ни слова");
+  assert.equal(searchClaims(db, "счёт", 50).length, 1, "четырёхбуквенное слово тоже стеблится: «счёт» ловит «счёта»");
 });
