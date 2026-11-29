@@ -20,6 +20,7 @@
     "desktop:smoke": "node scripts/desktop-smoke.mjs"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@types/node": "^26.6.11",
     "axe-core": "^4.14.1",
     "electron": "^39.2.0",
