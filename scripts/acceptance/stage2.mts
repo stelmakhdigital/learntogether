@@ -953,6 +953,46 @@ try {
     return "превентивных разрезов контекста (limit_hit) в уроке: 0";
   });
 
+  await step("родник графа: принятый шаг рождаёт узел (accepted>0 ⇒ claim>0)", async () => {
+    const { sessions } = await api<{ sessions: { id: string; title: string }[] }>("/sessions");
+    const offenders: string[] = [];
+    let acceptedTotal = 0;
+    let claimsTotal = 0;
+    let lessonAccepted = 0;
+    let lessonClaims = 0;
+    const watchdog: string[] = [];
+    for (const lesson of sessions) {
+      const events = await api<{ events: { type: string }[] }>(`/sessions/${lesson.id}/events?limit=500`);
+      const accepted = events.events.filter((e) => e.type === "step_accepted").length;
+      const claims = events.events.filter((e) => e.type === "claim").length;
+      acceptedTotal += accepted;
+      claimsTotal += claims;
+      if (lesson.title === CARD_LESSON) {
+        lessonAccepted = accepted;
+        lessonClaims = claims;
+      }
+      if (accepted > 0 && claims === 0) offenders.push(`${lesson.title}: принято ${String(accepted)}, узлов 0`);
+      if (accepted > claims) {
+        const journal = await api<{ journal: { facts: string[] } }>(`/sessions/${lesson.id}/journal?limit=500`);
+        const line = journal.journal.facts.find((f) => /Принятые шаги без узлов/.test(f));
+        if (!line) offenders.push(`${lesson.title}: принято ${String(accepted)} > узлов ${String(claims)}, но страж «Принятые шаги без узлов» в фактах молчит`);
+        else watchdog.push(`${lesson.title}: ${line.trim()}`);
+      }
+    }
+    if (offenders.length > 0) throw new Error(offenders.join(" | "));
+    if (lessonAccepted > 0) {
+      // Живой урок: после приёмки карточки узел обязан появиться и на экране —
+      // лента с записью узла и удержанное в рейле.
+      await page.reload({ waitUntil: "load" });
+      await enterLesson(CARD_LESSON);
+      const held = await page.locator("aside.side ul.rail-held li").count();
+      if (lessonClaims === 0) throw new Error(`карточка принята (${String(lessonAccepted)}), а узел не записан — родник не бил`);
+      if (held === 0) throw new Error(`узлов записано ${String(lessonClaims)}, но «Удержано» в рейле пусто`);
+      return `уроки: принято ${String(acceptedTotal)}, узлов ${String(claimsTotal)}; в живом уроке принято ${String(lessonAccepted)} → узлов ${String(lessonClaims)}, удержано в рейле: ${String(held)}; страж молчит, как должен`;
+    }
+    return `за урок не принято ни одного шага (инвариант пустой проверки не нарушен: принято ${String(acceptedTotal)}, узлов ${String(claimsTotal)} по всем урокам БД); факт «приёмки не было» фиксируется здесь`;
+  });
+
   await context.close();
 } finally {
   await browser.close();
