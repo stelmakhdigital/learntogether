@@ -6,6 +6,7 @@ import {
   FEED_PAGE,
   LONG_SPEECH,
   foldsSpeech,
+  idParts,
   openCheckId,
   payloadText,
   showCounter,
@@ -75,4 +76,13 @@ test("payload text survives nonsense instead of throwing", () => {
 test("teacher markdown stars are stripped for the plain feed, a lone star survives", () => {
   assert.equal(stripEmphasis("главное — **практика**, а не звёздочка *"), "главное — практика, а не звёздочка *");
   assert.equal(stripEmphasis("без разметки"), "без разметки");
+});
+
+test("ids fold to seven characters plus ellipsis; the whole one waits in the title", () => {
+  const line = "Открытая проверка chk_bb8f9858-0032-43d0-83c8-b3841e392f6f (choice)";
+  const parts = idParts(line);
+  assert.equal(parts[0], "Открытая проверка ");
+  assert.deepEqual(parts[1], { full: "chk_bb8f9858-0032-43d0-83c8-b3841e392f6f", short: "chk_bb8…" });
+  assert.equal(parts[2], " (choice)");
+  assert.deepEqual(idParts("текст без идентификаторов"), ["текст без идентификаторов"]);
 });

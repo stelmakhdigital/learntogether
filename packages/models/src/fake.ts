@@ -1,3 +1,4 @@
+import { EmptyReplyError } from "./errors.ts";
 import type { ChatRequest, Reply, ToolCall, Transport, Usage } from "./transport.ts";
 
 export type Scripted = Transport & { readonly asked: readonly ChatRequest[] };
@@ -62,7 +63,7 @@ export function scriptedStream(steps: ScriptedStream[], label = "подстав�
     if (step.fail !== undefined) throw new Error(step.fail);
     const text = step.deltas.join("");
     const toolCalls = step.toolCalls ?? [];
-    if (text === "" && toolCalls.length === 0) throw new Error(`модель ${label} не вернула ни текста, ни вызова`);
+    if (text === "" && toolCalls.length === 0) throw new EmptyReplyError(`модель ${label} не вернула ни текста, ни вызова`);
     return { text, toolCalls, usage: step.usage ?? null, stop: "stop", model: label };
   }
 

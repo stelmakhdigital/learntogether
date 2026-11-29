@@ -14,6 +14,12 @@ export type LessonEvent = {
 /** What the lesson is: facts the server vouches for, call journal, limits. */
 export type Journal = {
   facts: string[];
+  /** The three numbers the turn line is built from, each with its source fact. */
+  state: {
+    plan: { value: number; source: string };
+    held: { value: number; source: string };
+    expectation: { code: "open_check" | "open_step" | "phase"; phase: string; source: string };
+  };
   calls: unknown[];
   calls_total: number;
   limit: number;
