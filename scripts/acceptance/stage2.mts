@@ -208,7 +208,7 @@ try {
           return;
         } catch (error) {
           last = error instanceof Error ? error.message : String(error);
-          if (!/не вернула ни текста/.test(last)) throw error;
+          if (!/не вернула ни текста|нет ответа за/.test(last)) throw error; // эндпоинт под чужой нагрузкой то молчит, то молчит в reasoning — ретраим и то, и то
         }
       }
       throw new Error(`модель трижды подряд вернула пустой ход: ${last.slice(0, 160)}`);
