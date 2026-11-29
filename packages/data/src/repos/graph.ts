@@ -9,6 +9,8 @@ export type Claim = {
   origin_step_id: string | null;
   text: string;
   is_root: 0 | 1;
+  /** «ok» until a contradiction_open doubts the node; fresh accepted support clears it. */
+  status: string;
   created_at: string;
 };
 
@@ -74,7 +76,21 @@ export function recordClaim(
       now,
     );
     const link = db.prepare("insert into claim_support (claim_id, depends_on_claim_id) values (?, ?)");
-    for (const dependency of new Set(dependencies)) link.run(id, dependency);
+    for (const dependency of new Set(dependencies)) {
+      link.run(id, dependency);
+      // A fresh accepted support is re-acceptance: the doubt it answers is
+      // closed «kept» and the node stops wearing question status. This is the
+      // cheap honest return — no new tool, the support itself is the event.
+      const doubts = db
+        .prepare("select id from contradiction where against_claim_id = ? and resolved_at is null")
+        .all(dependency) as { id: string }[];
+      for (const doubt of doubts) resolveContradiction(db, { id: doubt.id, outcome: "kept", ...(input.now ? { now: input.now } : {}) });
+      db.prepare(
+        `update claim set status = 'ok'
+           where id = ? and status = 'question'
+             and not exists (select 1 from contradiction where against_claim_id = ? and resolved_at is null)`,
+      ).run(dependency, dependency);
+    }
 
     appendEvent(db, {
       sessionId: input.sessionId,
@@ -135,6 +151,8 @@ export function openContradiction(
       `insert into contradiction (id, session_id, claim_id, against_claim_id, evidence, opened_at)
        values (?, ?, ?, ?, ?, ?)`,
     ).run(id, input.sessionId, input.claimId, input.againstClaimId, input.evidence.trim(), now);
+    // A doubted node wears its doubt: the node itself says «question», not just an edge.
+    db.prepare("update claim set status = 'question' where id = ?").run(input.againstClaimId);
 
     appendEvent(db, {
       sessionId: input.sessionId,
