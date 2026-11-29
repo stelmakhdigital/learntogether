@@ -112,6 +112,7 @@ h2 {
 }
 
 input,
+textarea,
 button {
   font: inherit;
   color: inherit;
@@ -124,6 +125,11 @@ button {
 input {
   flex: 1;
   min-width: 0;
+}
+
+textarea {
+  resize: vertical;
+  width: 100%;
 }
 
 button {
@@ -169,6 +175,21 @@ button.ghost:hover {
   font-size: 16px;
 }
 
+/* A lesson row is a button: it opens the lesson with mouse and keyboard alike. */
+.row-title {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  font-family: var(--font-text);
+  font-size: 16px;
+}
+
+.row-title:hover:not(:disabled) {
+  border-color: transparent;
+  color: var(--accent);
+}
+
 .list time {
   color: var(--muted);
   font-size: 13px;
@@ -195,3 +216,160 @@ button.ghost:hover {
     transition: none !important;
   }
 }
+
+/* Lesson screen (docs/ui.md): feed left, side column 240px, serif speech. */
+.lesson-head {
+  margin-bottom: 12px;
+}
+
+.turnline {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.turnline .fact-line {
+  margin: 2px 0;
+}
+
+.lesson-grid {
+  display: flex;
+  gap: 24px;
+  align-items: flex-start;
+}
+
+.feed-col {
+  flex: 1;
+  min-width: 0;
+}
+
+.side {
+  width: 240px;
+  flex: none;
+  font-size: 13px;
+}
+
+.feed {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.entry {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.entry figure {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+}
+
+.entry p {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+}
+
+.entry time {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* Who speaks is told by a caption, not by colour alone (ui.md a11y). */
+.who {
+  min-width: 64px;
+  color: var(--muted);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.entry.teacher .who {
+  min-width: 0;
+  margin-bottom: 4px;
+}
+
+.speech {
+  font-family: var(--font-text);
+  font-size: 16px;
+  line-height: 1.6;
+  max-width: var(--measure);
+  margin: 0;
+}
+
+.speech summary {
+  cursor: pointer;
+}
+
+.free,
+.answer {
+  max-width: var(--measure);
+  line-height: 1.6;
+}
+
+.verdict.notyet {
+  color: var(--warning);
+}
+
+.verdict.passed {
+  color: var(--text);
+}
+
+.check-stub {
+  flex: 1;
+  min-width: 0;
+  max-width: calc(var(--measure) + 24px);
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  padding: 12px;
+}
+
+.check-stub .stem {
+  font-family: var(--font-text);
+  font-size: 16px;
+  line-height: 1.6;
+  margin: 0 0 6px;
+}
+
+.check-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.composer {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: calc(var(--measure) + 60px);
+}
+
+.composer-row {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+}
+
+@media (max-width: 900px) {
+  .lesson-grid {
+    flex-direction: column;
+  }
+
+  .side {
+    width: auto;
+  }
+}
+
+@media (max-width: 620px) {
+  .side {
+    order: -1;
+  }
+}
+

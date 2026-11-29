@@ -1,0 +1,72 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  COUNTER_TAIL,
+  FEED_MAX,
+  FEED_PAGE,
+  LONG_SPEECH,
+  foldsSpeech,
+  openCheckId,
+  payloadText,
+  showCounter,
+  visibleEvents,
+  windowOf,
+} from "../src/feed.ts";
+
+function rows(count: number): { seq: number }[] {
+  return Array.from({ length: count }, (_, index) => ({ seq: index + 1 }));
+}
+
+test("the feed renders at most 100 records at a time, and 500 arrive in one server page", () => {
+  assert.equal(FEED_PAGE, 100, "окно ленты закреплено числом, а не обещанием");
+  assert.equal(FEED_MAX, 500, "одна страница равна пределу серверного /events");
+
+  const long = rows(520);
+  const first = visibleEvents(long, 1);
+  assert.equal(first.items.length, 100);
+  assert.equal(first.hidden, 420);
+  assert.equal(first.items[0]?.seq, 421, "показываем свежий конец ленты, а не её начало");
+
+  assert.equal(visibleEvents(long, 2).items.length, 200);
+  assert.equal(visibleEvents(long, 5).items.length, 500);
+  assert.equal(visibleEvents(long, 6).items.length, 520, "просили всё — получили всё");
+});
+
+test("a short feed renders whole and hides nothing", () => {
+  const short = rows(3);
+  const view = visibleEvents(short, 1);
+  assert.equal(view.items.length, 3);
+  assert.equal(view.hidden, 0);
+  assert.deepEqual(windowOf(3, 1), { start: 0, shown: 3 });
+  assert.deepEqual(windowOf(0, 1), { start: 0, shown: 0 });
+});
+
+test("the open check is the one asked about and not yet decided", () => {
+  const open = { type: "check_opened", payload: { check_id: "chk_1" } };
+  const said = { type: "answer", payload: { check_id: "chk_1" } };
+  const verdict = { type: "verdict", payload: { check_id: "chk_1" } };
+  const next = { type: "check_opened", payload: { check_id: "chk_2" } };
+
+  assert.equal(openCheckId([]), null);
+  assert.equal(openCheckId([open]), "chk_1");
+  assert.equal(openCheckId([open, said]), "chk_1", "отвечено, вердикта нет — проверка ещё открыта");
+  assert.equal(openCheckId([open, said, verdict]), null);
+  assert.equal(openCheckId([open, said, verdict, next]), "chk_2");
+  assert.equal(openCheckId([{ type: "say", payload: "не объект" }]), null, "сломанный payload не роняет ленту");
+});
+
+test("the composer counts only near the limit, and long speech folds", () => {
+  assert.equal(COUNTER_TAIL, 200);
+  assert.equal(LONG_SPEECH, 1200);
+  assert.equal(showCounter(0, 4000), false);
+  assert.equal(showCounter(3799, 4000), false, "предел показываем, когда осталось 200 знаков");
+  assert.equal(showCounter(3800, 4000), true);
+  assert.equal(foldsSpeech(1200), false);
+  assert.equal(foldsSpeech(1201), true);
+});
+
+test("payload text survives nonsense instead of throwing", () => {
+  assert.equal(payloadText({ payload: { text: "сказано" } }), "сказано");
+  assert.equal(payloadText({ payload: null }), "");
+  assert.equal(payloadText({ payload: { text: 7 } }), "");
+});

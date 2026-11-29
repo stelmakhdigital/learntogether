@@ -1,0 +1,69 @@
+import type { LessonEvent } from "./api.ts";
+import type { Key } from "./i18n.ts";
+
+/** Records rendered at a time; older ones wait behind the show-more button. */
+export const FEED_PAGE = 100;
+
+/** One fetch from the server, pinned to the cap of GET /events (tested). */
+export const FEED_MAX = 500;
+
+/** A teacher line longer than this folds behind a <details> (M: long speech). */
+export const LONG_SPEECH = 1200;
+
+/** The composer shows its counter only once this many characters are left. */
+export const COUNTER_TAIL = 200;
+
+/** How many records a page shows: never less than a page, never more than all. */
+export function windowOf(total: number, pages: number): { start: number; shown: number } {
+  const shown = Math.min(total, Math.max(FEED_PAGE, pages * FEED_PAGE));
+  return { start: total - shown, shown };
+}
+
+/** The tail the feed renders, and how many older records stay hidden. */
+export function visibleEvents<T>(events: readonly T[], pages: number): { hidden: number; items: T[] } {
+  const { start, shown } = windowOf(events.length, pages);
+  return { hidden: start, items: events.slice(start, start + shown) };
+}
+
+/** Reads a payload the way the server wrote it: an object, or nothing. */
+export function payloadOf(event: Pick<LessonEvent, "payload">): Record<string, unknown> {
+  return typeof event.payload === "object" && event.payload !== null ? (event.payload as Record<string, unknown>) : {};
+}
+
+export function payloadText(event: Pick<LessonEvent, "payload">): string {
+  const text = payloadOf(event).text;
+  return typeof text === "string" ? text : "";
+}
+
+/**
+ * The check the learner has not been given a verdict for. It is read from the
+ * transcript rather than guessed: an answered-but-ungraded check stays open.
+ */
+export function openCheckId(events: readonly Pick<LessonEvent, "type" | "payload">[]): string | null {
+  let open: string | null = null;
+  for (const event of events) {
+    const checkId = payloadOf(event).check_id;
+    const id = typeof checkId === "string" ? checkId : "";
+    if (event.type === "check_opened") open = id;
+    else if (event.type === "verdict" && id !== "" && id === open) open = null;
+  }
+  return open;
+}
+
+/** Server events that are neither speech nor a check, by their transcript type. */
+export const NOTE_LABELS: Record<string, Key> = {
+  step_opened: "feed.note.step_opened",
+  step_accepted: "feed.note.step_accepted",
+  claim: "feed.note.claim",
+  limit_hit: "feed.note.limit_hit",
+  contradiction_opened: "feed.note.contradiction",
+  contradiction_resolved: "feed.note.contradiction",
+};
+
+export function foldsSpeech(length: number): boolean {
+  return length > LONG_SPEECH;
+}
+
+export function showCounter(length: number, limit: number): boolean {
+  return limit - length <= COUNTER_TAIL;
+}

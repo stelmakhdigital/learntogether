@@ -6,11 +6,14 @@ import type { AddressInfo } from "node:net";
 import {
   createSession,
   endpointOf,
+  getEvents,
+  getJournal,
   failureFromError,
   failureFromResponse,
   isFailure,
   listSessions,
   readConfig,
+  sayToTeacher,
   type ApiConfig,
 } from "../src/api.ts";
 
@@ -156,4 +159,40 @@ test("a dead server is named as offline, not as an empty library", async () => {
     listSessions({ token: "given-token", base: `http://127.0.0.1:${port}` }),
     (error: unknown) => isFailure(error) && error.kind === "offline" && error.message.includes(`127.0.0.1:${port}`),
   );
+});
+
+test("a json refusal is shown with the server's own words", () => {
+  const refusal = failureFromResponse(413, JSON.stringify({ error: "реплика длиннее 4000 знаков", code: "say_too_long", limit: 4000 }));
+  assert.equal(refusal.kind, "http");
+  assert.equal(refusal.message, "сервер ответил 413: реплика длиннее 4000 знаков");
+});
+
+test("the feed calls the routes it is contracted to, with the token", async () => {
+  const calls: string[] = [];
+  await withStub(
+    (req, res) => {
+      calls.push(`${req.method} ${req.url}`);
+      res.writeHead(200, { "content-type": "application/json" });
+      if (req.url?.includes("/events")) {
+        res.end(JSON.stringify({ events: [{ id: "evt_1", seq: 1, type: "say", actor: "learner", payload: { text: "привет" }, created_at: "x" }] }));
+      } else if (req.url?.includes("/journal")) {
+        res.end(JSON.stringify({ journal: { facts: ["Фаза: start."], calls: [], calls_total: 0, limit: 100, transcript_cap: 40, say_limit: 4000 } }));
+      } else {
+        res.end(JSON.stringify({ said: { seq: 2 } }));
+      }
+    },
+    async (config) => {
+      const events = await getEvents(config, "ses_1", 500);
+      assert.deepEqual(events[0]?.payload, { text: "привет" });
+      assert.deepEqual(events.map((event) => event.seq), [1]);
+
+      const journal = await getJournal(config, "ses_1");
+      assert.equal(journal.say_limit, 4000);
+      assert.deepEqual(journal.facts, ["Фаза: start."]);
+
+      const said = await sayToTeacher(config, "ses_1", "привет");
+      assert.deepEqual(said, { seq: 2 });
+    },
+  );
+  assert.deepEqual(calls, ["GET /api/sessions/ses_1/events?limit=500", "GET /api/sessions/ses_1/journal?limit=100", "POST /api/sessions/ses_1/say"]);
 });
