@@ -309,7 +309,9 @@ try {
     const card = page.getByRole("radiogroup").first();
     const composer = page.getByPlaceholder(/сказать/i).first();
     try {
-      await card.or(composer).waitFor({ timeout: 8_000 });
+      // Первый кадр полного урока с Prose-лентой рисуется дольше короткой таймы —
+      // 8 с ловили рендер не всегда, ждём 25.
+      await card.or(composer).waitFor({ timeout: 25_000 });
     } catch {
       const shot = `fail-${title.replace(/\W+/g, "_")}.png`;
       await page.screenshot({ path: path.join(outDir, shot), fullPage: true }).catch(() => undefined);
@@ -1045,13 +1047,14 @@ try {
       if (shownIndex < 0) throw new Error("показанная позиция правильного варианта не вычислилась");
 
       // 3) UI-ответ: верный вариант, уверенность, причина «как я рассуждал».
-      const card = page.getByRole("radiogroup").first();
-      await card.waitFor({ timeout: 10_000 });
-      await card.getByRole("radio").nth(shownIndex).click();
-      const reasoningToggle = page.locator("details.reasoning summary");
+      // Активная карточка — та, где ещё жива кнопка «ответить»; эхо-карточки
+      // несут те же метки и ловят strict mode.
+      const card = page.locator(".check-card").filter({ has: page.getByRole("button", { name: /ответить/i }) }).last();
+      await card.waitFor({ timeout: 25_000 });
+      await card.getByRole("radiogroup").first().locator("input[type=radio], [role=radio]").nth(shownIndex).click();
+      const reasoningToggle = card.locator("details.reasoning summary");
       if (await reasoningToggle.isVisible().catch(() => false)) await reasoningToggle.click();
-      await page.getByLabel(/как я рассуждал/i).fill(`Выбрала «${optionText}», потому что сначала сверяю номер с накладной — это первый пункт, который держится.`);
-      await page.getByRole("radio", { name: /^8/ }).last().click().catch(() => undefined);
+      await card.getByLabel(/как я рассуждал/i).fill(`Выбрала «${optionText}», потому что сначала сверяю номер с накладной — это первый пункт, который держится.`);
       await page.getByRole("button", { name: /ответить/i }).click();
       const verdictDeadline = Date.now() + 90_000;
       let passed = false;
