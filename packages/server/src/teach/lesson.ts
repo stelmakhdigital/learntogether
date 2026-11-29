@@ -19,7 +19,7 @@ import type { Transport, Usage } from "@lth/models";
 import { gradeAnswer } from "./judge.ts";
 import { lessonFactsAndState, teacherPrompt, TRANSCRIPT_CAP, type Prompt } from "./prompt.ts";
 import { runTurn, type TurnEvent, type TurnOutcome } from "./turn.ts";
-import { toolJournal, toolJournalCount } from "./tools.ts";
+import { capField, toolJournal, toolJournalCount } from "./tools.ts";
 
 /** A turn of the teacher: what it said, what it called, what it cost. */
 export async function teacherTurn(
@@ -283,7 +283,7 @@ function screenArgs(name: string, args: unknown): Record<string, unknown> {
   if (name === "check_ask" && Array.isArray(given.options)) shown.options = given.options.length;
   // The model may ramble a search line; the journal repeats it only under the
   // same ceiling the tool itself obeys (MODEL_FIELD_LIMITS.q).
-  if (name === "graph_search" && typeof shown.q === "string") shown.q = shown.q.slice(0, MODEL_FIELD_LIMITS.q);
+  if (name === "graph_search" && typeof shown.q === "string") shown.q = capField(shown.q, MODEL_FIELD_LIMITS.q);
   return shown;
 }
 
