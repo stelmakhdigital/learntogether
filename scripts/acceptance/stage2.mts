@@ -99,6 +99,22 @@ const url = await new Promise<string>((resolve, reject) => {
 });
 
 type ApiTurn = { turn: { text: string; stopped: string; limit: string | null } };
+
+// Живая модель иногда отдаёт ход целиком в reasoning-канал (без текста и вызовов)
+// и отвечает на повтор; три попытки на ход — это покрытие флика, а не бака.
+async function turnWithRetry(sessionId: string): Promise<void> {
+  let last = "";
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    try {
+      await api<ApiTurn>(`/sessions/${sessionId}/turn`, { method: "POST", body: "{}" });
+      return;
+    } catch (error) {
+      last = error instanceof Error ? error.message : String(error);
+      if (!/не вернула ни текста|нет ответа за/.test(last)) throw error; // эндпоинт под чужой нагрузкой то молчит, то молчит в reasoning — ретраим и то, и то
+    }
+  }
+  throw new Error(`модель трижды подряд вернула пустой ход: ${last.slice(0, 160)}`);
+}
 type ApiJournal = { journal: { facts: string[] } };
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
@@ -206,23 +222,8 @@ try {
       // А теперь вторая форма — приёмке нужна и choice-карточка для клавиатурного прогона.
       "а теперь можно выбрать из нескольких вариантов? мне так заметнее, где я промахиваюсь",
     ];
-    // Живая модель иногда отдаёт ход целиком в reasoning-канал (без текста и вызовов)
-    // и отвечает на повтор; три попытки на ход — это покрытие флика, а не бака.
-    async function turnReady(): Promise<void> {
-      let last = "";
-      for (let attempt = 1; attempt <= 3; attempt += 1) {
-        try {
-          await api<ApiTurn>(`/sessions/${id}/turn`, { method: "POST", body: "{}" });
-          return;
-        } catch (error) {
-          last = error instanceof Error ? error.message : String(error);
-          if (!/не вернула ни текста|нет ответа за/.test(last)) throw error; // эндпоинт под чужой нагрузкой то молчит, то молчит в reasoning — ретраим и то, и то
-        }
-      }
-      throw new Error(`модель трижды подряд вернула пустой ход: ${last.slice(0, 160)}`);
-    }
     for (let turn = 1; turn <= MAX_TURNS; turn += 1) {
-      await turnReady();
+      await turnWithRetry(id);
       const journal = await api<ApiJournal>(`/sessions/${id}/journal?limit=500`);
       const facts = journal.journal.facts.map((f) => f.trim());
       const openChoice = facts.find((f) => /^Открытая проверка \S+ \(choice\)/.test(f));
@@ -805,6 +806,117 @@ try {
       );
     }
     return `деталь (${String((gap.detail ?? "").length)} зн.) не на проводе, учитель назвал пробел: ${hits.slice(0, 3).join(", ")}, дословного чтения нет, реплика ${String(text.length)} зн.`;
+  });
+
+  // --- Волна 4: речь элементами (Prose) и рейл ---------------------------------
+
+  const lastTeacherProse = async (): Promise<Locator> => {
+    const item = page.locator(".entry.teacher").last();
+    const fold = item.locator("details.speech summary");
+    if ((await fold.count()) > 0) await fold.click(); // длинная реплика складывается — раскрываем
+    return item.locator(".prose").first();
+  };
+
+  await step("Prose: речь учителя — настоящие элементы, разметка не течёт символами", async () => {
+    try {
+      if (openCheckSession === "") throw new Error("урока с ходом нет — проверять Prose негде");
+      // Просьба ученика оформить ответ — законный способ вызвать заголовок и список.
+      let structure = 0;
+      let lastText = "";
+      for (let ask = 1; ask <= 2 && structure === 0; ask += 1) {
+        await api(`/sessions/${openCheckSession}/say`, {
+          method: "POST",
+          body: JSON.stringify({
+            text:
+              ask === 1
+                ? "Оформи, пожалуйста, следующий ответ заголовком и списком из трёх пунктов — так мне удобнее."
+                : "Прямая просьба: следующий ответ — markdown с заголовком «## » и маркированным списком.",
+          }),
+        });
+        await turnWithRetry(openCheckSession);
+        await page.reload({ waitUntil: "load" });
+        await enterLesson(CARD_LESSON);
+        const prose = await lastTeacherProse();
+        await prose.waitFor({ timeout: 20_000 });
+        structure = await prose.locator("h2, ul, ol, strong, table, blockquote, code").count();
+        const item = page.locator(".entry.teacher").last();
+        lastText = (await item.innerText()).replace(/\s+/g, " ");
+      }
+      if (structure === 0) throw new Error(`учитель дважды не оформил ответ элементами; последняя реплика: «${lastText.slice(0, 140)}»`);
+      if (/\*\*/.test(lastText) || /(^|\s)#\s/.test(lastText)) {
+        throw new Error(`символы разметки протекли в текст ученика: «${lastText.slice(0, 160)}»`);
+      }
+      const axeRes = await new AxeBuilder({ page }).analyze();
+      const bad = axeRes.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+      if (axeRes.violations.length > 0) {
+        throw new Error(`axe на экране с оформленной речью: ${axeRes.violations.map((v) => `${v.id} (${v.impact})`).join(", ")}${bad.length > 0 ? " — есть serious/critical" : ""}`);
+      }
+      await page.screenshot({ path: path.join(outDir, "prose-markup.png"), fullPage: false });
+      return `структура из ${String(structure)} настоящих элементов (заголовок/список/…), литеральных ** и # нет, axe: 0 нарушений`;
+    } finally {
+      await ensureQuiet();
+    }
+  });
+
+  await step("рейл: план со стрелкой «←» на текущем узле и удержанное в правой колонке", async () => {
+    await page.reload({ waitUntil: "load" });
+    await enterLesson(CARD_LESSON);
+    const rail = page.locator("aside.side details.rail");
+    await rail.waitFor({ timeout: 15_000 });
+    const summary = (await rail.locator("summary.rail-summary").innerText()).replace(/\s+/g, " ").trim();
+    if (!/план: \d+.*удержано: \d+/i.test(summary)) throw new Error(`summary-строка рейла не про план и удержанное: «${summary}»`);
+    const open = await rail.evaluate((el) => (el as HTMLDetailsElement).open);
+    if (!open) throw new Error("на десктопе (1280px) рейл не раскрыт по умолчанию");
+    const nodes = rail.locator("ul.rail-plan li.rail-node");
+    const total = await nodes.count();
+    if (total === 0) throw new Error("в рейле ни одного узла плана — учитель не записал план в рейл");
+    const now = rail.locator("li.rail-node.now");
+    const nowCount = await now.count();
+    if (nowCount !== 1) throw new Error(`узлов «сейчас» в плане: ${String(nowCount)}, ждали ровно один`);
+    const marker = (await now.locator(".rail-marker").innerText()).trim();
+    if (!marker.includes("←")) throw new Error(`на текущем узле маркер «${marker}», ждали стрелку ←`);
+    const nowTitle = (await now.locator(".rail-title").innerText()).replace(/\s+/g, " ").trim();
+    const heldItems = await rail.locator("ul.rail-held li").count();
+    const heldEmpty = await rail.locator("p.rail-held-empty").count();
+    if (heldItems === 0 && heldEmpty === 0) throw new Error("в рейле нет ни удержанного, ни честного «пока ничего»");
+    // Эхо-страховка: вопрос отвеченной карточки остаётся читаемым в ленте.
+    const echo = await page.getByText(cardQuestion.slice(0, 25), { exact: false }).count();
+    if (echo === 0) throw new Error(`эхо отвеченной карточки не читается в ленте: «${cardQuestion.slice(0, 40)}…»`);
+    return `план ${String(total)} узлов, ← на «${nowTitle.slice(0, 40)}», удержано: ${String(heldItems)}${heldEmpty > 0 ? " (пока пусто)" : ""}, эхо карточки видно, summary «${summary}»`;
+  });
+
+  await step("375: рейл — одна summary-строка над лентой, раскрывается на всю ширину", async () => {
+    const mob = await browser.newContext({ viewport: { width: 375, height: 800 } });
+    try {
+      const mp = await mob.newPage();
+      await mp.goto(url, { waitUntil: "load" });
+      await mp.getByText(CARD_LESSON, { exact: true }).first().click({ timeout: 5_000 });
+      await mp.getByRole("radiogroup").or(mp.getByPlaceholder(/сказать/i)).first().waitFor({ timeout: 8_000 });
+      const rail = mp.locator("details.rail");
+      await rail.waitFor({ timeout: 15_000 });
+      const open = await rail.evaluate((el) => (el as HTMLDetailsElement).open);
+      if (open) throw new Error("на 375px рейл раскрыт по умолчанию — съедает ширину ленты");
+      const summary = rail.locator("summary.rail-summary");
+      const summaryText = (await summary.innerText()).replace(/\s+/g, " ").trim();
+      if (!/план: \d+/i.test(summaryText)) throw new Error(`summary-строка на 375 не видна/не про план: «${summaryText}»`);
+      const summaryBox = await summary.boundingBox();
+      const feedBox = await mp.locator(".feed > li").first().boundingBox(); // лента — ol.feed, не ul
+      if (summaryBox === null || feedBox === null) throw new Error("не померить положение summary и первой записи ленты");
+      if (summaryBox.y > feedBox.y) throw new Error("на 375 summary-строка не над лентой");
+      await summary.click();
+      const body = rail.locator(".rail-body");
+      await body.waitFor({ state: "visible", timeout: 5_000 });
+      const bodyBox = await body.boundingBox();
+      if (bodyBox === null || bodyBox.width < 330) throw new Error(`развёрнутый рейл не на всю ширину экрана: ${String(bodyBox?.width ?? 0)}px`);
+      await mp.screenshot({ path: path.join(outDir, "rail-375.png"), fullPage: false });
+      const axeRes = await new AxeBuilder({ page: mp }).analyze();
+      if (axeRes.violations.length > 0) {
+        throw new Error(`axe на 375 с раскрытым рейлом: ${axeRes.violations.map((v) => `${v.id} (${v.impact})`).join(", ")}`);
+      }
+      return `summary «${summaryText}» над лентой, раскрытие на ${String(Math.round(bodyBox.width))}px, axe: 0 нарушений`;
+    } finally {
+      await mob.close();
+    }
   });
 
   await context.close();
