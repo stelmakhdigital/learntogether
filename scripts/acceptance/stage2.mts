@@ -391,7 +391,9 @@ try {
   };
 
   await step("ход по SSE: текст учителя дорастает", async () => {
-    if (!lessonOpened) throw new Error("экран урока не открыт");
+    // После шага про ленту страница осталась на уроке «Лента 500» — возвращаемся к карточному.
+    await page.goto(url, { waitUntil: "load" });
+    await enterLesson(CARD_LESSON);
     if (!process.env.LLM_BASE_URL || !process.env.LLM_MODEL) throw new Error("не заданы LLM_* — хода не будет");
     await startTurn("Объясни, пожалуйста, чуть подробнее, где в быту видно неубывание энтропии. Два абзаца.");
     const status = page.getByRole("status").filter({ hasText: /говорит/i });
@@ -417,7 +419,6 @@ try {
   });
 
   await step("стоп прерывает ход, в ленте видно событие остановки", async () => {
-    if (!lessonOpened) throw new Error("экран урока не открыт");
     await startTurn("Теперь большой вопрос: разбери подробно, почему само обратное не собирается. Три абзаца.");
     const stop = page.getByRole("button", { name: /^стоп$/i });
     await stop.waitFor({ timeout: 20_000 });
