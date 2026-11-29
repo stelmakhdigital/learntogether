@@ -9,6 +9,7 @@ import {
   planNodes,
   recordAnswer,
   stepVerdict,
+  verdictOf,
   type Db,
 } from "@lth/data";
 import { availableTools, executeTool, toolJournal, TOOLS, type ToolOutcome } from "../../src/teach/tools.ts";
@@ -277,4 +278,20 @@ test("a choice check lives between two and eight options, refused rather than tr
     correct: 7,
   });
   assert.ok(eight.ok, "восемь вариантов — вопрос ещё влезает в карточку");
+});
+
+test("item 46: the accepted step calls for its node, and the node is born there", () => {
+  const { db, sessionId } = lesson();
+  const { stepId } = toTeaching(db, sessionId);
+  call(db, sessionId, "check_ask", { stepId, kind: "choice", stem: "Что не убывает?", options: ["энтропия", "порядок"], correct: 0 });
+  const checkId = (db.prepare(`select id from "check" order by rowid desc limit 1`).get() as { id: string }).id;
+  const key = (db.prepare(`select correct_choice as k from "check" where id = ?`).get(checkId) as { k: number }).k;
+  const shown = optionOrder(checkId, 2).indexOf(key);
+  recordAnswer(db, { checkId, chosen: shown, confidence: 70 });
+  assert.deepEqual(verdictOf(db, checkId), { status: "passed", reason: "matched" });
+  const accepted = effect(call(db, sessionId, "step_accept", { stepId }));
+  assert.equal(accepted.status, "accepted");
+  assert.match(String(accepted.hint), /node_record/, "зов узла обязан звучать в момент рождения");
+  const node = effect(call(db, sessionId, "node_record", { text: "энтропия — мера числа способов", isRoot: true }));
+  assert.equal(typeof node.claim_id, "string", "принятый шаг рождает узел");
 });

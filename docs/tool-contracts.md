@@ -99,9 +99,9 @@
   `check_already_open` (открытая проверка уже есть), `step_not_open`, `step_missing`
 - `step_accept`: вход `stepId` (или текущий открытый). Ошибки: `step_missing`,
   `already_accepted`, `step_without_check`, `check_unanswered` (на шаге нет пройденной
-  проверки: ученик не ответил или вердикт ещё не записан), `check_not_passed`,
-  `self_explanation_missing` (нужен ответ ученика от трёх слов, M-11).
+  проверки: ученик не ответил или вердикт ещё не записан), `check_not_passed`.
   Принять шаг без пройденной проверки нельзя ни через инструмент, ни мимо него.
+  В результате — `hint` с вызовом `node_record`: узел рождается в этот момент (item 46).
 - тест: `tools.test.ts`, `steps.test.ts`, `lesson.test.ts`, `check.test.ts`
 
 Инструмент не может записать ответ ученика: `recordAnswer` — вызов сервера на
