@@ -182,7 +182,7 @@ test("window carries the words and the lesson, and says when it cut", () => {
   const cut = windowOf(db, { x0: -1e6, y0: -1e6, x1: 1e6, y1: 1e6 }, 5);
   assert.equal(cut.nodes.length, 5);
   assert.equal(cut.truncated, true, "срезка обязана быть названа");
-  assert.deepEqual(Object.keys(cut.nodes[0]!).sort(), ["group", "id", "layer", "session_id", "status", "text", "x", "y"]);
+  assert.deepEqual(Object.keys(cut.nodes[0]!).sort(), ["group", "id", "layer", "session_id", "session_title", "status", "text", "x", "y"]);
   assert.equal(cut.nodes[0]!.session_id, sessionId);
 
   // Ровно-7 при limit=7 — не «обрезано»: обещание держится на limit+1, не на длине.
@@ -257,4 +257,22 @@ test("edge ceiling has its own truth flag, independent of the node cut", () => {
   assert.equal(win.edges.length, WINDOW_EDGE_LIMIT, "за потолок рёбер окно не вывозит");
   assert.equal(win.edges_truncated, true, "подрезка рёбер обязана быть названа");
   assert.equal(win.truncated, false, "узлы при этом целы — флаг рёбер сам по себе");
+});
+
+test("window names the lessons it colors: title per node, six freshest for the legend", () => {
+  const { db, sessionId } = fresh();
+  build(db, sessionId);
+  layoutGraph(db);
+  const win = windowOf(db, { x0: -1e6, y0: -1e6, x1: 1e6, y1: 1e6 }, 500);
+  assert.ok(win.nodes.every((n) => n.session_title === "Карта"), "каждый узел везёт имя своего урока");
+  assert.deepEqual(win.lessons, [{ rank: 1, title: "Карта" }], "один урок — одна строка легенды");
+
+  // Восемь уроков: легенда знает ровно шесть свежих, последние по created_at.
+  for (let i = 0; i < 7; i += 1) {
+    createSession(db, { title: `Свежий ${i}`, now: () => new Date(Date.UTC(2035, 0, 2 + i)) });
+  }
+  const wide = windowOf(db, { x0: -1e6, y0: -1e6, x1: 1e6, y1: 1e6 }, 500);
+  assert.equal(wide.lessons.length, 6);
+  assert.equal(wide.lessons.at(-1)!.title, "Свежий 6");
+  assert.ok(!wide.lessons.some((l) => l.title === "Карта"), "старый урок выпал из палитры — и это решение Map, не данных");
 });

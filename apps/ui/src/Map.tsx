@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { graphNode, graphWindow, moveNode, parseHits, searchGraph, type ApiConfig, type MapEdge, type MapNode, type NodeScreen as NodeDto, type SearchHit } from "./api.ts";
-import { centerOn, fitView, LABELS_MIN_ZOOM, parseNode, parseWindow, viewportBox, zoomAround } from "./graph.ts";
+import { graphNode, graphWindow, moveNode, parseHits, searchGraph, type ApiConfig, type LessonColor, type MapEdge, type MapNode, type NodeScreen as NodeDto, type SearchHit } from "./api.ts";
+import { centerOn, colorOf, fitView, LABELS_MIN_ZOOM, parseNode, parseWindow, viewportBox, zoomAround } from "./graph.ts";
 import type { Key } from "./i18n.ts";
 import { failed, kindOf, loaded, type Load } from "./state.ts";
 
@@ -11,7 +11,7 @@ type View = { x: number; y: number; k: number };
 const NODE_R = 10;
 
 /** A window of the map: the Load state of its nodes plus the facts drawn with them. */
-type WinState = Load<MapNode> & { edges: MapEdge[]; truncated: boolean; total: number };
+type WinState = Load<MapNode> & { edges: MapEdge[]; truncated: boolean; total: number; lessons: LessonColor[] };
 
 function technical(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
@@ -86,6 +86,7 @@ export function MapScreen({ config, t, currentSessionId }: { config: ApiConfig; 
             edges: parsed.edges,
             truncated: parsed.truncated,
             total: parsed.total,
+            lessons: parsed.lessons,
           });
         })
         .catch((error: unknown) => {
@@ -95,6 +96,7 @@ export function MapScreen({ config, t, currentSessionId }: { config: ApiConfig; 
             edges: previous?.edges ?? [],
             truncated: false,
             total: previous?.total ?? 0,
+            lessons: previous?.lessons ?? [],
           }));
         });
     }, 150);
@@ -159,6 +161,10 @@ export function MapScreen({ config, t, currentSessionId }: { config: ApiConfig; 
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
   }, [closeNode]);
+
+  // Legend folds itself on narrow screens: an unfolded list of lesson titles
+  // would cover half the canvas and swallow HUD taps. Desktop opens it.
+  const [legendOpen, setLegendOpen] = useState(() => matchMedia("(min-width: 600px)").matches);
 
   // Search: the server's FTS, the screen's honesty. No combobox theatre —
   // the list is a list of buttons under a labelled search field.
@@ -274,7 +280,10 @@ export function MapScreen({ config, t, currentSessionId }: { config: ApiConfig; 
   const empty = kind === "empty" && total === 0;
   const outside = kind === "empty" && total > 0;
   const clip = clipOn ? viewportBox(view, size().w, size().h, 0) : null;
-  const groupWords = (group: number | null) => (group === null ? t("map.group.none") : t("map.group.of", { n: group }));
+  const lessons = (win && "lessons" in win ? win.lessons : []) ?? [];
+  // Цвет = урок: легенда и aria называют урок своим именем, старшие — нейтральны.
+  const colorWord = (title: string, group: number | null, color: number | null) =>
+    group === null ? t("map.node.color.unknown") : color === null ? t("map.node.color.old", { title }) : t("map.node.color.lesson", { title });
 
   return (
     <section className="map-shell" aria-label={t("map.title")}>
@@ -384,9 +393,10 @@ export function MapScreen({ config, t, currentSessionId }: { config: ApiConfig; 
                 const x = drag && drag.id === node.id ? drag.x : node.x;
                 const y = drag && drag.id === node.id ? drag.y : node.y;
                 const doubt = node.status === "question";
+                const color = colorOf(node.group, lessons);
                 const label = t("map.node.label", {
                   text: node.text,
-                  group: groupWords(node.group),
+                  group: colorWord(node.session_title, node.group, color),
                   state: doubt ? t("map.state.question") : t("map.state.accepted"),
                 });
                 return (
@@ -394,7 +404,7 @@ export function MapScreen({ config, t, currentSessionId }: { config: ApiConfig; 
                     key={node.id}
                     className={`node${doubt ? " doubt" : ""}`}
                     data-id={node.id}
-                    data-group={node.group ?? undefined}
+                    data-group={colorOf(node.group, lessons) ?? undefined}
                     tabIndex={0}
                     role="button"
                     aria-label={label}
@@ -434,13 +444,22 @@ export function MapScreen({ config, t, currentSessionId }: { config: ApiConfig; 
           )}
         </p>
         {!empty && (
-          <div className="legend" aria-hidden="true">
-            <span><i className="dot none" />{t("map.legend.none")}</span>
-            <span><i className="dot q" />{t("map.state.question")}</span>
-            <span><i className="edge solid" />{t("map.legend.hold")}</span>
-            <span><i className="edge dashed" />{t("map.legend.doubt")}</span>
-            {edgesCut && <span>{t("map.legend.edgesCut")}</span>}
-          </div>
+          // Легенда — сведения (какой урок каким цветом), она доступна не только
+          // зрению. На узких экранах свёрнута: развернутый список заголовков
+          // лёг бы на канву и съел тач-цели.
+          <details className="legend" open={legendOpen} onToggle={(e) => setLegendOpen(e.currentTarget.open)}>
+            <summary>{t("map.legend.summary", { count: lessons.length })}</summary>
+            <div className="legend-rows">
+              {lessons.map((lesson) => (
+                <span key={lesson.rank}><i data-color={((lesson.rank - 1) % 6) + 1} />{lesson.title}</span>
+              ))}
+              <span><i className="dot none" />{t("map.legend.older")}</span>
+              <span><i className="dot q" />{t("map.state.question")}</span>
+              <span><i className="edge solid" />{t("map.legend.hold")}</span>
+              <span><i className="edge dashed" />{t("map.legend.doubt")}</span>
+              {edgesCut && <span>{t("map.legend.edgesCut")}</span>}
+            </div>
+          </details>
         )}
         {kind === "error" && (
           <p role="alert" className="error map-error">
@@ -469,7 +488,7 @@ export function MapScreen({ config, t, currentSessionId }: { config: ApiConfig; 
           {dto !== null && (
             <>
               <h2>{dto.text}</h2>
-              <p className="chip"><i className={`dot${dto.group === null ? " none" : ""}`} data-group={dto.group ?? undefined} />{groupWords(dto.group)}</p>
+              <p className="chip"><i data-color={colorOf(dto.group, lessons) ?? undefined} className={colorOf(dto.group, lessons) === null ? "none" : undefined} />{colorWord(dto.session_title, dto.group, colorOf(dto.group, lessons))}</p>
               <p className={`status ${dto.status === "question" ? "q" : "ok"}`}>
                 {dto.status === "question" ? t("map.node.status.question") : t("map.node.status.accepted")}
               </p>

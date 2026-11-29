@@ -3,7 +3,7 @@
  * passes through these guards: a half-broken row drops, half-truths about the
  * viewport (a missing `truncated`) do not.
  */
-import type { MapEdge, MapNode, MapWindow, NodeBrief, NodeScreen } from "./api.ts";
+import type { LessonColor, MapEdge, MapNode, MapWindow, NodeBrief, NodeScreen } from "./api.ts";
 
 function str(v: unknown): string | null {
   return typeof v === "string" ? v : null;
@@ -25,7 +25,9 @@ export function parseWindow(raw: unknown): MapWindow {
     const x = num(n.x);
     const y = num(n.y);
     if (id === null || text === null || sessionId === null || x === null || y === null) continue;
-    nodes.push({ id, text, session_id: sessionId, x, y, layer: num(n.layer) ?? 0, status: str(n.status) ?? "ok", group: num(n.group) });
+    const sessionTitle = str(n.session_title);
+    if (sessionTitle === null) continue;
+    nodes.push({ id, text, session_id: sessionId, session_title: sessionTitle, x, y, layer: num(n.layer) ?? 0, status: str(n.status) ?? "ok", group: num(n.group) });
   }
   const ids = new Set(nodes.map((n) => n.id));
   const rawEdges = Array.isArray(body.edges) ? body.edges : [];
@@ -41,7 +43,17 @@ export function parseWindow(raw: unknown): MapWindow {
     edges.push({ from, to, kind });
   }
   const total = num(body.total) ?? nodes.length;
-  return { nodes, edges, truncated: body.truncated === true, edgesTruncated: body.edges_truncated === true, total };
+  const lessons: LessonColor[] = [];
+  if (Array.isArray(body.lessons)) {
+    for (const row of body.lessons) {
+      const l = (row ?? {}) as Record<string, unknown>;
+      const rank = num(l.rank);
+      const title = str(l.title);
+      if (rank === null || title === null) continue;
+      lessons.push({ rank, title });
+    }
+  }
+  return { nodes, edges, truncated: body.truncated === true, edgesTruncated: body.edges_truncated === true, total, lessons };
 }
 
 function briefs(raw: unknown): NodeBrief[] {
@@ -129,3 +141,13 @@ export function centerOn(view: { x: number; y: number; k: number }, node: { x: n
 
 /** Below this the words stop helping; the shape of the graph reads better. */
 export const LABELS_MIN_ZOOM = 0.55;
+
+/**
+ * The color of a node: only the six freshest lessons are painted, and the
+ * tone is (rank−1) mod 6 — stable for a lesson, different across any six
+ * consecutive ranks. Everything older reads neutral.
+ */
+export function colorOf(group: number | null, lessons: LessonColor[]): number | null {
+  if (group === null) return null;
+  return lessons.some((l) => l.rank === group) ? ((group - 1) % 6) + 1 : null;
+}

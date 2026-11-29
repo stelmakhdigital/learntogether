@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { optionOrder } from "../packages/domain/src/index.ts";
-import { acceptStep, addPlanNode, appendEvent, createSession, layoutGraph, migrate, openCheck, openDb, openStep, recordAnswer, recordClaim } from "../packages/data/src/index.ts";
+import { acceptStep, addPlanNode, appendEvent, createSession, layoutGraph, migrate, openCheck, openContradiction, openDb, openStep, recordAnswer, recordClaim } from "../packages/data/src/index.ts";
 import { buildApp } from "../packages/server/src/app.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -522,22 +522,40 @@ const emptyCensus = await page.textContent(".census");
 if (!emptyCensus?.includes("из 0")) throw new Error(`счётчик пустой карты врёт: ${emptyCensus}`);
 ok("карта: ни одного расставленного узла — честная пустота и нулевой счётчик");
 
+// Уроки для цвета: шесть свежих (крашеные), «Давний» — вне палитры.
+const sesForMap = createSession(db, { title: "Рычаги и блоки", now: () => new Date(Date.now() + 600_000) }).id;
+const sesElder = createSession(db, { title: "Давний урок", now: () => new Date("2020-01-01T00:00:00Z") }).id;
+// Заголовки уроков — свободный текст без лимита: два длинных проверяют, что
+// легенда их держит, а не растягивается на полэкрана.
+const longTitle = "Урок про рычаги блоки и свободный заголовок, который сочиняют прямо в форме, вот он длинный";
+for (let i = 0; i < 6; i += 1) createSession(db, { title: i === 0 ? longTitle : i === 1 ? longTitle + " и ещё длиннее, чтобы наверняка заело строку в легенде мобильного" : `Заполнение ${i}`, now: () => new Date(Date.now() + i * 60_000) });
 // 200 синтетических узлов + опора + одно открытое сомнение + узел под вопросом.
-const sesForMap = (db.prepare("select id from session limit 1").get() as { id: string }).id;
-const insClaim = db.prepare(`insert into claim (id, session_id, text, is_root, status, created_at) values (?, ?, ?, 0, ?, '2026-12-01T00:00:00Z')`);
+const firstSes = sesForMap;
+// Ранг урока считается тем же выражением, что и миграция: фикстура честная,
+// без ручного применения 007 к живой базе кадров.
+const rankOf = (id: string) => (db.prepare(
+  `select count(*) + 1 as r from session s2
+     where s2.created_at < (select created_at from session where id = ?)
+        or (s2.created_at = (select created_at from session where id = ?) and s2.id < ?)`,
+).get(id, id, id) as { r: number }).r;
+const insClaim = db.prepare(`insert into claim (id, session_id, text, is_root, status, "group", created_at) values (?, ?, ?, 0, ?, ?, '2026-12-01T00:00:00Z')`);
 const insEdge = db.prepare("insert into claim_support (claim_id, depends_on_claim_id) values (?, ?)");
 const firstHeld = (db.prepare("select id from claim limit 1").get() as { id: string }).id;
 db.exec("begin");
-insClaim.run("cl_shot_q", sesForMap, "узел под вопросом", "question");
+// «Под вопросом» рождается инструментом, не SQL-вставкой: иначе нарушается
+// инвариант «question ⇔ открытое сомнение».
+insClaim.run("cl_shot_q", sesForMap, "узел под вопросом", "ok", rankOf(sesForMap));
 insEdge.run("cl_shot_q", firstHeld);
-insClaim.run("cl_shot_doubt", sesForMap, "энтропия сомнительная", "ok");
-db.prepare(`insert into contradiction (id, session_id, claim_id, against_claim_id, evidence, opened_at)
-  values ('cr_shot', ?, 'cl_shot_doubt', ?, 'в ответах: ученик спутал множество и состояние', '2026-12-01T00:00:00Z')`).run(sesForMap, firstHeld);
+insClaim.run("cl_shot_doubt", sesForMap, "энтропия сомнительная", "ok", rankOf(sesForMap));
 for (let i = 0; i < 200; i += 1) {
-  insClaim.run(`cl_syn${i}`, sesForMap, `узел синтетики ${i} про энтропию`, "ok");
+  insClaim.run(`cl_syn${i}`, firstSes, `узел синтетики ${i} про энтропию`, "ok", rankOf(firstSes));
   insEdge.run(`cl_syn${i}`, i % 8 === 0 ? firstHeld : `cl_syn${Math.max(0, Math.floor(i / 2))}`);
 }
+const elderRank = rankOf(sesElder);
+for (let i = 0; i < 12; i += 1) insClaim.run(`cl_elder${i}`, sesElder, `узел давнего ${i}`, "ok", elderRank);
 db.exec("commit");
+openContradiction(db, { sessionId: sesForMap, claimId: "cl_shot_doubt", againstClaimId: firstHeld, evidence: "в ответах: ученик спутал множество и состояние" });
+openContradiction(db, { sessionId: sesForMap, claimId: "cl_shot_doubt", againstClaimId: "cl_shot_q", evidence: "в ответах: усомнился в самом существовании узла" });
 const laid = layoutGraph(db);
 if (laid.placed < 202) throw new Error(`раскладка расставила ${laid.placed} — мало`);
 
@@ -545,12 +563,30 @@ await page.reload();
 await page.getByRole("button", { name: "Граф", exact: true }).click();
 await page.locator("g.node").first().waitFor();
 const census = await page.textContent(".census");
-if (!census?.match(/отрисовано \d+ из (214|215|216|217|218|219|220)/)) throw new Error(`счётчик не про тот граф: ${census}`);
+if (!census?.match(/отрисовано \d+ из 2(2[5-9]|3[0-2]) узлов/)) throw new Error(`счётчик не про тот граф: ${census}`);
 await shot("21-graph-200-dark.png");
 await page.emulateMedia({ colorScheme: "light" });
 await shot("22-graph-200-light.png");
 await page.emulateMedia({ colorScheme: "dark" });
 ok(`карта: ${census?.split(" ·")[0]} в обеих темах`);
+// Цвет = урок: свежий урок крашеный, давний — нейтральный, легенда названа.
+const strokeOf = (id: string) => page.evaluate((nodeId) => {
+  const node = document.querySelector(`g.node[data-id="${nodeId}"] circle.body`);
+  return node === null ? null : getComputedStyle(node).stroke;
+}, id);
+const freshStroke = await strokeOf("cl_syn0");
+const elderStroke = await strokeOf("cl_elder0");
+if (freshStroke === null || elderStroke === null) throw new Error("узлов карты нет на экране");
+if (elderStroke !== "rgb(154, 154, 154)") throw new Error(`давний урок не нейтральный: ${elderStroke}`);
+if (freshStroke === elderStroke) throw new Error("свежий урок не отличается от давнего — цвет не урок");
+const ariaElder = await page.getAttribute('g.node[data-id="cl_elder0"]', "aria-label");
+if (!ariaElder?.includes("Давний урок") || !ariaElder.includes("вне шести последних")) throw new Error(`aria давнего узла лжёт: ${ariaElder}`);
+const legendText = await page.textContent(".legend");
+if (!legendText?.includes("Рычаги и блоки")) throw new Error("легенда не называет свежий урок");
+if (legendText?.includes("Давний")) throw new Error("давний урок залез в легенду палитры");
+await page.getByRole("button", { name: "← к карте" }).click().catch(() => undefined);
+ok("карта: цвет = урок (давний нейтрален и назван в aria, легенда знает шесть свежих)");
+
 // Корень графа (первый по x,y в окне) обязан быть кликабелен, а не прятаться
 // под полосой поиска: elementFromPoint в центр круга возвращает именно его.
 const rootClickable = async (tag: string) => {
@@ -627,9 +663,31 @@ if (!focusReturned) throw new Error("после закрытия фокус не
 ok("карта: Enter ведёт фокус в колонку, Esc возвращает его на узел");
 
 // Drag мышью: отпускание обязано уйти PATCH'ем и остаться в базе.
-const target = page.locator("g.node").first();
-const nodeId2 = await target.getAttribute("data-id");
-if (nodeId2 === null) throw new Error("узел без data-id");
+// Цель — узел, который реально под курсором в середине канвы: элемент под центром
+// и есть draggable-кандидат, никаких предположений о том, что доехало до вьюпорта.
+await page.getByRole("button", { name: "показать весь граф" }).click();
+await page.waitForTimeout(700);
+const centerId = await page.evaluate(() => {
+  const canvas = document.querySelector(".map-canvas");
+  if (canvas === null) return null;
+  const r = canvas.getBoundingClientRect();
+  const cx = r.x + r.width / 2;
+  const cy = r.y + r.height / 2;
+  let best: string | null = null;
+  let bestD = Infinity;
+  for (const node of Array.from(document.querySelectorAll("g.node"))) {
+    const b = node.getBoundingClientRect();
+    if (b.x < r.x || b.y < r.y || b.right > r.right || b.bottom > r.bottom) continue;
+    const d = Math.hypot(b.x + b.width / 2 - cx, b.y + b.height / 2 - cy);
+    if (d < bestD) { bestD = d; best = node.getAttribute("data-id"); }
+  }
+  return best;
+});
+if (centerId === null) throw new Error("ни один узел не виден целиком — drag нечего тащить");
+const targetId = centerId;
+const target = page.locator(`g.node[data-id="${targetId}"]`);
+await target.waitFor();
+const nodeId2 = targetId;
 const before = (db.prepare("select x, y from claim where id = ?").get(nodeId2) as { x: number; y: number });
 const box2 = await target.boundingBox();
 if (box2 === null) throw new Error("узел не на экране");
@@ -653,13 +711,18 @@ ok(`карта: drag сохранён (узел ${before.x},${before.y} → ${af
 // Пан в пустоту над живым графом: не «графа нет», а «в этой части нет» — и HUD кликает.
 const wrap = await page.locator(".map-wrap").boundingBox();
 if (wrap === null) throw new Error("полотна нет");
-await page.mouse.move(wrap.x + 12, wrap.y + wrap.height - 12);
-await page.mouse.down();
-await page.mouse.move(wrap.x + 12, wrap.y + wrap.height - 12 + 600, { steps: 8 });
-await page.mouse.up();
-await page.waitForTimeout(400);
-const elsewhere = await page.textContent("body");
-if (!elsewhere?.includes("в этой части карты узлов нет")) throw new Error("пустая часть живого графа соврала «графа пока нет»");
+// Паним вправо-вправо, пока мир не уедет за левый край узлов (столбцы частые — одного рывка мало).
+let elsewhere = "";
+for (let pan = 0; pan < 8; pan += 1) {
+  await page.mouse.move(wrap.x + 12, wrap.y + wrap.height - 12);
+  await page.mouse.down();
+  await page.mouse.move(wrap.x + 12, wrap.y + wrap.height - 612, { steps: 8 });
+  await page.mouse.up();
+  await page.waitForTimeout(400);
+  elsewhere = (await page.textContent("body")) ?? "";
+  if (elsewhere.includes("в этой части карты узлов нет")) break;
+}
+if (!elsewhere.includes("в этой части карты узлов нет")) throw new Error("пустая часть живого графа соврала «графа пока нет»");
 await shot("27-graph-elsewhere.png");
 await page.getByRole("button", { name: "показать весь граф" }).click();
 await page.locator("g.node").first().waitFor();
@@ -695,6 +758,32 @@ await page.waitForTimeout(700);
 const phoneZoom = await page.textContent(".census");
 const zoomValue = Number(/зум ([\d.]+)×/.exec(phoneZoom ?? "")?.[1] ?? "1");
 if (zoomValue < 0.55) throw new Error(`на 375 зум ${zoomValue} — птичий полёт запрещён`);
+// Легенда на 375: свёрнута, HUD под пальцем жив, раскрытая не накрывает канву.
+const legendBox = await page.locator("details.legend").boundingBox();
+const canvasBox = await page.locator(".map-canvas").boundingBox();
+if (legendBox === null || canvasBox === null) throw new Error("легенды или канвы нет на 375");
+if (legendBox.height > 60) throw new Error(`легенда на 375 не свёрнута: ${legendBox.height}px`);
+const hudHit = await page.evaluate(() => {
+  const fit = document.querySelector(".hud button[aria-label='показать весь граф']");
+  if (!fit) return "кнопки ⤢ нет";
+  const r = fit.getBoundingClientRect();
+  const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+  return fit.contains(top) || top === fit ? "ok" : `над ⤢ лежит ${top?.nodeName}.${top instanceof Element ? top.className : ""}`;
+});
+if (hudHit !== "ok") throw new Error(`легенда глотает HUD: ${hudHit}`);
+await page.locator("details.legend summary").click();
+await page.waitForTimeout(250);
+const openBox = await page.locator("details.legend").boundingBox();
+if (openBox === null || openBox.height > canvasBox.height * 0.45) throw new Error(`раскрытая легенда съедает канву: ${openBox?.height}px`);
+const elided = await page.evaluate(() => {
+  const rows = [...document.querySelectorAll(".legend-rows > span")];
+  return rows.some((r) => r.scrollWidth > r.clientWidth);
+});
+if (!elided) throw new Error("длинный заголовок урока не резан — легенда распухнет без многоточия");
+await shot("26-graph-375-legend.png");
+await page.locator("details.legend summary").click();
+ok("375: легенда свёрнута, ⤢ кликабелен, раскрытая — ≤45% канвы, заголовки резаны");
+
 await page.locator("g.node").first().focus();
 await page.keyboard.press("Enter");
 await page.locator(".node-view h2").waitFor();

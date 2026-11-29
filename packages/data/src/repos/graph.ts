@@ -9,6 +9,10 @@ export type Claim = {
   origin_step_id: string | null;
   text: string;
   is_root: 0 | 1;
+  /** Lesson rank (dense, by created_at then id) — stable for the node's life. */
+  group: number | null;
+  /** «ok» until a contradiction_open doubts the node; fresh accepted support clears it. */
+  status: string;
   created_at: string;
 };
 
@@ -65,16 +69,41 @@ export function recordClaim(
     }
 
     const now = (input.now ?? systemClock)().toISOString();
-    db.prepare("insert into claim (id, session_id, origin_step_id, text, is_root, created_at) values (?, ?, ?, ?, ?, ?)").run(
+    // The node's group is its lesson — a stable dense rank of the session
+    // (created_at, tie-break id). Ranks of existing lessons never change:
+    // the map colors the six freshest; the data just states the order.
+    const rank = db
+      .prepare(
+        `select count(*) + 1 as rank
+           from session s2
+          where s2.created_at < (select created_at from session where id = ?)
+             or (s2.created_at = (select created_at from session where id = ?) and s2.id < ?)`,
+      )
+      .get(input.sessionId, input.sessionId, input.sessionId) as { rank: number };
+    db.prepare(`insert into claim (id, session_id, origin_step_id, text, is_root, "group", created_at) values (?, ?, ?, ?, ?, ?, ?)`).run(
       id,
       input.sessionId,
       step.id,
       text,
       isRoot ? 1 : 0,
+      rank.rank,
       now,
     );
     const link = db.prepare("insert into claim_support (claim_id, depends_on_claim_id) values (?, ?)");
-    for (const dependency of new Set(dependencies)) link.run(id, dependency);
+    for (const dependency of new Set(dependencies)) {
+      link.run(id, dependency);
+      // One support answers one doubt: the freshest open contradiction on
+      // this node, voiced in this same lesson. Other lessons' doubts belong
+      // to their own answers. The mark wears off only when nothing is open.
+      const doubt = db
+        .prepare(
+          `select id from contradiction
+             where against_claim_id = ? and resolved_at is null and session_id = ?
+             order by opened_at desc, id desc limit 1`,
+        )
+        .get(dependency, input.sessionId) as { id: string } | undefined;
+      if (doubt) resolveContradiction(db, { id: doubt.id, outcome: "kept", ...(input.now ? { now: input.now } : {}) });
+    }
 
     appendEvent(db, {
       sessionId: input.sessionId,
@@ -135,6 +164,8 @@ export function openContradiction(
       `insert into contradiction (id, session_id, claim_id, against_claim_id, evidence, opened_at)
        values (?, ?, ?, ?, ?, ?)`,
     ).run(id, input.sessionId, input.claimId, input.againstClaimId, input.evidence.trim(), now);
+    // A doubted node wears its doubt: the node itself says «question», not just an edge.
+    db.prepare("update claim set status = 'question' where id = ?").run(input.againstClaimId);
 
     appendEvent(db, {
       sessionId: input.sessionId,
@@ -161,6 +192,15 @@ export function resolveContradiction(
   return db.transaction(() => {
     const now = (input.now ?? systemClock)().toISOString();
     db.prepare("update contradiction set outcome = ?, resolved_at = ? where id = ?").run(input.outcome, now, input.id);
+    // «kept» answers the doubt: if nothing else is open on that node, the mark
+    // comes off. «replaced» does not — the old node stays under question by design.
+    if (input.outcome === "kept") {
+      db.prepare(
+        `update claim set status = 'ok'
+           where id = ? and status = 'question'
+             and not exists (select 1 from contradiction where against_claim_id = ? and resolved_at is null)`,
+      ).run(existing.against_claim_id, existing.against_claim_id);
+    }
     appendEvent(db, {
       sessionId: existing.session_id,
       type: "contradiction_resolved",
