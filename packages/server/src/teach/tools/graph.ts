@@ -4,6 +4,7 @@ import { MODEL_FIELD_LIMITS } from "@lth/domain";
 import {
   heldClaims,
   openContradiction,
+  placeNewClaim,
   recordClaim,
   RefusedError,
   resolveContradiction,
@@ -38,6 +39,9 @@ export const graphTools: readonly ToolSpec[] = [
           originStepId,
         }, ctx.now),
       );
+      // The node appears on the map at once: right under its parent's layer,
+      // not after somebody remembers to rebuild the layout.
+      placeNewClaim(db, claim.id);
       return { claim_id: claim.id, text: claim.text, depends_on: claim.depends_on, is_root: claim.is_root === 1 };
     },
   },

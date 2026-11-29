@@ -83,3 +83,4 @@ export {
   type Contradiction,
   type SearchedClaim,
 } from "./repos/graph.ts";
+export { layoutGraph, moveSubtree, placeNewClaim, windowOf, LAYER_GAP, NODE_GAP, type Placed } from "./repos/layout.ts";
