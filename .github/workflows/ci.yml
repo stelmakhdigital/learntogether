@@ -1,0 +1,36 @@
+# The same chain a person runs by hand: pnpm verify, then the built page, then
+# the window smoke. Nothing here needs a live model — the test suite drives the
+# teacher with fake transports, so a dead endpoint cannot redden the gate.
+# (The live acceptance, scripts/acceptance/stage2.mts, stays a deliberate
+# run against a real endpoint, not a pull-request gate.)
+name: verify + smoke
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # engines says >=22.18 (native type stripping); CI checks the floor and
+        # the current line, so a drift upward is caught before it bites anyone.
+        node: ["22", "24"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: pnpm
+      # Root dev-deps carry axe-core and @axe-core/playwright — the screen
+      # checks cannot run without them.
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm verify
+      - run: pnpm build:ui
+      # The real Electron window under xvfb; exits non-zero on any mismatch.
+      - run: pnpm desktop:smoke

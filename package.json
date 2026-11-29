@@ -3,8 +3,9 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=24"
+    "node": ">=22.18"
   },
+  "packageManager": "pnpm@10.34.9",
   "scripts": {
     "lint": "eslint .",
     "layers": "node scripts/check-layers.mjs",

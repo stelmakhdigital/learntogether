@@ -16,7 +16,7 @@ import {
   type Db,
   type EventRow,
 } from "@lth/data";
-import { TURN_LIMITS } from "@lth/domain";
+import { TURN_LIMITS, type Phase } from "@lth/domain";
 import type { Message } from "@lth/models";
 import { toolJournal } from "./tools.ts";
 
@@ -50,8 +50,22 @@ function payload(row: EventRow): Record<string, unknown> {
   return typeof row.payload === "object" && row.payload !== null ? (row.payload as Record<string, unknown>) : {};
 }
 
+/**
+ * One transcript line never enters the window whole-longer: a monologuing
+ * reasoning model writes thousands of characters per turn, and a transcript
+ * of such turns overflows the turn budget no matter how few of them fit.
+ * The head of a line is where the question and the point live; the tail
+ * goes with the cut said out loud.
+ */
+export const TRANSCRIPT_LINE_CAP = 1200;
+
+function capLine(text: string): string {
+  if (text.length <= TRANSCRIPT_LINE_CAP) return text;
+  return `${text.slice(0, TRANSCRIPT_LINE_CAP)}\n[реплика длиннее — остальное отсечено для бюджета хода]`;
+}
+
 function spoken(row: EventRow): Message | null {
-  if (row.type === "teacher_text") return { role: "assistant", content: String(payload(row).text ?? "") };
+  if (row.type === "teacher_text") return { role: "assistant", content: capLine(String(payload(row).text ?? "")) };
   if (row.type === "answer") {
     const data = payload(row);
     if (data.unknown === true) return { role: "user", content: "Ученик сказал, что не знает (уверенность 0)" };
@@ -67,9 +81,16 @@ function spoken(row: EventRow): Message | null {
   }
   if (row.type === "verdict") {
     // M-06: the voice may praise only after an answer, and praise without the
-    // verdict would be a wish, not knowledge. The server's call is transcript.
+    // verdict would be a wish, not knowledge. The server's call is transcript —
+    // under its code, not its raw internals: «mismatched:1» names the STORED
+    // position, which even the teacher cannot map to the shown one (review 7).
     const data = payload(row);
-    return { role: "user", content: `Сервер: проверка ${String(data.check_id)} → ${String(data.status)}, ${String(data.reason)}` };
+    const code = String(data.reason_code ?? data.reason ?? "");
+    const note = (data.reason_data as { text?: string } | undefined)?.text;
+    return {
+      role: "user",
+      content: `Сервер: проверка ${String(data.check_id)} → ${String(data.status)}, ${code}${note ? `: ${note}` : ""}`,
+    };
   }
   if (row.type === "turn_stopped") {
     // The learner stopped the previous turn; the teacher must know which of its
@@ -89,17 +110,34 @@ function countBy<T>(rows: readonly T[], key: (row: T) => string): Map<string, nu
 
 /** What the teacher is allowed to know right now, in words. Never the key. */
 export function lessonFacts(db: Db, sessionId: string): string[] {
+  return lessonFactsAndState(db, sessionId).lines;
+}
+
+/**
+ * The same facts twice: prose for the model, and the three numbers the screen
+ * renders from an i18n template. Every number carries the prose line it was
+ * born from — «this digit is not from the air», provable by the title.
+ */
+export type LessonState = {
+  plan: { value: number; source: string };
+  held: { value: number; source: string };
+  expectation: { code: "open_check" | "open_step" | "phase"; phase: Phase; source: string };
+};
+
+export function lessonFactsAndState(db: Db, sessionId: string): { lines: string[]; state: LessonState } {
   const phase = currentPhase(db, sessionId);
   const session = getSession(db, sessionId);
   const lines = [`Тема урока: ${session?.title ?? "?"}.`];
-  lines.push(`Фаза: ${phase}. Возможности: ${capabilities(db, sessionId).join(", ") || "нет"}.`);
+  const phaseLine = `Фаза: ${phase}. Возможности: ${capabilities(db, sessionId).join(", ") || "нет"}.`;
+  lines.push(phaseLine);
 
   const goal = currentGoal(db, sessionId);
   lines.push(goal === null ? "Цели нет: goal_set с критерием готовности." : `Цель: ${goal.aim} — готовность: ${goal.ready_when}`);
 
   const nodes = planNodes(db, sessionId);
   const shown = nodes.slice(0, PLAN_LINES);
-  lines.push(`План: ${nodes.length} узел(ов).`);
+  const planLine = `План: ${nodes.length} узел(ов).`;
+  lines.push(planLine);
   for (const node of shown) {
     lines.push(`  ${node.id} «${node.title}»${node.accepted_at === null ? "" : " (принят)"}`);
   }
@@ -107,16 +145,19 @@ export function lessonFacts(db: Db, sessionId: string): string[] {
 
   const all = steps(db, sessionId);
   const open = all.filter((step) => step.status === "open");
-  lines.push(`Шаги: принято ${all.filter((step) => step.status === "accepted").length}, открыто ${open.length}.`);
+  const stepsLine = `Шаги: принято ${all.filter((step) => step.status === "accepted").length}, открыто ${open.length}.`;
+  lines.push(stepsLine);
   const current = currentStep(db, sessionId);
   if (current !== null) lines.push(`  открытый шаг: ${current.id}`);
 
   const check = openCheckOf(db, sessionId);
+  let checkLine = "Открытых проверок нет.";
   if (check === null) {
-    lines.push("Открытых проверок нет.");
+    lines.push(checkLine);
   } else {
     const view = viewOf(db, check);
-    lines.push(`Открытая проверка ${view.id} (${view.kind}): ${view.stem}`);
+    checkLine = `Открытая проверка ${view.id} (${view.kind}): ${view.stem}`;
+    lines.push(checkLine);
     if (view.options.length > 0) lines.push(`  варианты для ученика: ${view.options.map((text, index) => `${index + 1}) ${text}`).join(" | ")}`);
     // M-04, M-05: the key and the reference exist and stay on this side of the wire.
     if (check.kind === "explain" && check.reference !== null) lines.push("  эталон записан, ученику он не показывается.");
@@ -128,7 +169,9 @@ export function lessonFacts(db: Db, sessionId: string): string[] {
     lines.push(`Замер: ${seen.length} наблюдений (${[...by].map(([relation, count]) => `${relation}×${count}`).join(", ")}).`);
   }
 
-  lines.push(`Узлы: в этом уроке ${claimsOf(db, sessionId).length}, удержано всего ${heldClaims(db).length}.`);
+  const heldNow = heldClaims(db).length;
+  const heldLine = `Узлы: в этом уроке ${claimsOf(db, sessionId).length}, удержано всего ${heldNow}.`;
+  lines.push(heldLine);
 
   const denials = toolJournal(db, sessionId, 50).filter((row) => row.denial !== null).slice(0, 3);
   if (denials.length > 0) lines.push(`Последние отказы: ${denials.map((row) => `${row.name}→${row.denial}`).join(", ")}.`);
@@ -136,7 +179,20 @@ export function lessonFacts(db: Db, sessionId: string): string[] {
   lines.push(
     `Предел хода: ${TURN_LIMITS.toolCalls} вызовов инструментов и ${TURN_LIMITS.contextTokens} токенов контекста; при пределее ход останавливается и записывается.`,
   );
-  return lines;
+  const expectation: LessonState["expectation"] =
+    check !== null
+      ? { code: "open_check", phase, source: checkLine }
+      : open.length > 0
+        ? { code: "open_step", phase, source: stepsLine }
+        : { code: "phase", phase, source: phaseLine };
+  return {
+    lines,
+    state: {
+      plan: { value: nodes.length, source: planLine },
+      held: { value: heldNow, source: heldLine },
+      expectation,
+    },
+  };
 }
 
 export type Prompt = {
@@ -156,11 +212,29 @@ export function teacherPrompt(db: Db, sessionId: string, options: { cap?: number
   const total = lastEventSeq(db, sessionId);
   const rows = listEvents(db, sessionId, { afterSeq: Math.max(0, total - cap) });
 
-  const messages: Message[] = [{ role: "system", content: [VOICE, "", "Ход урока:", ...lessonFacts(db, sessionId)].join("\n") }];
-  for (const row of rows) {
-    const message = spoken(row);
-    if (message !== null) messages.push(message);
+  const system = { role: "system" as const, content: [VOICE, "", "Ход урока:", ...lessonFacts(db, sessionId)].join("\n") };
+  const spokenRows = rows
+    .map((row) => ({ seq: row.seq, message: spoken(row) }))
+    .filter((row) => row.message !== null);
+
+  // The per-turn budget applies to what is actually sent. If the tail does not
+  // fit, the oldest transcript lines drop — the alternative is worse: the turn
+  // limit refuses every tool call while the transcript only grows, and the
+  // teacher loses the power to act for the rest of the lesson (seen live at
+  // ~8.2k with a reasoning model's monologues). Facts re-read from the base,
+  // so dropping old lines costs no truth; the newest exchanges stay.
+  // shortcut: chars/2 is a deliberate pessimistic floor — Sentry measured this
+  // endpoint at 3.81 chars/token, so the window runs about half the turn
+  // budget and the measured usage stays under the limit with room to spare;
+  // a real tokenizer would be the honest upgrade if a leaner model overfits.
+  const budgetChars = TURN_LIMITS.contextTokens * 2;
+  let chars = system.content.length;
+  for (const row of spokenRows) chars += row.message!.content.length;
+  while (chars > budgetChars && spokenRows.length > 2) {
+    chars -= spokenRows.shift()!.message!.content.length;
   }
+
+  const messages: Message[] = [system, ...spokenRows.map((row) => row.message!)];
   // Chat templates of these models refuse a request that does not end with the
   // learner ("No user query found in messages"), and they are right in spirit:
   // the teacher is answering somebody. What we say is what the base holds — the
@@ -176,5 +250,5 @@ export function teacherPrompt(db: Db, sessionId: string, options: { cap?: number
           : "Ученик на последний вопрос ещё не ответил.",
     });
   }
-  return { messages, events: { shown: rows.length, total, cap } };
+  return { messages, events: { shown: spokenRows.length, total, cap } };
 }

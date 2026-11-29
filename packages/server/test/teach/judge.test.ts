@@ -14,7 +14,10 @@ import {
   verdictOf,
   type Db,
 } from "@lth/data";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
 import { scriptedTransport } from "@lth/models";
+import { buildApp } from "../../src/app.ts";
 import { GRADER_MAX_TOKENS, firstJsonObject, gradeAnswer } from "../../src/teach/judge.ts";
 
 const MIGRATIONS = fileURLToPath(new URL("../../../../packages/data/migrations", import.meta.url));
@@ -116,4 +119,41 @@ test("the JSON reader takes one object and does not invent two", () => {
   assert.deepEqual(firstJsonObject('ответ: {"status":"passed"} конец'), { status: "passed" });
   assert.equal(firstJsonObject("объекта нет"), null);
   assert.equal(firstJsonObject('{"a":1} и {"b":2}'), null, "два объекта — это не форма");
+});
+
+test("B1: a judge that quotes the reference verbatim does not put the key on the wire", async () => {
+  const { db, sessionId } = explainCheck();
+  const judge = scriptedTransport([`{"status":"not_yet","missing":["${REFERENCE}."]} `]);
+  const app = buildApp({ db, token: "b1-probe", uiDist: join(tmpdir(), "lth-нет-интерфейса"), transport: () => judge });
+  const res = await app.inject({
+    method: "POST",
+    url: `/api/sessions/${sessionId}/answer`,
+    headers: { authorization: "Bearer b1-probe" },
+    payload: { text: "ну как-то так", confidence: 40 },
+  });
+  assert.equal(res.statusCode, 200, res.body);
+  assert.ok(!res.body.includes(REFERENCE), `эталон в теле /answer: ${res.body.slice(0, 200)}`);
+  assert.equal(res.json().answer.verdict.reason_code, "reference_item", "карточка получает нейтральный код, не цитату");
+  const ev = await app.inject({
+    url: `/api/sessions/${sessionId}/events?limit=50`,
+    headers: { authorization: "Bearer b1-probe" },
+  });
+  assert.ok(!ev.body.includes(REFERENCE), "эталон в событии verdict на /events");
+  await app.close();
+});
+
+test("B1: the learner's own phrasing of the gap stays on the wire as a judge note", async () => {
+  const { db, sessionId } = explainCheck();
+  const judge = scriptedTransport(['{"status":"not_yet","missing":["не сказано, что система замкнутая"]}']);
+  const app = buildApp({ db, token: "b1-probe", uiDist: join(tmpdir(), "lth-нет-интерфейса"), transport: () => judge });
+  const res = await app.inject({
+    method: "POST",
+    url: `/api/sessions/${sessionId}/answer`,
+    headers: { authorization: "Bearer b1-probe" },
+    payload: { text: "энтропия не убывает", confidence: 60 },
+  });
+  assert.equal(res.statusCode, 200, res.body);
+  assert.equal(res.json().answer.verdict.reason_code, "judge_note");
+  assert.equal(res.json().answer.verdict.reason_data.text, "не сказано, что система замкнутая");
+  await app.close();
 });

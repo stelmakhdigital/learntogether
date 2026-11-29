@@ -136,6 +136,70 @@ export const UNKNOWN_CONFIDENCE = 0;
 
 export type Verdict = { status: "passed" | "not_yet"; reason: string };
 
+/**
+ * The verdict as it goes to the screen: `reason` stays raw (the transcript and
+ * old clients read it), `reason_code` names the mechanism and `reason_data`
+ * carries what the dictionary needs (a shown position, the grader's own words).
+ * The screen owns the human sentence; the server owns this split (docs/tool-contracts).
+ */
+export type VerdictWire = Verdict & { reason_code: string; reason_data?: { text?: string } };
+
+const VERDICT_CODES = new Set(["matched", "reference_covered", "unknown_admitted", "learner_unknown", "no_answer", "reference_item"]);
+
+/** Comparison key: case, ё, punctuation and repeated spaces are levelled. */
+export function wordsKey(text: string): string {
+  return text.toLowerCase().replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
+
+/** How long the grader's own sentence may be on the wire. */
+export const JUDGE_NOTE_LIMIT = 300;
+
+/** Ceilings for the text a model writes into the base (stem, options, reference,
+ * goal, plan): a long one inflates the fact block beyond any transcript trim. */
+export const MODEL_FIELD_LIMITS = {
+  stem: 800,
+  option: 200,
+  reference: 1500,
+  aim: 500,
+  readyWhen: 500,
+  title: 200,
+  why: 500,
+} as const;
+
+/**
+ * B1: the grader is handed the reference to compare against, and models quote
+ * it back — a missing-item that sits (word-wise) inside the reference would
+ * carry the key onto the learner's card through the judge's own words. The
+ * server cuts those items. A real gap — the learner's own omission, told in
+ * other words — is not a substring of the reference and survives untouched.
+ * When nothing survives, the reason is the neutral code `reference_item`: the
+ * card still says what happened without quoting what the answer should have
+ * been. Long notes are cut at JUDGE_NOTE_LIMIT.
+ */
+export function graderReason(missing: readonly string[], reference: string): string {
+  const ref = wordsKey(reference);
+  const kept = missing
+    .map((item) => item.trim())
+    .filter((item) => {
+      const key = wordsKey(item);
+      return key !== "" && (ref === "" || !(ref.includes(key) || key.includes(ref)));
+    });
+  if (kept.length === 0) return "reference_item";
+  const joined = kept.join("; ");
+  return joined.length <= JUDGE_NOTE_LIMIT ? joined : `${joined.slice(0, JUDGE_NOTE_LIMIT - 1)}…`;
+}
+
+export function verdictWire(verdict: Verdict): VerdictWire {
+  // The mismatched reason carries the STORED position, which the learner has
+  // no way to map back to the shown one — the screen never needs it.
+  if (/^mismatched:\d+$/.test(verdict.reason)) return { ...verdict, reason_code: "mismatched" };
+  // The learner admitting «I don't know» reaches us under two spellings; both mean one thing.
+  if (verdict.reason === "learner_unknown") return { ...verdict, reason_code: "unknown_admitted" };
+  if (VERDICT_CODES.has(verdict.reason)) return { ...verdict, reason_code: verdict.reason };
+  // Anything else is the grader's own sentence about this answer — verbatim data, not a code.
+  return { ...verdict, reason_code: "judge_note", reason_data: { text: verdict.reason } };
+}
+
 /** M-06: the server decides a choice answer from the stored key. */
 export function verdictForChoice(key: number, picked: number | null, admittedUnknown: boolean): Verdict {
   if (admittedUnknown) return { status: "not_yet", reason: "unknown_admitted" };

@@ -14,6 +14,12 @@ export type LessonEvent = {
 /** What the lesson is: facts the server vouches for, call journal, limits. */
 export type Journal = {
   facts: string[];
+  /** The three numbers the turn line is built from, each with its source fact. */
+  state: {
+    plan: { value: number; source: string };
+    held: { value: number; source: string };
+    expectation: { code: "open_check" | "open_step" | "phase"; phase: string; source: string };
+  };
   calls: unknown[];
   calls_total: number;
   limit: number;
@@ -171,7 +177,12 @@ export type AnswerRequest = {
   reasoning?: string;
 };
 
-export type AnswerVerdict = { status: "passed" | "not_yet"; reason: string } | null;
+export type AnswerVerdict = {
+  status: "passed" | "not_yet";
+  reason: string;
+  reason_code?: string;
+  reason_data?: { text?: string };
+} | null;
 
 export type AnswerResult = {
   answerId: string;
@@ -203,6 +214,8 @@ export type TurnResult = {
   usage: unknown;
   stopped: "model_finished" | "limit" | "stopped";
   limit: string | null;
+  /** Unreadable stream lines the turn stepped over. */
+  noise: number;
 };
 
 export type TurnProgress = { kind: "delta"; text: string } | { kind: "tool"; name: string; ok: boolean; code: string | null };
@@ -282,6 +295,7 @@ export async function runTurn(
         usage: row.usage ?? null,
         stopped: row.stopped === "limit" || row.stopped === "stopped" ? row.stopped : "model_finished",
         limit: typeof row.limit === "string" ? row.limit : null,
+        noise: typeof row.noise === "number" ? row.noise : 0,
       };
     }
     if (parsed.event === "error") {

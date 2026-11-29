@@ -196,9 +196,25 @@ await page.keyboard.press("Enter");
 if ((await selectedIndexOf()) !== back) throw new Error("Enter после возврата не выбрал");
 ok(`возврат в группу: выбран вариант ${back + 1}`);
 
-const stopped = await page.getByRole("radiogroup", { name: "уверенность" }).first().locator('[role="radio"]').allTextContents();
+const confidence = page.getByRole("radiogroup", { name: "уверенность" }).first();
+const stopped = await confidence.locator('[role="radio"]').allTextContents();
 if (stopped.join(",") !== "0,30,50,70,90,100") throw new Error(`ступени уверенности съехали: ${stopped}`);
 ok("уверенность — ступени 0/30/50/70/90/100, не слайдер");
+
+// Segment scale (design wave 2): the six stops stay on one line and keep a
+// 44px press target even at 375px — the narrow case Frame flagged as the risk.
+await page.setViewportSize({ width: 375, height: 812 });
+const boxes = await confidence.locator('[role="radio"]').evaluateAll((nodes) =>
+  nodes.map((n) => {
+    const r = n.getBoundingClientRect();
+    return { top: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) };
+  }),
+);
+if (!boxes.every((b) => b.top === boxes[0]!.top)) throw new Error("шкала уверенности перенеслась в несколько рядов на 375px");
+if (!boxes.every((b) => b.width >= 44 && b.height >= 44)) throw new Error(`сегмент меньше 44px: ${JSON.stringify(boxes)}`);
+await confidence.screenshot({ path: join(out, "14-confidence-scale-375.png") });
+ok(`шкала — одна строка из ${boxes.length} сегментов ≥44px на 375px`);
+await page.setViewportSize({ width: 1280, height: 900 });
 
 await page.addScriptTag({ path: createRequire(import.meta.url).resolve("axe-core/axe.min.js") });
 const audit = await page.evaluate(async () =>
@@ -280,6 +296,40 @@ ok("отказ у кнопки с «повторить ход», лента ос
 await page.getByRole("button", { name: "повторить ход" }).click();
 await page.getByText("Ход сложился.").waitFor({ timeout: 15000 });
 ok("«повторить ход» работает: учитель ответил");
+
+// FAIL-1 (probe): the single submit button must never go dark, or focus falls
+// to <body> and «стоп» arrives un-focused. The same node survives the whole
+// say→stop→say cycle; the learner keeps the focus they already placed.
+await page.fill("#say-field", "фокус не отпускай");
+const submit = page.getByRole("button", { name: "Сказать" });
+await submit.focus();
+await page.keyboard.press("Enter");
+await page.getByRole("button", { name: "стоп" }).waitFor();
+const focusOnStop = await page.evaluate(() => {
+  const el = document.activeElement;
+  return { tag: el?.tagName, text: el?.textContent };
+});
+if (focusOnStop.tag !== "BUTTON" || focusOnStop.text !== "стоп")
+  throw new Error(`фокус потерялся на переходе Сказать→стоп: ${JSON.stringify(focusOnStop)}`);
+await page.getByRole("button", { name: "стоп" }).click();
+await pulse.waitFor({ state: "detached", timeout: 8000 });
+await page.waitForTimeout(200);
+const focusAfter = await page.evaluate(() => document.activeElement?.tagName);
+if (focusAfter !== "BUTTON") throw new Error(`после конца хода фокус не на кнопке: ${focusAfter}`);
+ok("фокус живёт через Сказать→стоп→Сказать (кнопка не гаснет)");
+
+// FAIL-2 (probe): two clicks in one tick must not start two turns. The ref
+// guard flips before the first await, so the second click is a no-op.
+const sayBefore = (db.prepare("select count(*) as n from event where session_id = ? and type = 'say'").get(short.id) as { n: number }).n;
+await page.fill("#say-field", "двойной клик — это один ход");
+const sayBtn = page.getByRole("button", { name: "Сказать" });
+await Promise.all([sayBtn.click(), sayBtn.click()]);
+await page.waitForTimeout(1500);
+const sayAfter = (db.prepare("select count(*) as n from event where session_id = ? and type = 'say'").get(short.id) as { n: number }).n;
+if (sayAfter - sayBefore !== 1) throw new Error(`двойной клик породил ${sayAfter - sayBefore} реплики вместо одной`);
+ok("двойной клик в один тик — ровно один ход");
+await page.getByText(/учитель не ответил|Ход|сформулируй|останов/i).first().waitFor({ timeout: 8000 }).catch(() => {});
+
 
 await page.getByRole("button", { name: "К списку уроков" }).click();
 await page.getByRole("button", { name: "Долгий разговор" }).click();

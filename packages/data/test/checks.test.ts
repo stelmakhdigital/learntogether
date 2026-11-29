@@ -66,11 +66,11 @@ test("M-04 the answer is read back through the same shuffle", () => {
   const shownIndexOfKey = order.indexOf(0);
 
   const answer = recordAnswer(db, { checkId: check.id, chosen: shownIndexOfKey, confidence: 80 });
-  assert.deepEqual(answer.verdict, { status: "passed", reason: "matched" });
+  assert.deepEqual(answer.verdict, { status: "passed", reason: "matched", reason_code: "matched" });
 
   const wrong = openCheck(db, { ...choice, stem: "Второй вопрос" });
   const wrongAnswer = recordAnswer(db, { checkId: wrong.check.id, chosen: optionOrder(wrong.check.id, 3).indexOf(2), confidence: 90 });
-  assert.deepEqual(wrongAnswer.verdict, { status: "not_yet", reason: "mismatched:2" });
+  assert.deepEqual(wrongAnswer.verdict, { status: "not_yet", reason: "mismatched:2", reason_code: "mismatched" });
 });
 
 test("M-04 the shuffle is stable across reloads and differs between checks", () => {
@@ -185,7 +185,7 @@ test("M-10 admitting ignorance is recorded as its own answer with zero confidenc
   const { check } = openCheck(db, choice);
   const answer = recordAnswer(db, { checkId: check.id, chosen: 0, confidence: 95, unknown: true });
 
-  assert.deepEqual(answer.verdict, { status: "not_yet", reason: "unknown_admitted" });
+  assert.deepEqual(answer.verdict, { status: "not_yet", reason: "unknown_admitted", reason_code: "unknown_admitted" });
   const event = listEvents(db, "ses_1").find((row) => row.type === "answer")!.payload as {
     unknown: boolean;
     confidence: number;
@@ -214,6 +214,8 @@ test("M-05 nothing in the repository rewrites a key or a reference", () => {
   assert.deepEqual(
     Object.keys(checks).sort(),
     [
+      // MAX_CHOICE_OPTIONS is a ceiling constant, not a writer.
+      "MAX_CHOICE_OPTIONS",
       "getCheck",
       // lastAnswerOf reads the learner's words back for re-grading; it rewrites nothing.
       "lastAnswerOf",
@@ -239,7 +241,7 @@ test("M-10 «не знаю» on a free answer is an answer, not a hang", () => {
 
   const answered = recordAnswer(db, { checkId: check.id, unknown: true, confidence: 90 });
 
-  assert.deepEqual(answered.verdict, { status: "not_yet", reason: "learner_unknown" });
+  assert.deepEqual(answered.verdict, { status: "not_yet", reason: "learner_unknown", reason_code: "unknown_admitted" });
   assert.equal(answered.needsJudge, false, "оценивать нечего: слова не прозвучали");
   assert.equal(openCheckOf(db, "ses_1"), null, "проверка закрыта, а не висит до конца урока");
   assert.equal(verdictOf(db, check.id)?.reason, "learner_unknown");

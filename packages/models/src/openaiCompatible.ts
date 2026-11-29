@@ -1,3 +1,4 @@
+import { EmptyReplyError } from "./errors.ts";
 import { describeModel, type ModelConfig } from "./config.ts";
 import type { ChatRequest, Message, Reply, ToolCall, Transport, Usage } from "./transport.ts";
 
@@ -68,10 +69,14 @@ function replyFrom(payload: unknown, asked: string): Reply {
   const choices = Array.isArray(root.choices) ? root.choices : [];
   const first = choices[0] as Record<string, unknown> | undefined;
   const message = (first?.message ?? {}) as Record<string, unknown>;
-  const text = typeof message.content === "string" ? message.content : "";
+  const content = typeof message.content === "string" ? message.content : "";
+  // A reasoning-channel endpoint can hand back an empty content with the
+  // answer sitting in `reasoning`; on the non-stream path the caller wants
+  // the final text either way, so take it rather than throw the call away.
+  const text = content !== "" ? content : typeof message.reasoning === "string" ? message.reasoning : "";
   const toolCalls = toolCallsFrom(message);
   if (choices.length === 0 || (text === "" && toolCalls.length === 0)) {
-    throw new Error(`модель ${asked} не вернула ни текста, ни вызова: ${snippet(JSON.stringify(payload))}`);
+    throw new EmptyReplyError(`модель ${asked} не вернула ни текста, ни вызова: ${snippet(JSON.stringify(payload))}`);
   }
   return {
     text,
@@ -102,6 +107,13 @@ function requestBody(request: ChatRequest, config: ModelConfig, stream: boolean)
     ...(stream && config.streamUsage !== false ? { stream_options: { include_usage: true } } : {}),
     ...(request.temperature === undefined ? {} : { temperature: request.temperature }),
     ...(request.maxTokens === undefined ? {} : { max_tokens: request.maxTokens }),
+    // vLLM extension: per-request chat template flags. The baseline endpoint
+    // is vLLM (README); strict proxies that 400 on the field answer with
+    // thinking on, and the reasoning fallback above still reads the text.
+    // LLM_KEEP_THINKING=1 drops the field entirely for such proxies.
+    ...(request.noThinking === true && config.keepThinking !== true
+      ? { chat_template_kwargs: { enable_thinking: false } }
+      : {}),
   });
 }
 
@@ -145,6 +157,9 @@ function feedChunk(chunk: Record<string, unknown>, held: StreamState): { delta: 
   for (const item of calls) {
     const call = (item ?? {}) as Record<string, unknown>;
     // A piece without index continues the call we were stitching, not a new one.
+    // shortcut: an endpoint that never sends index and interleaves two calls
+    // would stitch them into one; live vLLM sends index in every chunk — revisit
+    // when a different provider shows up.
     const index =
       typeof call.index === "number" ? call.index : held.lastIndex >= 0 ? held.lastIndex : held.calls.size;
     held.lastIndex = index;
@@ -165,9 +180,9 @@ function assembledReply(held: StreamState, asked: string): Reply {
       call.id === "" || call.name === "" ? [] : [{ id: call.id, name: call.name, args: parseArguments(call.args) }],
     );
   if (held.text === "" && toolCalls.length === 0) {
-    throw new Error(`модель ${asked} не вернула ни текста, ни вызова (стрим пуст)`);
+    throw new EmptyReplyError(`модель ${asked} не вернула ни текста, ни вызова (стрим пуст)`);
   }
-  return { text: held.text, toolCalls, usage: held.usage, stop: held.stop, model: held.model };
+  return { text: held.text, toolCalls, usage: held.usage, stop: held.stop, model: held.model, noise: held.noise };
 }
 
 function heldState(): StreamState {

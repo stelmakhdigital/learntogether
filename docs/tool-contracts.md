@@ -12,14 +12,18 @@
   а не формы; у правила свой код, и модель получает именно его.
 - `now` принимает вызывающий (тесты), в бою время берёт база.
 - отказ не пишет ничего, кроме строки журнала.
+- `no_capability` (нет возможности у текущей фазы) возможен у каждого инструмента
+  и ниже не повторяется.
 
 ### set_phase — фаза
 
 - вход: `to` (одна из фаз), `reason` (не пустой)
 - пишет: `phases.ts:transitionPhase`; при переходе — новые возможности урока
-- ошибка: `no_capability` (нет `phase.write`), `phase_invalid`, `phase_reason_missing`,
-  `phase_same`, `phase_backwards`, `phase_blocked` (путь не по стрелке или условие не
-  выполнено — в подсказке называется, чего не хватило)
+- ошибки: `bad_args`, `unknown_phase` (не фаза), `phase_reason_missing`,
+  `phase_not_allowed` (не на один шаг вперёд), и условия выхода — чем именно не
+  закрыт предыдущий шаг, говорит код: `goal_missing`, `plan_too_thin` (узлов меньше
+  трёх), `no_open_step`, `check_open` (открытая проверка), `steps_incomplete`
+  (принято меньше половины плана), `self_explanation_missing` (для `done`)
 - тест: `tools.test.ts`, `phases.test.ts`
 
 ### probe_record — замер
@@ -28,26 +32,26 @@
   из перечня `holds | partial | absent | confused` (перечень объявлен в схеме, значение
   вне его — `bad_args`)
 - пишет: строку в `observation` и событие `probe` с числом записанных наблюдений
-- ошибка: `no_capability` (в уроке её даёт фаза probing), `bad_args`,
+- ошибки: `bad_args`, `probe_empty` (пустой список — правило, не форма),
   `observation_sign_missing`, `observation_relation_unknown` (правило репозитория —
   для тех, кто зовёт его мимо схемы)
-- тест: `graph-tools.test.ts`, `observations.test.ts`
+- тест: `tools.test.ts`, `observations.test.ts`
 
 ### goal_set — цель
 
 - вход: `aim`, `readyWhen` — оба непустые
 - пишет: цель урока (одну: повторный вызов заменяет текущую)
-- ошибка: `no_capability`, `bad_args`, `goal_needs_ready_when`
+- ошибки: `bad_args`, `goal_aim_missing`, `goal_needs_ready_when`
   («критерий готовности» — правило, а не форма: текст может быть длинным и пустым по смыслу)
 - тест: `tools.test.ts`
 
 ### plan_add — узел плана
 
 - вход: `title`, `why`, `readyWhen`; `dependsOn` — список id план-узлов этого же урока;
-  `depth` — целое не меньше нуля
+  `parentId` — узел-родитель того же урока
 - пишет: узел плана
-- ошибка: `no_capability`, `bad_args`, `plan_needs_purpose`, `plan_node_unknown`
-  (опора на узел, которого нет в плане этого урока)
+- ошибки: `bad_args`, `plan_title_missing`, `plan_needs_purpose` (`why` по смыслу пуст),
+  `plan_needs_ready_when`, `plan_parent_missing` (родителя нет в плане этого урока)
 - тест: `tools.test.ts`
 
 ### graph_lookup — чтение графа
@@ -55,7 +59,7 @@
 - вход: `limit` (необязательно, целое от 1)
 - читает: удержанные узлы человека; узлы с открытым противоречием не выдаются
   как удержанные (M-09)
-- ошибка: `no_capability`, `bad_args`
+- ошибка: `bad_args`
 - предел: `GRAPH_LOOKUP_LIMIT` (200 узлов) — заявлен в выдаче полем `cap`
 - тест: `graph-tools.test.ts`
 
@@ -64,19 +68,21 @@
 - вход: `text`; дальше либо `isRoot: true`, либо `dependsOn` из id узлов графа;
   `originStepId` необязателен — по умолчанию последний принятый шаг урока
 - пишет: узел графа
-- ошибка: `no_capability`, `bad_args`, `claim_needs_accepted_step` (принятого шага нет),
-  `claim_duplicate_step` (шаг уже породил узел — M-08, держит и частичный уникальный
-  индекс), `claim_needs_support` (не корень без опор), `claim_root_with_supports`
-  (корень с опорами), `dependency_not_accepted` (узла-опоры нет в графе)
+- ошибки: `bad_args`, `claim_text_missing`, `claim_needs_accepted_step` (принятого
+  шага нет), `claim_duplicate_step` (шаг уже породил узел — M-08, держит и частичный
+  уникальный индекс), `claim_needs_support` (не корень без опор),
+  `root_has_dependencies` (корень с опорами), `dependency_not_accepted` (узла-опоры
+  нет в графе), `step_missing` (originStepId чужой или его нет)
 - тест: `graph-tools.test.ts`, `graph.test.ts`
 
 ### contradiction_open · contradiction_resolve — спорные узлы
 
 - `contradiction_open`: вход `claimId`, `againstClaimId`, `evidence` (не пуст);
-  ошибки `contradiction_needs_evidence`, `contradiction_same_claim`,
-  `contradiction_claims_unknown`
+  ошибки `contradiction_missing` (узла нет), `contradiction_needs_evidence`,
+  `contradiction_same_claim`
 - `contradiction_resolve`: вход `contradictionId`, `outcome` (`kept` | `replaced`);
-  ошибки `contradiction_resolved_already`
+  ошибки `contradiction_missing`, `contradiction_outcome_unknown`,
+  `contradiction_resolved` (уже закрыта)
 - тест: `graph-tools.test.ts`, `graph.test.ts`
 
 ### step_open · check_ask · step_accept — шаг, проверка, приёмка
@@ -84,28 +90,88 @@
 - `step_open`: вход `planNodeId` (обязателен — узел плана этого урока). Пишет шаг и событие
   `step_open`. Ошибки: `bad_args`, `step_needs_plan_node`
 - `check_ask`: вход `kind` (`choice` | `explain`), `stem`, для choice — `options`
-  (не менее двух) и `correct`, для explain — `reference`; шаг — `stepId` или текущий
-  открытый. Пишет проверку, её варианты и событие `check_ask`. Правильный вариант и
-  эталон в ответ ученику не попадают.
-  Ошибки: `check_stem_missing`, `check_options_short`, `check_reference_missing`,
-  `check_correct_range`, `check_open`, `step_closed`, `step_not_current`
-- `step_accept`: вход `stepId` (или текущий открытый). Ошибки: `check_not_passed`,
-  `self_explanation_missing` (нужен ответ ученика от трёх слов, M-11), `step_closed`.
+  (2…8, список не подрезается — отказ) и `correct`, для explain — `reference`; шаг — `stepId` или текущий
+  открытый (`no_open_step`, если нет). Пишет проверку, её варианты и событие
+  `check_opened` (`check_id`, `step_id`, `kind`, `stem`, `options` — тексты показанных
+  вариантов в показанном порядке; ключ и эталон в нём не появляются).
+  Ошибки: `check_stem_missing`, `check_needs_options` (меньше двух), `check_too_many_options` (больше 8 — карточка ходит стрелками),
+  `check_reference_missing`, `check_key_missing` (нет `correct` для choice),
+  `check_already_open` (открытая проверка уже есть), `step_not_open`, `step_missing`
+- `step_accept`: вход `stepId` (или текущий открытый). Ошибки: `step_missing`,
+  `already_accepted`, `step_without_check`, `check_unanswered` (на шаге нет пройденной
+  проверки: ученик не ответил или вердикт ещё не записан), `check_not_passed`,
+  `self_explanation_missing` (нужен ответ ученика от трёх слов, M-11).
   Принять шаг без пройденной проверки нельзя ни через инструмент, ни мимо него.
 - тест: `tools.test.ts`, `steps.test.ts`, `lesson.test.ts`, `check.test.ts`
 
 Инструмент не может записать ответ ученика: `recordAnswer` — вызов сервера на
 действии человека, а не вызов модели (в тесте он виден прямо).
 
+## Ученицкий ответ: /answer
+
+Ответ — не инструмент, но контракт тот же. Вход: `confidence` (целое 0…100), ровно
+одна из форм — `chosen` (номер показанного варианта), `text` (свободный ответ) или
+`unknown: true`; плюс необязательное `reasoning` («как я рассуждал», M-11).
+
+- 400 — форма (`answer_*` — выбор/текст вне проверки), 413 `answer_too_long`
+  (текст или рассуждение длиннее `ANSWER_TEXT_LIMIT`, лимит в ответе),
+  503 `judge_unavailable`, 502 `judge_failed` (оценщик молчит: ответ записан,
+  проверка осталась открытой), 409 — состояние (`check_not_open`, `check_answered`,
+  `judge_shape`).
+- 200 — `{ answer: { answerId, verdict, check, usage, notice? } }`. `verdict` —
+  вердикт ИЛИ null (объяснение ждёт оценщика): `{ status, reason, reason_code,
+  reason_data? }`. `reason` остаётся сырой строкой (транскрипт и `title` экрана);
+  человек на экране — словарь интерфейса по `reason_code`:
+
+  | `reason_code` | смысл | экран |
+  | --- | --- | --- |
+  | `matched`, `reference_covered` | верно | причина не печатается |
+  | `mismatched` | вариант не подошёл | своя фраза; `reason` хранит **нашу** позицию, экран её не показывает |
+  | `unknown_admitted` | «не знаю» записано (с ним же приходит `learner_unknown` в `reason`) | своя фраза |
+  | `no_answer` | ответ не дошёл | своя фраза |
+  | `judge_note` | строка оценщика об этом ответе (`reason_data.text`) | дословно |
+  | незнакомый код | сервер впереди интерфейса | дословно `reason`, код — в `title` |
+
+- повтор `/answer` на объяснение без вердикта — переоценка записанных слов (M-12):
+  новое тело ответом не становится, и об этом сказано вслух — `notice` в 200;
+  `reasoning` из тела повтора записывается голосом ученика (M-11). Два «оценить
+  снова» одновременно не роняют урок: вердикт пишется один раз, второй вызов
+  получает записанный (идемпотентность, не 500).
+- payload события `answer` несёт `v: 1` — версия прибыла до первых живых уроков;
+  строки без `v` читаются как версия 0.
+
+## Оценщик объяснений
+
+- Вызов оценщика идёт с `chat_template_kwargs: {"enable_thinking": false}` — задача
+  по форме, монолог в reasoning-канале съедает бюджет ответа (на живом Qwen это
+  ловилось: `content: null` при выдохшихся `max_tokens`). Строгому прокси, которому
+  чужо и это поле, — `LLM_KEEP_THINKING=1` (поле не отправляется, текст читается
+  из reasoning).
+- Если эндпоинт всё же принёс пустой `content`, а текст — в `reasoning`, текстом
+  считается он. Пустышка и там и там — `EmptyReplyError` (502 `judge_failed`),
+  проверка остаётся открытой.
+- `missing`-пункты оценщика не выходят на провод как попало: пункт, дословно
+  совпадающий с эталоном (нормализация — регистр, ё/е, пунктуация), — это эхо,
+  а не объяснение; он вырезается. Если вырезаны все — код `reference_item`,
+  экран говорит нейтральное своими словами («не хватает пункта эталона»). Настоящий
+  пропуск, названный словами модели, остаётся как `judge_note`, срезанный по
+  `JUDGE_NOTE_LIMIT`. Эталон не проезжает ни в `/answer`, ни в `verdict` на `/events`.
+
 ## Ход учителя: стрим и остановка
 
 Ход — не инструмент, но контракт тот же: что принимает, что пишет, что отвергает.
 
-- `POST /sessions/:id/turn` без `Accept: text/event-stream` — как раньше: один JSON
-  целиком (`{ turn: { text, calls, usage, stopped, limit, … } }`).
-- `POST …/turn` с `Accept: text/event-stream` — SSE: кадры `delta` (текст дорастает),
+- Одновременно с уроком идёт не больше один ход: второй `POST …/turn`, пока первый
+  не дописан, — `409` с `code: "turn_in_progress"` (вкладка вторая или скрипт;
+  клиент бережётся ref-гейдом и сам себя не зовёт дважды).
+- `POST /sessions/:id/turn` без предпочтения к `text/event-stream` — как раньше:
+  один JSON целиком (`{ turn: { text, calls, usage, stopped, limit, noise } }`).
+  Развилка — по предпочтению `Accept` (вес `q`, затем порядок; `application/json,
+  text/event-stream` остаётся JSON).
+- `POST …/turn` с предпочтением к стриму — SSE: кадры `delta` (текст дорастает),
   `tool` (`name`, `ok`, `code` — отказ инструмента едет событием, а не молчанием),
-  `done` (итог хода) либо `error` (`teacher_failed`, текст сервера дословно).
+  `done` (итог хода: те же поля, плюс `noise` — сколько нечитаемых строк стрима
+  переступили, вслух) либо `error` (`teacher_failed`, текст сервера дословно).
 
 **Обрыв = остановка, а не потеря.** Закрытие соединения клиентом (кнопка «стоп»,
 закрытая вкладка) прерывает вызов модели; решение о записанном принимают события урока:
@@ -121,7 +187,7 @@
   `{ok:false, code:"turn_stopped"}` по образцу `limit_hit` — транскрипт остаётся
   целым, журнал чист, модель при желании повторит вызов следующим ходом.
   (Выбор между «останавливаем и вызовы» и «слова рвутся, начатые вызовы доходят» —
-  в пользу первого: кнопка «стоп» не должна означать«частично отменено».)
+  в пользу первого: кнопка «стоп» не должна означать «частично отменено».)
 - если оборвался сам поток модели (не воля ученика), дописанного куска нет — урок
   получает `error` с текстом сервера, а не половину ответа под видом целого.
 

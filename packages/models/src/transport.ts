@@ -21,6 +21,8 @@ export type Reply = {
   stop: string | null;
   /** What the endpoint answered for the model; may differ from what we asked for. */
   model: string | null;
+  /** Lines the stream sent that no one could read; absent on the non-stream path. */
+  noise?: number;
 };
 
 export type ChatRequest = {
@@ -31,6 +33,11 @@ export type ChatRequest = {
   maxTokens?: number;
   /** Offered to the model with this request; the server still checks everything on arrival. */
   tools?: ToolSpec[];
+  /**
+   * Ask a reasoning-channel endpoint to answer directly, without the thinking
+   * channel. Grading is a shape task — monologue is budget spent for nothing.
+   */
+  noThinking?: boolean;
   signal?: AbortSignal;
 };
 

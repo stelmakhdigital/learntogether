@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { migrate, openDb, type Db } from "@lth/data";
-import { scriptedStream, type ScriptedStream, type Transport } from "@lth/models";
+import { EmptyReplyError, scriptedStream, type ScriptedStream, type Transport } from "@lth/models";
 import { buildApp, prefersStream } from "../src/index.ts";
 import { teacherTurn } from "../src/teach/lesson.ts";
 import { teacherPrompt } from "../src/teach/prompt.ts";
@@ -57,6 +57,7 @@ test("SSE: the turn speaks in deltas, names every tool, and ends with its cost",
   assert.equal(done.text, "Держи две части одной мысли");
   assert.deepEqual(done.usage, { input: 50, output: 12, cacheRead: 0 });
   assert.equal(done.stopped, "model_finished");
+  assert.equal((done as { noise?: number }).noise, 0, "чистый стрим не несёт шума");
 });
 
 test("SSE: a tool outcome is an event of its own — the refusal travels too", async () => {
@@ -197,4 +198,60 @@ test("a client accepting both shapes gets the plain JSON answer", async () => {
   });
   assert.match(String(response.headers["content-type"]), /application\/json/);
   assert.equal(response.json().turn.text, "одним куском");
+});
+
+test("a clean answer of nothing is asked once more in the same turn; the second nothing is the error", async () => {
+  const { app, db } = lesson([{ deltas: ["запас"] }]);
+  const id = await create(app);
+  let asks = 0;
+  const transport: Transport = {
+    label: "молчун",
+    async chat() {
+      asks += 1;
+      if (asks === 1) throw new EmptyReplyError("модель молчун не вернула ни текста, ни вызова");
+      return { text: "Подумала — держи мысль", toolCalls: [], usage: null, stop: "stop", model: "молчун" };
+    },
+  };
+  const outcome = await teacherTurn(db, { sessionId: id, transport });
+  assert.equal(outcome.text, "Подумала — держи мысль");
+  assert.equal(asks, 2, "переспросили ровно один раз в том же ходу — reasoning-эндпоинт не ломает урок");
+
+  const grumpy: Transport = {
+    label: "упрямец",
+    async chat() {
+      throw new EmptyReplyError("модель упрямец не вернула ни текста, ни вызова");
+    },
+  };
+  await assert.rejects(() => teacherTurn(db, { sessionId: id, transport: grumpy }), /ни текста, ни вызова/);
+});
+
+test("a second /turn while the first runs is refused by name, not woven in", async () => {
+  const db = openDb(":memory:");
+  migrate(db, { dir: join(import.meta.dirname, "../../data/migrations"), file: ":memory:" });
+  const transport: Transport = {
+    label: "тугой",
+    async chat() {
+      // A real timer holds the event loop: the lock is genuinely held here.
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      return { text: "готово", toolCalls: [], usage: null, stop: "stop", model: "тугой" };
+    },
+  };
+  const app = buildApp({ db, token: TOKEN, uiDist: join(tmpdir(), "lth-нет-интерфейса"), transport: () => transport });
+  const id = await create(app);
+
+  const first = app.inject({ method: "POST", url: `/api/sessions/${id}/turn`, headers: auth, payload: {} });
+  // Let the first request reach the model call (one macrotask), so the lock is held.
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  const second = await app.inject({ method: "POST", url: `/api/sessions/${id}/turn`, headers: auth, payload: {} });
+  assert.equal(second.statusCode, 409, second.body);
+  assert.equal(second.json().code, "turn_in_progress");
+
+  const done = await first;
+  assert.equal(done.statusCode, 200, done.body);
+  assert.equal(done.json().turn.text, "готово");
+
+  // Once the turn is over the lock is gone: a fresh turn is accepted again.
+  const after = await app.inject({ method: "POST", url: `/api/sessions/${id}/turn`, headers: auth, payload: {} });
+  assert.equal(after.statusCode, 200, after.body);
+  await app.close();
 });
