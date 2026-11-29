@@ -59,6 +59,9 @@ export async function runTurn(
   let text = "";
 
   const stoppedOutcome = (partial: string): TurnOutcome => {
+    // Only deltas that were not recorded yet arrive as `partial`; a completed
+    // reply was already written in its own line. text_len says what the turn
+    // actually left on the transcript, never zero over a written sentence.
     if (partial !== "") {
       appendEvent(db, {
         sessionId: input.sessionId,
@@ -68,14 +71,15 @@ export async function runTurn(
         ...(clock ? { now: clock } : {}),
       });
     }
+    const recorded = partial === "" ? text : partial;
     appendEvent(db, {
       sessionId: input.sessionId,
       type: "turn_stopped",
       actor: "server",
-      payload: { reason: "stopped", text_len: partial.length },
+      payload: { reason: "stopped", text_len: recorded.length },
       ...(clock ? { now: clock } : {}),
     });
-    return { text: partial, calls, usage, stopped: "stopped", limit: null };
+    return { text: recorded === "" ? text : partial, calls, usage, stopped: "stopped", limit: null };
   };
 
   for (;;) {
@@ -142,6 +146,22 @@ export async function runTurn(
       }
 
       const call = reply.toolCalls[index]!;
+      // «Стоп» means stop: a call the model finished naming is not executed
+      // after the learner stopped the turn. It gets an answer of its own, the
+      // way a limit does, so the transcript stays well-formed (docs/tool-contracts).
+      if (aborted()) {
+        for (const pending of reply.toolCalls.slice(index)) {
+          messages.push({
+            role: "tool",
+            toolCallId: pending.id,
+            content: JSON.stringify({ ok: false, code: "turn_stopped", hint: "ход остановлен; вызов не исполнен, повтори его следующим ходом, если он ещё нужен" }),
+          });
+        }
+        // The reply that carried these calls was already recorded as a line; here
+        // nothing new was heard, so stoppedOutcome records the stop over it.
+        return stoppedOutcome("");
+      }
+
       const outcome = executeTool(db, {
         sessionId: input.sessionId,
         name: call.name,

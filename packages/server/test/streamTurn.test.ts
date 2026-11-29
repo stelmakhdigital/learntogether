@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { migrate, openDb, type Db } from "@lth/data";
 import { scriptedStream, type ScriptedStream, type Transport } from "@lth/models";
-import { buildApp } from "../src/index.ts";
+import { buildApp, prefersStream } from "../src/index.ts";
 import { teacherTurn } from "../src/teach/lesson.ts";
 import { teacherPrompt } from "../src/teach/prompt.ts";
 
@@ -118,6 +118,36 @@ test("an aborted turn is recorded, not swallowed: partial words and a stop event
   assert.match(transcript, /ход учителя был остановлен/i);
 });
 
+test("a stop lands before the tool: the call the model finished is not executed", async () => {
+  const { app, db } = lesson([]);
+  const session = { id: await create(app) };
+
+  // One delta carrying a tool call; the learner stops during that delta. The
+  // model did name the call, but «стоп» is a stop: executeTool must not run.
+  const controller = new AbortController();
+  const outcome = await teacherTurn(db, {
+    sessionId: session.id,
+    transport: scriptedStream([
+      { deltas: ["Сейчас запишу цель"], toolCalls: [{ id: "c1", name: "goal_set", args: { aim: "a", ready_when: "b" } }] },
+    ]),
+    signal: controller.signal,
+    onEvent: (event) => {
+      if (event.kind === "delta") controller.abort();
+    },
+  });
+
+  assert.equal(outcome.stopped, "stopped");
+  const goals = db.prepare("select count(*) as n from goal where session_id = ?").get(session.id) as { n: number };
+  assert.equal(goals.n, 0, "цель не записана: вызов после стопа не исполнен");
+  const stop = db
+    .prepare("select payload from event where session_id = ? and type = 'turn_stopped'")
+    .get(session.id) as { payload: string } | undefined;
+  assert.ok(stop !== undefined);
+  assert.equal(JSON.parse(stop!.payload).text_len, "Сейчас запишу цель".length, "text_len — записанное ходом");
+  const journal = db.prepare("select count(*) as n from tool_call where session_id = ?").get(session.id) as { n: number };
+  assert.equal(journal.n, 0, "несостоявшийся вызов не лжёт в журнале как исполненный");
+});
+
 test("SSE: a stream that breaks mid-turn ends with the server's own refusal", async () => {
   const { app, db } = lesson([{ deltas: ["половина есть, а конца нет"], fail: "обрыв соединения" }]);
   const id = await create(app);
@@ -144,4 +174,27 @@ test("compatibility: the plain POST still answers once, as one JSON", async () =
   assert.equal(turn.text, "одним куском");
   assert.equal(turn.stopped, "model_finished");
   assert.deepEqual(turn.usage, { input: 3, output: 2, cacheRead: 0 });
+});
+
+test("Accept picks the answer shape by preference, not by mere mention", () => {
+  assert.equal(prefersStream("text/event-stream"), true);
+  assert.equal(prefersStream("application/json"), false);
+  assert.equal(prefersStream("application/json, text/event-stream"), false, "json назван первым — он и отвечает");
+  assert.equal(prefersStream("text/event-stream, application/json"), true);
+  assert.equal(prefersStream("application/json;q=0.4, text/event-stream"), true, "вес решает");
+  assert.equal(prefersStream("*/*"), false, "браузерное «на что угодно» — старый JSON-путь");
+  assert.equal(prefersStream("text/event-stream;q=0"), false, "нулевой вес — не просьба стрима");
+});
+
+test("a client accepting both shapes gets the plain JSON answer", async () => {
+  const { app } = lesson([{ deltas: ["одним куском"] }]);
+  const id = await create(app);
+  const response = await app.inject({
+    method: "POST",
+    url: `/api/sessions/${id}/turn`,
+    headers: { ...auth, accept: "application/json, text/event-stream" },
+    payload: {},
+  });
+  assert.match(String(response.headers["content-type"]), /application\/json/);
+  assert.equal(response.json().turn.text, "одним куском");
 });
