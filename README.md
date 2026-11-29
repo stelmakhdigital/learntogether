@@ -5,6 +5,8 @@
 
 ## Как запустить
 
+Node ≥ 22.18 (TypeScript запускается напрямую, без сборки) и pnpm 10.
+
     pnpm install
     pnpm build           # интерфейс в apps/ui/dist
     pnpm dev:server      # сервер на http://127.0.0.1:8787, токен в выводе
