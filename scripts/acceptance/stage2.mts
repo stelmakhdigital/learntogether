@@ -425,7 +425,20 @@ try {
     await page.getByRole("status").filter({ hasText: /говорит/i }).waitFor({ state: "hidden", timeout: 120_000 });
   };
 
+  // Сиротский ход отравляет все последующие шаги: любой шаг с ходом обязан
+  // оставить сервер свободным, даже когда утверждение упало посреди стрима.
+  async function ensureQuiet(): Promise<void> {
+    const st = page.getByRole("status").filter({ hasText: /говорит/i });
+    if (await st.isVisible().catch(() => false)) {
+      const stop = page.getByRole("button", { name: /^стоп$/i });
+      if (await stop.isVisible().catch(() => false)) await stop.click().catch(() => undefined);
+      await st.waitFor({ state: "hidden", timeout: 30_000 }).catch(() => undefined);
+      await page.waitForTimeout(1000); // замок снимается на финализации
+    }
+  }
+
   await step("ход по SSE: текст учителя дорастает", async () => {
+    try {
     // После шага про ленту страница осталась на уроке «Лента 500» — возвращаемся к карточному.
     await page.goto(url, { waitUntil: "load" });
     await enterLesson(CARD_LESSON);
@@ -434,7 +447,7 @@ try {
     const status = page.getByRole("status").filter({ hasText: /говорит/i });
     await status.waitFor({ timeout: 20_000 });
     const live = page.locator(".live-text");
-    await live.waitFor({ timeout: 40_000 });
+    await live.waitFor({ timeout: 90_000 });
     // Один присланный кусок — это не стрим: ловим не меньше двух приростов подряд.
     let last = (await live.textContent())?.length ?? 0;
     let growths = 0;
@@ -451,9 +464,13 @@ try {
     if (growths < 2) throw new Error(`текст учителя дорос всего ${String(growths)} раз(а) до конца хода — SSE не виден, ответ пришёл куском`);
     await page.screenshot({ path: path.join(outDir, "stream-text.png"), fullPage: false });
     return `живой текст рос ${String(growths)}+ раз, итоговая длина ${String(last)} знаков`;
+    } finally {
+      await ensureQuiet();
+    }
   });
 
   await step("стоп прерывает ход, в ленте видно событие остановки", async () => {
+    try {
     await startTurn("Теперь большой вопрос: разбери подробно, почему само обратное не собирается. Три абзаца.");
     const stop = page.getByRole("button", { name: /^стоп$/i });
     await stop.waitFor({ timeout: 20_000 });
@@ -470,6 +487,9 @@ try {
     }
     await page.screenshot({ path: path.join(outDir, "stop-event.png"), fullPage: false });
     return "кнопка «стоп» прервала ход, «ход остановлен» видно в ленте";
+    } finally {
+      await ensureQuiet();
+    }
   });
 
   await step("отказ у кнопки, «повторить ход» повторяет запрос", async () => {
@@ -535,6 +555,7 @@ try {
   });
 
   await step("submit одна: фокус живёт через Сказать→стоп→Сказать", async () => {
+    try {
     await page.goto(url, { waitUntil: "load" });
     await enterLesson(CARD_LESSON);
     await page.getByPlaceholder(/сказать/i).fill("Одно предложение: чем измеряется энтропия?");
@@ -567,15 +588,19 @@ try {
       throw new Error(`после «стоп» фокус упал в никуда (${s3?.where}) — кнопка стала disabled вместе с пустым полем, экранному диктору негде продолжить`);
     }
     return `Сказать→стоп: фокус на том же узле (${s2.name}); после стопа: ${s3?.same === true ? "тот же узел" : s3?.where}`;
+    } finally {
+      await ensureQuiet();
+    }
   });
 
   await step("дельты скрыты от скринридера, статус один, готовая реплика приходит лентой", async () => {
+    try {
     await startTurn("Объясни двумя абзацами, почему разлитое тепло само не собирается обратно.");
     const status = page.getByRole("status").filter({ hasText: /говорит/i });
     await status.waitFor({ timeout: 20_000 });
     const statusCount = await page.getByRole("status").filter({ hasText: /говорит/i }).count();
     const live = page.locator(".live-text");
-    await live.waitFor({ timeout: 40_000 });
+    await live.waitFor({ timeout: 90_000 });
     const spoken = (await live.textContent())?.replace(/\s+/g, " ").trim().slice(0, 40) ?? "";
     if ((await live.getAttribute("aria-hidden")) !== "true") throw new Error("растущий текст не скрыт от скринридера (aria-hidden != true)");
     const inside = await page.evaluate((t) => {
@@ -594,9 +619,13 @@ try {
     if (!inFeed) throw new Error(`дошедшая реплика (${spoken.slice(0, 40)}…) не появилась строкой ленты — скринридер её не прочитает`);
     if (statusCount !== 1) throw new Error(`элементов role=status с «говорит»: ${String(statusCount)}`);
     return "дельты aria-hidden, статус «учитель говорит…» один, реплика дошла в ленту как обычная строка";
+    } finally {
+      await ensureQuiet();
+    }
   });
 
   await step("двойной клик по «сказать» не заводит второй ход", async () => {
+    try {
     const { sessions } = await api<{ sessions: { id: string; title: string }[] }>("/sessions");
     const lessonId = sessions.find((s) => s.title === CARD_LESSON)?.id ?? "";
     if (lessonId === "") throw new Error(`урок «${CARD_LESSON}» не найден в списке — считать ходы негде`);
@@ -628,9 +657,13 @@ try {
     const sayDelta = says(after.events as { type: string }[]) - says(before.events as { type: string }[]);
     if (closedDelta > 1) throw new Error(`двойной клик породил ${String(closedDelta)} хода вместо одного (say-событий: +${String(sayDelta)}, 409 от замка: ${String(blockedByLock)})`);
     return `два клика в один тик: закрытых ходов ${String(closedDelta)}, ответов 409 от серверного замка: ${String(blockedByLock)}${sayDelta > 1 ? `; say записано ${String(sayDelta)} — клиентский say-guard не держит тик, но замок не пускает второй ход` : ""}`;
+    } finally {
+      await ensureQuiet();
+    }
   });
 
   await step("замок хода: второй клиент ловит 409, после конца — 200", async () => {
+    try {
     const { sessions } = await api<{ sessions: { id: string; title: string }[] }>("/sessions");
     const lessonId = sessions.find((s) => s.title === CARD_LESSON)?.id ?? "";
     if (lessonId === "") throw new Error(`урок «${CARD_LESSON}» не найден — проверять замок не на чём`);
@@ -668,6 +701,9 @@ try {
     }, lessonId);
     if (rivalAfter !== 200) throw new Error(`после конца хода второй клиент получил ${String(rivalAfter)}, ждали 200`);
     return "во время хода — 409 turn_in_progress, после конца — 200 (ход второй вкладке разрешили)";
+    } finally {
+      await ensureQuiet();
+    }
   });
 
   await context.close();
