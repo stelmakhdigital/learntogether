@@ -38,6 +38,12 @@ export type Transport = {
   /** Shown to the user wherever we say who answered. */
   readonly label: string;
   chat(request: ChatRequest): Promise<Reply>;
+  /**
+   * Optional streaming chat: text deltas arrive as they are produced, the
+   * promise resolves with the assembled reply (tool calls stitched by index).
+   * On abort the deltas already handed over are all anyone keeps — see runTurn.
+   */
+  chatStream?(request: ChatRequest, onDelta: (text: string) => void): Promise<Reply>;
 };
 
 export const DEFAULT_TIMEOUT_MS = 120_000;

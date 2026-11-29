@@ -61,6 +61,7 @@ export const NOTE_LABELS: Record<string, Key> = {
   limit_hit: "feed.note.limit_hit",
   contradiction_opened: "feed.note.contradiction",
   contradiction_resolved: "feed.note.contradiction",
+  turn_stopped: "feed.note.turn_stopped",
 };
 
 export function foldsSpeech(length: number): boolean {

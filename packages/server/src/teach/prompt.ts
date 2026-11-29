@@ -71,6 +71,11 @@ function spoken(row: EventRow): Message | null {
     const data = payload(row);
     return { role: "user", content: `Сервер: проверка ${String(data.check_id)} → ${String(data.status)}, ${String(data.reason)}` };
   }
+  if (row.type === "turn_stopped") {
+    // The learner stopped the previous turn; the teacher must know which of its
+    // own lines were cut short, or it will continue mid-thought unnoticed.
+    return { role: "user", content: `Ход учителя был остановлен учеником (записано ${String(payload(row).text_len ?? 0)} знаков)` };
+  }
   if (row.type === "self_explanation") return { role: "user", content: `Ученик объяснил своё рассуждение: ${String(payload(row).text ?? "")}` };
   if (row.type === "say") return { role: "user", content: `Ученик сказал: ${String(payload(row).text ?? "")}` };
   return null;

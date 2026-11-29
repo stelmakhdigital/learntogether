@@ -82,6 +82,123 @@ function replyFrom(payload: unknown, asked: string): Reply {
   };
 }
 
+/** Body for one request; stream flips the endpoint into chunked answers. */
+function requestBody(request: ChatRequest, config: ModelConfig, stream: boolean): string {
+  return JSON.stringify({
+    model: request.model ?? config.model,
+    messages: wireMessages(request.messages),
+    ...(request.tools === undefined || request.tools.length === 0
+      ? {}
+      : {
+          tools: request.tools.map((tool) => ({
+            type: "function",
+            function: { name: tool.name, description: tool.description, parameters: tool.parameters },
+          })),
+          tool_choice: "auto",
+        }),
+    stream,
+    ...(stream ? { stream_options: { include_usage: true } } : {}),
+    ...(request.temperature === undefined ? {} : { temperature: request.temperature }),
+    ...(request.maxTokens === undefined ? {} : { max_tokens: request.maxTokens }),
+  });
+}
+
+/**
+ * One chunk of a streamed answer: text deltas, tool-call pieces keyed by their
+ * index (the endpoint splits a call across chunks), finish_reason, usage.
+ */
+function feedChunk(
+  chunk: Record<string, unknown>,
+  held: { text: string; calls: Map<number, { id: string; name: string; args: string }>; usage: Usage | null; stop: string | null; model: string | null },
+): string {
+  let delta = "";
+  if (typeof chunk.model === "string") held.model = chunk.model;
+  const usage = usageFrom(chunk.usage);
+  if (usage !== null) held.usage = usage;
+  const choices = Array.isArray(chunk.choices) ? chunk.choices : [];
+  const first = choices[0] as Record<string, unknown> | undefined;
+  if (!first) return "";
+  if (typeof first.finish_reason === "string") held.stop = first.finish_reason;
+  const piece = (first.delta ?? {}) as Record<string, unknown>;
+  if (typeof piece.content === "string" && piece.content !== "") {
+    held.text += piece.content;
+    delta = piece.content;
+  }
+  const calls = Array.isArray(piece.tool_calls) ? piece.tool_calls : [];
+  for (const item of calls) {
+    const call = (item ?? {}) as Record<string, unknown>;
+    const index = typeof call.index === "number" ? call.index : held.calls.size;
+    const fn = (call.function ?? {}) as Record<string, unknown>;
+    const held_call = held.calls.get(index) ?? { id: "", name: "", args: "" };
+    if (typeof call.id === "string") held_call.id = call.id;
+    if (typeof fn.name === "string") held_call.name = fn.name;
+    if (typeof fn.arguments === "string") held_call.args += fn.arguments;
+    held.calls.set(index, held_call);
+  }
+  return delta;
+}
+
+function assembledReply(
+  held: { text: string; calls: Map<number, { id: string; name: string; args: string }>; usage: Usage | null; stop: string | null; model: string | null },
+  asked: string,
+): Reply {
+  const toolCalls: ToolCall[] = [...held.calls.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .flatMap(([, call]) =>
+      call.id === "" || call.name === "" ? [] : [{ id: call.id, name: call.name, args: parseArguments(call.args) }],
+    );
+  if (held.text === "" && toolCalls.length === 0) {
+    throw new Error(`модель ${asked} не вернула ни текста, ни вызова (стрим пуст)`);
+  }
+  return { text: held.text, toolCalls, usage: held.usage, stop: held.stop, model: held.model };
+}
+
+function heldState() {
+  return { text: "", calls: new Map<number, { id: string; name: string; args: string }>(), usage: null as Usage | null, stop: null as string | null, model: null as string | null };
+}
+
+/** Parse an SSE byte stream of OpenAI-style chunks, handing text deltas over. */
+async function readSse(body: ReadableStream<Uint8Array>, onDelta: (text: string) => void, signal: AbortSignal): Promise<ReturnType<typeof heldState>> {
+  const held = heldState();
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  const consume = (line: string): boolean => {
+    if (!line.startsWith("data:")) return false;
+    const data = line.slice(5).trimStart();
+    if (data === "[DONE]") return true;
+    try {
+      const chunk = JSON.parse(data) as Record<string, unknown>;
+      const delta = feedChunk(chunk, held);
+      if (delta !== "") onDelta(delta);
+    } catch {
+      // A line we cannot read is noise from a proxy, not a reason to kill a lesson.
+    }
+    return false;
+  };
+
+  for (;;) {
+    if (signal.aborted) {
+      await reader.cancel().catch(() => undefined);
+      break;
+    }
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let cut = buffer.indexOf("\n");
+    while (cut >= 0) {
+      const line = buffer.slice(0, cut).replace(/\r$/, "");
+      buffer = buffer.slice(cut + 1);
+      if (consume(line)) {
+        await reader.cancel().catch(() => undefined);
+        return held;
+      }
+      cut = buffer.indexOf("\n");
+    }
+  }
+  return held;
+}
+
 /**
  * Talks to any OpenAI-compatible chat endpoint (vLLM, llama.cpp, cloud).
  * Failures name the endpoint and the status: an unexplained hang or a bare
@@ -91,49 +208,35 @@ export function openAiCompatible(config: ModelConfig): Transport {
   const where = describeModel(config);
   const label = `${where.model} @ ${where.endpoint}`;
 
+  const open = async (request: ChatRequest, stream: boolean): Promise<Response> => {
+    const signals = [AbortSignal.timeout(config.timeoutMs)];
+    if (request.signal) signals.push(request.signal);
+    try {
+      return await fetch(`${config.baseUrl}/chat/completions`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          ...(config.apiKey === undefined ? {} : { authorization: `Bearer ${config.apiKey}` }),
+        },
+        body: requestBody(request, config, stream),
+        signal: AbortSignal.any(signals),
+      });
+    } catch (cause) {
+      const name = cause instanceof Error || cause instanceof DOMException ? cause.name : "";
+      const reason =
+        name === "TimeoutError"
+          ? `нет ответа за ${config.timeoutMs} мс`
+          : name === "AbortError"
+            ? "запрос остановлен по команде"
+            : "эндпоинт не отвечает";
+      throw new Error(`${reason}: ${label}`, { cause });
+    }
+  };
+
   return {
     label,
     async chat(request: ChatRequest): Promise<Reply> {
-      const signals = [AbortSignal.timeout(config.timeoutMs)];
-      if (request.signal) signals.push(request.signal);
-
-      let response: Response;
-      try {
-        response = await fetch(`${config.baseUrl}/chat/completions`, {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            ...(config.apiKey === undefined ? {} : { authorization: `Bearer ${config.apiKey}` }),
-          },
-          body: JSON.stringify({
-            model: request.model ?? config.model,
-            messages: wireMessages(request.messages),
-            ...(request.tools === undefined || request.tools.length === 0
-              ? {}
-              : {
-                  tools: request.tools.map((tool) => ({
-                    type: "function",
-                    function: { name: tool.name, description: tool.description, parameters: tool.parameters },
-                  })),
-                  tool_choice: "auto",
-                }),
-            stream: false,
-            ...(request.temperature === undefined ? {} : { temperature: request.temperature }),
-            ...(request.maxTokens === undefined ? {} : { max_tokens: request.maxTokens }),
-          }),
-          signal: AbortSignal.any(signals),
-        });
-      } catch (cause) {
-        const name = cause instanceof Error || cause instanceof DOMException ? cause.name : "";
-        const reason =
-          name === "TimeoutError"
-            ? `нет ответа за ${config.timeoutMs} мс`
-            : name === "AbortError"
-              ? "запрос остановлен по команде"
-              : "эндпоинт не отвечает";
-        throw new Error(`${reason}: ${label}`, { cause });
-      }
-
+      const response = await open(request, false);
       const body = await response.text();
       if (!response.ok) throw new Error(`модель ответила ${response.status}: ${snippet(body)}`);
 
@@ -144,6 +247,18 @@ export function openAiCompatible(config: ModelConfig): Transport {
         throw new Error(`модель вернула не JSON (${response.status}): ${snippet(body)}`);
       }
       return replyFrom(payload, request.model ?? config.model);
+    },
+
+    async chatStream(request: ChatRequest, onDelta: (text: string) => void): Promise<Reply> {
+      const response = await open(request, true);
+      if (!response.ok) {
+        const body = await response.text().catch(() => "");
+        throw new Error(`модель ответила ${response.status}: ${snippet(body)}`);
+      }
+      if (response.body === null) throw new Error(`модель открыла ответ без тела: ${label}`);
+      const held = await readSse(response.body, onDelta, request.signal ?? new AbortController().signal);
+      if (request.signal?.aborted === true) throw new Error(`запрос остановлен по команде: ${label}`, { cause: new Error("abort") });
+      return assembledReply(held, request.model ?? config.model);
     },
   };
 }
