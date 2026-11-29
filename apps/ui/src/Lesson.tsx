@@ -292,9 +292,11 @@ function FeedItem({ event, language, t }: { event: LessonEvent; language: Langua
           ? t("feed.answer.unknown")
           : typeof payload.text === "string" && payload.text !== ""
             ? payload.text
-            : payload.chosen === null || payload.chosen === undefined
-              ? ""
-              : t("feed.answer.choice", { n: Number(payload.chosen) + 1 })
+            : typeof payload.option === "string" && payload.option !== ""
+              ? payload.option
+              : payload.chosen === null || payload.chosen === undefined
+                ? ""
+                : t("feed.answer.choice", { n: Number(payload.chosen) + 1 })
         : payloadText(event);
     const confidence = event.type === "answer" ? payload.confidence : undefined;
     return (
