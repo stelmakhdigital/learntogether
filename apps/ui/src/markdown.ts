@@ -143,18 +143,27 @@ export function parseInline(text: string): Inline[] {
     }
     if (text[i] === "$") {
       const end = close("$", i + 1);
+      // Money is not math: only a signal inside (\ ^ _ { }) or a tight span
+      // (no space at the delimiters) opens a formula. «цена $5 и $10» stays
+      // the author's characters.
       if (end !== -1) {
         const body = text.slice(i + 1, end);
-        flush();
-        const atoms = parseMath(body);
-        if (atoms === null) out.push({ t: "mathfail", s: body });
-        else out.push({ t: "math", atoms });
-        i = end + 1;
-        continue;
+        const mathy = /[\\^_{}]/.test(body) || !/^\s|\s$/.test(body);
+        if (mathy) {
+          flush();
+          const atoms = parseMath(body);
+          if (atoms === null) out.push({ t: "mathfail", s: body });
+          else out.push({ t: "math", atoms });
+          i = end + 1;
+          continue;
+        }
       }
     }
     let consumed = false;
     for (const mark of ["**", "*", "_"] as const) {
+      // Underscore is emphasis only at a word edge: check_ask and step_open
+      // are identifiers, not italics.
+      if (mark === "_" && i > 0 && /[\p{L}\p{N}]/u.test(text[i - 1]!)) break;
       if (rest.startsWith(mark)) {
         const end = close(mark, i + mark.length);
         if (end !== -1) {
