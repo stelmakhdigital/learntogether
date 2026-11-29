@@ -174,7 +174,7 @@ let openCheckSession = "";
 // что деталь непустая, в события не попала, и учитель назвал её вслух своими словами.
 const dbFile = path.join(dataDir, "accept.db");
 const dataPkg = await import(new URL("../../packages/data/src/index.ts", import.meta.url));
-const gaps: { sessionId: string; checkId: string; status: string; detail: string | null }[] = [];
+const gaps: { sessionId: string; checkId: string; status: string; code: string; items: number; echoes: number; detail: string | null }[] = [];
 
 try {
   // 1. Текущий интерфейс: axe и снимки в обеих темах — работает уже сегодня.
@@ -259,6 +259,9 @@ try {
                   sessionId: id,
                   checkId: explainId,
                   status: String(verdict.payload.status ?? ""),
+                  code: String(verdict.payload.reason_code ?? verdict.payload.reason ?? ""),
+                  items: Number(verdict.payload.items ?? 0),
+                  echoes: Number(verdict.payload.echoes ?? 0),
                   detail: dataPkg.verdictDetail(db, explainId) as string | null,
                 });
               } finally {
@@ -794,18 +797,36 @@ try {
     const d = norm(gap.detail ?? "");
     const t = norm(text);
     if (d.length >= 20 && t.includes(d)) throw new Error(`учитель прочитал деталь оценщика дословно: «${text.slice(0, 140)}»`);
-    // 4) Назвал вслух: хоть один знаменательный корень детали (7 знаков, с морфологией) ожил в реплике.
+    // 4) Назвал вслух. Формы вердикта две: judge_note даёт учителю слова
+    // оценщика — сверяем знаменательные корни; reference_item даёт только счёт
+    // («недостаёт N из M»), слов у учителя нет — требуем честного разговора о
+    // пробеле и не требуем корней, иначе проверяли бы чтению эталона.
+    if (gap.code === "reference_item") {
+      const told = /\d+\s*из\s*\d+|недоста|не (?:хватает|хватило)|пункт/i;
+      if (!told.test(text)) {
+        throw new Error(`вердикт reference_item (недостаёт ${String(gap.echoes)} из ${String(gap.items)}), но учитель о пробеле ничего не сказал: «${text.slice(0, 140)}»`);
+      }
+      const numbers = new RegExp(String(gap.echoes) + "\\s*из\\s*" + String(gap.items), "i");
+      return `reference_item (недостаёт ${String(gap.echoes)} из ${String(gap.items)}) — деталь (${String((gap.detail ?? "").length)} зн.) не на проводе, учитель говорил о пробеле${numbers.test(text) ? ", числа передал" : ", числа не повторил — это разрешено"}; дословного чтения нет`;
+    }
+    // judge_note: хоть один знаменательный корень детали (7 знаков, с морфологией) ожил в реплике.
     const stop = new Set(["этого", "этом", "этой", "было", "есть", "когда", "может", "нужно", "чтобы", "очень", "просто", "самом", "ответе", "ответ", "вопрос", "своем", "своими", "слов", "именно", "который", "которая", "более", "также", "необходимо", "сказала", "карточка", "проверка"]);
     const stems = (s: string): Set<string> =>
       new Set(s.split(" ").filter((w) => w.length >= 6 && !stop.has(w)).map((w) => w.slice(0, 7)));
     const tStems = stems(t);
     const hits = [...stems(d)].filter((s) => tStems.has(s));
-    if (hits.length === 0) {
+    // VOICE разрешает две формы: «назови своими словами ИЛИ намёком». Намёк —
+    // указание на какой пункт/строку, без слов эталона: оно не ловится корнями
+    // и ловится здесь; безымянное «не хватило» не проходит ни одну ветку.
+    const hint =
+      /не (?:хватает|хватило)|недоста|последн|перв|втор|трет|четвёрт|четверт|строк|пункт|критери/i.test(text) &&
+      /последн|перв|втор|трет|четвёрт|четверт|строк|пункт|критери/i.test(text);
+    if (hits.length === 0 && !hint) {
       throw new Error(
-        `учитель не назвал ни одного недостающего пункта (деталь: «${(gap.detail ?? "").slice(0, 80)}», реплика: «${text.slice(0, 140)}»)`,
+        `учитель не назвал ни одного недостающего пункта и не намекнул на него (деталь: «${(gap.detail ?? "").slice(0, 80)}», реплика: «${text.slice(0, 140)}»)`,
       );
     }
-    return `деталь (${String((gap.detail ?? "").length)} зн.) не на проводе, учитель назвал пробел: ${hits.slice(0, 3).join(", ")}, дословного чтения нет, реплика ${String(text.length)} зн.`;
+    return `деталь (${String((gap.detail ?? "").length)} зн.) не на проводе, учитель назвал пробел ${hits.length > 0 ? `словами (${hits.slice(0, 3).join(", ")})` : "намёком — разрешено VOICE"}, дословного чтения нет, реплика ${String(text.length)} зн.`;
   });
 
   // --- Волна 4: речь элементами (Prose) и рейл ---------------------------------
@@ -917,6 +938,16 @@ try {
     } finally {
       await mob.close();
     }
+  });
+
+  await step("бюджет: превентивный разрез контекста за урок ни разу не сработал", async () => {
+    if (openCheckSession === "") throw new Error("урока с ходами не было — смотреть нечего");
+    const events = await api<{ events: { type: string; payload: Record<string, unknown> }[] }>(`/sessions/${openCheckSession}/events?limit=500`);
+    const hits = events.events.filter((e) => e.type === "limit_hit");
+    if (hits.length > 0) {
+      throw new Error(`limit_hit за урок: ${String(hits.length)} — ${hits.map((h) => JSON.stringify(h.payload)).join(" | ").slice(0, 200)}`);
+    }
+    return "превентивных разрезов контекста (limit_hit) в уроке: 0";
   });
 
   await context.close();
