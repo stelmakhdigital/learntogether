@@ -1,4 +1,4 @@
-import { migrate, openDb } from "@lth/data";
+import { layoutGraph, migrate, openDb } from "@lth/data";
 import { configFromEnv, describeModel, openAiCompatible, type ModelConfig, type Transport } from "@lth/models";
 import { fileURLToPath } from "node:url";
 import { buildApp } from "./app.ts";
@@ -9,6 +9,10 @@ const config = serverConfigFromEnv(process.env, { rootDir });
 
 const db = openDb(config.dbFile);
 const report = migrate(db, { dir: config.migrationsDir, file: config.dbFile });
+// Nodes born before the layout are invisible to the window until laid out —
+// and the documented path IS this file (pnpm dev:server), so the backfill
+// lives here, not only in the CLI. Idempotent: repeat = placed 0.
+const layout = layoutGraph(db);
 
 let model: ReturnType<typeof describeModel> | null = null;
 let transport: (() => Transport) | null = null;
@@ -39,6 +43,7 @@ console.log(
     : `модель: ${model.model} @ ${model.endpoint}${model.keyPresent ? ", ключ задан" : ", ключ не нужен"}`,
 );
 console.log(`токен доступа: ${config.token}${config.generatedToken ? " — создан при запуске" : ""}`);
+if (layout.placed > 0) console.log(`раскладка: расставлено ${layout.placed}, занято ${layout.kept}`);
 if (!isLoopback(config.host)) {
   console.log("внимание: адрес не петлевой — доступ к урокам открыт всей локальной сети открытым текстом");
 }
