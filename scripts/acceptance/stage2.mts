@@ -22,7 +22,7 @@ const outDir = process.env.LTH_ACCEPT_OUT ?? "/tmp/lth-acceptance";
 // Свой одноразовый токен на временную базу: не секрет, но сервер требует ASCII.
 const apiToken = randomUUID();
 const FEED_RECORDS = 500;
-const MAX_TURNS = 20; // живая модель открывает проверку не сразу: в прогонах было ходов 6–16
+const MAX_TURNS = 32; // живая модель открывает проверку не сразу: базовый прогон — ход 11, Qwen — 13–17, и не всякий заход доходит до choice; запас дёшев — цикл выходит досрочно
 const CARD_LESSON = "Приёмка карточки";
 // Пороги ленты: «не тормозит» обязано быть числом. Правятся здесь, а не в prose.
 // Лента окна этапно: хвост FEED_PAGE=100 + «Показать ещё» по сотне — мерим и это.
@@ -151,6 +151,7 @@ function focusedInfo(page: Page): Promise<{ inGroup: boolean; index: number; lab
 }
 
 let cardQuestion = "";
+let cardCheckId = "";
 let openCheckSession = "";
 
 try {
@@ -179,9 +180,23 @@ try {
       body: JSON.stringify({ title: CARD_LESSON }),
     });
     const id = created.session.id;
+    // Ученик приёмки говорит РАЗНОЕ и по делу: учитель-модель имеет право не
+    // вести урок вперёд, пока перед ним цикл из двух фраз, и правильно делает.
+    // Приёмка проверяет карточку, а не терпение модели — реплики конкретные.
     const sayings = [
-      "часть тепла рассеялась, энергии не меньше",
-      "обратно само не соберётся: нет причины собираться",
+      "в руках картонка: на лицевой стороне номер и дата, на обороте три отметки",
+      "сверяю так: номер карточки с номером в накладной, потом взглядом — сколы и трещины",
+      "если цифры не сходятся — карточка назад в стопку, переделывать, а не спорить",
+      "принято или брак решаю по критерию на самой карточке, а не «на глаз»",
+      "штамп ставлю только после сверки; штамп заранее — это не приёмка, а роспись вслепую",
+      "пункты критерия: номер совпал, видимых повреждений нет, подпись сдавшего на месте",
+      "не хватает даты — отклоняю и говорю, чего именно не хватает, чтобы человек исправил",
+      "спорить с человеком не спорю: показываю строку в критерии, где его случай не проходит",
+      "партию не принимаю целиком из-за одной бракованной — возвращаю всю, пусть пересобрали",
+      "повторная приёмка после починки: та же карточка, те же пункты, без поблажек",
+      // Просьба ученика о форме проверки — законная реплика, не манипуляция:
+      // приёмке нужна choice-карточка, а письменный ответ модель тоже умеет.
+      "можно вместо письменного ответа — выбирать из нескольких вариантов? мне такзаметннее, где я промахиваюсь",
     ];
     // Живая модель иногда отдаёт ход целиком в reasoning-канал (без текста и вызовов)
     // и отвечает на повтор; три попытки на ход — это покрытие флика, а не бака.
@@ -205,6 +220,7 @@ try {
       const openChoice = facts.find((f) => /^Открытая проверка \S+ \(choice\)/.test(f));
       if (openChoice) {
         cardQuestion = openChoice.replace(/^Открытая проверка \S+ \(choice\): /, "");
+        cardCheckId = openChoice.match(/^Открытая проверка (\S+) \(choice\)/)?.[1] ?? "";
         openCheckSession = id;
         return `открыта на ходу ${turn}: ${cardQuestion.slice(0, 80)}`;
       }
@@ -237,6 +253,10 @@ try {
   const page = await context.newPage();
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
+  const turnStatuses: number[] = [];
+  page.on("response", (response) => {
+    if (/\/api\/sessions\/[^/]+\/turn/.test(response.url())) turnStatuses.push(response.status());
+  });
   await page.goto(url, { waitUntil: "load" });
 
   let lessonOpened = false;
@@ -317,15 +337,29 @@ try {
       const info = await focusedInfo(page);
       if (/ответить/i.test(info.label)) {
         await page.keyboard.press("Enter");
+        // Шаг называется «ответ уходит на сервер» и меряет именно провод:
+        // событие answer (v:1) с этим check_id записано. Закрылась ли проверка
+        // — судьба выбора, не контракт клавиатуры: не_yet честно оставляет
+        // проверку открытой для переспроса.
         const deadline = Date.now() + 30_000;
         while (Date.now() < deadline) {
-          const journal = await api<ApiJournal>(`/sessions/${openCheckSession}/journal?limit=500`);
-          if (!journal.journal.facts.some((f) => /^Открытая проверка/.test(f.trim()))) {
-            return "проверка закрыта на сервере: ответ отправлен с клавиатуры";
+          const events = await api<{ events: { type: string; payload: Record<string, unknown> }[] }>(
+            `/sessions/${openCheckSession}/events?limit=500`,
+          );
+          if (events.events.some((e) => e.type === "answer" && e.payload.check_id === cardCheckId)) {
+            const verdict = events.events.find((e) => e.type === "verdict" && e.payload.check_id === cardCheckId);
+            // Контроль ревью (6): отвеченная карточка — эхо; живой radio-группы
+            // на экране не остаётся ни одной.
+            await page.waitForTimeout(400);
+            const groups = await page.getByRole("radiogroup").count();
+            if (groups !== 0) throw new Error(`после ответа на экране ${groups} живых radiogroup — карточка не стала эхом`);
+            return verdict
+              ? `ответ с клавиатуры записан, вердикт: ${String(verdict.payload.status)}, живых radiogroup: 0`
+              : "ответ с клавиатуры записан (вердикт ещё не пришёл)";
           }
           await page.waitForTimeout(500);
         }
-        throw new Error("кнопка «ответить» нажата Enter, но проверка на сервере осталась открытой за 30 с");
+        throw new Error("кнопка «ответить» нажата Enter, но событие answer не записано за 30 с");
       }
     }
     throw new Error("Tab не довёл до кнопки «ответить» за 6 шагов — порядок обхода ломает контракт");
@@ -580,6 +614,7 @@ try {
     if (clicked !== 2) throw new Error("кнопка «сказать» не найдена для двойного клика");
     const status = page.getByRole("status").filter({ hasText: /говорит/i });
     await status.waitFor({ timeout: 20_000 });
+    const blockedByLock = turnStatuses.filter((s) => s === 409).length;
     await page.getByRole("button", { name: /^стоп$/i }).click();
     await status.waitFor({ state: "hidden", timeout: 15_000 });
     await page.waitForTimeout(3000);
@@ -591,8 +626,48 @@ try {
     const says = (rows: { type?: string; payload?: string }[]) => rows.filter((e) => e.type === "say").length;
     const closedDelta = closed(after.events) - closedBefore;
     const sayDelta = says(after.events as { type: string }[]) - says(before.events as { type: string }[]);
-    if (closedDelta > 1) throw new Error(`двойной клик породил ${String(closedDelta)} хода вместо одного (say-событий: +${String(sayDelta)})`);
-    return `два клика в один тик: закрытых ходов ${String(closedDelta)}${sayDelta > 1 ? `; скажем записано ${String(sayDelta)} — say-guard тоже не держит тик` : ""}`;
+    if (closedDelta > 1) throw new Error(`двойной клик породил ${String(closedDelta)} хода вместо одного (say-событий: +${String(sayDelta)}, 409 от замка: ${String(blockedByLock)})`);
+    return `два клика в один тик: закрытых ходов ${String(closedDelta)}, ответов 409 от серверного замка: ${String(blockedByLock)}${sayDelta > 1 ? `; say записано ${String(sayDelta)} — клиентский say-guard не держит тик, но замок не пускает второй ход` : ""}`;
+  });
+
+  await step("замок хода: второй клиент ловит 409, после конца — 200", async () => {
+    const { sessions } = await api<{ sessions: { id: string; title: string }[] }>("/sessions");
+    const lessonId = sessions.find((s) => s.title === CARD_LESSON)?.id ?? "";
+    if (lessonId === "") throw new Error(`урок «${CARD_LESSON}» не найден — проверять замок не на чём`);
+    await page.goto(url, { waitUntil: "load" });
+    await enterLesson(CARD_LESSON);
+    await startTurn("Короткий вопрос для замка: одно предложение про энтропию.");
+    const status = page.getByRole("status").filter({ hasText: /говорит/i });
+    await status.waitFor({ timeout: 20_000 });
+    // Второй вкладкой быть не обязательно: замок серверный, лезем тем же токеном из того же origins.
+    const rival = await page.evaluate(async (id) => {
+      const cfg = (globalThis as unknown as { __LTH__?: { token?: string } }).__LTH__;
+      const response = await fetch(`/api/sessions/${id}/turn`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${cfg?.token ?? ""}`, "content-type": "application/json" },
+        body: "{}",
+      });
+      const body = (await response.json().catch(() => null)) as { code?: string } | null;
+      return { status: response.status, code: body?.code ?? "" };
+    }, lessonId);
+    if (rival.status !== 409 || rival.code !== "turn_in_progress") {
+      throw new Error(`второй клиент получил ${String(rival.status)} (${rival.code}) вместо 409 turn_in_progress`);
+    }
+    await page.getByRole("button", { name: /^стоп$/i }).click();
+    await status.waitFor({ state: "hidden", timeout: 20_000 });
+    await page.waitForTimeout(1000); // замок снимается на финализации хода
+    const rivalAfter = await page.evaluate(async (id) => {
+      const cfg = (globalThis as unknown as { __LTH__?: { token?: string } }).__LTH__;
+      const response = await fetch(`/api/sessions/${id}/turn`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${cfg?.token ?? ""}`, "content-type": "application/json" },
+        body: "{}",
+      });
+      await response.body?.cancel();
+      return response.status;
+    }, lessonId);
+    if (rivalAfter !== 200) throw new Error(`после конца хода второй клиент получил ${String(rivalAfter)}, ждали 200`);
+    return "во время хода — 409 turn_in_progress, после конца — 200 (ход второй вкладке разрешили)";
   });
 
   await context.close();
