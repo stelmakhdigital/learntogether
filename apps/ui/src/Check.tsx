@@ -145,12 +145,15 @@ export function CheckCardView({
   config,
   sessionId,
   t,
+  busy = false,
   onAnswered,
 }: {
   card: CheckCard;
   config: ApiConfig;
   sessionId: string;
   t: Translate;
+  /** The teacher has the floor: the card waits, visible but mute (ui.md). */
+  busy?: boolean;
   onAnswered: () => void;
 }) {
   const [pending, setPending] = useState(false);
@@ -232,7 +235,7 @@ export function CheckCardView({
       <p role="alert" className="card-warning">
         {failure?.message ?? t("card.judge.wait")}
       </p>
-      <button type="button" disabled={pending} onClick={() => void sendAnsweredAgain()}>
+      <button type="button" disabled={pending || busy} onClick={() => void sendAnsweredAgain()}>
         {t("card.grade-again")}
       </button>
     </div>
@@ -278,7 +281,7 @@ export function CheckCardView({
               setFailure(null);
             }
           }}
-          disabled={readOnly || pending || awaitingJudge}
+          disabled={readOnly || pending || awaitingJudge || busy}
           tone={tone}
         />
       ) : (
@@ -286,7 +289,7 @@ export function CheckCardView({
           className="free-answer"
           value={readOnly ? card.answer?.text ?? "" : awaitingJudge ? card.answer?.text ?? text : text}
           onChange={(event) => setText(event.target.value)}
-          disabled={readOnly || pending || awaitingJudge}
+          disabled={readOnly || pending || awaitingJudge || busy}
           aria-labelledby={`stem-${card.id}`}
           rows={3}
         />
@@ -300,7 +303,7 @@ export function CheckCardView({
         onSelect={(index) => {
           if (index !== null) setConfidence(CONFIDENCE_STOPS[index] ?? DEFAULT_CONFIDENCE);
         }}
-        disabled={readOnly || pending || awaitingJudge}
+        disabled={readOnly || pending || awaitingJudge || busy}
         tone="accent"
       />
 
@@ -310,7 +313,7 @@ export function CheckCardView({
           aria-label={t("card.reasoning")}
           value={reasoning}
           onChange={(event) => setReasoning(event.target.value)}
-          disabled={readOnly || pending || awaitingJudge}
+          disabled={readOnly || pending || awaitingJudge || busy}
           rows={2}
         />
       </details>
@@ -334,10 +337,10 @@ export function CheckCardView({
             </p>
           )}
           <div className="card-actions">
-            <button type="button" className="primary" disabled={!answerable || !canAnswer || pending} onClick={() => void send(false)}>
+            <button type="button" className="primary" disabled={!answerable || !canAnswer || pending || busy} onClick={() => void send(false)}>
               {t("card.answer")}
             </button>
-            <button type="button" className="ghost" disabled={!answerable || pending} onClick={() => void send(true)}>
+            <button type="button" className="ghost" disabled={!answerable || pending || busy} onClick={() => void send(true)}>
               {t("card.dontknow")}
             </button>
           </div>

@@ -1,5 +1,5 @@
 export { configFromEnv, describeModel, type ModelConfig } from "./config.ts";
-export { scriptedTransport, type Scripted } from "./fake.ts";
+export { scriptedStream, scriptedTransport, type Scripted, type ScriptedStream } from "./fake.ts";
 export { openAiCompatible, wireMessages } from "./openaiCompatible.ts";
 export {
   DEFAULT_TIMEOUT_MS,

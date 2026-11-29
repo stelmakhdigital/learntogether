@@ -1,0 +1,147 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { migrate, openDb, type Db } from "@lth/data";
+import { scriptedStream, type ScriptedStream, type Transport } from "@lth/models";
+import { buildApp } from "../src/index.ts";
+import { teacherTurn } from "../src/teach/lesson.ts";
+import { teacherPrompt } from "../src/teach/prompt.ts";
+
+const TOKEN = "[скрыто:token]";
+const auth = { authorization: `Bearer ${TOKEN}` };
+const MIGRATIONS = join(import.meta.dirname, "../../data/migrations");
+
+/**
+ * One scripted stream feeds every turn of the lesson (a real endpoint does not
+ * forget between requests), so a test pushes its whole conversation at once.
+ */
+function lesson(steps: ScriptedStream[]): { app: ReturnType<typeof buildApp>; db: Db } {
+  const db = openDb(":memory:");
+  migrate(db, { dir: MIGRATIONS, file: ":memory:" });
+  const stream = scriptedStream(steps);
+  const transport: () => Transport = () => stream;
+  const app = buildApp({ db, token: TOKEN, uiDist: join(tmpdir(), "lth-нет-интерфейса"), transport });
+  return { app, db };
+}
+
+const create = async (app: ReturnType<typeof buildApp>, title = "Энтропия"): Promise<string> => {
+  const made = await app.inject({ method: "POST", url: "/api/sessions", headers: auth, payload: { title } });
+  assert.equal(made.statusCode, 201, made.body);
+  return made.json().session.id as string;
+};
+
+const sseData = (body: string, event: string): unknown[] =>
+  body
+    .split("\n\n")
+    .filter((frame) => frame.startsWith(`event: ${event}\n`))
+    .map((frame) => JSON.parse(frame.slice(frame.indexOf("data: ") + 6)) as unknown);
+
+test("SSE: the turn speaks in deltas, names every tool, and ends with its cost", async () => {
+  const { app } = lesson([
+    { deltas: ["Держи ", "две части ", "одной мысли"], usage: { input: 50, output: 12, cacheRead: 0 } },
+  ]);
+  const id = await create(app);
+  const response = await app.inject({
+    method: "POST",
+    url: `/api/sessions/${id}/turn`,
+    headers: { ...auth, accept: "text/event-stream" },
+    payload: {},
+  });
+  assert.equal(response.statusCode, 200);
+  assert.match(String(response.headers["content-type"]), /text\/event-stream/);
+
+  const deltas = sseData(response.body, "delta") as { text: string }[];
+  assert.deepEqual(deltas.map((d) => d.text), ["Держи ", "две части ", "одной мысли"], "текст дорастает дельтами");
+  const done = sseData(response.body, "done")[0] as { text: string; stopped: string; usage: unknown };
+  assert.equal(done.text, "Держи две части одной мысли");
+  assert.deepEqual(done.usage, { input: 50, output: 12, cacheRead: 0 });
+  assert.equal(done.stopped, "model_finished");
+});
+
+test("SSE: a tool outcome is an event of its own — the refusal travels too", async () => {
+  const { app } = lesson([
+    // goal_set is not a power of the opening phase: the tool event must carry
+    // the refusal, not swallow it, and the turn must still reach its end.
+    { deltas: [], toolCalls: [{ id: "c1", name: "goal_set", args: { aim: "понять энтропию", ready_when: "объяснит сам" } }] },
+    { deltas: ["Цель держим"] },
+  ]);
+  const id = await create(app);
+  const response = await app.inject({
+    method: "POST",
+    url: `/api/sessions/${id}/turn`,
+    headers: { ...auth, accept: "text/event-stream" },
+    payload: {},
+  });
+  const tools = sseData(response.body, "tool") as { name: string; ok: boolean; code: string }[];
+  assert.equal(tools.length, 1);
+  assert.equal(tools[0]!.name, "goal_set");
+  assert.equal(tools[0]!.ok, false);
+  assert.equal(tools[0]!.code, "no_capability");
+  const done = sseData(response.body, "done")[0] as { text: string };
+  assert.equal(done.text, "Цель держим");
+});
+
+test("an aborted turn is recorded, not swallowed: partial words and a stop event", async () => {
+  const { app, db } = lesson([]);
+  const id = await create(app);
+
+  // The stop arrives while deltas are still landing: abort after the first one,
+  // the way the stop button closes the SSE connection mid-answer.
+  const controller = new AbortController();
+  let seen = 0;
+  const outcome = await teacherTurn(db, {
+    sessionId: id,
+    transport: scriptedStream([{ deltas: ["Первая половина ", "дошла, вторая "] }]),
+    signal: controller.signal,
+    onEvent: (event) => {
+      if (event.kind === "delta") {
+        seen += 1;
+        if (seen === 1) controller.abort();
+      }
+    },
+  });
+
+  assert.equal(outcome.stopped, "stopped");
+  const events = (db.prepare("select type, payload from event where session_id = ? order by seq").all(id) as {
+    type: string;
+    payload: string;
+  }[]);
+  const texts = events.filter((e) => e.type === "teacher_text").map((e) => JSON.parse(e.payload).text as string);
+  assert.deepEqual(texts, ["Первая половина "], "дослышанное записано как реплика учителя");
+  const stop = events.find((e) => e.type === "turn_stopped");
+  assert.ok(stop !== undefined, "обрыв записан отдельным событием урока");
+  assert.deepEqual(JSON.parse(stop!.payload).reason, "stopped");
+
+  // The next turn's teacher reads the stop from the transcript (docs/tool-contracts).
+  const transcript = JSON.stringify(teacherPrompt(db, id).messages);
+  assert.match(transcript, /ход учителя был остановлен/i);
+});
+
+test("SSE: a stream that breaks mid-turn ends with the server's own refusal", async () => {
+  const { app, db } = lesson([{ deltas: ["половина есть, а конца нет"], fail: "обрыв соединения" }]);
+  const id = await create(app);
+  const response = await app.inject({
+    method: "POST",
+    url: `/api/sessions/${id}/turn`,
+    headers: { ...auth, accept: "text/event-stream" },
+    payload: {},
+  });
+  const errors = sseData(response.body, "error") as { error: string; code: string }[];
+  assert.equal(errors.length, 1);
+  assert.match(errors[0]!.error, /учитель не ответил: обрыв соединения/, "дословно, как сказал сервер");
+  assert.equal(errors[0]!.code, "teacher_failed");
+  const rows = db.prepare("select count(*) as n from event where session_id = ? and type = 'teacher_text'").get(id) as { n: number };
+  assert.equal(rows.n, 0, "недослышанное не притворяется репликой");
+});
+
+test("compatibility: the plain POST still answers once, as one JSON", async () => {
+  const { app } = lesson([{ deltas: ["одним куском"], usage: { input: 3, output: 2, cacheRead: 0 } }]);
+  const id = await create(app);
+  const response = await app.inject({ method: "POST", url: `/api/sessions/${id}/turn`, headers: auth, payload: {} });
+  assert.equal(response.statusCode, 200);
+  const turn = response.json().turn as { text: string; stopped: string; usage: unknown };
+  assert.equal(turn.text, "одним куском");
+  assert.equal(turn.stopped, "model_finished");
+  assert.deepEqual(turn.usage, { input: 3, output: 2, cacheRead: 0 });
+});
