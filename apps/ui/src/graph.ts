@@ -25,7 +25,7 @@ export function parseWindow(raw: unknown): MapWindow {
     const x = num(n.x);
     const y = num(n.y);
     if (id === null || text === null || sessionId === null || x === null || y === null) continue;
-    nodes.push({ id, text, session_id: sessionId, x, y, layer: num(n.layer) ?? 0, status: str(n.status) ?? "ok" });
+    nodes.push({ id, text, session_id: sessionId, x, y, layer: num(n.layer) ?? 0, status: str(n.status) ?? "ok", group: num(n.group) });
   }
   const ids = new Set(nodes.map((n) => n.id));
   const rawEdges = Array.isArray(body.edges) ? body.edges : [];

@@ -65,6 +65,18 @@ test("parseNode reads the screen or says nothing", () => {
   assert.equal(full.review_at, null, "FSRS сюда ещё не приезжал");
 });
 
+test("group rides the window: numbers stay numbers, absence stays absence", () => {
+  const parsed = parseWindow({
+    nodes: [
+      { id: "a", text: "с группой", session_id: "s", x: 0, y: 0, layer: 0, status: "ok", group: 3 },
+      { id: "b", text: "без группы", session_id: "s", x: 1, y: 1, layer: 0, status: "ok", group: null },
+    ],
+    edges: [], truncated: false, total: 2,
+  });
+  assert.equal(parsed.nodes[0]!.group, 3, "группа — факт, она не теряется в парсере");
+  assert.equal(parsed.nodes[1]!.group, null, "«без группы» — только когда NULL, а не когда парсер растерялся");
+});
+
 test("viewport geometry: cursor stays under the zoom, fit honours the narrow floor", () => {
   const box = viewportBox({ x: 100, y: 50, k: 2 }, 800, 600, 0);
   assert.deepEqual(box, { x0: -50, y0: -25, x1: 350, y1: 275 });
@@ -79,8 +91,8 @@ test("viewport geometry: cursor stays under the zoom, fit honours the narrow flo
   assert.equal(zoomAround(view, 0.01, 0, 0).k, 0.25, "пол зума");
 
   const nodes = [
-    { id: "a", text: "", session_id: "s", x: 0, y: 0, layer: 0, status: "ok" },
-    { id: "b", text: "", session_id: "s", x: 10000, y: 4000, layer: 1, status: "ok" },
+    { id: "a", text: "", session_id: "s", x: 0, y: 0, layer: 0, status: "ok", group: null },
+    { id: "b", text: "", session_id: "s", x: 10000, y: 4000, layer: 1, status: "ok", group: null },
   ];
   const phone = fitView(nodes, 375, 640);
   assert.ok(phone.k >= 0.55, "телефон входит в граф не дальше 0.55× — птичий полёт это шум");

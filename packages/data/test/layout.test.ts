@@ -182,7 +182,7 @@ test("window carries the words and the lesson, and says when it cut", () => {
   const cut = windowOf(db, { x0: -1e6, y0: -1e6, x1: 1e6, y1: 1e6 }, 5);
   assert.equal(cut.nodes.length, 5);
   assert.equal(cut.truncated, true, "срезка обязана быть названа");
-  assert.deepEqual(Object.keys(cut.nodes[0]!).sort(), ["id", "layer", "session_id", "status", "text", "x", "y"]);
+  assert.deepEqual(Object.keys(cut.nodes[0]!).sort(), ["group", "id", "layer", "session_id", "status", "text", "x", "y"]);
   assert.equal(cut.nodes[0]!.session_id, sessionId);
 
   // Ровно-7 при limit=7 — не «обрезано»: обещание держится на limit+1, не на длине.

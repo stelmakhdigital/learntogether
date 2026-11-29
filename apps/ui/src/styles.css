@@ -944,7 +944,7 @@ svg.map.no-labels .label { display: none; }
 .node-view li .evidence { color: var(--muted); font-size: 13px; margin: 2px 0 0; }
 .node-view .plain { font-family: var(--font-ui); font-size: 14px; color: var(--muted); }
 
-.empty-map { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+.empty-map { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
 .empty-map p { max-width: 36ch; text-align: center; color: var(--muted); font-family: var(--font-text); font-size: 16px; line-height: 1.6; }
 .map-error { position: absolute; top: 56px; left: 12px; right: 12px; }
 
