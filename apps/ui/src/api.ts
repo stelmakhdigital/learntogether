@@ -1,6 +1,26 @@
 export type Session = { id: string; title: string; phase: string; created_at: string };
 export type ModelLine = { configured: boolean; endpoint?: string; model?: string; keyPresent?: boolean };
 
+/** One transcript row as the server wrote it; payloads stay the server's data. */
+export type LessonEvent = {
+  id: string;
+  seq: number;
+  type: string;
+  actor: "teacher" | "learner" | "server";
+  payload: unknown;
+  created_at: string;
+};
+
+/** What the lesson is: facts the server vouches for, call journal, limits. */
+export type Journal = {
+  facts: string[];
+  calls: unknown[];
+  calls_total: number;
+  limit: number;
+  transcript_cap: number;
+  say_limit: number;
+};
+
 export type ApiConfig = { token: string | null; base: string };
 
 export type FailureKind = "offline" | "notoken" | "http" | "parse";
@@ -31,11 +51,29 @@ export function endpointOf(config: ApiConfig): string {
   return typeof globalThis.location === "undefined" ? "" : globalThis.location.origin;
 }
 
+/** The server's own words, when a refusal is JSON with an `error` field. */
+function serverWords(body: string): string | null {
+  try {
+    const parsed: unknown = JSON.parse(body);
+    if (parsed !== null && typeof parsed === "object" && "error" in parsed) {
+      const error = (parsed as { error: unknown }).error;
+      if (typeof error === "string" && error !== "") return error;
+    }
+  } catch {
+    /* a plain-text refusal has no words to pull out */
+  }
+  return null;
+}
+
 export function failureFromResponse(status: number, body: string): ApiError {
   const excerpt = body.replace(/\s+/g, " ").trim().slice(0, 200);
   if (status === 401 || status === 403) {
     return new ApiError("notoken", "сервер не признал токен доступа");
   }
+  // A JSON refusal is quoted verbatim: the screen must show the server's reason,
+  // not our guess about it (ui.md: «текст отказа сервера дословно»).
+  const words = serverWords(body);
+  if (words !== null) return new ApiError("http", `сервер ответил ${status}: ${words}`);
   return new ApiError("http", `сервер ответил ${status}${excerpt === "" ? "" : `: ${excerpt}`}`);
 }
 
@@ -95,4 +133,25 @@ export function createSession(config: ApiConfig, title: string): Promise<{ sessi
 
 export function modelInfo(config: ApiConfig): Promise<ModelLine> {
   return call<ModelLine>(config, "/api/model", { method: "GET" });
+}
+
+export function getJournal(config: ApiConfig, sessionId: string, limit = 100): Promise<Journal> {
+  return call<{ journal: Journal }>(config, `/api/sessions/${sessionId}/journal?limit=${limit}`, { method: "GET" }).then(
+    (data) => data.journal,
+  );
+}
+
+export function getEvents(config: ApiConfig, sessionId: string, limit: number): Promise<LessonEvent[]> {
+  return call<{ events: LessonEvent[] }>(config, `/api/sessions/${sessionId}/events?limit=${limit}`, { method: "GET" }).then(
+    (data) => data.events,
+  );
+}
+
+/** The learner's free word. A refusal keeps the field: see the composer. */
+export function sayToTeacher(config: ApiConfig, sessionId: string, text: string): Promise<{ seq: number }> {
+  return call<{ said: { seq: number } }>(config, `/api/sessions/${sessionId}/say`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ text }),
+  }).then((data) => data.said);
 }

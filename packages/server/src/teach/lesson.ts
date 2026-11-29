@@ -177,5 +177,7 @@ export function lessonJournal(db: Db, sessionId: string, limit = 50): Record<str
     calls_total: total,
     limit,
     transcript_cap: TRANSCRIPT_CAP,
+    // The composer must name its limit before refusing, so the journal says it.
+    say_limit: SAY_LIMIT,
   };
 }

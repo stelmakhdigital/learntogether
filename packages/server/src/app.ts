@@ -3,7 +3,7 @@ import Fastify, { type FastifyInstance } from "fastify";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { createSession, getSession, listSessions, type Db } from "@lth/data";
+import { createSession, getSession, listEvents, listSessions, type Db } from "@lth/data";
 import type { Transport } from "@lth/models";
 import { learnerSays, lessonJournal, SAY_LIMIT, submitAnswer, teacherTurn } from "./teach/lesson.ts";
 
@@ -184,6 +184,24 @@ export function buildApp(options: AppOptions): FastifyInstance {
           return reply.code(400).send({ error: "limit — целое число от 1 до 500" });
         }
         return { journal: lessonJournal(options.db, id, limit) };
+      });
+
+      // The transcript the feed reads, oldest first. The repos write these
+      // payloads and never put a check key or a reference into them (M-04);
+      // the events test below pins that, so a future payload cannot leak one.
+      api.get("/sessions/:id/events", async (req, reply) => {
+        const { id } = req.params as { id: string };
+        if (!getSession(options.db, id)) return reply.code(404).send(noLesson(id));
+        const query = req.query as { limit?: string; after_seq?: string };
+        const limit = Number(query.limit ?? 50);
+        const afterSeq = Number(query.after_seq ?? 0);
+        if (!Number.isInteger(limit) || limit < 1 || limit > 500) {
+          return reply.code(400).send({ error: "limit — целое число от 1 до 500" });
+        }
+        if (!Number.isInteger(afterSeq) || afterSeq < 0) {
+          return reply.code(400).send({ error: "after_seq — целое число не меньше нуля" });
+        }
+        return { events: listEvents(options.db, id, { limit, afterSeq }) };
       });
 
       api.get("/model", async () => {

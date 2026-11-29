@@ -10,23 +10,13 @@ import {
   type Session,
 } from "./api.ts";
 import { readLanguage, saveLanguage, translate, type Key, type Language } from "./i18n.ts";
+import { LessonScreen } from "./Lesson.tsx";
+import { when } from "./time.ts";
 import { begin, failed, kindOf, loaded, type Load } from "./state.ts";
 
 function technical(error: unknown, fallback: string): string {
   if (isFailure(error)) return error.message;
   return error instanceof Error ? error.message : fallback;
-}
-
-function when(iso: string, language: Language): string {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime())
-    ? iso
-    : new Intl.DateTimeFormat(language === "ru" ? "ru-RU" : "en-US", {
-        day: "numeric",
-        month: "short",
-        hour: "2-digit",
-        minute: "2-digit",
-      }).format(date);
 }
 
 function rowsOf<T>(state: Load<T>): T[] | null {
@@ -43,6 +33,7 @@ export function App() {
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [opened, setOpened] = useState<Session | null>(null);
 
   const config = useMemo(readConfig, []);
   const t = useCallback(
@@ -115,6 +106,9 @@ export function App() {
       </header>
 
       <main>
+        {opened !== null ? (
+          <LessonScreen session={opened} config={config} t={t} language={language} onBack={() => setOpened(null)} />
+        ) : (
         <section aria-labelledby="lessons-heading" className="lessons">
           <div className="section-head">
             <h2 id="lessons-heading">{t("lessons.title")}</h2>
@@ -152,13 +146,16 @@ export function App() {
             <ul className="list">
               {rows.map((session) => (
                 <li key={session.id}>
-                  <span className="title">{session.title}</span>
+                  <button type="button" className="row-title" onClick={() => setOpened(session)}>
+                    {session.title}
+                  </button>
                   <time dateTime={session.created_at}>{when(session.created_at, language)}</time>
                 </li>
               ))}
             </ul>
           )}
         </section>
+        )}
       </main>
 
       <footer className="bottom">
