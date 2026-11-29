@@ -4,6 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createSession, migrate, openDb, recordClaim, type Db } from "@lth/data";
+import { MODEL_FIELD_LIMITS } from "@lth/domain";
+import { executeTool } from "../src/teach/tools.ts";
+import { lessonJournal } from "../src/teach/lesson.ts";
 import { buildApp } from "../src/index.ts";
 
 const TOKEN = "[скрыто:token]";
@@ -48,4 +51,23 @@ test("search answers hits without coordinates, limit clamped to 20", async () =>
 
   const nothing = await app.inject({ method: "GET", url: "/api/search?q=«!?»", headers: { authorization: `Bearer ${TOKEN}` } });
   assert.deepEqual(nothing.json(), { results: [] }, "мусорный запрос обязан быть пустым, а не ошибкой");
+});
+
+test("the tool answers the lesson too, and the journal keeps q under the ceiling", async () => {
+  const { app, db } = seeded();
+  const sessionId = (db.prepare("select id from session limit 1").get() as { id: string }).id;
+  const found = executeTool(db, { sessionId, name: "graph_search", args: { q: "энтроп*" } });
+  assert.ok(found.ok, JSON.stringify(found));
+  const results = (found.effect as unknown as { results: Record<string, unknown>[] }).results;
+  assert.deepEqual(Object.keys(results[0]!).sort(), ["group", "id", "layer", "session_id", "text"], "учителю положен урок, координаты — нет");
+  assert.equal(results[0]!.session_id, sessionId);
+
+  const runaway = "рычаг ".repeat(300).trim();
+  executeTool(db, { sessionId, name: "graph_search", args: { q: runaway } });
+  const journal = lessonJournal(db, sessionId) as { calls: { name: string; args: Record<string, unknown> }[] };
+  const call = journal.calls.find((row) => row.name === "graph_search" && typeof row.args.q === "string" && (row.args.q as string).length > 10)!;
+  assert.ok((call.args.q as string).length <= MODEL_FIELD_LIMITS.q, "q в журнале длиннее потолка поля");
+
+  const http = await app.inject({ method: "GET", url: `/api/search?q=${encodeURIComponent(runaway)}`, headers: { authorization: `Bearer ${TOKEN}` } });
+  assert.equal(http.statusCode, 200, "длинный запрос клиента режется потолком, а не падает");
 });

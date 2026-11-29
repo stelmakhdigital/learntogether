@@ -24,7 +24,12 @@ test("ftsQuery: words survive, syntax garbage cannot break the match", () => {
   assert.equal(ftsQuery("рычаг*"), "рычаг*");
   assert.equal(ftsQuery("   "), null);
   assert.equal(ftsQuery("***"), null);
-  assert.equal(ftsQuery("рычаг момент сила опора тепло работа энергия давление объём"), '"рычаг" AND "момент" AND "сила" AND "опора" AND "тепло" AND "работа" AND "энергия" AND "давление"');
+  assert.equal(
+    ftsQuery("рычаг момент сила опора тепло работа энергия давление объём"),
+    // Deliberately naive е→ё swap in the second variant: a pair per word,
+    // both spellings indexed, only eight words ever reach the match.
+    '"рычаг" AND ("момент" OR "момёнт") AND "сила" AND "опора" AND ("тепло" OR "тёпло") AND "работа" AND ("энергия" OR "энёргия") AND ("давление" OR "давлёниё")',
+  );
 });
 
 test("the index follows the table: add, rename, remove", () => {
@@ -84,4 +89,20 @@ test("20k claims: the roadmap acceptance — prefix search under 150 ms at p95",
   const p95 = times[Math.floor(times.length * 0.95)]!;
   assert.ok(p95 < 150, `p95 ${p95.toFixed(1)} мс — приёмка Этапа 3 (150 мс) не пройдена`);
   assert.ok(searchClaims(db, "энтроп*", 20).length === 20, "префикс обязан находить много");
+});
+
+test("е/ё: one spelling finds the other", () => {
+  const { db, sessionId } = fresh();
+  put(db, sessionId, "счёт тепла в калориметре");
+  assert.equal(searchClaims(db, "счет", 10).length, 1, "«счет» не нашёл «счёт»");
+  assert.equal(searchClaims(db, "СЧЁТ", 10).length, 1, "регистр и ё должны быть при своих");
+  const root = put(db, sessionId, "счет времени");
+  assert.equal(searchClaims(db, "счёт*", 10).filter((hit) => hit.id === root).length, 1, "префикс с ё не нашёл е-написание");
+
+  assert.equal(ftsQuery("счет"), '("счет" OR "счёт")');
+  assert.equal(ftsQuery("рычаг"), '"рычаг"');
+  // Кап 8 слов держится и с парами: восемь слов — это восемь склеек, не шестнадцать.
+  const eight = ftsQuery("свет цвет счет цвет свет цвет счет свет")!;
+  assert.equal(eight.split(" AND ").length, 8);
+  assert.equal(searchClaims(db, "счет свет цвет", 10).length >= 0, true, "восемь пар не роняют поиск");
 });
