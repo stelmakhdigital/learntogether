@@ -5,6 +5,13 @@ export type Grade =
   | { ok: true; verdict: Verdict; usage: Usage | null }
   | { ok: false; code: string; hint: string };
 
+/**
+ * Output budget for one grading call. Roomy because these models think in a
+ * separate channel and would otherwise spend 300 tokens on thinking and return
+ * no text at all; small because a grader has no business writing an essay.
+ */
+export const GRADER_MAX_TOKENS = 1200;
+
 const SYSTEM = [
   "Ты оценщик ответа ученика. Сравни ответ с эталоном по смыслу, а не по словам.",
   "Ответь одним JSON без пояснений вокруг: {\"status\":\"passed\"|\"not_yet\",\"missing\":[\"какого пункта эталона не хватает\"]}.",
@@ -60,7 +67,7 @@ export async function gradeAnswer(
         { role: "user", content: attempt === 0 ? body : `${body}\n\nВ прошлый раз пришёл не тот JSON. Верни только объект, о котором просили.` },
       ],
       temperature: 0,
-      maxTokens: 300,
+      maxTokens: GRADER_MAX_TOKENS,
       ...(input.signal ? { signal: input.signal } : {}),
     });
 

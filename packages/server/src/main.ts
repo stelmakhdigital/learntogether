@@ -1,5 +1,5 @@
 import { migrate, openDb } from "@lth/data";
-import { configFromEnv, describeModel } from "@lth/models";
+import { configFromEnv, describeModel, openAiCompatible, type ModelConfig, type Transport } from "@lth/models";
 import { fileURLToPath } from "node:url";
 import { buildApp } from "./app.ts";
 import { isLoopback, serverConfigFromEnv } from "./config.ts";
@@ -11,8 +11,11 @@ const db = openDb(config.dbFile);
 const report = migrate(db, { dir: config.migrationsDir, file: config.dbFile });
 
 let model: ReturnType<typeof describeModel> | null = null;
+let transport: (() => Transport) | null = null;
 try {
-  model = describeModel(configFromEnv(process.env));
+  const modelConfig: ModelConfig = configFromEnv(process.env);
+  model = describeModel(modelConfig);
+  transport = () => openAiCompatible(modelConfig);
 } catch {
   model = null;
 }
@@ -22,6 +25,7 @@ const app = buildApp({
   token: config.token,
   uiDist: config.uiDist,
   ...(model === null ? {} : { modelInfo: () => model! }),
+  ...(transport === null ? {} : { transport }),
 });
 
 await app.listen({ host: config.host, port: config.port });

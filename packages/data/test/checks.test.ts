@@ -224,3 +224,27 @@ test("M-05 nothing in the repository rewrites a key or a reference", () => {
     ],
   );
 });
+
+test("M-10 «не знаю» on a free answer is an answer, not a hang", () => {
+  const db = lesson();
+  const { check } = openCheck(db, {
+    sessionId: "ses_1",
+    stepId: "stp_1",
+    kind: "explain",
+    stem: "Сформулируй второе начало",
+    reference: "Энтропия замкнутой системы не убывает",
+  });
+
+  const answered = recordAnswer(db, { checkId: check.id, unknown: true, confidence: 90 });
+
+  assert.deepEqual(answered.verdict, { status: "not_yet", reason: "learner_unknown" });
+  assert.equal(answered.needsJudge, false, "оценивать нечего: слова не прозвучали");
+  assert.equal(openCheckOf(db, "ses_1"), null, "проверка закрыта, а не висит до конца урока");
+  assert.equal(verdictOf(db, check.id)?.reason, "learner_unknown");
+
+  const row = db.prepare("select unknown, confidence from answer where check_id = ?").get(check.id) as {
+    unknown: number;
+    confidence: number;
+  };
+  assert.deepEqual({ unknown: row.unknown === 1, confidence: row.confidence }, { unknown: true, confidence: 0 });
+});

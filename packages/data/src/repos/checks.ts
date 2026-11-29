@@ -196,6 +196,13 @@ export function recordAnswer(db: Db, input: AnswerInput): AnswerResult {
     });
 
     if (check.kind === "explain") {
+      if (unknown) {
+        // M-10: «не знаю» is an answer, not a hang. There is nothing to grade, so
+        // the server closes the check itself with the reason it can vouch for.
+        const verdict = { status: "not_yet" as const, reason: "learner_unknown" };
+        closeWithVerdict(db, check, verdict, now);
+        return { answerId, verdict, needsJudge: false };
+      }
       db.prepare('update "check" set answered_at = ? where id = ?').run(now, check.id);
       return { answerId, verdict: null, needsJudge: true };
     }
