@@ -105,9 +105,9 @@ test("bbox window: deterministic order, limit honoured, garbage refused at the r
   const a = windowOf(db, { x0: 0, y0: 0, x1: 4 * LAYER_GAP, y1: 10 * NODE_GAP }, 10);
   const b = windowOf(db, { x0: 0, y0: 0, x1: 4 * LAYER_GAP, y1: 10 * NODE_GAP }, 10);
   assert.deepEqual(a, b, "окно обязано быть детерминированным");
-  assert.equal(a.length, 10, "лимит — не украшение");
-  assert.ok(a.every((n, i) => i === 0 || n.x > a[i - 1]!.x || (n.x === a[i - 1]!.x && n.y >= a[i - 1]!.y)), "порядок x,y");
-  assert.deepEqual(windowOf(db, { x0: 9e6, y0: 9e6, x1: 9e6 + 10, y1: 9e6 + 10 }, 10), []);
+  assert.equal(a.nodes.length, 10, "лимит — не украшение");
+  assert.ok(a.nodes.every((n, i) => i === 0 || n.x > a.nodes[i - 1]!.x || (n.x === a.nodes[i - 1]!.x && n.y >= a.nodes[i - 1]!.y)), "порядок x,y");
+  assert.deepEqual(windowOf(db, { x0: 9e6, y0: 9e6, x1: 9e6 + 10, y1: 9e6 + 10 }, 10).nodes, []);
 });
 
 test("bbox on 20k keeps the probe's p95 (150 ms acceptance)", () => {
@@ -169,19 +169,26 @@ test("an old database (nodes with NULL coordinates) shows every node to the wind
   const { db, sessionId } = fresh();
   build(db, sessionId); // узлы «из-под 006»: координат нет вовсе
   const total = (db.prepare("select count(*) n from claim").get() as { n: number }).n;
-  assert.deepEqual(windowOf(db, { x0: -1e6, y0: -1e6, x1: 1e6, y1: 1e6 }, 500).length, 0, "до раскладки окно слепое");
+  assert.equal(windowOf(db, { x0: -1e6, y0: -1e6, x1: 1e6, y1: 1e6 }, 500).nodes.length, 0, "до раскладки окно слепое");
   layoutGraph(db);
-  assert.equal(windowOf(db, { x0: -1e6, y0: -1e6, x1: 1e6, y1: 1e6 }, 500).length, total, "раскладка обязана проявить всех");
+  assert.equal(windowOf(db, { x0: -1e6, y0: -1e6, x1: 1e6, y1: 1e6 }, 500).nodes.length, total, "раскладка обязана проявить всех");
 });
 
 test("window carries the words and the lesson, and says when it cut", () => {
   const { db, sessionId } = fresh();
   build(db, sessionId);
   layoutGraph(db);
+  const total = (db.prepare("select count(*) n from claim").get() as { n: number }).n;
   const cut = windowOf(db, { x0: -1e6, y0: -1e6, x1: 1e6, y1: 1e6 }, 5);
-  assert.equal(cut.length, 5);
-  assert.deepEqual(Object.keys(cut[0]!).sort(), ["id", "layer", "session_id", "text", "x", "y"]);
-  assert.equal(cut[0]!.session_id, sessionId);
+  assert.equal(cut.nodes.length, 5);
+  assert.equal(cut.truncated, true, "срезка обязана быть названа");
+  assert.deepEqual(Object.keys(cut.nodes[0]!).sort(), ["id", "layer", "session_id", "text", "x", "y"]);
+  assert.equal(cut.nodes[0]!.session_id, sessionId);
+
+  // Ровно-7 при limit=7 — не «обрезано»: обещание держится на limit+1, не на длине.
+  const exact = windowOf(db, { x0: -1e6, y0: -1e6, x1: 1e6, y1: 1e6 }, total);
+  assert.equal(exact.nodes.length, total);
+  assert.equal(exact.truncated, false, "список ровно по лимиту — это не срезка");
 });
 
 test("placeNewClaim stacks under the layer, not under the old x-column", () => {
@@ -191,6 +198,7 @@ test("placeNewClaim stacks under the layer, not under the old x-column", () => {
   db.prepare(`insert into claim (id, session_id, text, is_root, created_at) values ('cl_new', ?, 'новый', 1, '2026-01-01T00:00:00Z')`).run(sessionId);
   const placed = placeNewClaim(db, "cl_new")!;
   assert.ok(placed.y > 777, "новый узел сел поверх перетащённого соседа по слою");
+  assert.equal(placeNewClaim(db, "cl_нету"), null, "несуществующий узел не расставляется");
 });
 
 test("node with no parents and no children (a lone root) still lands", () => {

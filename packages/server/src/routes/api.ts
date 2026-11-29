@@ -86,9 +86,8 @@ export function registerApiRoutes(app: FastifyInstance, deps: ApiDeps): void {
         }
         const asked = Number(q.limit ?? 300);
         const limit = Number.isInteger(asked) && asked >= 1 ? Math.min(asked, 500) : 300;
-        const nodes = windowOf(deps.db, { x0: nums[0]!, y0: nums[1]!, x1: nums[2]!, y1: nums[3]! }, limit);
         // A cut list says so: 3b must not read «limit» as «all».
-        return { nodes, truncated: nodes.length === limit };
+        return windowOf(deps.db, { x0: nums[0]!, y0: nums[1]!, x1: nums[2]!, y1: nums[3]! }, limit);
       });
 
       // Drag: one node to a new place, its support-subtree follows by the same
@@ -108,7 +107,7 @@ export function registerApiRoutes(app: FastifyInstance, deps: ApiDeps): void {
         }
         const moved = moveSubtree(deps.db, id, body.x, body.y);
         if (moved === "unplaced") {
-          return reply.code(409).send({ error: "у узла нет координаты: дождитесь раскладки (pnpm migrate)", code: "claim_not_placed" });
+          return reply.code(409).send({ error: "узел ещё не расставлен: раскладка произойдёт при запуске", code: "claim_not_placed" });
         }
         if (moved === null) return reply.code(404).send({ error: `узла ${id} нет`, code: "claim_missing" });
         return { moved: moved.moved, delta: moved.delta };
