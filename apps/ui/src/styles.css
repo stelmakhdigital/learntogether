@@ -10,7 +10,7 @@
   --warning: #f59e0b;
   /* Lesson palette — six tones from docs/design/graph.md (the table is the
      source; palette.test.ts pins them, contrast and deuteranopia included). */
-  --g1: #57c7b8;
+  --g1: #6b9982;
   --g2: #b197f5;
   --g3: #e77fb0;
   --g4: #bcd26b;
@@ -910,7 +910,12 @@ svg.map.panning { cursor: grabbing; }
 .hud button { width: 34px; height: 34px; padding: 0; font-size: 16px; }
 
 .census { position: absolute; bottom: 10px; left: 12px; margin: 0; color: var(--muted); font-size: 12px; }
-.legend { position: absolute; bottom: 10px; right: 12px; display: flex; flex-wrap: wrap; gap: 8px; font-size: 12px; color: var(--muted); max-width: 420px; }
+.legend { position: absolute; bottom: 10px; right: 12px; font-size: 12px; color: var(--muted); max-width: min(420px, calc(100% - 24px)); }
+.legend summary { cursor: pointer; }
+.legend-rows { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; max-height: 40vh; overflow-y: auto; }
+/* Заголовок урока — свободный текст: в легенде он режется многоточием,
+   целиком живёт на экране узла. */
+.legend-rows > span { max-width: 34ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 2px solid; margin-right: 4px; vertical-align: -1px; }
 .legend i.dot.none { border-color: var(--muted); }
 .legend i[data-color="1"] { border-color: var(--g1); }
@@ -985,6 +990,6 @@ svg.map.no-labels .label { display: none; }
   .map-shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
   .node-view { max-height: 45vh; }
   /* Низ канвы делить нельзя: счётчик своей строкой, легенда над ним. */
-  .legend { left: 12px; right: 12px; bottom: 34px; max-width: none; justify-content: flex-start; }
+  .legend { left: 12px; right: 12px; bottom: 34px; max-width: none; }
   .census { bottom: 8px; }
 }
