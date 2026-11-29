@@ -1,0 +1,127 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
+import { appendEvent, createSession, lastEventSeq, migrate, openDb, type Db } from "@lth/data";
+import { executeTool } from "../../src/teach/tools.ts";
+import { lessonFacts, teacherPrompt, TRANSCRIPT_CAP } from "../../src/teach/prompt.ts";
+
+const MIGRATIONS = fileURLToPath(new URL("../../../../packages/data/migrations", import.meta.url));
+const REFERENCE = "Энтропия замкнутой системы не убывает";
+
+function call(db: Db, sessionId: string, name: string, args?: unknown) {
+  return executeTool(db, { sessionId, name, args });
+}
+
+function effect(result: ReturnType<typeof call>): Record<string, unknown> {
+  if (!result.ok) throw new Error(`отказ ${result.code}: ${result.hint}`);
+  return result.effect;
+}
+
+/** A lesson in teaching with one open free-answer check. */
+function explained(): { db: Db; sessionId: string; checkId: string } {
+  const db = openDb(":memory:");
+  migrate(db, { dir: MIGRATIONS, file: ":memory:" });
+  const sessionId = createSession(db, { title: "Энтропия" }).id;
+
+  effect(call(db, sessionId, "set_phase", { to: "probing", reason: "замер" }));
+  effect(call(db, sessionId, "probe_record", { observations: [{ sign: "называет энтропию беспорядком", relation: "holds" }] }));
+  effect(call(db, sessionId, "goal_set", { aim: "второе начало", readyWhen: "сформулирует сама" }));
+  const nodes = ["корень", "неубывание", "границы"].map(
+    (title) => String(effect(call(db, sessionId, "plan_add", { title, why: "зачем", readyWhen: "как" })).plan_node_id),
+  );
+  effect(call(db, sessionId, "set_phase", { to: "planned", reason: "три узла и цель" }));
+  const step = effect(call(db, sessionId, "step_open", { planNodeId: nodes[0] }));
+  effect(call(db, sessionId, "set_phase", { to: "teaching", reason: "шаг открыт" }));
+  const asked = effect(
+    call(db, sessionId, "check_ask", { stepId: step.step_id, kind: "explain", stem: "Сформулируй второе начало", reference: REFERENCE }),
+  );
+  return { db, sessionId, checkId: String(asked.check_id) };
+}
+
+test("the teacher is told the phase, the plan and the open question", () => {
+  const { db, sessionId } = explained();
+  const system = teacherPrompt(db, sessionId).messages[0]!;
+
+  assert.equal(system.role, "system");
+  for (const line of ["Фаза: teaching", "План: 3 узел", "Открытая проверка", "Сформулируй второе начало", "Замер: 1 наблюдений"]) {
+    assert.ok(system.content.includes(line), `в контексте нет «${line}»`);
+  }
+  assert.ok(system.content.includes("Предел хода: 8 вызовов"), "пределы названы, а не молча обрежут ход");
+});
+
+test("the topic reaches the teacher, and a silent lesson still has a learner turn", () => {
+  const { db, sessionId } = explained();
+  const fresh = teacherPrompt(db, sessionId);
+
+  assert.match(fresh.messages[0]!.content, /Тема урока: Энтропия/);
+  assert.deepEqual(
+    fresh.messages.map((message) => message.role),
+    ["system", "user"],
+    "эндпоинты этих моделей отвергают запрос без реплики ученика",
+  );
+  assert.match(fresh.messages[1]!.content, /ещё ничего не сказал/);
+
+  appendEvent(db, { sessionId, type: "answer", actor: "learner", payload: { text: "беспорядок", confidence: 50, unknown: false } });
+  assert.equal(teacherPrompt(db, sessionId).messages[1]!.role, "user");
+  assert.doesNotMatch(
+    teacherPrompt(db, sessionId).messages.map((message) => message.content).join("\n"),
+    /ещё ничего не сказал/,
+  );
+
+  // The teacher spoke, the learner has not answered: the request still ends with
+  // the learner, and says so instead of pretending there was an answer.
+  appendEvent(db, { sessionId, type: "teacher_text", actor: "teacher", payload: { text: "А теперь расскажи про изолированную систему." } });
+  const waiting = teacherPrompt(db, sessionId).messages;
+  assert.equal(waiting.at(-1)!.role, "user");
+  assert.equal(waiting.at(-1)!.content, "Ученик на последний вопрос ещё не ответил.");
+  assert.ok(waiting.at(-2)!.content.includes("про изолированную систему"), "вопрос учителя остался перед этим");
+});
+
+test("M-04 M-05 neither the key nor the reference crosses into the prompt", () => {
+  const { db, sessionId } = explained();
+  const wire = JSON.stringify(teacherPrompt(db, sessionId).messages);
+
+  assert.ok(!wire.includes(REFERENCE), "эталон уехал в запрос модели");
+  assert.ok(!/"correct"/.test(wire), "правильный вариант уехал в запрос модели");
+  assert.ok(lessonFacts(db, sessionId).join("\n").includes("эталон записан, ученику он не показывается"));
+});
+
+test("M-13 the transcript window is the tail, and the window says how big it is", () => {
+  const { db, sessionId } = explained();
+  for (let index = 0; index < TRANSCRIPT_CAP + 5; index += 1) {
+    appendEvent(db, { sessionId, type: "teacher_text", actor: "teacher", payload: { text: `ход ${index}` } });
+  }
+
+  const total = lastEventSeq(db, sessionId);
+  const full = teacherPrompt(db, sessionId);
+  assert.deepEqual(full.events, { shown: TRANSCRIPT_CAP, total, cap: TRANSCRIPT_CAP });
+  assert.ok(total > TRANSCRIPT_CAP, "обыграл больше событий, чем влезает в окно");
+
+  const small = teacherPrompt(db, sessionId, { cap: 3 });
+  assert.equal(small.events.shown, 3);
+  assert.equal(small.messages.length, 5, "системный блок, три последних реплики и реплика ученика в конце");
+  assert.equal(small.messages[1]!.content, "ход 42", "окно — хвост, а не начало");
+  assert.ok(small.events.total > small.events.shown, "отброшенное названо числом");
+});
+
+test("the learner's words reach the teacher as the learner's words", () => {
+  const { db, sessionId } = explained();
+  appendEvent(db, { sessionId, type: "answer", actor: "learner", payload: { chosen: 1, confidence: 60, unknown: false } });
+  appendEvent(db, { sessionId, type: "answer", actor: "learner", payload: { text: "не убывает", confidence: 80, unknown: false } });
+  appendEvent(db, { sessionId, type: "answer", actor: "learner", payload: { unknown: true, confidence: 0 } });
+  appendEvent(db, { sessionId, type: "self_explanation", actor: "learner", payload: { text: "я сверялась с учебником" } });
+  appendEvent(db, { sessionId, type: "say", actor: "learner", payload: { text: "тепло ушло в стол" } });
+
+  const roles = teacherPrompt(db, sessionId).messages.slice(1);
+  assert.deepEqual(roles.map((message) => message.role), ["user", "user", "user", "user", "user"]);
+  assert.deepEqual(
+    roles.map((message) => message.content),
+    [
+      "Ученик ответил: вариант 1; уверенность 60",
+      "Ученик ответил: не убывает; уверенность 80",
+      "Ученик сказал, что не знает (уверенность 0)",
+      "Ученик объяснил своё рассуждение: я сверялась с учебником",
+      "Ученик сказал: тепло ушло в стол",
+    ].slice(0, 5),
+  );
+});

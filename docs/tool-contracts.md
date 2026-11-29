@@ -81,8 +81,8 @@
 
 ### step_open · check_ask · step_accept — шаг, проверка, приёмка
 
-- `step_open`: вход `planNodeId` (или `title` — тогда узел создастся сам), `brief`;
-  пишет шаг и событие `step_open`
+- `step_open`: вход `planNodeId` (обязателен — узел плана этого урока). Пишет шаг и событие
+  `step_open`. Ошибки: `bad_args`, `step_needs_plan_node`
 - `check_ask`: вход `kind` (`choice` | `explain`), `stem`, для choice — `options`
   (не менее двух) и `correct`, для explain — `reference`; шаг — `stepId` или текущий
   открытый. Пишет проверку, её варианты и событие `check_ask`. Правильный вариант и

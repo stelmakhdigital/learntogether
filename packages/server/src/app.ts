@@ -4,6 +4,8 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createSession, getSession, listSessions, type Db } from "@lth/data";
+import type { Transport } from "@lth/models";
+import { learnerSays, lessonJournal, SAY_LIMIT, submitAnswer, teacherTurn } from "./teach/lesson.ts";
 
 export type ModelInfo = { endpoint: string; model: string; keyPresent: boolean };
 
@@ -13,8 +15,14 @@ export type AppOptions = {
   uiDist: string;
   /** Endpoint facts for the honesty screen; null when no model is configured. */
   modelInfo?: () => ModelInfo | null;
+  /** Built on demand, so one dead configuration does not take the app down. */
+  transport?: () => Transport;
   logger?: boolean;
 };
+
+function reason(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
 
 function tokenMatches(given: string, expected: string): boolean {
   const a = createHash("sha256").update(given).digest();
@@ -87,6 +95,95 @@ export function buildApp(options: AppOptions): FastifyInstance {
         const session = getSession(options.db, id);
         if (!session) return reply.code(404).send({ error: `урока ${id} нет` });
         return { session };
+      });
+
+      const noLesson = (id: string) => ({ error: `урока ${id} нет` });
+
+      // One turn of the teacher. A transport failure leaves whatever the turn had
+      // already written (the journal is append-only) and says so: nothing is undone
+      // and nothing is pretended, the next turn simply starts from what is there.
+      api.post("/sessions/:id/turn", async (req, reply) => {
+        const { id } = req.params as { id: string };
+        if (!getSession(options.db, id)) return reply.code(404).send(noLesson(id));
+        if (!options.transport) {
+          return reply.code(503).send({ error: "модель не настроена: урок некому вести (задай LLM_BASE_URL и LLM_MODEL)" });
+        }
+        try {
+          return { turn: await teacherTurn(options.db, { sessionId: id, transport: options.transport() }) };
+        } catch (error) {
+          return reply.code(502).send({ error: `учитель не ответил: ${reason(error)}` });
+        }
+      });
+
+      // The learner's answer. There is no route by which a model answers for them.
+      api.post("/sessions/:id/answer", async (req, reply) => {
+        const { id } = req.params as { id: string };
+        if (!getSession(options.db, id)) return reply.code(404).send(noLesson(id));
+
+        const body = (req.body ?? {}) as Record<string, unknown>;
+        const confidence = body.confidence;
+        if (typeof confidence !== "number" || !Number.isInteger(confidence) || confidence < 0 || confidence > 100) {
+          return reply.code(400).send({ error: "нужна уверенность целым числом от 0 до 100" });
+        }
+        const chosen = body.chosen;
+        const text = body.text;
+        const reasoning = body.reasoning;
+        if (chosen !== undefined && (typeof chosen !== "number" || !Number.isInteger(chosen) || chosen < 0)) {
+          return reply.code(400).send({ error: "номер варианта — целое число не меньше нуля" });
+        }
+        if (text !== undefined && typeof text !== "string") {
+          return reply.code(400).send({ error: "ответ — строка" });
+        }
+        if (reasoning !== undefined && typeof reasoning !== "string") {
+          return reply.code(400).send({ error: "рассуждение — строка" });
+        }
+
+        const answer = await submitAnswer(options.db, {
+          sessionId: id,
+          confidence,
+          ...(body.unknown === true ? { unknown: true } : {}),
+          ...(typeof chosen === "number" ? { chosen } : {}),
+          ...(typeof text === "string" ? { text } : {}),
+          ...(typeof reasoning === "string" ? { reasoning } : {}),
+          ...(options.transport ? { transport: options.transport() } : {}),
+        });
+
+        if ("ok" in answer && answer.ok === false) {
+          const status =
+            answer.code.startsWith("answer_")
+              ? 400
+              : answer.code === "judge_unavailable"
+                ? 503
+                : answer.code === "judge_failed"
+                  ? 502
+                  : 409;
+          return reply.code(status).send({ error: answer.hint, code: answer.code });
+        }
+        return { answer };
+      });
+
+      // Free speech of the learner: a record of what they said, never a verdict.
+      api.post("/sessions/:id/say", async (req, reply) => {
+        const { id } = req.params as { id: string };
+        if (!getSession(options.db, id)) return reply.code(404).send(noLesson(id));
+        const body = (req.body ?? {}) as Record<string, unknown>;
+        if (typeof body.text !== "string") return reply.code(400).send({ error: "реплика — строка", code: "bad_text" });
+        try {
+          return reply.code(201).send({ said: learnerSays(options.db, { sessionId: id, text: body.text }) });
+        } catch (error) {
+          const code = error instanceof Error && "code" in error ? String((error as { code: unknown }).code) : "say_failed";
+          return reply.code(code === "say_too_long" ? 413 : 400).send({ error: reason(error), code, limit: SAY_LIMIT });
+        }
+      });
+
+      api.get("/sessions/:id/journal", async (req, reply) => {
+        const { id } = req.params as { id: string };
+        if (!getSession(options.db, id)) return reply.code(404).send(noLesson(id));
+        const limit = Number((req.query as { limit?: string }).limit ?? 50);
+        if (!Number.isInteger(limit) || limit < 1 || limit > 500) {
+          return reply.code(400).send({ error: "limit — целое число от 1 до 500" });
+        }
+        return { journal: lessonJournal(options.db, id, limit) };
       });
 
       api.get("/model", async () => {

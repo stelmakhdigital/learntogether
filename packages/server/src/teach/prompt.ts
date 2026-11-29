@@ -1,0 +1,162 @@
+import {
+  capabilities,
+  claimsOf,
+  currentGoal,
+  currentPhase,
+  getSession,
+  currentStep,
+  heldClaims,
+  lastEventSeq,
+  listEvents,
+  observations,
+  openCheckOf,
+  planNodes,
+  steps,
+  viewOf,
+  type Db,
+  type EventRow,
+} from "@lth/data";
+import { TURN_LIMITS } from "@lth/domain";
+import type { Message } from "@lth/models";
+import { toolJournal } from "./tools.ts";
+
+/**
+ * M-13: how much of the lesson the teacher is shown. The window is the tail of
+ * the transcript, so an old lesson does not grow the request forever; the
+ * numbers of what was left out come back with the prompt, so the screen can
+ * name its source instead of showing "контекст: 12 000" out of nowhere.
+ */
+export const TRANSCRIPT_CAP = 40;
+
+/** How many nodes of the plan fit in the facts block. */
+const PLAN_LINES = 6;
+
+const VOICE = [
+  "Ты учитель. Ты учишь человека разбираться в теме, а не выдаёшь ему готовый ответ.",
+  "",
+  "Как ты работаешь:",
+  "- Сначала меряешь, что человек уже держит (probe_record), и только потом ставишь цель и строишь план.",
+  "- На каждый шаг — своя проверка. Пока проверка не пройдена, шага нет и нового шага тоже нет.",
+  "- Хвалишь после ответа ученика. Похвала до ответа — это обман, а не поддержка.",
+  "- Шаг принимаешь только тогда, когда проверка пройдена и ученик сам объяснил, как он рассуждал.",
+  "- Отказ инструмента — факт о твоём запросе, а не препятствие: прочитай код и подсказку и поправь ход.",
+  "- Узел знания записываешь из принятого шага, с опорами на то, что уже держится.",
+  "- Не выдумывай того, чего не случилось: если сервер этого не записал, этого нет.",
+  "",
+  "Ученика не торопи и не перехваливай. Одно сообщение — один шаг вперёд.",
+].join("\n");
+
+function payload(row: EventRow): Record<string, unknown> {
+  return typeof row.payload === "object" && row.payload !== null ? (row.payload as Record<string, unknown>) : {};
+}
+
+function spoken(row: EventRow): Message | null {
+  if (row.type === "teacher_text") return { role: "assistant", content: String(payload(row).text ?? "") };
+  if (row.type === "answer") {
+    const data = payload(row);
+    if (data.unknown === true) return { role: "user", content: "Ученик сказал, что не знает (уверенность 0)" };
+    const said = String(data.text ?? `вариант ${String(data.chosen)}`);
+    return { role: "user", content: `Ученик ответил: ${said}; уверенность ${String(data.confidence ?? "?")}` };
+  }
+  if (row.type === "self_explanation") return { role: "user", content: `Ученик объяснил своё рассуждение: ${String(payload(row).text ?? "")}` };
+  if (row.type === "say") return { role: "user", content: `Ученик сказал: ${String(payload(row).text ?? "")}` };
+  return null;
+}
+
+function countBy<T>(rows: readonly T[], key: (row: T) => string): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const row of rows) counts.set(key(row), (counts.get(key(row)) ?? 0) + 1);
+  return counts;
+}
+
+/** What the teacher is allowed to know right now, in words. Never the key. */
+export function lessonFacts(db: Db, sessionId: string): string[] {
+  const phase = currentPhase(db, sessionId);
+  const session = getSession(db, sessionId);
+  const lines = [`Тема урока: ${session?.title ?? "?"}.`];
+  lines.push(`Фаза: ${phase}. Возможности: ${capabilities(db, sessionId).join(", ") || "нет"}.`);
+
+  const goal = currentGoal(db, sessionId);
+  lines.push(goal === null ? "Цели нет: goal_set с критерием готовности." : `Цель: ${goal.aim} — готовность: ${goal.ready_when}`);
+
+  const nodes = planNodes(db, sessionId);
+  const shown = nodes.slice(0, PLAN_LINES);
+  lines.push(`План: ${nodes.length} узел(ов).`);
+  for (const node of shown) {
+    lines.push(`  ${node.id} «${node.title}»${node.accepted_at === null ? "" : " (принят)"}`);
+  }
+  if (nodes.length > shown.length) lines.push(`  … ещё ${nodes.length - shown.length}`);
+
+  const all = steps(db, sessionId);
+  const open = all.filter((step) => step.status === "open");
+  lines.push(`Шаги: принято ${all.filter((step) => step.status === "accepted").length}, открыто ${open.length}.`);
+  const current = currentStep(db, sessionId);
+  if (current !== null) lines.push(`  открытый шаг: ${current.id}`);
+
+  const check = openCheckOf(db, sessionId);
+  if (check === null) {
+    lines.push("Открытых проверок нет.");
+  } else {
+    const view = viewOf(db, check);
+    lines.push(`Открытая проверка ${view.id} (${view.kind}): ${view.stem}`);
+    if (view.options.length > 0) lines.push(`  варианты для ученика: ${view.options.map((text, index) => `${index + 1}) ${text}`).join(" | ")}`);
+    // M-04, M-05: the key and the reference exist and stay on this side of the wire.
+    if (check.kind === "explain" && check.reference !== null) lines.push("  эталон записан, ученику он не показывается.");
+  }
+
+  const seen = observations(db, sessionId);
+  if (seen.length > 0) {
+    const by = countBy(seen, (row) => row.relation);
+    lines.push(`Замер: ${seen.length} наблюдений (${[...by].map(([relation, count]) => `${relation}×${count}`).join(", ")}).`);
+  }
+
+  lines.push(`Узлы: в этом уроке ${claimsOf(db, sessionId).length}, удержано всего ${heldClaims(db).length}.`);
+
+  const denials = toolJournal(db, sessionId, 50).filter((row) => row.denial !== null).slice(0, 3);
+  if (denials.length > 0) lines.push(`Последние отказы: ${denials.map((row) => `${row.name}→${row.denial}`).join(", ")}.`);
+
+  lines.push(
+    `Предел хода: ${TURN_LIMITS.toolCalls} вызовов инструментов и ${TURN_LIMITS.contextTokens} токенов контекста; при пределее ход останавливается и записывается.`,
+  );
+  return lines;
+}
+
+export type Prompt = {
+  messages: Message[];
+  /** What the transcript window holds: shown events out of total, with the cap. */
+  events: { shown: number; total: number; cap: number };
+};
+
+/**
+ * The teacher's messages for the next turn: one system block (voice plus the
+ * facts the server can vouch for) and the tail of the transcript. Facts the
+ * model might invent are not in the transcript: they are read from the base
+ * every turn, so a lesson cannot argue with itself about what already happened.
+ */
+export function teacherPrompt(db: Db, sessionId: string, options: { cap?: number } = {}): Prompt {
+  const cap = options.cap ?? TRANSCRIPT_CAP;
+  const total = lastEventSeq(db, sessionId);
+  const rows = listEvents(db, sessionId, { afterSeq: Math.max(0, total - cap) });
+
+  const messages: Message[] = [{ role: "system", content: [VOICE, "", "Ход урока:", ...lessonFacts(db, sessionId)].join("\n") }];
+  for (const row of rows) {
+    const message = spoken(row);
+    if (message !== null) messages.push(message);
+  }
+  // Chat templates of these models refuse a request that does not end with the
+  // learner ("No user query found in messages"), and they are right in spirit:
+  // the teacher is answering somebody. What we say is what the base holds — the
+  // learner has not spoken since the teacher's last line.
+  const last = messages[messages.length - 1]!;
+  if (last.role !== "user") {
+    const title = getSession(db, sessionId)?.title ?? "без названия";
+    messages.push({
+      role: "user",
+      content:
+        messages.length === 1
+          ? `Ученик пришёл на урок по теме «${title}» и ещё ничего не сказал. Твой ход.`
+          : "Ученик на последний вопрос ещё не ответил.",
+    });
+  }
+  return { messages, events: { shown: rows.length, total, cap } };
+}
