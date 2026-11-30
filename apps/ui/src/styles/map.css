@@ -23,6 +23,9 @@
 .map-canvas {
   position: relative;
   min-height: 380px;
+  /* The HUD strip stays the canvas's: nodes laid out to the right of it, so a
+     circle by the right edge keeps its own click (the legend did the same). */
+  padding-right: 48px;
 }
 
 svg.map {
@@ -50,7 +53,21 @@ svg.map.panning {
   width: 34px;
   height: 34px;
   padding: 0;
-  font-size: var(--fs-read);
+  display: grid;
+  place-items: center;
+}
+
+/* A drawn mark at 15px, not a glyph at reading size: icons are chrome. */
+.hud button svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+}
+
+.hud button svg rect {
+  stroke-dasharray: 2.5 2;
 }
 
 .census {
