@@ -174,7 +174,7 @@ test(`20 000 nodes: the node screen and the review queue answer within ${BUDGET_
 
   // Every node here matured long ago: the queue reads its worst case, 20 000 due.
   const queue = medianMs(() => {
-    assert.equal(reviewQueue(map, new Date("2026-06-01T00:00:00Z"), 50).length, 50);
+    assert.equal(reviewQueue(map, new Date("2026-06-01T00:00:00Z"), 50).reviews.length, 50);
   });
 
   console.log(`  · node screen ${screen.toFixed(1)} ms, review queue ${queue.toFixed(1)} ms`);
