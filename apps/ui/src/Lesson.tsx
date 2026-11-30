@@ -541,7 +541,7 @@ function FeedItem({ event, language, t }: { event: LessonEvent; language: Langua
   if (event.type === "verdict") {
     // Words are decided by the screen's dictionary, the server decides the fact.
     const quote = verdictQuote(payload);
-    const passed = payload.status === "passed";
+    const passed = quote.passed;
     return (
       <li className="entry server">
         <span className="who">{t("feed.server")}</span>
