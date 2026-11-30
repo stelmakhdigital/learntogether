@@ -76,8 +76,8 @@ test("nodes that lived before the migration get a touch date and a first due dat
   // Migrate to 008, fill rows, then migrate the whole set: 009 must backfill.
   const dir = mkdtempSync(join(tmpdir(), "lth-reviews-old-"));
   const source = plannedMigrations(MIGRATIONS).map((m) => m.name);
-  const old = source.filter((name) => !name.startsWith("009"));
-  assert.ok(old.length >= 8 && source.length === old.length + 1, "миграция 009 ждёт, что до неё было 8");
+  const old = source.filter((name) => !name.startsWith("009") && !name.startsWith("010"));
+  assert.ok(old.length >= 8 && source.length === old.length + 2, "миграции 009 и 010 ждут, что до них было 8");
   for (const name of old) copyFileSync(join(MIGRATIONS, name), join(dir, name));
 
   const file = join(dir, "old.db");
@@ -254,10 +254,10 @@ test("a row whose date does not read is skipped and counted, not taken for 1970"
   drop();
 });
 
-test("the migrations that came before 009 still read the same table", () => {
-  const names = readdirSync(MIGRATIONS).filter((n) => n.startsWith("009"));
-  assert.deepEqual(names, ["009_review_fields.sql"]);
-  assert.equal(plannedMigrations(MIGRATIONS).at(-1)!.name, "009_review_fields.sql");
+test("the review migrations are exactly 009 then 010, each once", () => {
+  const names = readdirSync(MIGRATIONS).filter((n) => n.startsWith("009") || n.startsWith("010"));
+  assert.deepEqual(names, ["009_review_fields.sql", "010_check_claim.sql"]);
+  assert.equal(plannedMigrations(MIGRATIONS).at(-1)!.name, "010_check_claim.sql");
 });
 
 test("the queue reads the whole graph: a repetition does not belong to one lesson", () => {

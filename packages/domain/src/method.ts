@@ -151,6 +151,38 @@ export function wordsKey(text: string): string {
   return text.toLowerCase().replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 }
 
+/**
+ * How long a shared stretch of words has to be before a question is guilty of
+ * quoting the node rather than asking about its topic (M-16, the leak rule of
+ * `check_ask(claimId)`). A term alone never reaches it in Russian — the
+ * longest ordinary content word does not fill 20 characters with its spaces —
+ * while any verbatim clause of the node's own sentence does.
+ */
+export const LEAK_MIN_RUN = 20;
+
+/**
+ * Length of the longest contiguous stretch shared by two compared texts
+ * (longest common substring, rolling row — texts here are question-sized).
+ * Callers normalise both sides with `wordsKey` first, so case, ё, punctuation
+ * and whitespace tricks buy nobody anything.
+ */
+export function longestSharedRun(a: string, b: string): number {
+  let best = 0;
+  let previous: number[] = new Array<number>(b.length + 1).fill(0);
+  for (let i = 1; i <= a.length; i += 1) {
+    const current: number[] = new Array<number>(b.length + 1).fill(0);
+    for (let j = 1; j <= b.length; j += 1) {
+      if (a[i - 1] === b[j - 1]) {
+        const value = (previous[j - 1] ?? 0) + 1;
+        current[j] = value;
+        if (value > best) best = value;
+      }
+    }
+    previous = current;
+  }
+  return best;
+}
+
 /** How long the grader's own sentence may be on the wire. */
 export const JUDGE_NOTE_LIMIT = 300;
 

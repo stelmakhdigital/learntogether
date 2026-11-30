@@ -12,6 +12,8 @@ import {
   checkStepAccept,
   graderReason,
   JUDGE_NOTE_LIMIT,
+  LEAK_MIN_RUN,
+  longestSharedRun,
   limitHit,
   nextPhase,
   optionOrder,
@@ -25,6 +27,7 @@ import {
   type PhaseFacts,
   UNKNOWN_CONFIDENCE,
   verdictForChoice,
+  wordsKey,
 } from "../src/index.ts";
 
 const empty: PhaseFacts = {
@@ -379,4 +382,14 @@ test("item 15: the chars/token course starts low and is clamped to 2..4", () => 
   assert.equal(tokenRate(60000, 2000), 4, "скачок зажат сверху — странный вызов не разгоняет бюджет");
   assert.equal(tokenRate(1000, 2000), 2, "тихий вызов не роняет бюджет ниже пола");
   assert.equal(tokenRate(100, 0), 2, "эндпоинт без usage не двигает курс");
+});
+
+test("the leak rule measures shared stretches of compared words, not moods", () => {
+  // wordsKey ровняет регистр, ё, пунктуацию и пробелы — сравнение идёт по этим строкам.
+  const claim = wordsKey("Энтропия замкнутой системы не убывает");
+  assert.equal(longestSharedRun(wordsKey("Что происходит: энтропия замкнутой системы не убывает?!"), claim), claim.length);
+  // Термин или тема — короче порога: вопрос про тему проходит правило.
+  assert.ok(longestSharedRun(wordsKey("Что не убывает в замкнутой системе?"), claim) < LEAK_MIN_RUN);
+  assert.equal(longestSharedRun("", claim), 0, "пустая строка ничего не делит");
+  assert.ok(LEAK_MIN_RUN >= 20, "порог назван: одно слово его не перебирает");
 });
