@@ -427,10 +427,21 @@ export function MapScreen({ config, t, currentSessionId }: { config: ApiConfig; 
         </svg>
 
         <div className="hud">
-          <button type="button" aria-label={t("map.hud.in")} onClick={() => zoom(1.2)}>＋</button>
-          <button type="button" aria-label={t("map.hud.out")} onClick={() => zoom(1 / 1.2)}>－</button>
-          <button type="button" aria-label={t("map.hud.fit")} onClick={fit}>⤢</button>
-          <button type="button" aria-pressed={clipOn} aria-label={t("map.clip")} onClick={() => setClipOn((on) => !on)}>▢</button>
+          {/* Icons are drawn, not typed: ＋ − ⤢ arrived as tofu in headless
+              Chromium. The buttons keep their aria-labels; the strokes below
+              are decoration for the eye only. */}
+          <button type="button" aria-label={t("map.hud.in")} onClick={() => zoom(1.2)}>
+            <svg aria-hidden={true} viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" /></svg>
+          </button>
+          <button type="button" aria-label={t("map.hud.out")} onClick={() => zoom(1 / 1.2)}>
+            <svg aria-hidden={true} viewBox="0 0 16 16"><path d="M3 8h10" /></svg>
+          </button>
+          <button type="button" aria-label={t("map.hud.fit")} onClick={fit}>
+            <svg aria-hidden={true} viewBox="0 0 16 16"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10" /></svg>
+          </button>
+          <button type="button" aria-pressed={clipOn} aria-label={t("map.clip")} onClick={() => setClipOn((on) => !on)}>
+            <svg aria-hidden={true} viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10" /></svg>
+          </button>
         </div>
 
         <p className="census">

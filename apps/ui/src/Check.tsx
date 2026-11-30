@@ -219,8 +219,10 @@ export function CheckCardView({
     </p>
   );
 
+  // role=status: the verdict is announced once, here — and it replaces the
+  // «оцениваю…» status in the same slot, so nothing is read twice.
   const verdictBlock = card.verdict !== null || fresh !== null ? (
-    <p className={((card.verdict ?? fresh) as CheckVerdict).status === "passed" ? "card-verdict passed" : "card-verdict notyet"}>
+    <p role="status" className={((card.verdict ?? fresh) as CheckVerdict).status === "passed" ? "card-verdict passed" : "card-verdict notyet"}>
       {((card.verdict ?? fresh) as CheckVerdict).status === "passed" ? t("card.passed") : t("card.notyet")}
       {(() => {
         // The server sends codes; the words here are the screen's own. A code

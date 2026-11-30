@@ -399,9 +399,22 @@ try {
             await page.waitForTimeout(400);
             const groups = await page.getByRole("radiogroup").count();
             if (groups !== 0) throw new Error(`после ответа на экране ${groups} живых radiogroup — карточка не стала эхом`);
-            return verdict
-              ? `ответ с клавиатуры записан, вердикт: ${String(verdict.payload.status)}, живых radiogroup: 0`
-              : "ответ с клавиатуры записан (вердикт ещё не пришёл)";
+            if (!verdict) return "ответ с клавиатуры записан (вердикт ещё не пришёл)";
+            // Вердикт объявляется один раз: в карточке ровно один role=status,
+            // и в нём слова вердикта — «ждёт вердикта…» к этому моменту снят.
+            const expected = String(verdict.payload.status) === "passed" ? "верно" : "пока не так";
+            const live = await page.evaluate(([checkId, word]) => {
+              const card = document.querySelector(`article.check-card:has(#stem-${checkId})`);
+              if (!card) return "карточки на экране нет";
+              const statuses = [...card.querySelectorAll('[role="status"]')];
+              if (statuses.length !== 1) return `живых статусов в карточке: ${statuses.length}`;
+              const text = (statuses[0]?.textContent ?? "").replace(/\s+/g, " ").trim();
+              if (!text.includes(word)) return `статус не про вердикт: ${text}`;
+              if (text.includes("ждёт вердикта")) return "pending и вердикт читаются вместе";
+              return "ok";
+            }, [cardCheckId, expected] as const);
+            if (live !== "ok") throw new Error(`вердикт объявлен неверно: ${live}`);
+            return `ответ с клавиатуры записан, вердикт: ${String(verdict.payload.status)} объявлен одним статусом, живых radiogroup: 0`;
           }
           await page.waitForTimeout(500);
         }
