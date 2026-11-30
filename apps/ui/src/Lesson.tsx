@@ -11,6 +11,7 @@ import {
   type Session,
 } from "./api.ts";
 import {
+  CATCH_UP_MS,
   FEED_MAX,
   FEED_PREVIEW_MAX,
   NOTE_LABELS,
@@ -20,6 +21,7 @@ import {
   openCheckId,
   payloadOf,
   payloadText,
+  pollDue,
   showCounter,
   stripEmphasis,
   verdictQuote,
@@ -73,6 +75,10 @@ export function LessonScreen({
   // both read the old state. A ref flips synchronously: the second click sees
   // the first one's turn already in flight and does nothing.
   const turnGuardRef = useRef(false);
+  // The last transcript tail this screen applied. The catch-up poll compares
+  // it and stays quiet when nothing was added — a no-change answer must not
+  // re-render the whole feed under a learner who is reading.
+  const lastSeqRef = useRef<number | null>(null);
 
   // Scroll anchor. The feed grows upward (show-more) and its head slips off
   // on a refetch — without an anchor the learner's visible record jumps.
@@ -118,6 +124,7 @@ export function LessonScreen({
       .then((rows) => {
         if (!alive) return;
         holdFeedAnchor();
+        lastSeqRef.current = tailSeq(rows);
         setEvents(loaded(rows));
       })
       .catch((error: unknown) => {
@@ -127,6 +134,29 @@ export function LessonScreen({
       alive = false;
     };
   }, [config, session.id, attempt, t]);
+
+  // The lesson moves even when this screen does nothing: the same database
+  // answers another window, a script, a turn started elsewhere. The feed is
+  // the transcript, so a quiet catch-up poll re-reads it while the screen
+  // watches. A poll is silent on failure — a background glance must not shout
+  // an alert over words the learner is reading; a real action still reports.
+  useEffect(() => {
+    if (config.token === null) return;
+    const timer = setInterval(() => {
+      if (!pollDue({ speaking, sending, hidden: document.hidden })) return;
+      Promise.all([getEvents(config, session.id, FEED_MAX), getJournal(config, session.id)])
+        .then(([rows, journalData]) => {
+          const tail = tailSeq(rows);
+          if (tail === lastSeqRef.current) return;
+          lastSeqRef.current = tail;
+          holdFeedAnchor();
+          setEvents(loaded(rows));
+          setJournal(loaded([journalData]));
+        })
+        .catch(() => undefined);
+    }, CATCH_UP_MS);
+    return () => clearInterval(timer);
+  }, [config, session.id, speaking, sending]);
 
   // A turn streams over SSE: deltas grow the live line, a stop closes the
   // connection (the server records the turn as stopped), a refusal stands at the
@@ -336,6 +366,11 @@ function rowsOf(state: Load<LessonEvent>): LessonEvent[] {
   if (state.status === "ready") return state.items;
   if (state.status === "idle") return [];
   return state.stale ?? [];
+}
+
+/** The newest transcript number a page carries; the feed grows only upward. */
+function tailSeq(rows: readonly { seq: number }[]): number {
+  return rows.length === 0 ? -1 : (rows.at(-1)?.seq ?? -1);
 }
 
 function TurnLine({

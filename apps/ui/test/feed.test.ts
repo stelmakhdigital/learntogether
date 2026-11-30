@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  CATCH_UP_MS,
   COUNTER_TAIL,
   FEED_MAX,
   FEED_PAGE,
@@ -12,6 +13,7 @@ import {
   idParts,
   openCheckId,
   payloadText,
+  pollDue,
   showCounter,
   stripEmphasis,
   verdictQuote,
@@ -73,6 +75,18 @@ test("the composer counts only near the limit, and long speech folds", () => {
   assert.equal(showCounter(3800, 4000), true);
   assert.equal(foldsSpeech(1200), false);
   assert.equal(foldsSpeech(1201), true);
+});
+
+// Правило «лента = транскрипт»: экран урока догоняет сервер сам (другое окно
+// или скрипт двигают урок). Числа закреплены, а не обещаны.
+test("the open lesson catches up with the server on a quiet poll, never under foot", () => {
+  assert.equal(CATCH_UP_MS, 4000, "интервал догона закреплён числом");
+  assert.ok(CATCH_UP_MS >= 1000, "не молотить сервер чаще раза в секунду");
+  assert.ok(CATCH_UP_MS <= 15_000, "окно не должно врать о уроке дольше пятнадцати секунд");
+  assert.equal(pollDue({ speaking: false, sending: false, hidden: false }), true);
+  assert.equal(pollDue({ speaking: true, sending: false, hidden: false }), false, "пока ход идёт, лента догонит сама на финализации");
+  assert.equal(pollDue({ speaking: false, sending: true, hidden: false }), false, "среди отправки say не подменять ленту");
+  assert.equal(pollDue({ speaking: false, sending: false, hidden: true }), false, "скрытая вкладка не смотрит");
 });
 
 test("payload text survives nonsense instead of throwing", () => {
