@@ -366,6 +366,8 @@ if (!boxes.every((b) => b.width >= 44 && b.height >= 44)) throw new Error(`се�
 // листается, до стопы доезжаем скроллом, и под центром лежит именно она.
 for (let stop = 0; stop < boxes.length; stop += 1) {
   const one = confidence.locator('[role="radio"]').nth(stop);
+  // elementFromPoint меряет в координатах вьюпорта: шкала обязана быть в нём.
+  await one.scrollIntoViewIfNeeded();
   await one.evaluate(async (node) => {
     const n = node as HTMLElement;
     const group = n.closest(".radio-group") as HTMLElement;
@@ -390,10 +392,14 @@ for (let stop = 0; stop < boxes.length; stop += 1) {
   const owner = await one.evaluate((node) => {
     const n = node as HTMLElement;
     const r = n.getBoundingClientRect();
-    const el = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
-    return el !== null && n.contains(el);
+    const cx = r.x + r.width / 2;
+    const cy = r.y + r.height / 2;
+    if (cx < 0 || cx > innerWidth || cy < 0 || cy > innerHeight) return "outside" as const;
+    const el = document.elementFromPoint(cx, cy);
+    return el !== null && n.contains(el) ? ("self" as const) : ("other" as const);
   });
-  if (!owner) throw new Error(`центр стопы ${stop + 1} занят не ей`);
+  if (owner === "outside") throw new Error(`центр стопы ${stop + 1} вне вьюпорта — кадр снят бы был вслепую`);
+  if (owner !== "self") throw new Error(`центр стопы ${stop + 1} занят не ей`);
 }
 await confidence.evaluate((group) => {
   (group as HTMLElement).scrollLeft = 0;
