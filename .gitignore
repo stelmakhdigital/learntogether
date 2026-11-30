@@ -11,3 +11,11 @@ node_modules/
 .eslintcache
 coverage/
 *.local
+
+# agent pipeline artifacts
+/.pi/
+/task.md
+/worker_roles.md
+/worker_prompt_addition.md
+/screenshots/
+/shots/
