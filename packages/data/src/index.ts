@@ -88,3 +88,16 @@ export {
 } from "./repos/graph.ts";
 export { layoutGraph, moveSubtree, placeNewClaim, windowOf, WINDOW_EDGE_LIMIT, LAYER_GAP, NODE_GAP } from "./repos/layout.ts";
 export type { MapEdge, MapNode, MapWindow, Placed } from "./repos/layout.ts";
+export {
+  claimMemory,
+  EARLY_FRACTION,
+  isoSecond,
+  QUEUE_LIMIT,
+  QUEUE_REASONS,
+  recordReview,
+  reviewQueue,
+  type ClaimMemory,
+  type QueueItem,
+  type QueueReason,
+  type ReviewRecord,
+} from "./repos/reviews.ts";
