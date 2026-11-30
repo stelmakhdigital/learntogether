@@ -1,9 +1,8 @@
-import { newId, optionOrder, ratingForVerdict, systemClock, verdictForChoice, verdictWire, type Clock, type VerdictWire } from "@lth/domain";
+import { newId, optionOrder, systemClock, verdictForChoice, verdictWire, type Clock, type VerdictWire } from "@lth/domain";
 import { createHash } from "node:crypto";
 import { RefusedError } from "../errors.ts";
 import type { Db } from "../db.ts";
 import { appendEvent } from "./events.ts";
-import { recordReview } from "./reviews.ts";
 
 export type CheckKind = "choice" | "explain";
 
@@ -340,34 +339,4 @@ function closeWithVerdict(
     actor: "server",
     payload: { check_id: check.id, ...verdictWire(verdict) },
   });
-  rescheduleWhatTheStepTaught(db, check, verdict, now);
-}
-
-/**
- * The verdict is also a memory event: the node this very step gave birth to is
- * re-scheduled by the same answer (`claim.origin_step_id = check.step_id`), in
- * this same transaction. A verdict that closed the check but left the date
- * alone would be a promise nothing keeps — the due date is what makes the
- * repetition come back.
- *
- * The rating is not the verdict alone: `ratingForVerdict` adds what the learner
- * said about their own recall (confidence, «I do not know»), read from the
- * answer as it was recorded (M-12) — the same words the grader saw.
- */
-function rescheduleWhatTheStepTaught(
-  db: Db,
-  check: StoredCheck,
-  verdict: { status: "passed" | "not_yet" },
-  now: string,
-): void {
-  const answer = lastAnswerOf(db, check.id);
-  const rating = ratingForVerdict({
-    status: verdict.status,
-    unknown: answer?.unknown ?? true,
-    confidence: answer?.confidence ?? 0,
-  });
-  const taught = db
-    .prepare("select id from claim where origin_step_id = ? order by id")
-    .all(check.step_id) as { id: string }[];
-  for (const node of taught) recordReview(db, { claimId: node.id, rating, now: new Date(now) });
 }

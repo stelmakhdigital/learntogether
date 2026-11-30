@@ -174,7 +174,11 @@ test("M-03 the answer comes from the learner, not from a tool call", () => {
   assert.equal(refusal(again).code, "check_already_open");
 
   recordAnswer(db, { checkId, chosen: shown, confidence: 80 });
-  assert.deepEqual(stepVerdict(db, stepId), { checkId, status: "passed", reason: "matched" });
+  const verdict = stepVerdict(db, stepId)!;
+  assert.deepEqual(
+    { checkId: verdict.checkId, status: verdict.status, reason: verdict.reason },
+    { checkId, status: "passed", reason: "matched" },
+  );
 });
 
 test("M-02 a step is accepted through the tool only on a passed verdict", () => {
