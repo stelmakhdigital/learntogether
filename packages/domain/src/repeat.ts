@@ -6,6 +6,11 @@
 // successful recall, a partial collapse on a lapse. The parameter VALUES are
 // ours — see WEIGHTS for why. Nothing here reads a database, a clock or a
 // file: dates belong to packages/data, the rules live here.
+//
+// One exception, on purpose: «созрел» is defined once, in the queue
+// (`packages/data/src/repos/reviews.ts`) — by the stored due date, plus
+// EARLY_FRACTION of the interval for «чуть раньше срока». A second definition
+// here would be a rule the queue does not obey and a reader follows by trust.
 
 /** 1 again · 2 hard · 3 good · 4 easy (the same scale FSRS uses). */
 export const RATINGS = [1, 2, 3, 4] as const;
@@ -252,13 +257,4 @@ export function ratingForVerdict(verdict: VerdictFacts): Rating {
   if (confidence >= VERDICT_EASY_CONFIDENCE) return EASY;
   if (confidence <= VERDICT_HARD_CONFIDENCE) return HARD;
   return GOOD;
-}
-
-/**
- * Why a node is due now: an overdue card, or a card whose predicted recall
- * has already slid under `floor`. Same-day cards (interval not reached) are
- * not due — the queue must not offer a card the learner just answered.
- */
-export function isDue(stability: number, elapsedDays: number, floor: number = DESIRED_RETRIEVABILITY): boolean {
-  return retrievability(stability, elapsedDays) <= floor;
 }
