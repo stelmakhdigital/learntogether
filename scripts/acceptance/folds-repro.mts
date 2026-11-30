@@ -1,6 +1,8 @@
-// Минимальный repro: свёрнутая длинная реплика учителя показывает литеральные ** в предпросмотре.
-// Данные — живая строка из прогона приёмки (stop-event.png, run-b на 364f52d), длина добита
-// до порога сворачивания LONG_SPEECH=1200 тем же текстом. Правки в продукте нет: только данные + вывод.
+// Закреплённый repro (шаг B2): свёрнутая длинная реплика учителя показывала литеральные
+// ** в предпросмотре. Данные — живая строка из прогона приёмки (stop-event.png, run-b на
+// 364f52d), длина добита до порога сворачивания LONG_SPEECH=1200 тем же текстом.
+// Скрипт ПАДАЕТ с ненулевым выходом, если симптом вернулся: свёртка есть, развёрнута,
+// литеральных звёздочек в предпросмотре нет. Быстрый юнит — apps/ui/test/feed.test.ts.
 import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { mkdtempSync } from "node:fs";
@@ -76,3 +78,15 @@ await page.screenshot({ path: "/tmp/lth-folds-repro.png", fullPage: false });
 console.log(JSON.stringify({ speechLength: SPEECH.length, foldThreshold: 1200, ...found, shot: "/tmp/lth-folds-repro.png" }, null, 2));
 await browser.close();
 server.kill("SIGTERM");
+
+// Прежний вывод — данные без правки; теперь это закреплённый тест: симптом — падение.
+const failures: string[] = [];
+if (!found.collapsedIsSummary) failures.push("длинная реплика не свёрнута в <details><summary>");
+if (found.detailsExpanded !== false) failures.push(`свёрнутая реплика открыта: open=${String(found.detailsExpanded)}`);
+if (found.hasLiteralStars) failures.push(`литеральные ** в предпросмотре: «${found.previewText.slice(0, 120)}»`);
+if (failures.length > 0) {
+  console.error("FAIL folds: " + failures.join("; "));
+  process.exitCode = 1;
+} else {
+  console.log("PASS folds: свёртка есть, предпросмотр — только слова");
+}
