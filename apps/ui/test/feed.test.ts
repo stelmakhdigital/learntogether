@@ -4,16 +4,21 @@ import {
   COUNTER_TAIL,
   FEED_MAX,
   FEED_PAGE,
+  FEED_PREVIEW_MAX,
+  FEED_QUOTE_MAX,
   LONG_SPEECH,
+  clip,
   foldsSpeech,
   idParts,
   openCheckId,
   payloadText,
   showCounter,
   stripEmphasis,
+  verdictQuote,
   visibleEvents,
   windowOf,
 } from "../src/feed.ts";
+import { previewText } from "../src/markdown.ts";
 
 function rows(count: number): { seq: number }[] {
   return Array.from({ length: count }, (_, index) => ({ seq: index + 1 }));
@@ -76,6 +81,71 @@ test("payload text survives nonsense instead of throwing", () => {
 test("teacher markdown stars are stripped for the plain feed, a lone star survives", () => {
   assert.equal(stripEmphasis("главное — **практика**, а не звёздочка *"), "главное — практика, а не звёздочка *");
   assert.equal(stripEmphasis("без разметки"), "без разметки");
+});
+
+// Закреплённый repro из scripts/acceptance/folds-repro.mts (ветка acceptance/stage2-probe,
+// данные — живая строка прогона stop-event.png на 364f52d): свёрнутая длинная
+// реплика показывала литеральные ** в предпросмотре.
+test("the fold preview of a long speech carries words only — no literal **", () => {
+  const speech =
+    "Ты впервые за урок задал вопрос, а не повторил фразу. Это сдвиг, и я на него отвечаю. **Кипятильник.** " +
+    "Тэны нагревают воду, вода остывает — и её тепло уходит в комнату, но никогда не собирается назад само. ".repeat(14);
+  assert.ok(foldsSpeech(speech.length), "эталонная строка должна сворачиваться");
+  const summary = clip(stripEmphasis(previewText(speech)), FEED_PREVIEW_MAX);
+  assert.ok(!summary.includes("**"), `в предпросмотре разметка: ${summary.slice(0, 80)}`);
+  assert.ok(Array.from(summary).length <= FEED_PREVIEW_MAX + 1, "многоточие — единственный знак поверх предела (clip считает кодовые точки)");
+
+  // Незакрытая разметка (ход, обрезанный на потоке) — тот же класс симптома.
+  const unclosed = clip(stripEmphasis(previewText("**хвост без конца")), FEED_PREVIEW_MAX);
+  assert.ok(!unclosed.includes("**"), `незакрытая разметка протекла: ${unclosed}`);
+});
+
+test("a quoted server line is clamped, the cut is visible as an ellipsis", () => {
+  assert.equal(clip("короткая причина", 120), "короткая причина");
+  const long = "р".repeat(200);
+  assert.equal(clip(long, 120), "р".repeat(120) + "…");
+});
+
+// Sentry: clip резал по UTF-16 и рвал эмодзи за BMP — сиротский суррогат
+// попадал в текст экрана (U+FFFD в aria-label). Границы — ровно 120 и 160.
+test("clip cuts by characters, not by UTF-16 units: no orphan surrogate on the cut", () => {
+  for (const max of [120, 160]) {
+    const astral = "🔥"; // два юнита UTF-16, один знак
+    const text = "а".repeat(max - 1) + astral + "хвост";
+    const cut = clip(text, max);
+    assert.ok(!cut.includes("\uFFFD"), `max=${max}: в обрезке битый символ`);
+    assert.ok(!/(?:[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?:[^\uD800-\uDBFF]|^)[\uDC00-\uDFFF])/.test(cut), `max=${max}: сиротский суррогат`);
+    assert.ok(cut.endsWith("…"));
+    assert.equal(cut, "а".repeat(max - 1) + astral + "…", "эмодзи на границе остаётся целым");
+  }
+});
+
+test("a verdict speaks the dictionary; the grader's words come clamped, whole in the title", () => {
+  assert.deepEqual(verdictQuote({ status: "passed", reason: "matched", reason_code: "matched" }), { passed: true, kind: "none" });
+  assert.deepEqual(verdictQuote({ status: "not_yet", reason: "", reason_code: "no_answer" }), {
+    passed: false,
+    kind: "key",
+    key: "card.reason.no_answer",
+  });
+
+  // judge_note — дословные слова оценщика: на экран не больше FEED_QUOTE_MAX знаков.
+  const note = "н".repeat(300);
+  const raw = verdictQuote({ status: "not_yet", reason: note, reason_code: "judge_note", reason_data: { text: note } });
+  assert.equal(raw.kind, "raw");
+  assert.equal(raw.passed, false, "факт верно/не-так едет рядом со словами — строка берёт его отсюда");
+  if (raw.kind === "raw") {
+    assert.equal(Array.from(raw.text).length, FEED_QUOTE_MAX + 1, "обрезок плюс многоточие, в кодовых точках");
+    assert.equal(raw.full, note, "целиком — в подсказке");
+    assert.equal(raw.code, "judge_note");
+  }
+
+  // Код, которого экран ещё не знает, — тоже цитата, а не выдуманная строка.
+  const future = verdictQuote({ status: "not_yet", reason: "новое слово сервера", reason_code: "quantum_reason" });
+  assert.equal(future.kind, "raw");
+
+  // Пустой отказ — молчание, а не голый статус с точкой.
+  assert.deepEqual(verdictQuote({ status: "not_yet" }), { passed: false, kind: "none" });
+  assert.deepEqual(verdictQuote({ status: "not_yet", reason_code: "judge_note", reason_data: { text: "" } }), { passed: false, kind: "none" });
 });
 
 test("ids fold to seven characters plus ellipsis; the whole one waits in the title", () => {
