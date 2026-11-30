@@ -37,7 +37,6 @@ export {
   WEIGHTS,
   initialDifficulty,
   intervalFor,
-  isDue,
   lapseStability,
   nextDifficulty,
   ratingForVerdict,

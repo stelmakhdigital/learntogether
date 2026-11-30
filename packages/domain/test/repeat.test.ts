@@ -13,7 +13,6 @@ import {
   UNREVIEWED,
   initialDifficulty,
   intervalFor,
-  isDue,
   lapseStability,
   nextDifficulty,
   ratingForVerdict,
@@ -170,14 +169,6 @@ test("garbage in is refused, not quietly scheduled", () => {
   assert.throws(() => schedule({ ...state, stability: Number.NaN }, GOOD, 1), RangeError);
   assert.throws(() => schedule({ ...state, reps: -1 }, GOOD, 1), RangeError);
   assert.throws(() => schedule(state, GOOD, Number.POSITIVE_INFINITY), RangeError);
-});
-
-test("isDue says yes only once the predicted recall has fallen under the floor", () => {
-  assert.equal(isDue(10, 0), false);
-  assert.equal(isDue(10, 5), false);
-  assert.equal(isDue(10, 10), true, "на S порог 0.9 ровно достигнут");
-  assert.equal(isDue(10, 30), true);
-  assert.equal(isDue(10, 5, 0.5), false, "более низкий порог не зовёт раньше");
 });
 
 test("a verdict rates the memory: status decides, confidence says what it cost", () => {
