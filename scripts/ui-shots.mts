@@ -9,6 +9,7 @@ import { mkdirSync, mkdtempSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import type { Page } from "playwright";
 import { optionOrder } from "../packages/domain/src/index.ts";
 import { acceptStep, addPlanNode, appendEvent, createSession, layoutGraph, migrate, openCheck, openContradiction, openDb, openStep, recordAnswer, recordClaim } from "../packages/data/src/index.ts";
 import { buildApp } from "../packages/server/src/app.ts";
@@ -74,6 +75,29 @@ const shot = async (name: string) => {
   await page.screenshot({ path: join(out, name), full_page: true });
   console.log(`снимок: ${join(out, name)}`);
 };
+
+// Практика B1 (B2 повторяет): тематный кадр — свежая страница с явной темой,
+// сверка matchMedia с суффиксом имени файла; расхождение — падение скрипта.
+// Той же страницей вторую тему не снимать.
+async function themeShot(
+  name: string,
+  scheme: "dark" | "light",
+  at: (p: Page) => Promise<void>,
+  frame: { fullPage?: boolean } = {},
+): Promise<void> {
+  if (!name.endsWith(`.${scheme}.png`) && !name.endsWith(`-${scheme}.png`)) {
+    throw new Error(`кадр «${name}»: тема обязана быть суффиксом имени`);
+  }
+  const p = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  await p.emulateMedia({ colorScheme: scheme });
+  await p.goto(address, { waitUntil: "load" });
+  const held = await p.evaluate((s: string) => matchMedia(`(prefers-color-scheme: ${s})`).matches, scheme);
+  if (!held) throw new Error(`кадр «${name}»: просили ${scheme}, браузер видит другую тему`);
+  await at(p);
+  await p.screenshot({ path: join(out, name), full_page: frame.fullPage ?? true });
+  console.log(`снимок: ${join(out, name)} (${scheme})`);
+  await p.close();
+}
 
 await page.goto(address);
 await page.getByText("Уроков пока нет").waitFor();
@@ -443,8 +467,49 @@ const more = page.getByRole("button", { name: /Показать ещё/ });
 console.log(`лента 520 записей: показано ${shown}, кнопка «показать ещё» видна: ${await more.isVisible()}`);
 if (shown !== 100) throw new Error(`окно ленты сломалось: ${shown}`);
 await shot("03-feed-520.png");
-await more.click();
-console.log(`после нажатия: ${await page.getByRole("listitem").count()}`);
+
+// Шаг B2: «Показать ещё» без прыжка — кадр до и кадр после, а прыжок — число.
+// Оба кадра на одной и той же позиции: та же страница урока, тот же вьюпорт,
+// отсчёт — от первой записи на экране. Тема на кадр — свежая страница (практика B1).
+for (const scheme of ["dark", "light"] as const) {
+  let jumpPx = Number.NaN;
+  let markText = "";
+  const openLongFeed = async (p: Page) => {
+    await p.getByRole("button", { name: "Долгий разговор" }).click();
+    await p.getByRole("listitem").first().waitFor();
+    if ((await p.getByRole("listitem").count()) !== 100) throw new Error(`окно ленты сломалось (${scheme})`);
+  };
+  await themeShot(`28-more-before-${scheme}.png`, scheme, openLongFeed, { fullPage: false });
+  await themeShot(
+    `29-more-after-${scheme}.png`,
+    scheme,
+    async (p) => {
+      await openLongFeed(p);
+      const mark = await p.evaluate(() => {
+        for (const el of document.querySelectorAll(".feed > li")) {
+          const r = el.getBoundingClientRect();
+          if (r.bottom > 0 && r.top < window.innerHeight) return { text: (el.textContent ?? "").slice(0, 30), top: Math.round(r.top) };
+        }
+        return null;
+      });
+      if (mark === null) throw new Error(`на экране нет записи ленты (${scheme}) — мерить нечего`);
+      markText = mark.text;
+      await p.getByRole("button", { name: /Показать ещё/ }).first().click();
+      await p.waitForFunction(() => document.querySelectorAll(".feed > li").length >= 200, null, { timeout: 5_000 });
+      const after = await p.evaluate((needle: string) => {
+        for (const el of document.querySelectorAll(".feed > li")) {
+          if ((el.textContent ?? "").startsWith(needle)) return Math.round(el.getBoundingClientRect().top);
+        }
+        return null;
+      }, mark.text);
+      jumpPx = after === null ? Number.NaN : Math.abs(after - mark.top);
+    },
+    { fullPage: false },
+  );
+  console.log(`лента 520 (${scheme}): сдвиг видимой записи «${markText}…» после «Показать ещё» — ${String(jumpPx)} px`);
+  if (!(jumpPx <= 1)) throw new Error(`лента прыгает (${scheme}): ${String(jumpPx)} px > 1`);
+}
+console.log("после нажатия: окно выросло до 200, видимая запись не сдвинулась");
 
 // ---- Проза и рейл (design/wave2-rail): разметка живёт элементами. ----
 await page.getByRole("button", { name: "К списку уроков" }).click();
@@ -475,6 +540,43 @@ if (proseAudit.violations.length > 0) {
   console.log(JSON.stringify(proseAudit.violations.map((v) => ({ id: v.id, nodes: v.nodes.map((n) => { const node = n as unknown as { target: string[] }; return node.target; }) })), null, 2));
   throw new Error("axe нашёл замечания на prose-состоянии");
 }
+
+// Шаг B2: свёрнутая и раскрытая реплики — отдельными кадрами, тема на кадр —
+// свежая страница (практика B1). Предпросмотр свёрнутого — только слова.
+for (const scheme of ["dark", "light"] as const) {
+  await themeShot(
+    `30-speech-folded-${scheme}.png`,
+    scheme,
+    async (p) => {
+      await p.getByRole("button", { name: "Энтропия: лекция" }).click();
+      const summary = p.locator("details.speech > summary");
+      await summary.waitFor();
+      const preview = (await summary.textContent()) ?? "";
+      if (preview.includes("**") || preview.includes("$")) throw new Error(`в предпросмотре синтаксис (${scheme}): ${preview.slice(0, 80)}`);
+      if (await p.locator("details.speech[open]").count() !== 0) throw new Error(`реплика открыта при открытии урока (${scheme})`);
+    },
+  );
+  await themeShot(
+    `31-speech-unfolded-${scheme}.png`,
+    scheme,
+    async (p) => {
+      await p.getByRole("button", { name: "Энтропия: лекция" }).click();
+      const summary = p.locator("details.speech > summary");
+      await summary.waitFor();
+      await summary.click();
+      await p.getByRole("heading", { name: "Второе начало одним взглядом" }).waitFor();
+      await p.addScriptTag({ path: createRequire(import.meta.url).resolve("axe-core/axe.min.js") });
+      const audit = await p.evaluate(async () =>
+        await (window as unknown as { axe: { run(el: Element, opts: object): Promise<{ violations: { id: string }[] }> } })
+          .axe.run(document, { resultTypes: ["violations"] }),
+      );
+      if (audit.violations.length > 0) {
+        throw new Error(`axe на раскрытой реплике (${scheme}): ${audit.violations.map((v) => v.id).join(", ")}`);
+      }
+    },
+  );
+}
+
 await page.emulateMedia({ colorScheme: "light" });
 await shot("15-prose-light.png");
 await page.locator("aside.side").screenshot({ path: join(out, "16-rail-plan.png") });
