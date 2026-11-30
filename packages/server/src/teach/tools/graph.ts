@@ -1,13 +1,15 @@
 // Tools of the knowledge graph: what the learner holds, what clashes with
 // what, and the reading of the graph the teacher is allowed to see.
-import { MODEL_FIELD_LIMITS } from "@lth/domain";
+import { MODEL_FIELD_LIMITS, systemClock } from "@lth/domain";
 import {
   heldClaims,
+  isoSecond,
   openContradiction,
   placeNewClaim,
   recordClaim,
   RefusedError,
   resolveContradiction,
+  reviewQueue,
   searchClaims,
   type ClaimView,
 } from "@lth/data";
@@ -16,6 +18,16 @@ import { capField, GRAPH_LOOKUP_LIMIT, lastAcceptedStep, object, STRING, withNow
 
 /** The teacher reads a handful of hits, not a page of them. */
 export const GRAPH_SEARCH_LIMIT = 10;
+
+/**
+ * How many due nodes one `review_due` read may name. Deliberately smaller
+ * than the repository's queue ceiling: this list is meant to be taught from,
+ * one node at a time, not browsed. The cap is pinned by a test.
+ */
+export const REVIEW_TOOL_LIMIT = 20;
+
+/** Default page of the queue when the model does not ask for a size. */
+const REVIEW_TOOL_DEFAULT = 10;
 
 export const graphTools: readonly ToolSpec[] = [
   {
@@ -119,6 +131,40 @@ export const graphTools: readonly ToolSpec[] = [
         results: rows.map((row) => ({ id: row.id, text: row.text, group: row.group, layer: row.layer, session_id: row.session_id })),
         shown: rows.length,
         cap: GRAPH_SEARCH_LIMIT,
+      };
+    },
+  },
+  {
+    name: "review_due",
+    capability: "graph.read",
+    purpose:
+      "очередь повторения: какие узлы созрели вернуться ученику и почему; " +
+      "назови этот узел в check_ask(claimId) — вердикт пересчитает его срок",
+    parameters: object({ limit: { type: "integer", minimum: 1 } }),
+    run: (db, ctx) => {
+      const asked = ctx.args.limit;
+      if (asked !== undefined && (typeof asked !== "number" || !Number.isInteger(asked) || asked < 1)) {
+        throw new RefusedError("bad_args", "поле «limit»: нужно целое число от 1");
+      }
+      const limit = Math.min(typeof asked === "number" ? asked : REVIEW_TOOL_DEFAULT, REVIEW_TOOL_LIMIT);
+      // The clock is the server's, same as the HTTP queue: a model cannot
+      // invent a «today» and call tomorrow's cards overdue.
+      const at = (ctx.now ?? systemClock)();
+      const read = reviewQueue(db, at, limit);
+      return {
+        // Only the fields the queue says out loud. Memory numbers (stability,
+        // difficulty, reps) and lesson coordinates stay in the row: the teacher
+        // needs the node, its text, why it came back, and when.
+        reviews: read.reviews.map((row) => ({
+          id: row.id,
+          text: row.text,
+          reason: row.reason,
+          due_at: row.due_at,
+          retrievability: row.retrievability,
+        })),
+        // Rows the queue had but could not name a reason for: said, not swallowed.
+        skipped: read.skipped,
+        at: isoSecond(at),
       };
     },
   },
