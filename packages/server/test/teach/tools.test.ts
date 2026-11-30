@@ -12,7 +12,9 @@ import {
   verdictOf,
   type Db,
 } from "@lth/data";
-import { availableTools, executeTool, toolJournal, TOOLS, type ToolOutcome } from "../../src/teach/tools.ts";
+import { availableTools, executeTool, toolJournal, TOOLS, toolSchemas, type ToolOutcome } from "../../src/teach/tools.ts";
+import { REVIEW_TOOL_LIMIT } from "../../src/teach/tools/graph.ts";
+
 
 const MIGRATIONS = fileURLToPath(new URL("../../../../packages/data/migrations", import.meta.url));
 const AT: Clock = () => new Date("2026-04-04T04:04:04Z");
@@ -57,7 +59,7 @@ function toTeaching(db: Db, sessionId: string): { stepId: string; nodeId: string
 
 test("the tool list follows the phase, and only the phase", () => {
   const { db, sessionId } = lesson();
-  assert.deepEqual(availableTools(db, sessionId), ["set_phase", "probe_record", "graph_lookup", "graph_search"]);
+  assert.deepEqual(availableTools(db, sessionId), ["set_phase", "probe_record", "graph_lookup", "graph_search", "review_due"]);
 
   toTeaching(db, sessionId);
   const offered = availableTools(db, sessionId);
@@ -174,7 +176,11 @@ test("M-03 the answer comes from the learner, not from a tool call", () => {
   assert.equal(refusal(again).code, "check_already_open");
 
   recordAnswer(db, { checkId, chosen: shown, confidence: 80 });
-  assert.deepEqual(stepVerdict(db, stepId), { checkId, status: "passed", reason: "matched" });
+  const verdict = stepVerdict(db, stepId)!;
+  assert.deepEqual(
+    { checkId: verdict.checkId, status: verdict.status, reason: verdict.reason },
+    { checkId, status: "passed", reason: "matched" },
+  );
 });
 
 test("M-02 a step is accepted through the tool only on a passed verdict", () => {
@@ -294,4 +300,48 @@ test("item 46: the accepted step calls for its node, and the node is born there"
   assert.match(String(accepted.hint), /node_record/, "зов узла обязан звучать в момент рождения");
   const node = effect(call(db, sessionId, "node_record", { text: "энтропия — мера числа способов", isRoot: true }));
   assert.equal(typeof node.claim_id, "string", "принятый шаг рождает узел");
+});
+
+/**
+ * review_due — the queue as the teacher sees it (round 3, [R4]). The registry
+ * rule first: an unread tool is a tool that does not exist for the model.
+ */
+test("review_due is offered exactly where graph.read is granted", () => {
+  const { db, sessionId } = lesson();
+  assert.ok(availableTools(db, sessionId).includes("review_due"), "start отдаёт graph.read — очередь видна");
+  assert.ok(toolSchemas(db, sessionId).some((schema) => schema.name === "review_due"), "схема уехала в wire");
+
+  db.prepare("delete from session_capability where session_id = ? and capability = 'graph.read'").run(sessionId);
+  assert.ok(!availableTools(db, sessionId).includes("review_due"), "без graph.read инструмента нет");
+  assert.ok(!toolSchemas(db, sessionId).some((schema) => schema.name === "review_due"), "и в схемах его нет");
+  assert.equal(refusal(call(db, sessionId, "review_due", {})).code, "no_capability", "и прямым вызовом не вызывается");
+});
+
+test("review_due names the queue in the fields it owns, capped at its own ceiling", () => {
+  const { db, sessionId } = lesson();
+  for (let i = 0; i < REVIEW_TOOL_LIMIT + 5; i += 1) {
+    db.prepare("insert into claim (id, session_id, text, is_root, created_at) values (?, ?, ?, 1, '2026-01-01T00:00:00Z')")
+      .run(`clm_${String(i).padStart(3, "0")}`, sessionId, `узел ${i}`);
+  }
+
+  const read = effect(call(db, sessionId, "review_due", {}));
+  const reviews = read.reviews as Record<string, unknown>[];
+  assert.deepEqual(Object.keys(reviews[0]!).sort(), ["due_at", "id", "reason", "retrievability", "text"],
+    "ни стиральности, ни урока: только поля очереди");
+  assert.match(String(read.at), /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/, "серверные часы, одна форма");
+  assert.deepEqual(read.reviews, effect(call(db, sessionId, "review_due", { limit: 10 })).reviews,
+    "молчаливый вход — десять пунктов, не вся очередь");
+  const capped = effect(call(db, sessionId, "review_due", { limit: 1000 })) as { reviews: unknown[] };
+  assert.equal(capped.reviews.length, REVIEW_TOOL_LIMIT, `потолок ${REVIEW_TOOL_LIMIT} назван и держится`);
+  assert.equal(refusal(call(db, sessionId, "review_due", { limit: 0 })).code, "bad_args");
+  assert.equal(refusal(call(db, sessionId, "review_due", { limit: 2.5 })).code, "bad_args");
+
+  // Строка, до которой очередь доехала и которой нечего сказать, — в skipped.
+  const { db: small, sessionId: smallId } = lesson();
+  small.prepare("insert into claim (id, session_id, text, is_root, created_at) values ('clm_broken', ?, 'кривой срок', 1, '2026-01-01T00:00:00Z')").run(smallId);
+  small.prepare("insert into claim (id, session_id, text, is_root, created_at, due_at) values ('clm_ripe', ?, 'созрел', 1, '2026-01-01T00:00:00Z', '2026-01-02T00:00:00Z')").run(smallId);
+  small.prepare("update claim set due_at = null, status = 'question' where id = 'clm_broken'").run();
+  const second = effect(call(small, smallId, "review_due", {})) as { reviews: { id: string }[]; skipped: number };
+  assert.deepEqual(second.reviews.map((row) => row.id), ["clm_ripe"]);
+  assert.equal(second.skipped, 1, "пропуск назван числом, а не промолчан");
 });

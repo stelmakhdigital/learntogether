@@ -1,7 +1,10 @@
 import { checkClaimDependencies, checkContradiction, newId, systemClock, type Clock } from "@lth/domain";
 import type { Db } from "../db.ts";
 import { RefusedError } from "../errors.ts";
+import { lastAnswerOf } from "./checks.ts";
 import { appendEvent } from "./events.ts";
+import { rescheduleOnVerdict } from "./reviews.ts";
+import { stepVerdict } from "./steps.ts";
 
 export type Claim = {
   id: string;
@@ -115,6 +118,31 @@ export function recordClaim(
       payload: { claim_id: id, text, is_root: isRoot, depends_on: dependencies, origin_step_id: step.id },
       ...(input.now ? { now: input.now } : {}),
     });
+
+    // First contact: the birth of the node IS the learner's first recall of it.
+    // The lesson cannot produce the check any other way round (the check of a
+    // step closes with a verdict before the step can be accepted, and only an
+    // accepted step gives birth — `claim_one_per_step`), so the rescheduling
+    // hooks on the verdict could never fire for this node. Here the facts of
+    // the step are read and rated: the verdict (`stepVerdict`) plus the answer
+    // it was graded on (`lastAnswerOf`, M-12), measured AT the answer's moment
+    // — not at this write, or a node recorded a turn later would earn a free
+    // day of freshness. The rating cannot be AGAIN at birth: a step is only
+    // accepted on `passed` (`checkStepAccept`), and «не знаю» closes its check
+    // with `not_yet`, so nothing ever gets accepted on it. A step accepted
+    // outside that path (a row inserted beside the flow, no verdict to read)
+    // has no facts to rate, and the birth trigger's date stays as insurance.
+    const verdict = stepVerdict(db, step.id);
+    if (verdict) {
+      const answer = lastAnswerOf(db, verdict.checkId);
+      rescheduleOnVerdict(db, {
+        claimId: id,
+        status: verdict.status,
+        unknown: answer?.unknown ?? true,
+        confidence: answer?.confidence ?? 0,
+        at: verdict.createdAt,
+      });
+    }
     return getClaim(db, id)!;
   })();
 }

@@ -44,15 +44,16 @@ export const DIFFICULTY_RANGE: readonly [number, number] = [1, 10];
 /**
  * Our weights, not the published FSRS default vector.
  *
- * The published vectors are trained on millions of real reviews and we could
- * not verify a single number of them on this machine (offline — see the round
- * report, «Открытые вопросы»). Taking numbers we cannot read the source of
- * would make the reference uncheckable, which is worse than our own. So the
- * FORMULAS are FSRS's and the VALUES are ours, chosen so that the behaviour
- * anyone can sanity-check holds: a first `good` lands a few days out, a
- * successful review roughly doubles the interval, `again` collapses it to
- * hours-to-days, hard cards grow slower than easy ones. A later calibration
- * step (Brier over our own reviews) is where trained values would come from.
+ * The published vectors are trained on millions of reviews of somebody else's
+ * product: on this method, with these ratings and this card discipline, not one
+ * of their numbers is checkable — and a number nobody can source is exactly
+ * what this project refuses to put on a screen (M-01: every figure names its
+ * origin). So the FORMULAS are FSRS's and the VALUES are ours, chosen so that
+ * the behaviour anyone can sanity-check holds: a first `good` lands a few days
+ * out, a successful review roughly doubles the interval, `again` collapses it
+ * to hours-to-days, hard cards grow slower than easy ones. A later calibration
+ * step (Brier over our own reviews) is where trained values would come from —
+ * from our reviews, not from theirs.
  */
 export const WEIGHTS = {
   /** First-review stability in days, indexed by rating - 1. */
