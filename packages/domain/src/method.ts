@@ -339,7 +339,7 @@ export function capabilitiesFor(phase: Phase): readonly Capability[] {
   return PHASE_CAPABILITIES[phase] ?? [];
 }
 
-export const TURN_LIMITS = { toolCalls: 8, contextTokens: 20000, responseTokens: 1200 } as const;
+export const TURN_LIMITS = { toolCalls: 8, contextTokens: 20000 } as const;
 
 /**
  * chars-per-token course for the context budget (item 15). Cyrillic-heavy

@@ -219,10 +219,10 @@ export function windowOf(
     lessons: db
       .prepare(
         `select r as rank, title from (
-           select title, dense_rank() over (order by created_at, id) as r
+           select title, dense_rank() over (order by created_at, rowid) as r
              from session
          )
-         where r > (select coalesce(max(r), 0) - 6 from (select dense_rank() over (order by created_at, id) as r from session))
+         where r > (select coalesce(max(r), 0) - 6 from (select dense_rank() over (order by created_at, rowid) as r from session))
          order by r`,
       )
       .all() as LessonColor[],

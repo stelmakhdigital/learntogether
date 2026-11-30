@@ -6,6 +6,11 @@
 // successful recall, a partial collapse on a lapse. The parameter VALUES are
 // ours — see WEIGHTS for why. Nothing here reads a database, a clock or a
 // file: dates belong to packages/data, the rules live here.
+//
+// One exception, on purpose: «созрел» is defined once, in the queue
+// (`packages/data/src/repos/reviews.ts`) — by the stored due date, plus
+// EARLY_FRACTION of the interval for «чуть раньше срока». A second definition
+// here would be a rule the queue does not obey and a reader follows by trust.
 
 /** 1 again · 2 hard · 3 good · 4 easy (the same scale FSRS uses). */
 export const RATINGS = [1, 2, 3, 4] as const;
@@ -217,10 +222,39 @@ export function schedule(
 }
 
 /**
- * Why a node is due now: an overdue card, or a card whose predicted recall
- * has already slid under `floor`. Same-day cards (interval not reached) are
- * not due — the queue must not offer a card the learner just answered.
+ * A server verdict, turned into a scheduler rating.
+ *
+ * The grader decides whether the answer holds; the learner’s own confidence
+ * says what it cost. Both are needed and neither is the other: confidence is
+ * not a memory score (a `passed` at 100 is not «better remembered» than one at
+ * 50, it is «recalled for free»), so it is read as a difficulty signal —
+ * the top stop makes the review `easy`, the bottom stop makes it `hard`, the
+ * middle is a plain `good`. «Not yet» and «I do not know» both collapse the
+ * card: the memory did not hold, whatever the confidence said.
+ *
+ * The two thresholds are the outer stops of the answer card (`CONFIDENCE_STOPS`
+ * in the UI: 0 · 30 · 50 · 70 · 90 · 100), so a rating never depends on a
+ * confidence value the learner cannot even send.
  */
-export function isDue(stability: number, elapsedDays: number, floor: number = DESIRED_RETRIEVABILITY): boolean {
-  return retrievability(stability, elapsedDays) <= floor;
+export const VERDICT_EASY_CONFIDENCE = 90;
+export const VERDICT_HARD_CONFIDENCE = 30;
+
+export type VerdictFacts = {
+  status: "passed" | "not_yet";
+  /** The learner said «I do not know»: nothing was recalled, whatever the status says. */
+  unknown: boolean;
+  /** 0…100, as the learner chose it on the answer card. */
+  confidence: number;
+};
+
+export function ratingForVerdict(verdict: VerdictFacts): Rating {
+  const confidence = requireFinite(verdict.confidence, "confidence");
+  if (confidence < 0 || confidence > 100) {
+    throw new RangeError(`confidence — число от 0 до 100, получено ${confidence}`);
+  }
+  if (verdict.unknown) return AGAIN;
+  if (verdict.status !== "passed") return AGAIN;
+  if (confidence >= VERDICT_EASY_CONFIDENCE) return EASY;
+  if (confidence <= VERDICT_HARD_CONFIDENCE) return HARD;
+  return GOOD;
 }

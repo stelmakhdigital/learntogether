@@ -14,10 +14,10 @@ import {
   CATCH_UP_MS,
   FEED_MAX,
   FEED_PREVIEW_MAX,
-  NOTE_LABELS,
   clip,
   foldsSpeech,
   idParts,
+  noteLabel,
   openCheckId,
   payloadOf,
   payloadText,
@@ -140,6 +140,8 @@ export function LessonScreen({
   // the transcript, so a quiet catch-up poll re-reads it while the screen
   // watches. A poll is silent on failure — a background glance must not shout
   // an alert over words the learner is reading; a real action still reports.
+  // shortcut: catch-up polls every CATCH_UP_MS; replace it with an event stream
+  // of the whole journal (SSE already carries the teacher's turn).
   useEffect(() => {
     if (config.token === null) return;
     const timer = setInterval(() => {
@@ -617,13 +619,12 @@ function FeedItem({ event, language, t }: { event: LessonEvent; language: Langua
     );
   }
 
-  const label = NOTE_LABELS[event.type];
   const detail = [payload.text, payload.title, payload.aim].find((value) => typeof value === "string" && value !== "");
   return (
     <li className="entry server note">
       <span className="who">{t("feed.server")}</span>
       <p className="muted">
-        {label !== undefined ? t(label) : event.type}
+        {noteLabel(event, t)}
         {detail !== undefined && `: ${detail}`}
       </p>
       {stamp}
