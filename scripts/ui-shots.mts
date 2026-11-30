@@ -75,6 +75,46 @@ const shot = async (name: string) => {
   console.log(`снимок: ${join(out, name)}`);
 };
 
+/**
+ * Единственный помощник тематных кадров. Кадр, чьё имя обещает тему
+ * (-dark/-light), снимается свежей страницей с явным colorScheme и сверяет
+ * matchMedia с подписью имени: расхождение — падение скрипта, а не «доверимся
+ * emulateMedia в трёх местах». Темы без суффикса в имени не обещаются.
+ */
+const snapTheme = async (
+  name: string,
+  opts: { wait: string; width?: number; height?: number; selector?: string; hasText?: string; toMap?: boolean; openLesson?: string; openSpeech?: boolean },
+): Promise<void> => {
+  const scheme = name.includes("-light") ? "light" : "dark";
+  const fresh = await browser.newPage({
+    viewport: { width: opts.width ?? 1280, height: opts.height ?? 900 },
+    colorScheme: scheme,
+  });
+  try {
+    await fresh.goto(address, { waitUntil: "load" });
+    if (opts.openLesson !== undefined) await fresh.getByRole("button", { name: opts.openLesson, exact: true }).click();
+    if (opts.toMap === true) await fresh.getByRole("button", { name: "Граф", exact: true }).click();
+    await fresh.locator(opts.wait).first().waitFor({ state: "attached", timeout: 20_000 });
+    if (opts.openSpeech === true) {
+      // Длинная реплика свёрнута по блокам — кадр прозы снимается раскрытой.
+      const folds = fresh.locator("details.speech summary");
+      for (let i = 0; i < (await folds.count()); i += 1) await folds.nth(i).click();
+    }
+    const matches = await fresh.evaluate((s) => matchMedia(`(prefers-color-scheme: ${s})`).matches, scheme);
+    if (!matches) throw new Error(`кадр ${name}: страница не в теме ${scheme}`);
+    const target =
+      opts.selector === undefined
+        ? fresh
+        : opts.hasText !== undefined
+          ? fresh.locator(opts.selector, { hasText: opts.hasText }).first()
+          : fresh.locator(opts.selector).first();
+    await target.screenshot({ path: join(out, name), ...(opts.selector === undefined ? { fullPage: true } : {}) });
+    console.log(`снимок: ${join(out, name)}`);
+  } finally {
+    await fresh.close();
+  }
+};
+
 await page.goto(address);
 await page.getByText("Уроков пока нет").waitFor();
 await shot("01-list-empty.png");
@@ -296,14 +336,38 @@ const boxes = await confidence.locator('[role="radio"]').evaluateAll((nodes) =>
 );
 if (!boxes.every((b) => b.top === boxes[0]!.top)) throw new Error("шкала уверенности перенеслась в несколько рядов на 375px");
 if (!boxes.every((b) => b.width >= 44 && b.height >= 44)) throw new Error(`сегмент меньше 44px: ${JSON.stringify(boxes)}`);
+// Хит-тест: центр каждой из шести стопов дозируем пальцем на 375 — если шкала
+// листается, до стопы доезжаем скроллом, и под центром лежит именно она.
+for (let stop = 0; stop < boxes.length; stop += 1) {
+  const one = confidence.locator('[role="radio"]').nth(stop);
+  await one.evaluate((node) => {
+    const n = node as HTMLElement;
+    const group = n.closest(".radio-group") as HTMLElement;
+    group.scrollLeft = n.offsetLeft - group.clientWidth / 2 + n.offsetWidth / 2;
+  });
+  await page.waitForTimeout(120);
+  const groupBox = await confidence.boundingBox();
+  const oneBox = await one.boundingBox();
+  if (groupBox === null || oneBox === null) throw new Error(`стопа ${stop + 1}: не померить коробки`);
+  const cx = oneBox.x + oneBox.width / 2;
+  if (cx < groupBox.x - 1 || cx > groupBox.x + groupBox.width + 1) throw new Error(`центр стопы ${stop + 1} вне коробки шкалы`);
+  const owner = await one.evaluate((node) => {
+    const n = node as HTMLElement;
+    const r = n.getBoundingClientRect();
+    const el = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    return el !== null && n.contains(el);
+  });
+  if (!owner) throw new Error(`центр стопы ${stop + 1} занят не ей`);
+}
+await confidence.evaluate((group) => {
+  (group as HTMLElement).scrollLeft = 0;
+});
 await confidence.screenshot({ path: join(out, "14-confidence-scale-375.png") });
 ok(`шкала — одна строка из ${boxes.length} сегментов ≥44px на 375px`);
-// Карточка на 375 в обеих темах: вопрос, распечатка вариантов, шкала — без наезда.
-await page.locator("article.check-card").first().screenshot({ path: join(out, "28-card-375-dark.png") });
-await page.emulateMedia({ colorScheme: "light" });
-await page.locator("article.check-card").first().screenshot({ path: join(out, "29-card-375-light.png") });
-await page.emulateMedia({ colorScheme: "dark" });
-ok("карточка снята на 375 в обеих темах");
+// Карточка на 375 в обеих темах: свежие страницы с явной темой.
+await snapTheme("28-card-375-dark.png", { wait: ".feed .entry", width: 375, height: 812, selector: "article.check-card", openLesson: "Ряды" });
+await snapTheme("29-card-375-light.png", { wait: ".feed .entry", width: 375, height: 812, selector: "article.check-card", openLesson: "Ряды" });
+ok("карточка снята на 375 в обеих темах (свежие страницы, matchMedia сверена)");
 await page.setViewportSize({ width: 1280, height: 900 });
 
 await page.addScriptTag({ path: createRequire(import.meta.url).resolve("axe-core/axe.min.js") });
@@ -317,14 +381,11 @@ if (audit.violations.length > 0) {
 }
 ok("axe: 0 замечаний на экране урока с открытой карточкой");
 
-await page.emulateMedia({ colorScheme: "dark" });
-await page.locator("article.check-card", { hasText: "второй заход" }).screenshot({ path: join(out, "09-card-wrong-dark.png") });
-await page.locator("article.check-card", { hasText: "второй заход" }).screenshot({ path: join(out, "09b-card-wrong-light.png") });
-await shot("06-card-states-dark.png");
-await page.emulateMedia({ colorScheme: "light" });
-await shot("07-card-states-light.png");
-await page.emulateMedia({ colorScheme: "dark" });
-ok("карточки сняты в обеих темах");
+await snapTheme("09-card-wrong-dark.png", { wait: ".feed .entry", selector: "article.check-card", hasText: "второй заход", openLesson: "Ряды" });
+await snapTheme("09b-card-wrong-light.png", { wait: ".feed .entry", selector: "article.check-card", hasText: "второй заход", openLesson: "Ряды" });
+await snapTheme("06-card-states-dark.png", { wait: ".feed .entry", openLesson: "Ряды" });
+await snapTheme("07-card-states-light.png", { wait: ".feed .entry", openLesson: "Ряды" });
+ok("карточки сняты в обеих темах (свежие страницы, matchMedia сверена)");
 
 // ---- The teacher's turn: growth, stop, refusal at the button, retry. ----
 const pulse = page.getByText("учитель говорит…");
@@ -482,12 +543,9 @@ if (proseAudit.violations.length > 0) {
   console.log(JSON.stringify(proseAudit.violations.map((v) => ({ id: v.id, nodes: v.nodes.map((n) => { const node = n as unknown as { target: string[] }; return node.target; }) })), null, 2));
   throw new Error("axe нашёл замечания на prose-состоянии");
 }
-await page.emulateMedia({ colorScheme: "light" });
-await shot("15-prose-light.png");
+await snapTheme("15-prose-light.png", { wait: ".prose", openLesson: "Энтропия: лекция", openSpeech: true });
 await page.locator("aside.side").screenshot({ path: join(out, "16-rail-plan.png") });
-await page.emulateMedia({ colorScheme: "dark" });
-await shot("17-prose-dark.png");
-await page.emulateMedia({ colorScheme: "light" });
+await snapTheme("17-prose-dark.png", { wait: ".prose", openLesson: "Энтропия: лекция", openSpeech: true });
 const railNodes = page.locator(".rail-node");
 if ((await railNodes.count()) !== 12) throw new Error(`в рейле ${(await railNodes.count())} узлов, ждали 12`);
 if ((await page.locator(".rail-node.now").count()) !== 1) throw new Error("текущий узел не один");
@@ -572,11 +630,8 @@ await page.getByRole("button", { name: "Граф", exact: true }).click();
 await page.locator("g.node").first().waitFor();
 const census = await page.textContent(".census");
 if (!census?.match(/отрисовано \d+ из 2(2[5-9]|3[0-2]) узлов/)) throw new Error(`счётчик не про тот граф: ${census}`);
-await page.emulateMedia({ colorScheme: "dark" });
-await shot("21-graph-200-dark.png");
-await page.emulateMedia({ colorScheme: "light" });
-await shot("22-graph-200-light.png");
-await page.emulateMedia({ colorScheme: "dark" });
+await snapTheme("21-graph-200-dark.png", { wait: ".legend", toMap: true });
+await snapTheme("22-graph-200-light.png", { wait: ".legend", toMap: true });
 ok(`карта: ${census?.split(" ·")[0]} в обеих темах`);
 // Цвет = урок: свежий урок крашеный, давний — нейтральный, легенда названа.
 const strokeOf = (id: string) => page.evaluate((nodeId) => {

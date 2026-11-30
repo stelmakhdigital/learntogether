@@ -84,17 +84,21 @@
  * The chosen stop is marked by an accent inset underline (where the arrow is),
  * not a fill (which would shout «press me»). Contract unchanged — same
  * radiogroup, same controller, same ≥44px; only the layout differs.
+ * 44px — наш внутренний стандарт цели нажатия, не сжимаем: на узких экранах
+ * шкала листается по стопам (scroll-snap), а не режет 90/100.
  */
 .radio-group.scale {
   flex-direction: row;
   gap: 0;
   border: 1px solid var(--line);
-  overflow: hidden;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
 }
 
 .radio-group.scale .radio-item.stop {
-  flex: 1 1 0;
+  flex: 1 1 auto;
   min-width: 44px;
+  scroll-snap-align: center;
   max-width: none;
   justify-content: center;
   padding: var(--s2) var(--s1);
