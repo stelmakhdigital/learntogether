@@ -3,7 +3,9 @@ import globals from "globals";
 
 export default tseslint.config(
   {
-    ignores: ["**/dist/**", "**/node_modules/**", "**/*.d.ts", "apps/ui/tmp/**"],
+    // .pi/** is the agent pipeline's work dir: gitignored, not shipped, and
+    // its probe scripts are throwaway — a gate must not lint what it cannot ship.
+    ignores: ["**/dist/**", "**/node_modules/**", "**/*.d.ts", "apps/ui/tmp/**", ".pi/**"],
   },
   ...tseslint.configs.recommended,
   {
