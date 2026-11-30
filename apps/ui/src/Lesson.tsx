@@ -248,7 +248,7 @@ export function LessonScreen({
             error={sayError}
             turnError={turnError}
             limit={sayLimit}
-            openCheck={openCheck !== null}
+            openCheck={openCheck}
             t={t}
             onSubmit={(event) => void speak(event)}
             onStop={stopTurn}
