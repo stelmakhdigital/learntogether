@@ -485,10 +485,14 @@ for (const scheme of ["dark", "light"] as const) {
     scheme,
     async (p) => {
       await openLongFeed(p);
+      // Узел-хендел: тот же DOM-узел до и после, не его текст.
       const mark = await p.evaluate(() => {
         for (const el of document.querySelectorAll(".feed > li")) {
           const r = el.getBoundingClientRect();
-          if (r.bottom > 0 && r.top < window.innerHeight) return { text: (el.textContent ?? "").slice(0, 30), top: Math.round(r.top) };
+          if (r.bottom > 0 && r.top < window.innerHeight) {
+            el.setAttribute("data-lth-jump", "1");
+            return { text: (el.textContent ?? "").slice(0, 30), top: Math.round(r.top) };
+          }
         }
         return null;
       });
@@ -496,12 +500,10 @@ for (const scheme of ["dark", "light"] as const) {
       markText = mark.text;
       await p.getByRole("button", { name: /Показать ещё/ }).first().click();
       await p.waitForFunction(() => document.querySelectorAll(".feed > li").length >= 200, null, { timeout: 5_000 });
-      const after = await p.evaluate((needle: string) => {
-        for (const el of document.querySelectorAll(".feed > li")) {
-          if ((el.textContent ?? "").startsWith(needle)) return Math.round(el.getBoundingClientRect().top);
-        }
-        return null;
-      }, mark.text);
+      const after = await p.evaluate(() => {
+        const el = document.querySelector("[data-lth-jump]");
+        return el === null ? null : Math.round(el.getBoundingClientRect().top);
+      });
       jumpPx = after === null ? Number.NaN : Math.abs(after - mark.top);
     },
     { fullPage: false },
