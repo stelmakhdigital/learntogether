@@ -140,6 +140,8 @@ export function LessonScreen({
   // the transcript, so a quiet catch-up poll re-reads it while the screen
   // watches. A poll is silent on failure — a background glance must not shout
   // an alert over words the learner is reading; a real action still reports.
+  // shortcut: catch-up polls every CATCH_UP_MS; replace it with an event stream
+  // of the whole journal (SSE already carries the teacher's turn).
   useEffect(() => {
     if (config.token === null) return;
     const timer = setInterval(() => {
