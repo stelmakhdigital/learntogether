@@ -98,6 +98,7 @@ export {
   reviewQueue,
   type ClaimMemory,
   type QueueItem,
+  type QueueRead,
   type QueueReason,
   type ReviewRecord,
 } from "./repos/reviews.ts";

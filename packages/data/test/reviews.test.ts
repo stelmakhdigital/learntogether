@@ -16,6 +16,7 @@ import {
   recordReview,
   reviewQueue,
   type Db,
+  type QueueItem,
 } from "@lth/data";
 
 const MIGRATIONS = fileURLToPath(new URL("../migrations", import.meta.url));
@@ -34,6 +35,11 @@ function fresh(): { db: Db; sessionId: string; drop: () => void } {
   migrate(db, { dir: MIGRATIONS, file: join(dir, "graph.db") });
   const sessionId = createSession(db, { title: "Повторения" }).id;
   return { db, sessionId, drop: () => { db.close(); rmSync(dir, { recursive: true, force: true }); } };
+}
+
+/** Узлы одного чтения: `skipped` важен ровно там, где про него и тест, — они зовут reviewQueue. */
+function queueOf(db: Db, at: Date, limit = 10): QueueItem[] {
+  return reviewQueue(db, at, limit).reviews;
 }
 
 /** A node as the graph writes it; the birth trigger owns the review fields. */
@@ -151,7 +157,7 @@ test("the queue names matured nodes oldest first and counts the days they waited
   put(db, sessionId, "clm_old", "2026-01-01T00:00:00Z");
   put(db, sessionId, "clm_new", "2026-03-09T00:00:00Z");
   put(db, sessionId, "clm_future", "2026-03-20T00:00:00Z");
-  const queue = reviewQueue(db, NOW, 10);
+  const queue = queueOf(db, NOW, 10);
   assert.deepEqual(queue.map((row) => [row.id, row.reason]), [
     ["clm_old", "due"],
     ["clm_new", "due"],
@@ -166,14 +172,14 @@ test("a node under an open contradiction is offered even when its date is far aw
   put(db, sessionId, "clm_solid", "2026-03-01T00:00:00Z");
   put(db, sessionId, "clm_doubted", "2026-03-01T00:00:00Z");
   recordReview(db, { claimId: "clm_doubted", rating: 4, now: NOW });
-  const item = reviewQueue(db, NOW, 10).find((row) => row.id === "clm_doubted");
+  const item = queueOf(db, NOW, 10).find((row) => row.id === "clm_doubted");
   assert.equal(item, undefined, "свежеотвеченный узел не возвращается сразу");
 
   openContradiction(db, { sessionId, claimId: "clm_solid", againstClaimId: "clm_doubted", evidence: "ученик назвал две разные цены" });
-  const offered = reviewQueue(db, NOW, 10).find((row) => row.id === "clm_doubted")!;
+  const offered = queueOf(db, NOW, 10).find((row) => row.id === "clm_doubted")!;
   assert.equal(offered.reason, "questioned");
   assert.equal(offered.status, "question");
-  assert.ok(offered.due_at !== null && offered.due_at > isoSecond(NOW), "срок ещё не наступил — зовёт сомнение, а не срок");
+  assert.ok(offered.due_at > isoSecond(NOW), "срок ещё не наступил — зовёт сомнение, а не срок");
   drop();
 });
 
@@ -188,10 +194,10 @@ test("neighbours along the support chain ride with the node they hold", () => {
   db.prepare("update claim set due_at = '2027-01-01T00:00:00Z' where id = 'clm_parent'").run();
   db.prepare("update claim set due_at = '2027-01-01T00:00:00Z' where id = 'clm_alone'").run();
 
-  const queue = reviewQueue(db, NOW, 1);
+  const queue = queueOf(db, NOW, 1);
   assert.deepEqual(queue.map((row) => [row.id, row.reason]), [["clm_kid", "due"]], "limit держит и соседей");
 
-  const wide = reviewQueue(db, NOW, 5);
+  const wide = queueOf(db, NOW, 5);
   assert.deepEqual(wide.map((row) => [row.id, row.reason]), [
     ["clm_kid", "due"],
     ["clm_parent", "neighbour"],
@@ -205,17 +211,17 @@ test("«чуть раньше срока» decides by the share of the interval 
   put(db, sessionId, "clm_long", "2026-03-01T00:00:00Z");
   recordReview(db, { claimId: "clm_short", rating: 3, now: NOW });
   recordReview(db, { claimId: "clm_long", rating: 4, now: NOW });
-  assert.deepEqual(reviewQueue(db, NOW, 10).map((row) => row.id), [], "сразу после ответа очередь пуста");
+  assert.deepEqual(queueOf(db, NOW, 10).map((row) => row.id), [], "сразу после ответа очередь пуста");
 
   // Short card: interval 2 days, offerable after 1.8 of them. Long card:
   // interval 6 days, offerable after 5.4 — the same day count means different things.
-  assert.deepEqual(reviewQueue(db, at(1), 10).map((row) => row.id), [], "половина интервала — это ещё не «чуть раньше»");
-  const early = reviewQueue(db, at(1.9), 10);
+  assert.deepEqual(queueOf(db, at(1), 10).map((row) => row.id), [], "половина интервала — это ещё не «чуть раньше»");
+  const early = queueOf(db, at(1.9), 10);
   assert.deepEqual(early.map((row) => [row.id, row.reason]), [["clm_short", "early"]]);
-  assert.ok(early[0]!.due_at !== null && early[0]!.due_at > isoSecond(at(1.9)), "раньше срока — это ещё не срок");
+  assert.ok(early[0]!.due_at > isoSecond(at(1.9)), "раньше срока — это ещё не срок");
   assert.ok(early[0]!.retrievability !== null && early[0]!.retrievability < 0.95);
 
-  const late = reviewQueue(db, at(3), 10).map((row) => [row.id, row.reason]);
+  const late = queueOf(db, at(3), 10).map((row) => [row.id, row.reason]);
   assert.ok(late.some(([id, reason]) => id === "clm_short" && reason === "due"), "просроченный узел идёт как зрелый, а не как ранний");
   drop();
 });
@@ -223,21 +229,25 @@ test("«чуть раньше срока» decides by the share of the interval 
 test("the queue is capped, ordered and repeats no node", () => {
   const { db, sessionId, drop } = fresh();
   for (let i = 0; i < 30; i += 1) put(db, sessionId, `clm_${String(i).padStart(3, "0")}`, "2026-03-01T00:00:00Z");
-  const queue = reviewQueue(db, NOW, 1000);
+  const queue = queueOf(db, NOW, 1000);
   assert.ok(queue.length <= QUEUE_LIMIT, `Queue limit is ${QUEUE_LIMIT}, got ${queue.length}`);
   assert.equal(new Set(queue.map((row) => row.id)).size, queue.length);
-  assert.deepEqual(queue.map((row) => row.id), reviewQueue(db, NOW, 1000).map((row) => row.id), "порядок детерминирован");
-  assert.equal(reviewQueue(db, NOW, 0).length, 1, "ноль — это один узел, а не пустой экран");
+  assert.deepEqual(queue.map((row) => row.id), queueOf(db, NOW, 1000).map((row) => row.id), "порядок детерминирован");
+  assert.equal(queueOf(db, NOW, 0).length, 1, "ноль — это один узел, а не пустой экран");
   drop();
 });
 
-test("a row whose date does not read is refused, not taken for 1970", () => {
+test("a row whose date does not read is skipped and counted, not taken for 1970", () => {
   const { db, sessionId, drop } = fresh();
   put(db, sessionId, "clm_a", "2026-03-01T00:00:00Z");
+  put(db, sessionId, "clm_ripe", "2026-01-01T00:00:00Z");
   // The queue picks a doubted node whatever its date says — so a corrupt date
-  // on such a node must stop the read instead of quietly becoming «due».
+  // on such a node must neither become «due» nor take the whole read down.
   db.prepare("update claim set status = 'question', due_at = 'завтра' where id = 'clm_a'").run();
-  assert.throws(() => reviewQueue(db, NOW, 5), /момент времени/);
+  const read = reviewQueue(db, NOW, 5);
+  assert.deepEqual(read.reviews.map((row) => row.id), ["clm_ripe"], "остальные узлы доезжают");
+  assert.equal(read.skipped, 1, "пропуск назван числом, а не промолчан");
+  // Запись ответа остаётся строгой: по нечитаемой дате писать нельзя.
   db.prepare("update claim set due_at = '2026-03-20T00:00:00Z', reviewed_at = 'на глаз' where id = 'clm_a'").run();
   assert.throws(() => recordReview(db, { claimId: "clm_a", rating: 3, now: NOW }), /момент времени/);
   drop();
@@ -257,7 +267,7 @@ test("the queue reads the whole graph: a repetition does not belong to one lesso
   const other = createSession(db, { title: "Второй урок" }).id;
   put(db, other, "clm_second_lesson", "2026-01-02T00:00:00Z");
 
-  const queue = reviewQueue(db, NOW, 10);
+  const queue = queueOf(db, NOW, 10);
   assert.deepEqual(queue.map((row) => [row.id, row.session_id, row.reason]), [
     ["clm_first_lesson", sessionId, "due"],
     ["clm_second_lesson", other, "due"],
@@ -265,32 +275,29 @@ test("the queue reads the whole graph: a repetition does not belong to one lesso
   drop();
 });
 
-test("a node with no due date is silent about dates and speaks by the other reasons", () => {
+test("a node with no due date is skipped by every reason and named in skipped", () => {
   const { db, sessionId, drop } = fresh();
   put(db, sessionId, "clm_undated", "2026-01-01T00:00:00Z");
   put(db, sessionId, "clm_ripe", "2026-03-09T00:00:00Z");
-  // Триггер рождения — only on insert; прямое update его обходит, и строка
-  // остаётся без срока. Так выглядит строка, пришедшая мимо путей записи.
+  // Триггер рождения срабатывает на insert; прямой update его обходит — так и
+  // выглядит строка, пришедшая мимо путей записи: без срока вообще.
   db.prepare("update claim set due_at = null where id = 'clm_undated'").run();
 
-  assert.deepEqual(reviewQueue(db, NOW, 10).map((row) => row.id), ["clm_ripe"],
-    "срока нет — не о чём говорить: ни «срок», ни «раньше срока» такой ряд не зовёт");
+  // Шаг «срок» отсекает их условием, «раньше срока» не зовёт: срока нет — не о чём говорить.
+  assert.deepEqual(queueOf(db, NOW, 10).map((row) => row.id), ["clm_ripe"]);
 
+  // Ровно случай из [R11]: узел под сомнением без срока.
   db.prepare("update claim set status = 'question' where id = 'clm_undated'").run();
   const questioned = reviewQueue(db, NOW, 10);
-  assert.deepEqual(questioned.map((row) => [row.id, row.reason]), [
-    ["clm_ripe", "due"],
-    ["clm_undated", "questioned"],
-  ], "одна строка без срока не обнуляет очередь и не рвёт её");
-  const broken = questioned.find((row) => row.id === "clm_undated")!;
-  assert.equal(broken.due_at, null, "экран видит отсутствие срока, а не 1970 год");
-  assert.equal(broken.overdue_days, 0, "нельзя просрочить то, чего не назначали");
+  assert.deepEqual(questioned.reviews.map((row) => [row.id, row.reason]), [["clm_ripe", "due"]],
+    "одна строка без срока не обнуляет очередь");
+  assert.equal(questioned.skipped, 1, "и не проходит молча: пропуск в ответе");
 
+  // Сосед по цепочке опор — причина, которой тоже есть что сказать о сроке: тот же исход.
   db.prepare("update claim set status = 'ok' where id = 'clm_undated'").run();
   db.prepare("insert into claim_support (claim_id, depends_on_claim_id) values ('clm_ripe', 'clm_undated')").run();
-  assert.deepEqual(reviewQueue(db, NOW, 5).map((row) => [row.id, row.reason]), [
-    ["clm_ripe", "due"],
-    ["clm_undated", "neighbour"],
-  ], "цепочка опор зовёт узел и без даты: причина не про срок");
+  const ring = reviewQueue(db, NOW, 5);
+  assert.deepEqual(ring.reviews.map((row) => [row.id, row.reason]), [["clm_ripe", "due"]]);
+  assert.equal(ring.skipped, 1);
   drop();
 });
