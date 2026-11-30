@@ -3,7 +3,7 @@
 // app.ts keeps the assembly (what is built, what is served) and the UI.
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { FastifyInstance } from "fastify";
-import { createSession, getSession, listEvents, listSessions, moveSubtree, nodeScreen, searchClaims, windowOf, type Db } from "@lth/data";
+import { createSession, getSession, listEvents, listSessions, moveSubtree, nodeScreen, QUEUE_LIMIT, reviewQueue, searchClaims, windowOf, type Db } from "@lth/data";
 import { MODEL_FIELD_LIMITS } from "@lth/domain";
 import type { Transport } from "@lth/models";
 import type { ModelInfo } from "../app.ts";
@@ -135,6 +135,21 @@ export function registerApiRoutes(app: FastifyInstance, deps: ApiDeps): void {
         const asked = typeof query.limit === "number" ? query.limit : Number(query.limit ?? 20);
         const limit = Number.isInteger(asked) && asked >= 1 ? Math.min(asked, 20) : 20;
         return { results: searchClaims(deps.db, query.q.slice(0, MODEL_FIELD_LIMITS.q), limit) };
+      });
+
+      // The review queue (Stage 4, piece 2): what is due, what stands under a
+      // doubt, what rides along the support chain. The clock is the server's,
+      // never the caller's — a queue that obeys an `?at=` from the screen would
+      // let a stale tab invent due dates. `at` in the answer names the moment
+      // the queue was read, so the screen can say how fresh the list is.
+      api.get("/reviews/due", async (req, reply) => {
+        const query = (req.query ?? {}) as { limit?: unknown };
+        const asked = Number(query.limit ?? 10);
+        if (!Number.isInteger(asked) || asked < 1 || asked > QUEUE_LIMIT) {
+          return reply.code(400).send({ error: `limit — целое число от 1 до ${QUEUE_LIMIT}`, code: "bad_limit" });
+        }
+        const now = new Date();
+        return { at: now.toISOString(), limit: asked, reviews: reviewQueue(deps.db, now, asked) };
       });
 
       api.post("/sessions", async (req, reply) => {
