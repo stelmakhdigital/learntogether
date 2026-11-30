@@ -22,6 +22,7 @@ import {
   payloadText,
   showCounter,
   stripEmphasis,
+  verdictQuote,
   visibleEvents,
 } from "./feed.ts";
 import { buildChecks, type CheckCard } from "./card.ts";
@@ -490,13 +491,24 @@ function FeedItem({ event, language, t }: { event: LessonEvent; language: Langua
   }
 
   if (event.type === "verdict") {
+    // Words are decided by the screen's dictionary, the server decides the fact.
+    const quote = verdictQuote(payload);
     const passed = payload.status === "passed";
     return (
       <li className="entry server">
         <span className="who">{t("feed.server")}</span>
         <p className={passed ? "verdict passed" : "verdict notyet"}>
           {passed ? t("feed.verdict.passed") : t("feed.verdict.notyet")}
-          {typeof payload.reason === "string" && payload.reason !== "" && <span className="muted"> · {payload.reason}</span>}
+          {quote.kind === "key" && <span className="muted"> · {t(quote.key)}</span>}
+          {quote.kind === "raw" && (
+            <span
+              className="muted"
+              title={quote.code === null ? quote.full : `${quote.full} · ${t("card.reason.title", { code: quote.code })}`}
+            >
+              {" · "}
+              {quote.text}
+            </span>
+          )}
         </p>
         {stamp}
       </li>

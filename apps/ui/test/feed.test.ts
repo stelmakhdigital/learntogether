@@ -5,6 +5,7 @@ import {
   FEED_MAX,
   FEED_PAGE,
   FEED_PREVIEW_MAX,
+  FEED_QUOTE_MAX,
   LONG_SPEECH,
   clip,
   foldsSpeech,
@@ -13,6 +14,7 @@ import {
   payloadText,
   showCounter,
   stripEmphasis,
+  verdictQuote,
   visibleEvents,
   windowOf,
 } from "../src/feed.ts";
@@ -102,6 +104,32 @@ test("a quoted server line is clamped, the cut is visible as an ellipsis", () =>
   assert.equal(clip("короткая причина", 120), "короткая причина");
   const long = "р".repeat(200);
   assert.equal(clip(long, 120), "р".repeat(120) + "…");
+});
+
+test("a verdict speaks the dictionary; the grader's words come clamped, whole in the title", () => {
+  assert.deepEqual(verdictQuote({ status: "passed", reason: "matched", reason_code: "matched" }), { kind: "none" });
+  assert.deepEqual(verdictQuote({ status: "not_yet", reason: "", reason_code: "no_answer" }), {
+    kind: "key",
+    key: "card.reason.no_answer",
+  });
+
+  // judge_note — дословные слова оценщика: на экран не больше FEED_QUOTE_MAX знаков.
+  const note = "н".repeat(300);
+  const raw = verdictQuote({ status: "not_yet", reason: note, reason_code: "judge_note", reason_data: { text: note } });
+  assert.equal(raw.kind, "raw");
+  if (raw.kind === "raw") {
+    assert.equal(raw.text.length, FEED_QUOTE_MAX + 1, "обрезок плюс многоточие");
+    assert.equal(raw.full, note, "целиком — в подсказке");
+    assert.equal(raw.code, "judge_note");
+  }
+
+  // Код, которого экран ещё не знает, — тоже цитата, а не выдуманная строка.
+  const future = verdictQuote({ status: "not_yet", reason: "новое слово сервера", reason_code: "quantum_reason" });
+  assert.equal(future.kind, "raw");
+
+  // Пустой отказ — молчание, а не голый статус с точкой.
+  assert.deepEqual(verdictQuote({ status: "not_yet" }), { kind: "none" });
+  assert.deepEqual(verdictQuote({ status: "not_yet", reason_code: "judge_note", reason_data: { text: "" } }), { kind: "none" });
 });
 
 test("ids fold to seven characters plus ellipsis; the whole one waits in the title", () => {

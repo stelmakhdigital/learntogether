@@ -1,4 +1,5 @@
 import type { LessonEvent } from "./api.ts";
+import { verdictReason, type CheckVerdict } from "./card.ts";
 import type { Key } from "./i18n.ts";
 
 /** Records rendered at a time; older ones wait behind the show-more button. */
@@ -112,6 +113,34 @@ export const NOTE_LABELS: Record<string, Key> = {
 
 export function foldsSpeech(length: number): boolean {
   return length > LONG_SPEECH;
+}
+
+/**
+ * The verdict row's own words, decided the way the card decides them
+ * (card.ts owns the wording): a known reason_code speaks the screen's
+ * dictionary; the grader's text (judge_note) or a code this screen has not
+ * met is a clamped quote — raw server text is no decoration, the whole line
+ * and the code wait in the title. Silence stays silence.
+ */
+export function verdictQuote(payload: Record<string, unknown>):
+  | { kind: "none" }
+  | { kind: "key"; key: Key }
+  | { kind: "raw"; text: string; full: string; code: string | null } {
+  const code = typeof payload.reason_code === "string" ? payload.reason_code : null;
+  const data =
+    typeof payload.reason_data === "object" && payload.reason_data !== null
+      ? (payload.reason_data as { text?: string })
+      : undefined;
+  const verdict: CheckVerdict = {
+    status: payload.status === "passed" ? "passed" : "not_yet",
+    reason: typeof payload.reason === "string" ? payload.reason : "",
+    ...(code === null ? {} : { reason_code: code }),
+    ...(data === undefined ? {} : { reason_data: data }),
+  };
+  const line = verdictReason(verdict);
+  if (line.kind !== "raw") return line;
+  if (line.text === "") return { kind: "none" };
+  return { kind: "raw", text: clip(line.text, FEED_QUOTE_MAX), full: line.text, code };
 }
 
 export function showCounter(length: number, limit: number): boolean {
