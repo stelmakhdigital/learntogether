@@ -130,7 +130,11 @@ export function recordReview(
       actor: "server",
       payload: {
         claim_id: memory.id,
+        // The node's own words, as the `claim` event carries them: the feed
+        // line is written from this payload alone and cannot read the graph.
+        text: memory.text,
         rating: input.rating,
+        // What the screen says under the line («повтор через N дн.»).
         interval_days: outcome.intervalDays,
         due_at: dueAt,
         stability: Number(outcome.stability.toFixed(3)),

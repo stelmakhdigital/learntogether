@@ -103,6 +103,9 @@ test("a node answered through the scheduler leaves the queue and the transcript 
   assert.ok(review, "ответ ученика не записан в транскрипт");
   assert.equal(review!.payload.claim_id, "clm_old");
   assert.equal(typeof review!.payload.due_at, "string");
+  // Лента строит метку по этим полям и больше ни к чему не обращается.
+  assert.equal(review!.payload.text, "первое начало");
+  assert.equal(typeof review!.payload.interval_days, "number");
   await app.close();
 });
 

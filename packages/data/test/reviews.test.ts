@@ -112,6 +112,8 @@ test("a first review moves the date by the interval the core named, and says so 
   assert.equal(review.actor, "server");
   assert.deepEqual(JSON.parse(review.payload), {
     claim_id: "clm_a",
+    // Экран ленты пишет строку по этому payload и в граф не заглядывает.
+    text: "узел clm_a",
     rating: 3,
     interval_days: 2,
     due_at: "2026-03-12T12:00:00Z",
