@@ -1,9 +1,9 @@
-import { newId, optionOrder, ratingForVerdict, systemClock, verdictForChoice, verdictWire, type Clock, type VerdictWire } from "@lth/domain";
+import { LEAK_MIN_RUN, longestSharedRun, newId, optionOrder, systemClock, verdictForChoice, verdictWire, wordsKey, type Clock, type VerdictWire } from "@lth/domain";
 import { createHash } from "node:crypto";
 import { RefusedError } from "../errors.ts";
 import type { Db } from "../db.ts";
 import { appendEvent } from "./events.ts";
-import { recordReview } from "./reviews.ts";
+import { rescheduleOnVerdict } from "./reviews.ts";
 
 export type CheckKind = "choice" | "explain";
 
@@ -16,6 +16,13 @@ export type StoredCheck = {
   correct_choice: number | null;
   reference: string | null;
   reference_hash: string | null;
+  /**
+   * The node this check is about, when the teacher named one (M-16: a
+   * repetition is an ordinary check that named its node). Null means «the
+   * check is not about one particular node» — every step check and every
+   * pre-migration row lives like that.
+   */
+  claim_id: string | null;
   created_at: string;
   answered_at: string | null;
   closed_at: string | null;
@@ -46,7 +53,7 @@ export type AnswerResult = {
   needsJudge: boolean;
 };
 
-const SELECT = `select id, session_id, step_id, kind, stem, correct_choice, reference, reference_hash,
+const SELECT = `select id, session_id, step_id, kind, stem, correct_choice, reference, reference_hash, claim_id,
   created_at, answered_at, closed_at from "check"`;
 
 function hash(text: string): string {
@@ -77,6 +84,12 @@ export function viewOf(db: Db, check: StoredCheck): CheckView {
  * Opens a check with its key or reference already stored (M-03, M-05). There is
  * no method here that changes either afterwards, and the partial unique index
  * makes a second open check impossible even if this code forgot to look.
+ *
+ * `claimId` names the node the check is about (M-16): the verdict will
+ * reschedule that node, so a repetition does not have to give birth to a copy
+ * of what the learner already holds. An unknown id is refused; and a question
+ * that quotes the node itself is refused too — a check that repeats the node's
+ * words asks nothing (`check_leaks_claim`, the leak rule of the stage).
  */
 export function openCheck(
   db: Db,
@@ -88,6 +101,7 @@ export function openCheck(
     options?: string[];
     correct?: number;
     reference?: string;
+    claimId?: string;
     now?: Clock;
   },
 ): { check: StoredCheck; view: CheckView } {
@@ -103,6 +117,21 @@ export function openCheck(
     if (step.status !== "open") throw new RefusedError("step_not_open", `шаг ${input.stepId} уже ${step.status}`);
     if (openCheckOf(db, input.sessionId)) {
       throw new RefusedError("check_already_open", "ученик ещё отвечает на предыдущую проверку");
+    }
+
+    if (input.claimId !== undefined) {
+      // The graph is one, not per lesson: the queue offers nodes of past
+      // lessons too, and a repetition of an old node is the point of naming it.
+      const named = db.prepare("select text from claim where id = ?").get(input.claimId) as { text: string } | undefined;
+      if (!named) throw new RefusedError("claim_missing", `узла ${input.claimId} в графе нет: возьми id из очереди повторения`);
+      // Question-sized texts only: the ceiling bounds the comparison, not the rule.
+      const shared = longestSharedRun(wordsKey(input.stem).slice(0, 4000), wordsKey(named.text).slice(0, 4000));
+      if (shared >= LEAK_MIN_RUN) {
+        throw new RefusedError(
+          "check_leaks_claim",
+          `вопрос повторяет сам узел ${input.claimId} на ${shared} знаков: спроси своими словами, а не текстом узла`,
+        );
+      }
     }
 
     let correctChoice: number | null = null;
@@ -129,9 +158,20 @@ export function openCheck(
     }
 
     db.prepare(
-      `insert into "check" (id, session_id, step_id, kind, stem, correct_choice, reference, reference_hash, created_at)
-       values (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).run(id, input.sessionId, input.stepId, input.kind, input.stem.trim(), correctChoice, reference, reference === null ? null : hash(reference), now);
+      `insert into "check" (id, session_id, step_id, kind, stem, correct_choice, reference, reference_hash, claim_id, created_at)
+       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      id,
+      input.sessionId,
+      input.stepId,
+      input.kind,
+      input.stem.trim(),
+      correctChoice,
+      reference,
+      reference === null ? null : hash(reference),
+      input.claimId ?? null,
+      now,
+    );
 
     options.forEach((text, position) => {
       db.prepare("insert into check_option (check_id, position, text) values (?, ?, ?)").run(id, position, text);
@@ -145,6 +185,9 @@ export function openCheck(
       actor: "teacher",
       // Options in the order the learner sees them: the card needs their texts,
       // and the key/reference stay in the row, not in this payload (M-04/M-05).
+      // `claim_id` stays in the row too: the payload is the contract screen reads,
+      // and it names the node nowhere — the node is the check's fact, not the
+      // learner's. (M-16: the reschedule reads the row, not the journal.)
       payload: { check_id: id, step_id: input.stepId, kind: input.kind, stem: check.stem, options: shown.options },
       ...(input.now ? { now: input.now } : {}),
     });
@@ -259,14 +302,19 @@ export function recordVerdict(
   if (input.reason.trim() === "") throw new RefusedError("verdict_reason_missing", "вердикт обязан называть причину");
 
   const detail = input.detail === undefined ? null : input.detail.trim().slice(0, VERDICT_DETAIL_LIMIT);
-  closeWithVerdict(
-    db,
-    check,
-    { status: input.status, reason: input.reason.trim() },
-    (input.now ?? systemClock)().toISOString(),
-    detail,
-    input.detailCounts ?? null,
-  );
+  // One fact, not a half of it: the verdict, the closed check and the memory
+  // consequence of the verdict land together or not at all. `recordAnswer` and
+  // `acceptStep` in this file are wrapped for the same reason.
+  db.transaction(() => {
+    closeWithVerdict(
+      db,
+      check,
+      { status: input.status, reason: input.reason.trim() },
+      (input.now ?? systemClock)().toISOString(),
+      detail,
+      input.detailCounts ?? null,
+    );
+  })();
 }
 
 /**
@@ -340,34 +388,21 @@ function closeWithVerdict(
     actor: "server",
     payload: { check_id: check.id, ...verdictWire(verdict) },
   });
-  rescheduleWhatTheStepTaught(db, check, verdict, now);
-}
 
-/**
- * The verdict is also a memory event: the node this very step gave birth to is
- * re-scheduled by the same answer (`claim.origin_step_id = check.step_id`), in
- * this same transaction. A verdict that closed the check but left the date
- * alone would be a promise nothing keeps — the due date is what makes the
- * repetition come back.
- *
- * The rating is not the verdict alone: `ratingForVerdict` adds what the learner
- * said about their own recall (confidence, «I do not know»), read from the
- * answer as it was recorded (M-12) — the same words the grader saw.
- */
-function rescheduleWhatTheStepTaught(
-  db: Db,
-  check: StoredCheck,
-  verdict: { status: "passed" | "not_yet" },
-  now: string,
-): void {
-  const answer = lastAnswerOf(db, check.id);
-  const rating = ratingForVerdict({
-    status: verdict.status,
-    unknown: answer?.unknown ?? true,
-    confidence: answer?.confidence ?? 0,
-  });
-  const taught = db
-    .prepare("select id from claim where origin_step_id = ? order by id")
-    .all(check.step_id) as { id: string }[];
-  for (const node of taught) recordReview(db, { claimId: node.id, rating, now: new Date(now) });
+  // The verdict is also a memory event — for the node this check named, when
+  // one was named. (A node born of this step is rescheduled at its birth,
+  // `recordClaim`: the lesson cannot produce the check before that node exists.)
+  // Measured from the learner's answer, not from the grader's late minute;
+  // unreadable memory dates make a named `review_skipped`, never a lost verdict
+  // and never a silent gap (`rescheduleOnVerdict`).
+  if (check.claim_id !== null) {
+    const answer = lastAnswerOf(db, check.id);
+    rescheduleOnVerdict(db, {
+      claimId: check.claim_id,
+      status: verdict.status,
+      unknown: answer?.unknown ?? true,
+      confidence: answer?.confidence ?? 0,
+      at: check.answered_at ?? now,
+    });
+  }
 }

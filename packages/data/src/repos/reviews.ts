@@ -8,6 +8,7 @@
 // formatter (`isoSecond`) writes and reads both sides of that comparison.
 import {
   MAX_INTERVAL_DAYS,
+  ratingForVerdict,
   retrievability,
   schedule,
   type Rating,
@@ -205,18 +206,67 @@ function reads(value: string | null): boolean {
 }
 
 /**
- * Can any reason honestly be said about this row? Every one of the four speaks
- * about a schedule (it is overdue / it waits under a doubt until its date / it
- * holds a due chain / its interval is nearly spent), and all of them also put
- * the date on screen. A row whose dates do not read — or that has none — is
- * therefore skipped and counted, never shown with an invented date and never a
- * reason for the whole read to fail.
+ * Why neither the queue nor a reschedule can honestly touch this row — or null
+ * when they can. Every queue reason speaks about a schedule (it is overdue / it
+ * waits under a doubt until its date / it holds a due chain / its interval is
+ * nearly spent), and all of them put the date on screen; the scheduler reads
+ * the same two moments (the interval is added to the contact moment). A row
+ * whose dates do not read — or that has none — is therefore skipped and named,
+ * never shown with an invented date, never a reason for a whole read (or a
+ * whole verdict) to fail. This is the one date rule; the reason code is what
+ * `review_skipped` carries, so a screen can say which date was unreadable.
  */
-function offerable(memory: ClaimMemory): memory is ClaimMemory & { due_at: string } {
-  if (!reads(memory.due_at)) return false;
-  // Предсказание вспоминаемости читается из последнего контакта; без него
-  // retrievability была бы выдумкой (при stability 0 его и не считают).
-  return memory.stability === 0 || reads(memory.reviewed_at);
+export function memorySkipReason(memory: ClaimMemory): string | null {
+  if (!reads(memory.due_at)) return "unreadable_due_at";
+  // The last contact is not only what retrievability is predicted from: the
+  // next date is added to it, so an unreadable one stops a reschedule too.
+  if (!reads(memory.reviewed_at)) return "unreadable_reviewed_at";
+  return null;
+}
+
+/** Can any reason honestly be said about this row? See `memorySkipReason`. */
+export function offerable(memory: ClaimMemory): memory is ClaimMemory & { due_at: string } {
+  return memorySkipReason(memory) === null;
+}
+
+/**
+ * The memory consequence of a verdict about a named node. The verdict is a
+ * fact and the due date is its consequence: the consequence never cancels the
+ * fact, and it never goes silently unwritten — when the memory dates cannot be
+ * read (`memorySkipReason`), the skip itself is journalled as `review_skipped`
+ * and `stability`/`due_at` keep the last values they honestly had. The caller
+ * stays in its transaction either way: a bad stored timestamp is data, not a
+ * reason to roll a lesson back.
+ */
+export function rescheduleOnVerdict(
+  db: Db,
+  input: {
+    claimId: string;
+    status: "passed" | "not_yet";
+    unknown: boolean;
+    confidence: number;
+    /** The moment to measure from — the learner's answer, not the reader's now. */
+    at: string;
+  },
+): void {
+  const memory = claimMemory(db, input.claimId);
+  if (!memory) return; // The claim_id references claim(id): with FKs on this cannot happen.
+  const skip = memorySkipReason(memory);
+  if (skip !== null) {
+    appendEvent(db, {
+      sessionId: memory.session_id,
+      type: "review_skipped",
+      actor: "server",
+      payload: { claim_id: memory.id, text: memory.text, reason: skip },
+      now: () => new Date(input.at),
+    });
+    return;
+  }
+  recordReview(db, {
+    claimId: memory.id,
+    rating: ratingForVerdict({ status: input.status, unknown: input.unknown, confidence: input.confidence }),
+    now: new Date(input.at),
+  });
 }
 
 /**

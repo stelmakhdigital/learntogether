@@ -65,17 +65,28 @@ export function currentStep(db: Db, sessionId: string): Step | null {
   return row ?? null;
 }
 
-/** The verdict the step's latest closed check ended with, if any. */
-export function stepVerdict(db: Db, stepId: string): { checkId: string; status: "passed" | "not_yet"; reason: string } | null {
+/**
+ * The verdict the step's latest closed check ended with, if any.
+ *
+ * `createdAt` is part of this contract, not decoration: memory is measured
+ * from the learner's answer, so whoever reschedules by a verdict needs the
+ * moment of that verdict — not the moment a later reader happened to ask.
+ */
+export function stepVerdict(db: Db, stepId: string): {
+  checkId: string;
+  status: "passed" | "not_yet";
+  reason: string;
+  createdAt: string;
+} | null {
   const row = db
     .prepare(
-      `select c.id as check_id, v.status as status, v.reason as reason
+      `select c.id as check_id, v.status as status, v.reason as reason, v.created_at as created_at
        from "check" c join verdict v on v.check_id = c.id
        where c.step_id = ? and c.closed_at is not null
        order by c.rowid desc limit 1`,
     )
-    .get(stepId) as { check_id: string; status: "passed" | "not_yet"; reason: string } | undefined;
-  return row ? { checkId: row.check_id, status: row.status, reason: row.reason } : null;
+    .get(stepId) as { check_id: string; status: "passed" | "not_yet"; reason: string; created_at: string } | undefined;
+  return row ? { checkId: row.check_id, status: row.status, reason: row.reason, createdAt: row.created_at } : null;
 }
 
 /**

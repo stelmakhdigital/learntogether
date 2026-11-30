@@ -41,6 +41,16 @@ function code(running: () => unknown): string | null {
   }
 }
 
+/**
+ * stepVerdict without its moment: these assertions are about which verdict the
+ * step ended on. That the contract also carries the verdict's moment is pinned
+ * below (`createdAt` named once) and used by the birth path in verdict-review.test.ts.
+ */
+function verdictFacts(db: Db, stepId: string) {
+  const verdict = stepVerdict(db, stepId);
+  return verdict === null ? null : { checkId: verdict.checkId, status: verdict.status, reason: verdict.reason };
+}
+
 /** Answers the open check of `step` either the right way or the wrong way. */
 function answerCheck(db: Db, sessionId: string, stepId: string, right: boolean): string {
   const options = ["энтропия", "порядок"];
@@ -88,12 +98,12 @@ test("M-02 an unanswered or failed check does not accept the step", () => {
   recordAnswer(db, { checkId: first.check.id, unknown: true, confidence: 0 });
   const options = ["энтропия", "порядок"];
   const { check } = openCheck(db, { sessionId, stepId: step.id, kind: "choice", stem: "А теперь точно", options, correct: 0 });
-  assert.deepEqual(stepVerdict(db, step.id), { checkId: first.check.id, status: "not_yet", reason: "unknown_admitted" });
+  assert.deepEqual(verdictFacts(db, step.id), { checkId: first.check.id, status: "not_yet", reason: "unknown_admitted" });
 
   const wrongShown = optionOrder(check.id, options.length).indexOf(1);
   recordAnswer(db, { checkId: check.id, chosen: wrongShown, confidence: 90 });
 
-  assert.deepEqual(stepVerdict(db, step.id), { checkId: check.id, status: "not_yet", reason: "mismatched:1" });
+  assert.deepEqual(verdictFacts(db, step.id), { checkId: check.id, status: "not_yet", reason: "mismatched:1" });
   assert.equal(code(() => acceptStep(db, { sessionId, stepId: step.id })), "check_not_passed");
 });
 
@@ -160,6 +170,9 @@ test("a free answer needs the grader before it can accept the step", () => {
   assert.equal(code(() => acceptStep(db, { sessionId, stepId: step.id })), "check_unanswered");
 
   recordVerdict(db, { checkId: check.id, status: "passed", reason: "совпало с эталоном" });
-  assert.deepEqual(stepVerdict(db, step.id), { checkId: check.id, status: "passed", reason: "совпало с эталоном" });
+  assert.deepEqual(verdictFacts(db, step.id), { checkId: check.id, status: "passed", reason: "совпало с эталоном" });
+  // The verdict's own moment is part of the contract: memory is measured from
+  // the answer, and a later reader must not have to guess when it happened.
+  assert.match(stepVerdict(db, step.id)!.createdAt, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/);
   assert.equal(acceptStep(db, { sessionId, stepId: step.id }).status, "accepted");
 });

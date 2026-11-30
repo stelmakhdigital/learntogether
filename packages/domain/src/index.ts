@@ -69,6 +69,8 @@ export {
   graderReason,
   MODEL_FIELD_LIMITS,
   JUDGE_NOTE_LIMIT,
+  LEAK_MIN_RUN,
+  longestSharedRun,
   limitHit,
   nextPhase,
   optionOrder,
