@@ -42,7 +42,13 @@ export type ClaimMemory = ReviewState & {
   session_id: string;
   status: string;
   reviewed_at: string;
-  due_at: string;
+  /**
+   * Null on a row that came in beside the write paths (the birth trigger is an
+   * insert trigger, and a direct update can clear it). Absence is not
+   * corruption: there is nothing to say about a date that was never set, while
+   * a string that does not read stays a refusal — see `moment`.
+   */
+  due_at: string | null;
 };
 
 export type QueueItem = ClaimMemory & {
@@ -175,7 +181,9 @@ function supportNeighbours(db: Db, claimId: string): string[] {
 
 function decorate(memory: ClaimMemory, nowIso: string, reason: QueueReason): QueueItem {
   const r = memory.stability > 0 ? retrievability(memory.stability, elapsedDays(memory.reviewed_at, nowIso)) : null;
-  const overdue = Math.max(0, Math.floor(elapsedDays(memory.due_at, nowIso)));
+  // Без срока не о чём говорить: ни просрочки, ни «раньше срока». Причина,
+  // по которой узел позван (сомнение, сосед), про дату ничего не утверждает.
+  const overdue = memory.due_at === null ? 0 : Math.max(0, Math.floor(elapsedDays(memory.due_at, nowIso)));
   return { ...memory, retrievability: r, overdue_days: overdue, reason };
 }
 
@@ -247,11 +255,13 @@ export function reviewQueue(db: Db, at: Date, limit: number = 10): QueueItem[] {
   }
 
   // Reasons keep their group; inside a group, the queue reads oldest-first.
+  // A node with no date goes last in its group — it has no date to sort by.
   const rank = new Map(QUEUE_REASONS.map((reason, index) => [reason, index]));
+  const NO_DATE = "9999-12-31T23:59:59Z";
   return [...picked.values()].sort(
     (a, b) =>
       (rank.get(a.reason) ?? 0) - (rank.get(b.reason) ?? 0) ||
-      a.due_at.localeCompare(b.due_at) ||
+      (a.due_at ?? NO_DATE).localeCompare(b.due_at ?? NO_DATE) ||
       a.id.localeCompare(b.id),
   );
 }
