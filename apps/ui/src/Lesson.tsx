@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import {
   getEvents,
   getJournal,
@@ -12,13 +12,17 @@ import {
 } from "./api.ts";
 import {
   FEED_MAX,
+  FEED_PREVIEW_MAX,
   NOTE_LABELS,
+  clip,
   foldsSpeech,
   idParts,
   openCheckId,
   payloadOf,
   payloadText,
   showCounter,
+  stripEmphasis,
+  verdictQuote,
   visibleEvents,
 } from "./feed.ts";
 import { buildChecks, type CheckCard } from "./card.ts";
@@ -70,6 +74,32 @@ export function LessonScreen({
   // the first one's turn already in flight and does nothing.
   const turnGuardRef = useRef(false);
 
+  // Scroll anchor. The feed grows upward (show-more) and its head slips off
+  // on a refetch — without an anchor the learner's visible record jumps.
+  // Before a change we remember the first and the last record standing in the
+  // viewport with their distance from its top; the layout effect (before the
+  // paint) shifts the window back by whatever the new layout moved them.
+  const anchorRef = useRef<{ first: Element | null; firstTop: number; last: Element | null; lastTop: number } | null>(null);
+
+  function holdFeedAnchor(): void {
+    let first: Element | null = null;
+    let firstTop = 0;
+    let last: Element | null = null;
+    let lastTop = 0;
+    for (const row of document.querySelectorAll(".feed > li")) {
+      const rect = row.getBoundingClientRect();
+      if (rect.bottom <= 0) continue;
+      if (rect.top >= window.innerHeight) break;
+      if (first === null) {
+        first = row;
+        firstTop = rect.top;
+      }
+      last = row;
+      lastTop = rect.top;
+    }
+    anchorRef.current = first === null ? null : { first, firstTop, last, lastTop };
+  }
+
   useEffect(() => {
     if (config.token === null) {
       setJournal(failed(t("server.notoken")));
@@ -85,7 +115,11 @@ export function LessonScreen({
         if (alive) setJournal((previous) => failed(said(error), previous));
       });
     getEvents(config, session.id, FEED_MAX)
-      .then((rows) => alive && setEvents(loaded(rows)))
+      .then((rows) => {
+        if (!alive) return;
+        holdFeedAnchor();
+        setEvents(loaded(rows));
+      })
       .catch((error: unknown) => {
         if (alive) setEvents((previous) => failed(said(error), previous));
       });
@@ -175,6 +209,21 @@ export function LessonScreen({
   const view = visibleEvents(rows, pages);
   const { cards, absorbedEventIds } = buildChecks(rows);
 
+  // Put the held record back where it stood. Runs before the paint, so the
+  // learner never sees the jump it corrects. React keeps the <li> node alive
+  // while its event id stays in the window; when the head of the window slid
+  // off, the last held record still carries the truth about what moved.
+  useLayoutEffect(() => {
+    const held = anchorRef.current;
+    anchorRef.current = null;
+    if (held === null) return;
+    const live = held.first !== null && held.first.isConnected ? held.first : held.last;
+    const was = live === held.first ? held.firstTop : held.lastTop;
+    if (live === null || !live.isConnected) return;
+    const delta = live.getBoundingClientRect().top - was;
+    if (delta !== 0) window.scrollBy(0, delta);
+  });
+
   return (
     <div className="lesson">
       <div className="lesson-head">
@@ -210,7 +259,10 @@ export function LessonScreen({
             sessionId={session.id}
             busy={speaking}
             onAnswered={() => setAttempt((n) => n + 1)}
-            onMore={() => setPages((p) => p + 1)}
+            onMore={() => {
+              holdFeedAnchor();
+              setPages((p) => p + 1);
+            }}
             onRetry={() => setAttempt((n) => n + 1)}
           />
           {speaking && (
@@ -254,7 +306,7 @@ export function LessonScreen({
             error={sayError}
             turnError={turnError}
             limit={sayLimit}
-            openCheck={openCheck !== null}
+            openCheck={openCheck}
             t={t}
             onSubmit={(event) => void speak(event)}
             onStop={stopTurn}
@@ -453,9 +505,10 @@ function FeedItem({ event, language, t }: { event: LessonEvent; language: Langua
         <figure>
           <figcaption className="who">{t("feed.teacher")}</figcaption>
           {foldsSpeech(text.length) ? (
-            // The preview is words only: markdown syntax never shows folded.
+            // The preview is words only: markup never shows folded, not even
+            // what the parser left unpaired (repro acceptance/stage2-probe).
             <details className="speech">
-              <summary>{previewText(text).slice(0, 160)}…</summary>
+              <summary>{clip(stripEmphasis(previewText(text)), FEED_PREVIEW_MAX)}</summary>
               <Prose text={text} t={t} />
             </details>
           ) : (
@@ -498,13 +551,24 @@ function FeedItem({ event, language, t }: { event: LessonEvent; language: Langua
   }
 
   if (event.type === "verdict") {
-    const passed = payload.status === "passed";
+    // Words are decided by the screen's dictionary, the server decides the fact.
+    const quote = verdictQuote(payload);
+    const passed = quote.passed;
     return (
       <li className="entry server">
         <span className="who">{t("feed.server")}</span>
         <p className={passed ? "verdict passed" : "verdict notyet"}>
           {passed ? t("feed.verdict.passed") : t("feed.verdict.notyet")}
-          {typeof payload.reason === "string" && payload.reason !== "" && <span className="muted"> · {payload.reason}</span>}
+          {quote.kind === "key" && <span className="muted"> · {t(quote.key)}</span>}
+          {quote.kind === "raw" && (
+            <span
+              className="muted"
+              title={quote.code === null ? quote.full : `${quote.full} · ${t("card.reason.title", { code: quote.code })}`}
+            >
+              {" · "}
+              {quote.text}
+            </span>
+          )}
         </p>
         {stamp}
       </li>

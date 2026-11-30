@@ -9,6 +9,7 @@ import { mkdirSync, mkdtempSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import type { Page } from "playwright";
 import { optionOrder } from "../packages/domain/src/index.ts";
 import { acceptStep, addPlanNode, appendEvent, createSession, layoutGraph, migrate, openCheck, openContradiction, openDb, openStep, recordAnswer, recordClaim } from "../packages/data/src/index.ts";
 import { buildApp } from "../packages/server/src/app.ts";
@@ -80,10 +81,12 @@ const shot = async (name: string) => {
  * (-dark/-light), снимается свежей страницей с явным colorScheme и сверяет
  * matchMedia с подписью имени: расхождение — падение скрипта, а не «доверимся
  * emulateMedia в трёх местах». Темы без суффикса в имени не обещаются.
+ * at(p) — произвольный путь к кадру (форма B2); без него — декларативные
+ * openLesson/toMap/openSpeech (форма B1/B3).
  */
 const snapTheme = async (
   name: string,
-  opts: { wait: string; width?: number; height?: number; selector?: string; hasText?: string; toMap?: boolean; openLesson?: string; openSpeech?: boolean },
+  opts: { wait?: string; width?: number; height?: number; selector?: string; hasText?: string; toMap?: boolean; openLesson?: string; openSpeech?: boolean; at?: (p: Page) => Promise<void>; fullPage?: boolean },
 ): Promise<void> => {
   const scheme = name.includes("-light") ? "light" : "dark";
   const fresh = await browser.newPage({
@@ -92,13 +95,17 @@ const snapTheme = async (
   });
   try {
     await fresh.goto(address, { waitUntil: "load" });
-    if (opts.openLesson !== undefined) await fresh.getByRole("button", { name: opts.openLesson, exact: true }).click();
-    if (opts.toMap === true) await fresh.getByRole("button", { name: "Граф", exact: true }).click();
-    await fresh.locator(opts.wait).first().waitFor({ state: "attached", timeout: 20_000 });
-    if (opts.openSpeech === true) {
-      // Длинная реплика свёрнута по блокам — кадр прозы снимается раскрытой.
-      const folds = fresh.locator("details.speech summary");
-      for (let i = 0; i < (await folds.count()); i += 1) await folds.nth(i).click();
+    if (opts.at !== undefined) {
+      await opts.at(fresh);
+    } else {
+      if (opts.openLesson !== undefined) await fresh.getByRole("button", { name: opts.openLesson, exact: true }).click();
+      if (opts.toMap === true) await fresh.getByRole("button", { name: "Граф", exact: true }).click();
+      if (opts.wait !== undefined) await fresh.locator(opts.wait).first().waitFor({ state: "attached", timeout: 20_000 });
+      if (opts.openSpeech === true) {
+        // Длинная реплика свёрнута по блокам — кадр прозы снимается раскрытой.
+        const folds = fresh.locator("details.speech summary");
+        for (let i = 0; i < (await folds.count()); i += 1) await folds.nth(i).click();
+      }
     }
     const matches = await fresh.evaluate((s) => matchMedia(`(prefers-color-scheme: ${s})`).matches, scheme);
     if (!matches) throw new Error(`кадр ${name}: страница не в теме ${scheme}`);
@@ -108,7 +115,10 @@ const snapTheme = async (
         : opts.hasText !== undefined
           ? fresh.locator(opts.selector, { hasText: opts.hasText }).first()
           : fresh.locator(opts.selector).first();
-    await target.screenshot({ path: join(out, name), ...(opts.selector === undefined ? { fullPage: true } : {}) });
+    await target.screenshot({
+      path: join(out, name),
+      ...(opts.selector === undefined ? { fullPage: opts.fullPage ?? true } : {}),
+    });
     console.log(`снимок: ${join(out, name)}`);
   } finally {
     await fresh.close();
@@ -511,8 +521,50 @@ const more = page.getByRole("button", { name: /Показать ещё/ });
 console.log(`лента 520 записей: показано ${shown}, кнопка «показать ещё» видна: ${await more.isVisible()}`);
 if (shown !== 100) throw new Error(`окно ленты сломалось: ${shown}`);
 await shot("03-feed-520.png");
-await more.click();
-console.log(`после нажатия: ${await page.getByRole("listitem").count()}`);
+
+// Шаг B2: «Показать ещё» без прыжка — кадр до и кадр после, а прыжок — число.
+// Оба кадра на одной и той же позиции: та же страница урока, тот же вьюпорт,
+// отсчёт — от первой записи на экране. Тема на кадр — свежая страница (практика B1).
+for (const scheme of ["dark", "light"] as const) {
+  let jumpPx = Number.NaN;
+  let markText = "";
+  const openLongFeed = async (p: Page) => {
+    await p.getByRole("button", { name: "Долгий разговор" }).click();
+    await p.getByRole("listitem").first().waitFor();
+    if ((await p.getByRole("listitem").count()) !== 100) throw new Error(`окно ленты сломалось (${scheme})`);
+  };
+  await snapTheme(`30-more-before-${scheme}.png`, { at: openLongFeed, fullPage: false });
+  await snapTheme(
+    `31-more-after-${scheme}.png`,
+    { at: async (p) => {
+      await openLongFeed(p);
+      // Узел-хендел: тот же DOM-узел до и после, не его текст.
+      const mark = await p.evaluate(() => {
+        for (const el of document.querySelectorAll(".feed > li")) {
+          const r = el.getBoundingClientRect();
+          if (r.bottom > 0 && r.top < window.innerHeight) {
+            el.setAttribute("data-lth-jump", "1");
+            return { text: (el.textContent ?? "").slice(0, 30), top: Math.round(r.top) };
+          }
+        }
+        return null;
+      });
+      if (mark === null) throw new Error(`на экране нет записи ленты (${scheme}) — мерить нечего`);
+      markText = mark.text;
+      await p.getByRole("button", { name: /Показать ещё/ }).first().click();
+      await p.waitForFunction(() => document.querySelectorAll(".feed > li").length >= 200, null, { timeout: 5_000 });
+      const after = await p.evaluate(() => {
+        const el = document.querySelector("[data-lth-jump]");
+        return el === null ? null : Math.round(el.getBoundingClientRect().top);
+      });
+      jumpPx = after === null ? Number.NaN : Math.abs(after - mark.top);
+    },
+      fullPage: false },
+  );
+  console.log(`лента 520 (${scheme}): сдвиг видимой записи «${markText}…» после «Показать ещё» — ${String(jumpPx)} px`);
+  if (!(jumpPx <= 1)) throw new Error(`лента прыгает (${scheme}): ${String(jumpPx)} px > 1`);
+}
+console.log("после нажатия: окно выросло до 200, видимая запись не сдвинулась");
 
 // ---- Проза и рейл (design/wave2-rail): разметка живёт элементами. ----
 await page.getByRole("button", { name: "К списку уроков" }).click();
@@ -544,6 +596,40 @@ if (proseAudit.violations.length > 0) {
   throw new Error("axe нашёл замечания на prose-состоянии");
 }
 await snapTheme("15-prose-light.png", { wait: ".prose", openLesson: "Энтропия: лекция", openSpeech: true });
+
+// Шаг B2: свёрнутая и раскрытая реплики — отдельными кадрами, тема на кадр —
+// свежая страница (практика B1). Предпросмотр свёрнутого — только слова.
+for (const scheme of ["dark", "light"] as const) {
+  await snapTheme(
+    `32-speech-folded-${scheme}.png`,
+    { at: async (p) => {
+      await p.getByRole("button", { name: "Энтропия: лекция" }).click();
+      const summary = p.locator("details.speech > summary");
+      await summary.waitFor();
+      const preview = (await summary.textContent()) ?? "";
+      if (preview.includes("**") || preview.includes("$")) throw new Error(`в предпросмотре синтаксис (${scheme}): ${preview.slice(0, 80)}`);
+      if (await p.locator("details.speech[open]").count() !== 0) throw new Error(`реплика открыта при открытии урока (${scheme})`);
+    } },
+  );
+  await snapTheme(
+    `33-speech-unfolded-${scheme}.png`,
+    { at: async (p) => {
+      await p.getByRole("button", { name: "Энтропия: лекция" }).click();
+      const summary = p.locator("details.speech > summary");
+      await summary.waitFor();
+      await summary.click();
+      await p.getByRole("heading", { name: "Второе начало одним взглядом" }).waitFor();
+      await p.addScriptTag({ path: createRequire(import.meta.url).resolve("axe-core/axe.min.js") });
+      const audit = await p.evaluate(async () =>
+        await (window as unknown as { axe: { run(el: Element, opts: object): Promise<{ violations: { id: string }[] }> } })
+          .axe.run(document, { resultTypes: ["violations"] }),
+      );
+      if (audit.violations.length > 0) {
+        throw new Error(`axe на раскрытой реплике (${scheme}): ${audit.violations.map((v) => v.id).join(", ")}`);
+      }
+    } },
+  );
+}
 await page.locator("aside.side").screenshot({ path: join(out, "16-rail-plan.png") });
 await snapTheme("17-prose-dark.png", { wait: ".prose", openLesson: "Энтропия: лекция", openSpeech: true });
 const railNodes = page.locator(".rail-node");
