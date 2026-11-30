@@ -490,32 +490,34 @@ try {
     await page.getByText("запись 500", { exact: false }).first().waitFor({ timeout: 10_000 });
 
     // Позиция записи на экране — то, что уезжает без якоря.
+    // Узел-хендел: мерим один и тот же DOM-узел, а не его текст — дубликаты
+    // реплик и срез по 30 знакам не путают запись.
     const mark = (which: "first" | "last") =>
       page.evaluate((pick: string) => {
-        let found: { text: string; top: number } | null = null;
+        let found: { top: number } | null = null;
+        document.querySelectorAll("[data-lth-jump]").forEach((old) => old.removeAttribute("data-lth-jump"));
         for (const el of document.querySelectorAll(".feed > li")) {
           const rect = el.getBoundingClientRect();
           if (rect.bottom <= 0) continue;
           if (rect.top >= window.innerHeight) break;
-          found = { text: (el.textContent ?? "").slice(0, 30), top: Math.round(rect.top) };
+          found = { top: Math.round(rect.top) };
+          el.setAttribute("data-lth-jump", "1");
           if (pick === "first") break;
         }
         return found;
       }, which);
-    const topOf = (text: string) =>
-      page.evaluate((needle: string) => {
-        for (const el of document.querySelectorAll(".feed > li")) {
-          if ((el.textContent ?? "").startsWith(needle)) return Math.round(el.getBoundingClientRect().top);
-        }
-        return null; // запись сошла с окна — без якоря это и есть прыжок
-      }, text);
+    const topOf = () =>
+      page.evaluate(() => {
+        const el = document.querySelector("[data-lth-jump]");
+        return el === null ? null : Math.round(el.getBoundingClientRect().top);
+      });
 
     // «Показать ещё»: сто старых записей вставляется НАД экраном.
     const first = await mark("first");
     if (first === null) throw new Error("на экране нет ни одной записи ленты — мерить нечего");
     await page.getByRole("button", { name: /показать ещё/i }).first().click();
     await page.waitForFunction(() => document.querySelectorAll(".feed > li").length >= 200, null, { timeout: 5_000 });
-    const movedMore = (await topOf(first.text));
+    const movedMore = await topOf();
     const jumpMore = movedMore === null ? Number.NaN : Math.abs(movedMore - first.top);
 
     // Рефетч: новая запись сдвигает окно вперёд, голова окна уходит наверх.
@@ -535,13 +537,13 @@ try {
     await startTurn("якорь: рефетч не должен двигать ленту");
     await page.getByText("якорь: рефетч не должен двигать ленту", { exact: false }).first().waitFor({ timeout: 20_000 });
     await page.waitForTimeout(400);
-    const movedRefetch = await topOf(last.text);
+    const movedRefetch = await topOf();
     const jumpRefetch = movedRefetch === null ? Number.NaN : Math.abs(movedRefetch - last.top);
     await ensureQuiet();
 
     const bad: string[] = [];
-    if (!(jumpMore <= 1)) bad.push(`после «Показать ещё» запись «${first.text}…» уехала на ${String(jumpMore)} px`);
-    if (!(jumpRefetch <= 1)) bad.push(`после рефетча запись «${last.text}…» уехала на ${String(jumpRefetch)} px`);
+    if (!(jumpMore <= 1)) bad.push(`после «Показать ещё» помеченная запись уехала на ${String(jumpMore)} px`);
+    if (!(jumpRefetch <= 1)) bad.push(`после рефетча помеченная запись уехала на ${String(jumpRefetch)} px`);
     if (bad.length > 0) throw new Error(bad.join("; "));
     return `сдвиг видимой записи: «Показать ещё» ${String(jumpMore)} px, рефетч ${String(jumpRefetch)} px (норма ≤1)`;
   });
