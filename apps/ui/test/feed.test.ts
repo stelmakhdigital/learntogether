@@ -206,6 +206,7 @@ const SERVER_EVENT_TYPES = [
   "plan_node",
   "probe",
   "review",
+  "review_skipped",
   "say",
   "self_explanation",
   "step_accepted",
@@ -234,10 +235,7 @@ test("every event type the server writes has a name in the feed, never a raw cod
     }
   }
 
-  // review_skipped приедет с backend ([R2]): на моей ветке сервер ещё не пишет этот
-  // тип, и греп списка его не видит. Проверяю прямо — метка в обоих языках и текст
-  // узла доезжает (через payload.text, той же веткой заметок, что и у review).
-  // После влития backend тип встанет в SERVER_EVENT_TYPES, а этот кейс останется
+  // Тип уже в SERVER_EVENT_TYPES (приехал с backend [R2]); кейс остаётся
   // за текстом узла — цикл про него ничего не знает.
   const skipped = {
     type: "review_skipped",
