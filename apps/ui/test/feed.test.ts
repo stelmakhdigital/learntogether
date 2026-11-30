@@ -188,41 +188,47 @@ test("ids fold to seven characters plus ellipsis; the whole one waits in the tit
   assert.deepEqual(idParts("текст без идентификаторов"), ["текст без идентификаторов"]);
 });
 
-// Список типов события, которые сервер пишет в транскрипт урока.
-// Скопирован 2026-11-30 с main (1e1722f) так:
-//   grep -rhoP '(?<=type: ")[a-z_]+(?=")' packages/data/src packages/server/src | sort -u
-// Строки JSON-схемы инструментов (array/boolean/integer/object/string) — не события,
-// они в этом же grep шумят и в список не попали. Новый тип события, приехавший
-// с сервера, падает здесь, а не на экране ученика сырым кодом.
-const SERVER_EVENT_TYPES = [
-  "answer",
-  "check_opened",
-  "claim",
-  "contradiction_opened",
-  "contradiction_resolved",
-  "goal",
-  "limit_hit",
-  "phase",
-  "plan_node",
-  "probe",
-  "review",
-  "review_skipped",
-  "say",
-  "self_explanation",
-  "step_accepted",
-  "step_opened",
-  "teacher_text",
-  "turn_stopped",
-  "verdict",
-] as const;
+// Типы событий сервера собираются из исходников, а не переписываются руками:
+// ручной список 2026-11-30 (1e1722f) сам стал дрейфующей копией — новый тип
+// доезжал сюда только вместе с правкой теста. Скан берёт литералы `type: "..."`
+// из той же пары директорий, что и живой grep ревьюера, и вычитает слова
+// JSON-схемы инструментов (это типы параметров, а не событий). UI не видит
+// @lth/data — поэтому скан по файлам, а не импорт списка из репозитория.
+const SCHEMA_TYPE_WORDS = new Set(["array", "boolean", "integer", "number", "object", "string"]);
+
+async function serverEventTypes(): Promise<string[]> {
+  const { readdir, readFile } = await import("node:fs/promises");
+  const { fileURLToPath } = await import("node:url");
+  const found = new Set<string>();
+  for (const dir of ["../../../packages/data/src", "../../../packages/server/src"]) {
+    const walk = async (path: string): Promise<void> => {
+      for (const entry of await readdir(path, { withFileTypes: true })) {
+        const full = `${path}/${entry.name}`;
+        if (entry.isDirectory()) await walk(full);
+        else if (/\.m?tsx?$/.test(entry.name)) {
+          const source = await readFile(full, "utf8");
+          for (const match of source.matchAll(/type:\s*"([a-z_]+)"/g)) {
+            if (!SCHEMA_TYPE_WORDS.has(match[1]!)) found.add(match[1]!);
+          }
+        }
+      }
+    };
+    await walk(fileURLToPath(new URL(dir, import.meta.url)));
+  }
+  return [...found].sort();
+}
 
 test("every event type the server writes has a name in the feed, never a raw code", async () => {
   const { readFileSync } = await import("node:fs");
   const { fileURLToPath } = await import("node:url");
+  const types = await serverEventTypes();
+  // Подстраховка скана: сломанный путь не должен причесать список до нуля.
+  assert.ok(types.includes("verdict") && types.length >= 15, `серверных событий собрано подозрительно мало: ${types.join(",")}`);
+
   // Свою ветку рендера (реплика, карточка, вердикт) компонент объявляет сравнением
   // event.type — читаем её из исходника, чтобы тест не держал второй список про себя.
   const component = readFileSync(fileURLToPath(new URL("../src/Lesson.tsx", import.meta.url)), "utf8");
-  for (const type of SERVER_EVENT_TYPES) {
+  for (const type of types) {
     const ownLine = component.includes(`event.type === "${type}"`);
     assert.ok(
       NOTE_LABELS[type] !== undefined || ownLine,
@@ -235,20 +241,12 @@ test("every event type the server writes has a name in the feed, never a raw cod
     }
   }
 
-  // Тип уже в SERVER_EVENT_TYPES (приехал с backend [R2]); кейс остаётся
-  // за текстом узла — цикл про него ничего не знает.
+  // Кейс review_skipped живёт за текстом узла: метка есть, payload читается.
   const skipped = {
     type: "review_skipped",
     payload: { claim_id: "clm_1", text: "энтропия — логарифм", reason: "unparsable_due_at" },
   };
-  assert.ok(NOTE_LABELS["review_skipped"] !== undefined, "review_skipped: нет метки в NOTE_LABELS");
-  for (const language of ["ru", "en"] as const) {
-    assert.notEqual(
-      translate(language, NOTE_LABELS["review_skipped"]!),
-      NOTE_LABELS["review_skipped"],
-      `review_skipped: метки нет в ${language}`,
-    );
-  }
+  assert.ok(types.includes("review_skipped"), "review_skipped не доехал из серверных исходников");
   assert.equal(payloadText(skipped), "энтропия — логарифм", "review_skipped: текст узла не читается из payload");
 });
 
