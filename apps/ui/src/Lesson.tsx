@@ -204,8 +204,8 @@ export function LessonScreen({
   // the next /turn continues from the transcript as it stands (docs/tool-contracts).
   // A refused turn already owns the composer with its retry button — two
   // buttons of one meaning would ask the learner to choose a synonym.
-  // The refusal dims while the retry runs: an old error must not masquerade
-  // as the outcome of the new attempt — it reappears if the retry fails again.
+  // Refusal clears while a retry runs (ui.md): an old error must not
+  // masquerade as the outcome — it reappears if the retry fails again.
   const retryTurn = (): void => {
     setTurnError(null);
     setAttempt((n) => n + 1);
