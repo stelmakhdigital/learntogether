@@ -44,14 +44,16 @@ export type ClaimMemory = ReviewState & {
   reviewed_at: string;
   /**
    * Null on a row that came in beside the write paths (the birth trigger is an
-   * insert trigger, and a direct update can clear it). Absence is not
-   * corruption: there is nothing to say about a date that was never set, while
-   * a string that does not read stays a refusal — see `moment`.
+   * insert trigger, and a direct update can clear it). The queue cannot name a
+   * reason for such a row, so it skips it and counts it in `skipped`; a string
+   * that does not read is the same case with a louder cause.
    */
   due_at: string | null;
 };
 
-export type QueueItem = ClaimMemory & {
+export type QueueItem = Omit<ClaimMemory, "due_at"> & {
+  /** Always a readable date: a row without one is skipped, not shown (§`skipped`). */
+  due_at: string;
   /**
    * Predicted chance of recalling it right now, or null while the node has no
    * memory state yet — «не измерено» is a fact the screen is allowed to show,
@@ -61,6 +63,19 @@ export type QueueItem = ClaimMemory & {
   /** Whole days past its due date (0 when it is not overdue). */
   overdue_days: number;
   reason: QueueReason;
+};
+
+/** One read of the queue: what to offer, and what was dropped and why counted. */
+export type QueueRead = {
+  reviews: QueueItem[];
+  /**
+   * Rows the queue had in hand and could not name a reason for: no date, or a
+   * date that does not read. Any of the four reasons would have had to speak
+   * about a schedule we cannot read, so the row is skipped — and skipping in
+   * silence would hide how much of the graph the queue cannot reach, so the
+   * count goes out with the answer.
+   */
+  skipped: number;
 };
 
 export type ReviewRecord = {
@@ -179,12 +194,29 @@ function supportNeighbours(db: Db, claimId: string): string[] {
   return rows.map((row) => row.id);
 }
 
-function decorate(memory: ClaimMemory, nowIso: string, reason: QueueReason): QueueItem {
+function decorate(memory: ClaimMemory & { due_at: string }, nowIso: string, reason: QueueReason): QueueItem {
   const r = memory.stability > 0 ? retrievability(memory.stability, elapsedDays(memory.reviewed_at, nowIso)) : null;
-  // Без срока не о чём говорить: ни просрочки, ни «раньше срока». Причина,
-  // по которой узел позван (сомнение, сосед), про дату ничего не утверждает.
-  const overdue = memory.due_at === null ? 0 : Math.max(0, Math.floor(elapsedDays(memory.due_at, nowIso)));
+  const overdue = Math.max(0, Math.floor(elapsedDays(memory.due_at, nowIso)));
   return { ...memory, retrievability: r, overdue_days: overdue, reason };
+}
+
+function reads(value: string | null): boolean {
+  return value !== null && !Number.isNaN(Date.parse(value));
+}
+
+/**
+ * Can any reason honestly be said about this row? Every one of the four speaks
+ * about a schedule (it is overdue / it waits under a doubt until its date / it
+ * holds a due chain / its interval is nearly spent), and all of them also put
+ * the date on screen. A row whose dates do not read — or that has none — is
+ * therefore skipped and counted, never shown with an invented date and never a
+ * reason for the whole read to fail.
+ */
+function offerable(memory: ClaimMemory): memory is ClaimMemory & { due_at: string } {
+  if (!reads(memory.due_at)) return false;
+  // Предсказание вспоминаемости читается из последнего контакта; без него
+  // retrievability была бы выдумкой (при stability 0 его и не считают).
+  return memory.stability === 0 || reads(memory.reviewed_at);
 }
 
 /**
@@ -200,16 +232,26 @@ function decorate(memory: ClaimMemory, nowIso: string, reason: QueueReason): Que
  *
  * A node answered a minute ago cannot appear: its due date moved forward when
  * the answer was recorded.
+ *
+ * Steps 2–4 (and the leftovers of step 1) skip rows whose dates cannot be read
+ * or are absent; those rows are counted in `skipped` rather than shown or
+ * swallowed.
  */
-export function reviewQueue(db: Db, at: Date, limit: number = 10): QueueItem[] {
+export function reviewQueue(db: Db, at: Date, limit: number = 10): QueueRead {
   const cap = Math.max(1, Math.min(Math.trunc(limit), QUEUE_LIMIT));
   const nowIso = isoSecond(at);
   const picked = new Map<string, QueueItem>();
+  const dropped = new Set<string>();
 
   const take = (rows: ClaimMemory[], reason: QueueReason): void => {
     for (const row of rows) {
       if (picked.size >= cap) return;
-      if (!picked.has(row.id)) picked.set(row.id, decorate(row, nowIso, reason));
+      if (picked.has(row.id)) continue;
+      if (!offerable(row)) {
+        dropped.add(row.id);
+        continue;
+      }
+      picked.set(row.id, decorate(row, nowIso, reason));
     }
   };
 
@@ -255,13 +297,12 @@ export function reviewQueue(db: Db, at: Date, limit: number = 10): QueueItem[] {
   }
 
   // Reasons keep their group; inside a group, the queue reads oldest-first.
-  // A node with no date goes last in its group — it has no date to sort by.
   const rank = new Map(QUEUE_REASONS.map((reason, index) => [reason, index]));
-  const NO_DATE = "9999-12-31T23:59:59Z";
-  return [...picked.values()].sort(
+  const reviews = [...picked.values()].sort(
     (a, b) =>
       (rank.get(a.reason) ?? 0) - (rank.get(b.reason) ?? 0) ||
-      (a.due_at ?? NO_DATE).localeCompare(b.due_at ?? NO_DATE) ||
+      a.due_at.localeCompare(b.due_at) ||
       a.id.localeCompare(b.id),
   );
+  return { reviews, skipped: dropped.size };
 }
