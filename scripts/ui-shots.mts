@@ -475,6 +475,7 @@ if (proseAudit.violations.length > 0) {
   console.log(JSON.stringify(proseAudit.violations.map((v) => ({ id: v.id, nodes: v.nodes.map((n) => { const node = n as unknown as { target: string[] }; return node.target; }) })), null, 2));
   throw new Error("axe нашёл замечания на prose-состоянии");
 }
+await page.emulateMedia({ colorScheme: "light" });
 await shot("15-prose-light.png");
 await page.locator("aside.side").screenshot({ path: join(out, "16-rail-plan.png") });
 await page.emulateMedia({ colorScheme: "dark" });
@@ -564,6 +565,7 @@ await page.getByRole("button", { name: "Граф", exact: true }).click();
 await page.locator("g.node").first().waitFor();
 const census = await page.textContent(".census");
 if (!census?.match(/отрисовано \d+ из 2(2[5-9]|3[0-2]) узлов/)) throw new Error(`счётчик не про тот граф: ${census}`);
+await page.emulateMedia({ colorScheme: "dark" });
 await shot("21-graph-200-dark.png");
 await page.emulateMedia({ colorScheme: "light" });
 await shot("22-graph-200-light.png");
@@ -577,7 +579,15 @@ const strokeOf = (id: string) => page.evaluate((nodeId) => {
 const freshStroke = await strokeOf("cl_syn0");
 const elderStroke = await strokeOf("cl_elder0");
 if (freshStroke === null || elderStroke === null) throw new Error("узлов карты нет на экране");
-if (elderStroke !== "rgb(154, 154, 154)") throw new Error(`давний урок не нейтральный: ${elderStroke}`);
+const mutedStroke = await page.evaluate(() => {
+  const probe = document.createElement("div");
+  probe.style.color = "var(--muted)";
+  document.body.append(probe);
+  const value = getComputedStyle(probe).color;
+  probe.remove();
+  return value;
+});
+if (elderStroke !== mutedStroke) throw new Error(`давний урок не нейтральным токеном: ${elderStroke} ≠ ${mutedStroke}`);
 if (freshStroke === elderStroke) throw new Error("свежий урок не отличается от давнего — цвет не урок");
 const ariaElder = await page.getAttribute('g.node[data-id="cl_elder0"]', "aria-label");
 if (!ariaElder?.includes("Давний урок") || !ariaElder.includes("вне шести последних")) throw new Error(`aria давнего узла лжёт: ${ariaElder}`);
