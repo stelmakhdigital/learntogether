@@ -204,6 +204,13 @@ export function LessonScreen({
   // the next /turn continues from the transcript as it stands (docs/tool-contracts).
   // A refused turn already owns the composer with its retry button — two
   // buttons of one meaning would ask the learner to choose a synonym.
+  // Refusal clears while a retry runs (ui.md): an old error must not
+  // masquerade as the outcome — it reappears if the retry fails again.
+  const retryTurn = (): void => {
+    setTurnError(null);
+    setAttempt((n) => n + 1);
+  };
+
   const limitStopped =
     events.status === "ready" && !speaking && turnError === null && rows.at(-1)?.type === "limit_hit";
   const view = visibleEvents(rows, pages);
@@ -242,7 +249,7 @@ export function LessonScreen({
           // the same refusal twice, with two identical retries, asks the
           // learner to read a duplicate.
           feedAnnounces={events.status === "error"}
-          onRetry={() => setAttempt((n) => n + 1)}
+          onRetry={retryTurn}
         />
       </div>
 
@@ -263,7 +270,7 @@ export function LessonScreen({
               holdFeedAnchor();
               setPages((p) => p + 1);
             }}
-            onRetry={() => setAttempt((n) => n + 1)}
+            onRetry={retryTurn}
           />
           {speaking && (
             <>
