@@ -1,4 +1,5 @@
 import type { LessonEvent } from "./api.ts";
+import { verdictReason, type CheckVerdict } from "./card.ts";
 import type { Key } from "./i18n.ts";
 
 /** Records rendered at a time; older ones wait behind the show-more button. */
@@ -9,6 +10,23 @@ export const FEED_MAX = 500;
 
 /** A teacher line longer than this folds behind a <details> (M: long speech). */
 export const LONG_SPEECH = 1200;
+
+/** The fold preview is one glance long; the whole line lives under the summary. */
+export const FEED_PREVIEW_MAX = 160;
+
+/** A server line the screen quotes (a verdict reason it cannot name) stops here. */
+export const FEED_QUOTE_MAX = 120;
+
+/**
+ * Trim to one line: the ellipsis says text was cut, the full words stay
+ * where they belong for a quote the learner did not write — in the title.
+ * Counts code points, not UTF-16 units: a cut must not split a surrogate
+ * pair, or a stray half-glyph lands in the screen reader's text.
+ */
+export function clip(text: string, max: number): string {
+  const chars = Array.from(text);
+  return chars.length <= max ? text : chars.slice(0, max).join("").trimEnd() + "…";
+}
 
 /** The composer shows its counter only once this many characters are left. */
 export const COUNTER_TAIL = 200;
@@ -37,8 +55,11 @@ export function payloadText(event: Pick<LessonEvent, "payload">): string {
 
 /**
  * The teacher writes in markdown; the feed is plain text, so the markup stars
- * are noise — and a preview cut mid-phrase leaves them unclosed. Only the
- * paired mark goes; a lone star stays, it may be the teacher's own.
+ * are noise — and a preview cut mid-phrase leaves them unclosed. Only `**`
+ * goes; a lone star stays, it may be the teacher's own.
+ * Fact, not a promise: this covers stars only. Other syntax the parser does
+ * not claim (~~strike~~, [links](…), images) still reaches the fold preview
+ * as the author's characters — that belongs to the parser, not to a strip.
  */
 export function stripEmphasis(text: string): string {
   return text.replaceAll("**", "");
@@ -95,6 +116,39 @@ export const NOTE_LABELS: Record<string, Key> = {
 
 export function foldsSpeech(length: number): boolean {
   return length > LONG_SPEECH;
+}
+
+/**
+ * The verdict row's own words, decided the way the card decides them
+ * (card.ts owns the wording): a known reason_code speaks the screen's
+ * dictionary; the grader's text (judge_note) or a code this screen has not
+ * met is a clamped quote — raw server text is no decoration, the whole line
+ * and the code wait in the title. Silence stays silence. The server's
+ * passed/not_yet travels along: the row reads its fact from here, once.
+ */
+export function verdictQuote(payload: Record<string, unknown>): {
+  passed: boolean;
+} & (
+  | { kind: "none" }
+  | { kind: "key"; key: Key }
+  | { kind: "raw"; text: string; full: string; code: string | null }
+) {
+  const code = typeof payload.reason_code === "string" ? payload.reason_code : null;
+  const data =
+    typeof payload.reason_data === "object" && payload.reason_data !== null
+      ? (payload.reason_data as { text?: string })
+      : undefined;
+  const verdict: CheckVerdict = {
+    status: payload.status === "passed" ? "passed" : "not_yet",
+    reason: typeof payload.reason === "string" ? payload.reason : "",
+    ...(code === null ? {} : { reason_code: code }),
+    ...(data === undefined ? {} : { reason_data: data }),
+  };
+  const passed = verdict.status === "passed";
+  const line = verdictReason(verdict);
+  if (line.kind !== "raw") return { passed, ...line };
+  if (line.text === "") return { passed, kind: "none" };
+  return { passed, kind: "raw", text: clip(line.text, FEED_QUOTE_MAX), full: line.text, code };
 }
 
 export function showCounter(length: number, limit: number): boolean {

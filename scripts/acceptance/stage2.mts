@@ -496,6 +496,83 @@ try {
     }
   }
 
+  // --- Шаг B2 (design/b2-feed): якорь прокрутки — лента не прыгает. ----------
+  await step("лента не прыгает: «Показать ещё» и рефетч держат видимую запись на месте", async () => {
+    await page.goto(url, { waitUntil: "load" });
+    await page.getByText("Лента 500", { exact: true }).first().click({ timeout: 5_000 });
+    await page.getByText("запись 500", { exact: false }).first().waitFor({ timeout: 10_000 });
+
+    // Позиция записи на экране — то, что уезжает без якоря.
+    // Узел-хендел: мерим один и тот же DOM-узел, а не его текст — дубликаты
+    // реплик и срез по 30 знакам не путают запись.
+    const mark = (which: "first" | "last") =>
+      page.evaluate((pick: string) => {
+        let found: { top: number } | null = null;
+        document.querySelectorAll("[data-lth-jump]").forEach((old) => old.removeAttribute("data-lth-jump"));
+        let chosen: Element | null = null;
+        for (const el of document.querySelectorAll(".feed > li")) {
+          const rect = el.getBoundingClientRect();
+          if (rect.bottom <= 0) continue;
+          if (rect.top >= window.innerHeight) break;
+          if (chosen === null || pick === "last") {
+            chosen = el;
+            found = { top: Math.round(rect.top) };
+          }
+          if (pick === "first") break;
+        }
+        // Атрибут — ровно на одном узле: иначе querySelector мерит не тот ряд.
+        if (chosen !== null) chosen.setAttribute("data-lth-jump", "1");
+        return found;
+      }, which);
+    const topOf = () =>
+      page.evaluate(() => {
+        const el = document.querySelector("[data-lth-jump]");
+        return el === null ? null : Math.round(el.getBoundingClientRect().top);
+      });
+
+    // «Показать ещё»: сто старых записей вставляется НАД экраном.
+    const first = await mark("first");
+    if (first === null) throw new Error("на экране нет ни одной записи ленты — мерить нечего");
+    await page.getByRole("button", { name: /показать ещё/i }).first().click();
+    await page.waitForFunction(() => document.querySelectorAll(".feed > li").length >= 200, null, { timeout: 5_000 });
+    const movedMore = await topOf();
+    const shiftMore = movedMore === null ? Number.NaN : movedMore - first.top;
+    const jumpMore = Math.abs(shiftMore);
+
+    // Рефетч: новая запись сдвигает окно вперёд, голова окна уходит наверх.
+    // Мерим на уроке из 150 записей: окно в 100 здесь скользит, а серверная
+    // страница в 500 (`FEED_MAX`) причастна не была — иначе записи за 500 не
+    // дошли бы до экрана по другой причине.
+    const seeded = await api<{ session: { id: string } }>("/sessions", { method: "POST", body: JSON.stringify({ title: "Лента-якорь" }) });
+    for (let i = 1; i <= 150; i += 1) {
+      await api(`/sessions/${seeded.session.id}/say`, { method: "POST", body: JSON.stringify({ text: `страница ${String(i).padStart(3, "0")}: короткая реплика для замера якоря` }) });
+    }
+    await page.goto(url, { waitUntil: "load" });
+    await page.getByText("Лента-якорь", { exact: true }).first().click({ timeout: 5_000 });
+    await page.getByText("страница 150", { exact: false }).first().waitFor({ timeout: 10_000 });
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const last = await mark("last");
+    if (last === null) throw new Error("у конца ленты нет записи — мерить нечего");
+    await startTurn("якорь: рефетч не должен двигать ленту");
+    await page.getByText("якорь: рефетч не должен двигать ленту", { exact: false }).first().waitFor({ timeout: 20_000 });
+    await page.waitForTimeout(400);
+    const movedRefetch = await topOf();
+    const shiftRefetch = movedRefetch === null ? Number.NaN : movedRefetch - last.top;
+    const jumpRefetch = Math.abs(shiftRefetch);
+    await ensureQuiet();
+
+    const bad: string[] = [];
+    if (!(jumpMore <= 1)) bad.push(`после «Показать ещё» помеченная запись уехала на ${String(shiftMore)} px`);
+    if (!(jumpRefetch <= 1)) bad.push(`после рефетча помеченная запись уехала на ${String(shiftRefetch)} px`);
+    if (bad.length > 0) {
+      // Кадр и числа остаются и при падении: симtom смотрят, а не пересказывают.
+      const shot = "fail-jump.png";
+      await page.screenshot({ path: path.join(outDir, shot), fullPage: false }).catch(() => undefined);
+      throw new Error(`${bad.join("; ")} (снимок ${shot})`);
+    }
+    return `сдвиг видимой записи: «Показать ещё» ${String(shiftMore)} px, рефетч ${String(shiftRefetch)} px (норма |Δ|≤1)`;
+  });
+
   await step("ход по SSE: текст учителя дорастает", async () => {
     try {
     // После шага про ленту страница осталась на уроке «Лента 500» — возвращаемся к карточному.
