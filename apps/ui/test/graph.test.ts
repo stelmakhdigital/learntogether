@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { centerOn, colorOf, fitView, parseNode, parseWindow, viewportBox, zoomAround, LABELS_MIN_ZOOM } from "../src/graph.ts";
+import { centerOn, colorOf, fitView, parseNode, parseWindow, reviewLines, viewportBox, zoomAround, LABELS_MIN_ZOOM } from "../src/graph.ts";
+import { translate } from "../src/i18n.ts";
+import { when } from "../src/time.ts";
 
 test("parseWindow keeps honest rows and names the cut", () => {
   const parsed = parseWindow({
@@ -56,13 +58,42 @@ test("parseNode reads the screen or says nothing", () => {
       supported_by: [],
       doubts: [{ id: "y", text: "шатает" }],
       doubted_by: [{ id: "z", text: "сомневается", evidence: "в ответах: …" }],
-      review_at: null,
+      review_at: "2026-12-04T09:00:00Z",
+      stability: 4.2,
     },
   });
   assert.ok(full);
   assert.deepEqual(full.supports.map((b) => b.id), ["x"]);
   assert.equal(full.doubted_by[0]!.evidence, "в ответах: …");
-  assert.equal(full.review_at, null, "FSRS сюда ещё не приезжал");
+  assert.equal(full.review_at, "2026-12-04T09:00:00Z", "срок повтора приезжает с сервера, а не подставляется пустым");
+  assert.equal(full.stability, 4.2);
+});
+
+const PLAIN_NODE = {
+  id: "a", text: "держу", group: 1, status: "ok", session_id: "s", session_title: "Энтропия",
+  origin_step_accepted: true, supports: [], supported_by: [], doubts: [], doubted_by: [],
+};
+
+test("parseNode: no date is no date, and a date we cannot read is not a fake date either", () => {
+  for (const junk of [undefined, null, "", "не дата", 1700000000000, "1970-13-45"]) {
+    const parsed = parseNode({ node: { ...PLAIN_NODE, ...(junk === undefined ? {} : { review_at: junk }) } });
+    assert.equal(parsed?.review_at, null, `review_at=${JSON.stringify(junk)} не должен притворяться сроком`);
+  }
+  for (const junk of [undefined, null, "много", Number.NaN, -3]) {
+    const parsed = parseNode({ node: { ...PLAIN_NODE, ...(junk === undefined ? {} : { stability: junk }) } });
+    assert.equal(parsed?.stability, 0, `stability=${JSON.stringify(junk)} читается как «ещё не измерялось», а не как выученное`);
+  }
+});
+
+test("the node panel names the date, admits nothing was measured, and drops the rest", () => {
+  const words = (node: { review_at: string | null; stability: number }): string[] =>
+    reviewLines(node, "ru").map((line) => translate("ru", line.key, line.params));
+  const due = "2026-12-04T09:00:00Z";
+  const date = when(due, "ru");
+  assert.deepEqual(words({ review_at: due, stability: 4.2 }), [`повтор — ${date}`], "срок назван датой, а не заглушкой");
+  assert.deepEqual(words({ review_at: due, stability: 0 }), [`повтор — ${date}`, "память ещё не измерялась"]);
+  assert.deepEqual(words({ review_at: null, stability: 0 }), ["срок не назначен"], "без срока не выдумываем и вторую строку");
+  assert.equal(translate("en", "map.node.review.none").match(/[\u0400-\u04FF]/), null, "английская версия не русская");
 });
 
 test("group rides the window: numbers stay numbers, absence stays absence", () => {
