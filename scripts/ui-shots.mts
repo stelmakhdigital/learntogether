@@ -298,6 +298,12 @@ if (!boxes.every((b) => b.top === boxes[0]!.top)) throw new Error("шкала у
 if (!boxes.every((b) => b.width >= 44 && b.height >= 44)) throw new Error(`сегмент меньше 44px: ${JSON.stringify(boxes)}`);
 await confidence.screenshot({ path: join(out, "14-confidence-scale-375.png") });
 ok(`шкала — одна строка из ${boxes.length} сегментов ≥44px на 375px`);
+// Карточка на 375 в обеих темах: вопрос, распечатка вариантов, шкала — без наезда.
+await page.locator("article.check-card").first().screenshot({ path: join(out, "28-card-375-dark.png") });
+await page.emulateMedia({ colorScheme: "light" });
+await page.locator("article.check-card").first().screenshot({ path: join(out, "29-card-375-light.png") });
+await page.emulateMedia({ colorScheme: "dark" });
+ok("карточка снята на 375 в обеих темах");
 await page.setViewportSize({ width: 1280, height: 900 });
 
 await page.addScriptTag({ path: createRequire(import.meta.url).resolve("axe-core/axe.min.js") });
@@ -313,6 +319,7 @@ ok("axe: 0 замечаний на экране урока с открытой �
 
 await page.emulateMedia({ colorScheme: "dark" });
 await page.locator("article.check-card", { hasText: "второй заход" }).screenshot({ path: join(out, "09-card-wrong-dark.png") });
+await page.locator("article.check-card", { hasText: "второй заход" }).screenshot({ path: join(out, "09b-card-wrong-light.png") });
 await shot("06-card-states-dark.png");
 await page.emulateMedia({ colorScheme: "light" });
 await shot("07-card-states-light.png");
