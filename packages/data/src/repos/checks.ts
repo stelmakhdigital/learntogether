@@ -185,15 +185,10 @@ export function openCheck(
       actor: "teacher",
       // Options in the order the learner sees them: the card needs their texts,
       // and the key/reference stay in the row, not in this payload (M-04/M-05).
-      // `claim_id` rides along: the feed may say which node this check reschedules.
-      payload: {
-        check_id: id,
-        step_id: input.stepId,
-        kind: input.kind,
-        stem: check.stem,
-        options: shown.options,
-        claim_id: check.claim_id,
-      },
+      // `claim_id` stays in the row too: the payload is the contract screen reads,
+      // and it names the node nowhere — the node is the check's fact, not the
+      // learner's. (M-16: the reschedule reads the row, not the journal.)
+      payload: { check_id: id, step_id: input.stepId, kind: input.kind, stem: check.stem, options: shown.options },
       ...(input.now ? { now: input.now } : {}),
     });
     return { check, view: viewOf(db, check) };
