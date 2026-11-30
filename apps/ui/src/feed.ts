@@ -125,6 +125,7 @@ export const NOTE_LABELS: Record<string, Key> = {
   step_accepted: "feed.note.step_accepted",
   claim: "feed.note.claim",
   review: "feed.note.review",
+  review_skipped: "feed.note.review_skipped",
   probe: "feed.note.probe",
   limit_hit: "feed.note.limit_hit",
   contradiction_opened: "feed.note.contradiction",
@@ -150,10 +151,26 @@ export function reviewIntervalDays(event: Pick<LessonEvent, "type" | "payload">)
 }
 
 /**
+ * Why the server wrote a verdict but left the node's date alone, read the way
+ * the server wrote it: a non-blank string, or nothing. The `reason` is the
+ * server's own readable code, not the screen's word — a code we renamed would
+ * be our claim, not the server's — so it is quoted, clamped like every other
+ * server line the screen quotes. A payload that names no reason gets no reason:
+ * the honest line then says the date did not move, and stops there.
+ */
+export function reviewSkipReason(event: Pick<LessonEvent, "type" | "payload">): string | null {
+  const reason = payloadOf(event).reason;
+  if (typeof reason !== "string" || reason.trim() === "") return null;
+  return clip(reason.trim(), FEED_QUOTE_MAX);
+}
+
+/**
  * The caption of a server note. A known type speaks the screen's dictionary;
  * the review line also names the term the scheduler chose, because «a review
- * happened» without a date is a fact the learner cannot act on. An unknown
- * type still shows its own code — a label we guessed would be a lie.
+ * happened» without a date is a fact the learner cannot act on, and the skip
+ * line names the server's reason, because «the date did not move» without a
+ * why reads like a bug. An unknown type still shows its own code — a label we
+ * guessed would be a lie.
  */
 export function noteLabel(event: Pick<LessonEvent, "type" | "payload">, t: Translate): string {
   const key = NOTE_LABELS[event.type];
@@ -161,6 +178,10 @@ export function noteLabel(event: Pick<LessonEvent, "type" | "payload">, t: Trans
   if (event.type === "review") {
     const days = reviewIntervalDays(event);
     return days === null ? t("feed.note.review.nodays") : t(key, { days });
+  }
+  if (event.type === "review_skipped") {
+    const reason = reviewSkipReason(event);
+    return reason === null ? t("feed.note.review_skipped.noreason") : t(key, { reason });
   }
   return t(key);
 }
