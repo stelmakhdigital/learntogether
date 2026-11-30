@@ -354,7 +354,10 @@ export type NodeScreen = {
   supported_by: NodeBrief[];
   doubts: NodeBrief[];
   doubted_by: NodeBrief[];
-  review_at: null;
+  /** When the server wants this node repeated; null when nothing is due. */
+  review_at: string | null;
+  /** Measured memory strength; 0 means «never measured», not «forgotten». */
+  stability: number;
 };
 
 export function graphWindow(config: ApiConfig, box: { x0: number; y0: number; x1: number; y1: number }, limit = 300): Promise<unknown> {

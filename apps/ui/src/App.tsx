@@ -114,7 +114,7 @@ export function App() {
 
       <main>
         {mapShown ? (
-          <MapScreen config={config} t={t} currentSessionId={opened?.id ?? null} />
+          <MapScreen config={config} t={t} language={language} currentSessionId={opened?.id ?? null} />
         ) : opened !== null ? (
           <LessonScreen session={opened} config={config} t={t} language={language} onBack={() => setOpened(null)} />
         ) : (
