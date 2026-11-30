@@ -19,6 +19,35 @@ export function fixedClock(iso: string): Clock {
 }
 
 export {
+  AGAIN,
+  DECAY,
+  DESIRED_RETRIEVABILITY,
+  DIFFICULTY_RANGE,
+  EASY,
+  FACTOR,
+  GOOD,
+  HARD,
+  MAX_INTERVAL_DAYS,
+  MIN_INTERVAL_DAYS,
+  RATINGS,
+  STABILITY_FLOOR,
+  UNREVIEWED,
+  WEIGHTS,
+  initialDifficulty,
+  intervalFor,
+  isDue,
+  lapseStability,
+  nextDifficulty,
+  recallStability,
+  retrievability,
+  schedule,
+  type Rating,
+  type ReviewOutcome,
+  type ReviewState,
+  type Weights,
+} from "./repeat.ts";
+
+export {
   CALIBRATION_MIN_CHECKS,
   CAPABILITIES,
   PHASES,
