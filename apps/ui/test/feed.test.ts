@@ -20,6 +20,9 @@ import {
 } from "../src/feed.ts";
 import { previewText } from "../src/markdown.ts";
 
+// clip режет графемы — и предел меряем той же единицей, не кодовыми точками.
+const graphemeCount = (text: string): number => [...new Intl.Segmenter("und", { granularity: "grapheme" }).segment(text)].length;
+
 function rows(count: number): { seq: number }[] {
   return Array.from({ length: count }, (_, index) => ({ seq: index + 1 }));
 }
@@ -93,7 +96,8 @@ test("the fold preview of a long speech carries words only — no literal **", (
   assert.ok(foldsSpeech(speech.length), "эталонная строка должна сворачиваться");
   const summary = clip(stripEmphasis(previewText(speech)), FEED_PREVIEW_MAX);
   assert.ok(!summary.includes("**"), `в предпросмотре разметка: ${summary.slice(0, 80)}`);
-  assert.ok(Array.from(summary).length <= FEED_PREVIEW_MAX + 1, "многоточие — единственный знак поверх предела (clip считает кодовые точки)");
+  // clip режет графемы — и предел мерим графемами, а не кодовыми точками.
+  assert.ok(Array.from(summary).length <= FEED_PREVIEW_MAX + 1, "многоточие — единственный знак поверх предела (clip считает графемы)");
 
   // Незакрытая разметка (ход, обрезанный на потоке) — тот же класс симптома.
   const unclosed = clip(stripEmphasis(previewText("**хвост без конца")), FEED_PREVIEW_MAX);
@@ -120,6 +124,13 @@ test("clip cuts by characters, not by UTF-16 units: no orphan surrogate on the c
   }
 });
 
+test("clip keeps ZWJ families whole: the cut falls between graphemes, not code points", () => {
+  const family = "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466}";
+  assert.ok([...family].length >= 7, "подстраховка: семья из нескольких кодовых точек");
+  const cut = clip("а".repeat(10) + family + "хвост", 11);
+  assert.equal(cut, "а".repeat(10) + family + "…", "семья на границе остаётся целой");
+});
+
 test("a verdict speaks the dictionary; the grader's words come clamped, whole in the title", () => {
   assert.deepEqual(verdictQuote({ status: "passed", reason: "matched", reason_code: "matched" }), { passed: true, kind: "none" });
   assert.deepEqual(verdictQuote({ status: "not_yet", reason: "", reason_code: "no_answer" }), {
@@ -134,7 +145,8 @@ test("a verdict speaks the dictionary; the grader's words come clamped, whole in
   assert.equal(raw.kind, "raw");
   assert.equal(raw.passed, false, "факт верно/не-так едет рядом со словами — строка берёт его отсюда");
   if (raw.kind === "raw") {
-    assert.equal(Array.from(raw.text).length, FEED_QUOTE_MAX + 1, "обрезок плюс многоточие, в кодовых точках");
+    // clip режет графемы (Intl.Segmenter) — и предел мерим графемами.
+    assert.equal(graphemeCount(raw.text), FEED_QUOTE_MAX + 1, "обрезок плюс многоточие, в графемах — той же меркой, что режет clip");
     assert.equal(raw.full, note, "целиком — в подсказке");
     assert.equal(raw.code, "judge_note");
   }
