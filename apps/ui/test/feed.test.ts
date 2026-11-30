@@ -5,6 +5,7 @@ import {
   NOTE_LABELS,
   noteLabel,
   reviewIntervalDays,
+  reviewSkipReason,
   COUNTER_TAIL,
   FEED_MAX,
   FEED_PAGE,
@@ -232,6 +233,25 @@ test("every event type the server writes has a name in the feed, never a raw cod
       }
     }
   }
+
+  // review_skipped приедет с backend ([R2]): на моей ветке сервер ещё не пишет этот
+  // тип, и греп списка его не видит. Проверяю прямо — метка в обоих языках и текст
+  // узла доезжает (через payload.text, той же веткой заметок, что и у review).
+  // После влития backend тип встанет в SERVER_EVENT_TYPES, а этот кейс останется
+  // за текстом узла — цикл про него ничего не знает.
+  const skipped = {
+    type: "review_skipped",
+    payload: { claim_id: "clm_1", text: "энтропия — логарифм", reason: "unparsable_due_at" },
+  };
+  assert.ok(NOTE_LABELS["review_skipped"] !== undefined, "review_skipped: нет метки в NOTE_LABELS");
+  for (const language of ["ru", "en"] as const) {
+    assert.notEqual(
+      translate(language, NOTE_LABELS["review_skipped"]!),
+      NOTE_LABELS["review_skipped"],
+      `review_skipped: метки нет в ${language}`,
+    );
+  }
+  assert.equal(payloadText(skipped), "энтропия — логарифм", "review_skipped: текст узла не читается из payload");
 });
 
 test("the review line names the term the scheduler chose, and admits when it cannot", () => {
@@ -251,4 +271,34 @@ test("the review line names the term the scheduler chose, and admits when it can
   assert.equal(say({ type: "quantum_leap", payload: {} }), "quantum_leap");
   // Остальные заметки метятся как раньше — параметр нужен только повтору.
   assert.equal(say({ type: "claim", payload: { text: "узел" } }), "узел знания");
+
+  // review_skipped: вердикт записан, срок не тронут — строка говорит и то, и то.
+  // Текст узла (payload.text) дописывает ветка заметок, здесь — сама метка.
+  assert.equal(
+    say({ type: "review_skipped", payload: { claim_id: "clm_1", text: "энтропия", reason: "unparsable_due_at" } }),
+    "срок не передвинут (причина: unparsable_due_at)",
+  );
+  assert.equal(
+    say(
+      { type: "review_skipped", payload: { claim_id: "clm_1", text: "энтропия", reason: "unparsable_due_at" } },
+      "en",
+    ),
+    "due date not moved (reason: unparsable_due_at)",
+  );
+  // Нечитаемый reason (нет, не строка, одни пробелы) — честная строка без выдуманной причины.
+  for (const payload of [{}, { reason: "" }, { reason: "   " }, { reason: 7 }, { reason: null }]) {
+    assert.equal(say({ type: "review_skipped", payload }), "срок не передвинут, причина не записана", JSON.stringify(payload));
+    assert.equal(
+      say({ type: "review_skipped", payload }, "en"),
+      "due date not moved, no reason recorded",
+      JSON.stringify(payload),
+    );
+  }
+  // Чужой текст сервера не декор: код причины зажат, как любая цитата ленты.
+  const longReason = "r".repeat(FEED_QUOTE_MAX + 40);
+  assert.equal(
+    reviewSkipReason({ type: "review_skipped", payload: { reason: longReason } }),
+    `${"r".repeat(FEED_QUOTE_MAX)}…`,
+    "длинный reason не зажат до предела цитаты",
+  );
 });
