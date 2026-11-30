@@ -217,6 +217,44 @@ export function schedule(
 }
 
 /**
+ * A server verdict, turned into a scheduler rating.
+ *
+ * The grader decides whether the answer holds; the learner’s own confidence
+ * says what it cost. Both are needed and neither is the other: confidence is
+ * not a memory score (a `passed` at 100 is not «better remembered» than one at
+ * 50, it is «recalled for free»), so it is read as a difficulty signal —
+ * the top stop makes the review `easy`, the bottom stop makes it `hard`, the
+ * middle is a plain `good`. «Not yet» and «I do not know» both collapse the
+ * card: the memory did not hold, whatever the confidence said.
+ *
+ * The two thresholds are the outer stops of the answer card (`CONFIDENCE_STOPS`
+ * in the UI: 0 · 30 · 50 · 70 · 90 · 100), so a rating never depends on a
+ * confidence value the learner cannot even send.
+ */
+export const VERDICT_EASY_CONFIDENCE = 90;
+export const VERDICT_HARD_CONFIDENCE = 30;
+
+export type VerdictFacts = {
+  status: "passed" | "not_yet";
+  /** The learner said «I do not know»: nothing was recalled, whatever the status says. */
+  unknown: boolean;
+  /** 0…100, as the learner chose it on the answer card. */
+  confidence: number;
+};
+
+export function ratingForVerdict(verdict: VerdictFacts): Rating {
+  const confidence = requireFinite(verdict.confidence, "confidence");
+  if (confidence < 0 || confidence > 100) {
+    throw new RangeError(`confidence — число от 0 до 100, получено ${confidence}`);
+  }
+  if (verdict.unknown) return AGAIN;
+  if (verdict.status !== "passed") return AGAIN;
+  if (confidence >= VERDICT_EASY_CONFIDENCE) return EASY;
+  if (confidence <= VERDICT_HARD_CONFIDENCE) return HARD;
+  return GOOD;
+}
+
+/**
  * Why a node is due now: an overdue card, or a card whose predicted recall
  * has already slid under `floor`. Same-day cards (interval not reached) are
  * not due — the queue must not offer a card the learner just answered.
