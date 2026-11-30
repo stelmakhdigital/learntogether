@@ -211,6 +211,11 @@
   gap: var(--s2);
 }
 
+/* Инвалидированный ghost обязан выглядеть инвалидным, а не живым с чужим курсором. */
+.card-actions button:disabled {
+  opacity: 0.55;
+}
+
 button.primary {
   border-color: var(--accent);
   color: var(--accent);
