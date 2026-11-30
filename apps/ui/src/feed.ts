@@ -10,6 +10,20 @@ export const FEED_MAX = 500;
 /** A teacher line longer than this folds behind a <details> (M: long speech). */
 export const LONG_SPEECH = 1200;
 
+/** The fold preview is one glance long; the whole line lives under the summary. */
+export const FEED_PREVIEW_MAX = 160;
+
+/** A server line the screen quotes (a verdict reason it cannot name) stops here. */
+export const FEED_QUOTE_MAX = 120;
+
+/**
+ * Trim to one line: the ellipsis says text was cut, the full words stay
+ * where they belong for a quote the learner did not write — in the title.
+ */
+export function clip(text: string, max: number): string {
+  return text.length <= max ? text : text.slice(0, max).trimEnd() + "…";
+}
+
 /** The composer shows its counter only once this many characters are left. */
 export const COUNTER_TAIL = 200;
 
@@ -39,6 +53,9 @@ export function payloadText(event: Pick<LessonEvent, "payload">): string {
  * The teacher writes in markdown; the feed is plain text, so the markup stars
  * are noise — and a preview cut mid-phrase leaves them unclosed. Only the
  * paired mark goes; a lone star stays, it may be the teacher's own.
+ * The fold preview runs this over the flattened speech: whatever the parser
+ * could not name (an unclosed «**» from a cut-off stream, stars inside code)
+ * still never reaches the eye as syntax.
  */
 export function stripEmphasis(text: string): string {
   return text.replaceAll("**", "");

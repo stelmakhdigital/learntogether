@@ -12,13 +12,16 @@ import {
 } from "./api.ts";
 import {
   FEED_MAX,
+  FEED_PREVIEW_MAX,
   NOTE_LABELS,
+  clip,
   foldsSpeech,
   idParts,
   openCheckId,
   payloadOf,
   payloadText,
   showCounter,
+  stripEmphasis,
   visibleEvents,
 } from "./feed.ts";
 import { buildChecks, type CheckCard } from "./card.ts";
@@ -441,9 +444,10 @@ function FeedItem({ event, language, t }: { event: LessonEvent; language: Langua
         <figure>
           <figcaption className="who">{t("feed.teacher")}</figcaption>
           {foldsSpeech(text.length) ? (
-            // The preview is words only: markdown syntax never shows folded.
+            // The preview is words only: markup never shows folded, not even
+            // what the parser left unpaired (repro acceptance/stage2-probe).
             <details className="speech">
-              <summary>{previewText(text).slice(0, 160)}…</summary>
+              <summary>{clip(stripEmphasis(previewText(text)), FEED_PREVIEW_MAX)}</summary>
               <Prose text={text} t={t} />
             </details>
           ) : (
