@@ -35,6 +35,18 @@ export function clip(text: string, max: number): string {
 /** The composer shows its counter only once this many characters are left. */
 export const COUNTER_TAIL = 200;
 
+/** How often an open lesson quietly asks the server whether the lesson moved. */
+export const CATCH_UP_MS = 4000;
+
+/**
+ * A catch-up poll runs only when it cannot step on the learner: not while this
+ * screen streams a turn, not while a say is in flight, not while the tab is
+ * hidden — the poll exists for the window that is actually watching.
+ */
+export function pollDue(input: { speaking: boolean; sending: boolean; hidden: boolean }): boolean {
+  return !input.speaking && !input.sending && !input.hidden;
+}
+
 /** How many records a page shows: never less than a page, never more than all. */
 export function windowOf(total: number, pages: number): { start: number; shown: number } {
   const shown = Math.min(total, Math.max(FEED_PAGE, pages * FEED_PAGE));
