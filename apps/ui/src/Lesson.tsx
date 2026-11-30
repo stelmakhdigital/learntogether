@@ -14,10 +14,10 @@ import {
   CATCH_UP_MS,
   FEED_MAX,
   FEED_PREVIEW_MAX,
-  NOTE_LABELS,
   clip,
   foldsSpeech,
   idParts,
+  noteLabel,
   openCheckId,
   payloadOf,
   payloadText,
@@ -617,13 +617,12 @@ function FeedItem({ event, language, t }: { event: LessonEvent; language: Langua
     );
   }
 
-  const label = NOTE_LABELS[event.type];
   const detail = [payload.text, payload.title, payload.aim].find((value) => typeof value === "string" && value !== "");
   return (
     <li className="entry server note">
       <span className="who">{t("feed.server")}</span>
       <p className="muted">
-        {label !== undefined ? t(label) : event.type}
+        {noteLabel(event, t)}
         {detail !== undefined && `: ${detail}`}
       </p>
       {stamp}
