@@ -193,6 +193,9 @@ export function CheckCardView({
 
   async function send(unknown: boolean): Promise<void> {
     if (pending) return;
+    // Паттерн item 40: кнопки ответа размонтируются на pending — фокус уходит
+    // не в <body>, а в поле «Сказать», где он переживает смену фазы.
+    document.getElementById("say-field")?.focus();
     setPending(true);
     setFailure(null);
     try {

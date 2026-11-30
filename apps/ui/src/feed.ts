@@ -23,9 +23,13 @@ export const FEED_QUOTE_MAX = 120;
  * Counts code points, not UTF-16 units: a cut must not split a surrogate
  * pair, or a stray half-glyph lands in the screen reader's text.
  */
+// Graphemes, not code points: a ZWJ family (👨‍👩‍👧) must survive the cut whole.
+// Intl.Segmenter is in every target runtime (node 22, evergreen browsers).
+const graphemes = new Intl.Segmenter("und", { granularity: "grapheme" });
+
 export function clip(text: string, max: number): string {
-  const chars = Array.from(text);
-  return chars.length <= max ? text : chars.slice(0, max).join("").trimEnd() + "…";
+  const chars = [...graphemes.segment(text)];
+  return chars.length <= max ? text : chars.slice(0, max).map((g) => g.segment).join("").trimEnd() + "…";
 }
 
 /** The composer shows its counter only once this many characters are left. */
