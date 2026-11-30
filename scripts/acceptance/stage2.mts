@@ -496,14 +496,19 @@ try {
       page.evaluate((pick: string) => {
         let found: { top: number } | null = null;
         document.querySelectorAll("[data-lth-jump]").forEach((old) => old.removeAttribute("data-lth-jump"));
+        let chosen: Element | null = null;
         for (const el of document.querySelectorAll(".feed > li")) {
           const rect = el.getBoundingClientRect();
           if (rect.bottom <= 0) continue;
           if (rect.top >= window.innerHeight) break;
-          found = { top: Math.round(rect.top) };
-          el.setAttribute("data-lth-jump", "1");
+          if (chosen === null || pick === "last") {
+            chosen = el;
+            found = { top: Math.round(rect.top) };
+          }
           if (pick === "first") break;
         }
+        // Атрибут — ровно на одном узле: иначе querySelector мерит не тот ряд.
+        if (chosen !== null) chosen.setAttribute("data-lth-jump", "1");
         return found;
       }, which);
     const topOf = () =>
@@ -518,7 +523,8 @@ try {
     await page.getByRole("button", { name: /показать ещё/i }).first().click();
     await page.waitForFunction(() => document.querySelectorAll(".feed > li").length >= 200, null, { timeout: 5_000 });
     const movedMore = await topOf();
-    const jumpMore = movedMore === null ? Number.NaN : Math.abs(movedMore - first.top);
+    const shiftMore = movedMore === null ? Number.NaN : movedMore - first.top;
+    const jumpMore = Math.abs(shiftMore);
 
     // Рефетч: новая запись сдвигает окно вперёд, голова окна уходит наверх.
     // Мерим на уроке из 150 записей: окно в 100 здесь скользит, а серверная
@@ -538,14 +544,20 @@ try {
     await page.getByText("якорь: рефетч не должен двигать ленту", { exact: false }).first().waitFor({ timeout: 20_000 });
     await page.waitForTimeout(400);
     const movedRefetch = await topOf();
-    const jumpRefetch = movedRefetch === null ? Number.NaN : Math.abs(movedRefetch - last.top);
+    const shiftRefetch = movedRefetch === null ? Number.NaN : movedRefetch - last.top;
+    const jumpRefetch = Math.abs(shiftRefetch);
     await ensureQuiet();
 
     const bad: string[] = [];
-    if (!(jumpMore <= 1)) bad.push(`после «Показать ещё» помеченная запись уехала на ${String(jumpMore)} px`);
-    if (!(jumpRefetch <= 1)) bad.push(`после рефетча помеченная запись уехала на ${String(jumpRefetch)} px`);
-    if (bad.length > 0) throw new Error(bad.join("; "));
-    return `сдвиг видимой записи: «Показать ещё» ${String(jumpMore)} px, рефетч ${String(jumpRefetch)} px (норма ≤1)`;
+    if (!(jumpMore <= 1)) bad.push(`после «Показать ещё» помеченная запись уехала на ${String(shiftMore)} px`);
+    if (!(jumpRefetch <= 1)) bad.push(`после рефетча помеченная запись уехала на ${String(shiftRefetch)} px`);
+    if (bad.length > 0) {
+      // Кадр и числа остаются и при падении: симtom смотрят, а не пересказывают.
+      const shot = "fail-jump.png";
+      await page.screenshot({ path: path.join(outDir, shot), fullPage: false }).catch(() => undefined);
+      throw new Error(`${bad.join("; ")} (снимок ${shot})`);
+    }
+    return `сдвиг видимой записи: «Показать ещё» ${String(shiftMore)} px, рефетч ${String(shiftRefetch)} px (норма |Δ|≤1)`;
   });
 
   await step("ход по SSE: текст учителя дорастает", async () => {

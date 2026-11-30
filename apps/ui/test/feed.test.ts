@@ -93,7 +93,7 @@ test("the fold preview of a long speech carries words only — no literal **", (
   assert.ok(foldsSpeech(speech.length), "эталонная строка должна сворачиваться");
   const summary = clip(stripEmphasis(previewText(speech)), FEED_PREVIEW_MAX);
   assert.ok(!summary.includes("**"), `в предпросмотре разметка: ${summary.slice(0, 80)}`);
-  assert.ok(summary.length <= FEED_PREVIEW_MAX + 1, "многоточие — единственный знак поверх предела");
+  assert.ok(Array.from(summary).length <= FEED_PREVIEW_MAX + 1, "многоточие — единственный знак поверх предела (clip считает кодовые точки)");
 
   // Незакрытая разметка (ход, обрезанный на потоке) — тот же класс симптома.
   const unclosed = clip(stripEmphasis(previewText("**хвост без конца")), FEED_PREVIEW_MAX);
@@ -134,7 +134,7 @@ test("a verdict speaks the dictionary; the grader's words come clamped, whole in
   assert.equal(raw.kind, "raw");
   assert.equal(raw.passed, false, "факт верно/не-так едет рядом со словами — строка берёт его отсюда");
   if (raw.kind === "raw") {
-    assert.equal(raw.text.length, FEED_QUOTE_MAX + 1, "обрезок плюс многоточие");
+    assert.equal(Array.from(raw.text).length, FEED_QUOTE_MAX + 1, "обрезок плюс многоточие, в кодовых точках");
     assert.equal(raw.full, note, "целиком — в подсказке");
     assert.equal(raw.code, "judge_note");
   }
