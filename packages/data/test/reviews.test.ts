@@ -173,7 +173,7 @@ test("a node under an open contradiction is offered even when its date is far aw
   const offered = reviewQueue(db, NOW, 10).find((row) => row.id === "clm_doubted")!;
   assert.equal(offered.reason, "questioned");
   assert.equal(offered.status, "question");
-  assert.ok(offered.due_at > isoSecond(NOW), "срок ещё не наступил — зовёт сомнение, а не срок");
+  assert.ok(offered.due_at !== null && offered.due_at > isoSecond(NOW), "срок ещё не наступил — зовёт сомнение, а не срок");
   drop();
 });
 
@@ -212,7 +212,7 @@ test("«чуть раньше срока» decides by the share of the interval 
   assert.deepEqual(reviewQueue(db, at(1), 10).map((row) => row.id), [], "половина интервала — это ещё не «чуть раньше»");
   const early = reviewQueue(db, at(1.9), 10);
   assert.deepEqual(early.map((row) => [row.id, row.reason]), [["clm_short", "early"]]);
-  assert.ok(early[0]!.due_at > isoSecond(at(1.9)), "раньше срока — это ещё не срок");
+  assert.ok(early[0]!.due_at !== null && early[0]!.due_at > isoSecond(at(1.9)), "раньше срока — это ещё не срок");
   assert.ok(early[0]!.retrievability !== null && early[0]!.retrievability < 0.95);
 
   const late = reviewQueue(db, at(3), 10).map((row) => [row.id, row.reason]);
@@ -248,3 +248,20 @@ test("the migrations that came before 009 still read the same table", () => {
   assert.deepEqual(names, ["009_review_fields.sql"]);
   assert.equal(plannedMigrations(MIGRATIONS).at(-1)!.name, "009_review_fields.sql");
 });
+
+test("the queue reads the whole graph: a repetition does not belong to one lesson", () => {
+  // Замысел, а не случайность: повторяется удержанное, а не то, что ученик
+  // смотрит сейчас. Область экрана задаётся session_id в самом пункте.
+  const { db, sessionId, drop } = fresh();
+  put(db, sessionId, "clm_first_lesson", "2026-01-01T00:00:00Z");
+  const other = createSession(db, { title: "Второй урок" }).id;
+  put(db, other, "clm_second_lesson", "2026-01-02T00:00:00Z");
+
+  const queue = reviewQueue(db, NOW, 10);
+  assert.deepEqual(queue.map((row) => [row.id, row.session_id, row.reason]), [
+    ["clm_first_lesson", sessionId, "due"],
+    ["clm_second_lesson", other, "due"],
+  ], "узел чужого урока приезжает так же, как своего");
+  drop();
+});
+
