@@ -40,6 +40,24 @@ test("an unknown key is returned as itself so the bug is visible", () => {
   assert.equal(translate("ru", "нет.такого.ключа" as (typeof KEYS)[number]), "нет.такого.ключа");
 });
 
+test("every lesson phase has its turnline word in both dictionaries", async () => {
+  // The phase union lives in domain; the screen consumes it as
+  // `turnline.wait.<phase>`. A parity test cannot see a missing phase key —
+  // both dictionaries are equally silent — so the consumption is pinned here.
+  const { readFileSync } = await import("node:fs");
+  const { fileURLToPath } = await import("node:url");
+  const source = readFileSync(fileURLToPath(new URL("../../../packages/domain/src/method.ts", import.meta.url)), "utf8");
+  const list = /PHASES = \[([^\]]+)\]/.exec(source)?.[1] ?? "";
+  const phases = [...list.matchAll(/"([^"]+)"/g)].map((match) => match[1]!);
+  assert.ok(phases.length >= 6, `не прочитал union фаз из domain/method.ts: ${JSON.stringify(phases)}`);
+  for (const phase of phases) {
+    for (const language of LANGUAGES) {
+      const key = `turnline.wait.${phase}` as (typeof KEYS)[number];
+      assert.notEqual(translate(language, key), key, `${language}: фаза «${phase}» без слова в строке хода`);
+    }
+  }
+});
+
 test("language is remembered, and nonsense falls back to russian", () => {
   assert.equal(readLanguage(undefined), "ru");
   assert.equal(readLanguage(fakeStorage()), "ru");

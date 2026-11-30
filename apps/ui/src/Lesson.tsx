@@ -184,7 +184,17 @@ export function LessonScreen({
           </button>
           <h2>{session.title}</h2>
         </div>
-        <TurnLine state={journal} facts={facts} t={t} onRetry={() => setAttempt((n) => n + 1)} />
+        <TurnLine
+          state={journal}
+          facts={facts}
+          t={t}
+          // One announcement per screen: when the feed column already stands
+          // at the failed action with its retry, the turn line keeps silent —
+          // the same refusal twice, with two identical retries, asks the
+          // learner to read a duplicate.
+          feedAnnounces={events.status === "error"}
+          onRetry={() => setAttempt((n) => n + 1)}
+        />
       </div>
 
       <div className="lesson-grid">
@@ -273,11 +283,13 @@ function TurnLine({
   state,
   facts,
   t,
+  feedAnnounces,
   onRetry,
 }: {
   state: Load<Journal>;
   facts: string[];
   t: Translate;
+  feedAnnounces: boolean;
   onRetry: () => void;
 }) {
   const kind = kindOf(state);
@@ -285,7 +297,7 @@ function TurnLine({
   return (
     <section className="turnline" aria-label={t("lesson.turnline")}>
       {state.status === "loading" && state.stale === null && <p role="status">{t("lesson.turnline.loading")}</p>}
-      {(kind === "error" || kind === "stale") && (
+      {!feedAnnounces && (kind === "error" || kind === "stale") && (
         <p role="alert" className={kind === "stale" ? "warning" : "error"}>
           {state.status === "error" ? state.message : t("lesson.turnline.error")}{" "}
           <button type="button" className="ghost" onClick={onRetry}>

@@ -684,9 +684,50 @@ const rootClickable = async (tag: string) => {
   }
 };
 await rootClickable("вид по умолчанию, 1280");
+// .hud не ест правый край: узел в полосе hud (или правый край канвы, когда
+// полоса пуста) обязан получать свой собственный клик — elementFromPoint центра.
+const edgeProbe = async (tag: string) => {
+  const result = await page.evaluate(() => {
+  const canvas = document.querySelector(".map-canvas");
+  const hud = document.querySelector(".hud");
+  if (canvas === null || hud === null) return "нет канвы или hud";
+  const r = canvas.getBoundingClientRect();
+  const band = hud.getBoundingClientRect();
+  const centers = [...document.querySelectorAll("g.node")]
+    .map((n) => {
+      const b = n.getBoundingClientRect();
+      return { node: n, cx: b.x + b.width / 2, cy: b.y + b.height / 2 };
+    })
+    .filter((c) => c.cx >= r.left && c.cx <= r.right && c.cy >= r.top && c.cy <= r.bottom);
+  if (centers.length === 0) return "нет узлов в канве";
+  const inBand = centers.filter((c) => c.cy >= band.top && c.cy <= band.bottom && c.cx >= band.left - 40);
+  const probe = (inBand.length > 0 ? inBand : centers).reduce((a, b) => (b.cx > a.cx ? b : a));
+  const top = document.elementFromPoint(probe.cx, probe.cy);
+  const hit = top && "closest" in top ? top.closest("g.node") : null;
+  const id = probe.node.getAttribute("data-id");
+  return hit !== null && hit.getAttribute("data-id") === id
+    ? `ok${inBand.length > 0 ? " (узел в полосе hud)" : " (правый край, полоса hud пуста)"}`
+    : `клик узла у правого края достаётся не ему: id=${id}, попали=${top === null ? "null" : `${top.nodeName}.${top instanceof HTMLElement ? top.className : ""}`}`;
+  });
+  if (!result.startsWith("ok")) throw new Error(`${tag}: ${result}`);
+  ok(`карта: .hud не перекрывает канву (${tag}) — ${result}`);
+};
+await edgeProbe("вид по умолчанию, 1280");
+// Мерка механизма: канва отступена вправо за полосу hud — узлы физически
+// не заводятся под кнопки (иначе элемент под центром узла — кнопка).
+const canvasInset = await page.evaluate(() => {
+  const svg = document.querySelector("svg.map");
+  const hud = document.querySelector(".hud");
+  if (svg === null || hud === null) return "нет канвы или hud";
+  const gap = hud.getBoundingClientRect().left - svg.getBoundingClientRect().right;
+  return gap >= 0 ? `ok (зазор ${Math.round(gap)}px)` : `канва залезает под hud на ${Math.round(-gap)}px`;
+});
+if (!canvasInset.startsWith("ok")) throw new Error(canvasInset);
+ok(`карта: канва отступена от полосы hud — ${canvasInset}`);
 await page.getByRole("button", { name: "показать весь граф" }).click();
 await page.waitForTimeout(700);
 await rootClickable("после ⤢ fit, 1280");
+await edgeProbe("после ⤢ fit, 1280");
 ok("карта: корень кликабелен в дефолтном виде и после fit — полоса поиска его не накрывает");
 
 // Поиск ведёт к узлу — и заодно открывает экран с шатающим и основанием.
@@ -900,6 +941,16 @@ await shot("04-server-down-stale.png");
 await page.getByRole("button", { name: "К списку уроков" }).click();
 await page.getByRole("button", { name: "Долгий разговор" }).click();
 await page.getByRole("button", { name: "Повторить" }).first().waitFor();
+// One announcement on the broken screen: the turn line and the feed fail on
+// the same dead server, but only the feed — the place of the action — alerts.
+const refusalAlerts = await page.locator('[role="alert"]').all();
+if (refusalAlerts.length !== 1) {
+  const where = await page.evaluate(() =>
+    [...document.querySelectorAll('[role="alert"]')].map((el) => (el.closest("section,aside,form")?.className ?? el.parentElement?.className ?? "?") + ": " + (el.textContent ?? "").slice(0, 50)).join(" | "),
+  );
+  throw new Error(`уведомлений об отказе не одно (${refusalAlerts.length}): ${where}`);
+}
+ok("отказ объявлен ровно одним alert: строка хода уступает ленте");
 await shot("05-feed-error.png");
 
 await browser.close();
