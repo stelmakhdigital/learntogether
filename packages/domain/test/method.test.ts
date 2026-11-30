@@ -12,8 +12,8 @@ import {
   checkStepAccept,
   graderReason,
   JUDGE_NOTE_LIMIT,
-  LEAK_MIN_RUN,
-  longestSharedRun,
+  LEAK_MIN_TOKENS,
+  longestSharedTokenRun,
   limitHit,
   nextPhase,
   optionOrder,
@@ -384,12 +384,22 @@ test("item 15: the chars/token course starts low and is clamped to 2..4", () => 
   assert.equal(tokenRate(100, 0), 2, "эндпоинт без usage не двигает курс");
 });
 
-test("the leak rule measures shared stretches of compared words, not moods", () => {
+test("the leak rule measures word runs, not character stretches", () => {
   // wordsKey ровняет регистр, ё, пунктуацию и пробелы — сравнение идёт по этим строкам.
-  const claim = wordsKey("Энтропия замкнутой системы не убывает");
-  assert.equal(longestSharedRun(wordsKey("Что происходит: энтропия замкнутой системы не убывает?!"), claim), claim.length);
-  // Термин или тема — короче порога: вопрос про тему проходит правило.
-  assert.ok(longestSharedRun(wordsKey("Что не убывает в замкнутой системе?"), claim) < LEAK_MIN_RUN);
-  assert.equal(longestSharedRun("", claim), 0, "пустая строка ничего не делит");
-  assert.ok(LEAK_MIN_RUN >= 20, "порог назван: одно слово его не перебирает");
+  const claim = wordsKey("энтропия — логарифм числа микросостояний в замкнутой системе");
+  // Дословная цитата узла (4+ токена подряд) — утечка, и меряется она целиком.
+  const verbatim = wordsKey("Что происходит: энтропия замкнутой системы не убывает?!");
+  assert.equal(longestSharedTokenRun(verbatim, wordsKey("энтропия замкнутой системы не убывает")), 5);
+  // Тема, а не цитата: общая трёхсловная падежная фраза («в замкнутой системе»,
+  // 21 знак) — это ровно тот случай, ради которого узел и называют в check_ask.
+  assert.equal(longestSharedTokenRun(wordsKey("Что происходит с энтропией в замкнутой системе?"), claim), 3);
+  assert.equal(longestSharedTokenRun(wordsKey("Как считается работа адиабатного расширения за цикл?"), wordsKey("работа адиабатного расширения идеального газа")), 3);
+  // Порог назван числом и он отделяет цитату от темы, а не длину строки от длины строки.
+  assert.equal(LEAK_MIN_TOKENS, 4, "четыре токена подряд — цитата; три — ещё тема");
+  assert.equal(longestSharedTokenRun("", claim), 0, "пустая строка ничего не делит");
+  // Регистр, Ё и пунктуация не обходят сверку: сравниваются приведённые строки,
+  // поэтому та же цитата в крике и с Ё считается столь же дословной.
+  assert.equal(longestSharedTokenRun(wordsKey("ЭНТРОПИЯ ЗАМКНУТОЙ СИСТЕМЫ НЕ УБЫВАЕТ!"), wordsKey("энтропия замкнутой системы не убывает")), 5);
+
 });
+

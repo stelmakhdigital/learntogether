@@ -1,4 +1,4 @@
-import { LEAK_MIN_RUN, longestSharedRun, newId, optionOrder, systemClock, verdictForChoice, verdictWire, wordsKey, type Clock, type VerdictWire } from "@lth/domain";
+import { LEAK_MIN_TOKENS, longestSharedTokenRun, newId, optionOrder, systemClock, verdictForChoice, verdictWire, wordsKey, type Clock, type VerdictWire } from "@lth/domain";
 import { createHash } from "node:crypto";
 import { RefusedError } from "../errors.ts";
 import type { Db } from "../db.ts";
@@ -124,12 +124,13 @@ export function openCheck(
       // lessons too, and a repetition of an old node is the point of naming it.
       const named = db.prepare("select text from claim where id = ?").get(input.claimId) as { text: string } | undefined;
       if (!named) throw new RefusedError("claim_missing", `узла ${input.claimId} в графе нет: возьми id из очереди повторения`);
-      // Question-sized texts only: the ceiling bounds the comparison, not the rule.
-      const shared = longestSharedRun(wordsKey(input.stem).slice(0, 4000), wordsKey(named.text).slice(0, 4000));
-      if (shared >= LEAK_MIN_RUN) {
+      // Both sides are already question-sized (stem ≤ MODEL_FIELD_LIMITS.stem, node text
+      // ≤ MODEL_FIELD_LIMITS.text), so the token LCS stays in the thousands of cells.
+      const shared = longestSharedTokenRun(wordsKey(input.stem), wordsKey(named.text));
+      if (shared >= LEAK_MIN_TOKENS) {
         throw new RefusedError(
           "check_leaks_claim",
-          `вопрос повторяет сам узел ${input.claimId} на ${shared} знаков: спроси своими словами, а не текстом узла`,
+          `вопрос повторяет сам узел ${input.claimId}: ${shared} слов подряд его текстом. Спроси своими словами, а не цитатой`,
         );
       }
     }

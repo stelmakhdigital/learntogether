@@ -152,27 +152,38 @@ export function wordsKey(text: string): string {
 }
 
 /**
- * How long a shared stretch of words has to be before a question is guilty of
- * quoting the node rather than asking about its topic (M-16, the leak rule of
- * `check_ask(claimId)`). A term alone never reaches it in Russian — the
- * longest ordinary content word does not fill 20 characters with its spaces —
- * while any verbatim clause of the node's own sentence does.
+ * How many words in a row a question must share with the node it names before
+ * it is guilty of quoting it (M-16, the leak rule of `check_ask(claimId)`).
+ * Measured in tokens, not characters: a shared topic is a couple of lone words
+ * or a three-word case phrase («в замкнутой системе»), while a verbatim clause
+ * of the node's sentence is four or more tokens in a row («энтропия замкнутой
+ * системы не убывает»). A character run cannot tell these apart — the judge
+ * measured a legitimate question biting the old 20-char rule precisely because
+ * the topic phrase is 20+ characters long. Four is the first number that
+ * separates quote from topic on the pairs both roles measured; pinned in
+ * `docs/method.md` too — the document is the contract.
  */
-export const LEAK_MIN_RUN = 20;
+export const LEAK_MIN_TOKENS = 4;
 
 /**
- * Length of the longest contiguous stretch shared by two compared texts
- * (longest common substring, rolling row — texts here are question-sized).
- * Callers normalise both sides with `wordsKey` first, so case, ё, punctuation
- * and whitespace tricks buy nobody anything.
+ * The longest stretch of consecutive words shared by two compared texts
+ * (longest common substring over tokens, rolling row — texts are question-
+ * sized). Callers normalise both sides with `wordsKey` first, so case, ё,
+ * punctuation and whitespace tricks buy nobody anything; the token split then
+ * makes every run start and end on a word boundary, which is what the eye
+ * actually reads as «the same words».
  */
-export function longestSharedRun(a: string, b: string): number {
+export function longestSharedTokenRun(a: string, b: string): number {
+  // Question-sized texts by contract, but a caller cannot make the comparison
+  // quadratic on a whim: only the first few hundred tokens of each side take part.
+  const xs = a.split(" ").filter((t) => t !== "").slice(0, 500);
+  const ys = b.split(" ").filter((t) => t !== "").slice(0, 500);
   let best = 0;
-  let previous: number[] = new Array<number>(b.length + 1).fill(0);
-  for (let i = 1; i <= a.length; i += 1) {
-    const current: number[] = new Array<number>(b.length + 1).fill(0);
-    for (let j = 1; j <= b.length; j += 1) {
-      if (a[i - 1] === b[j - 1]) {
+  let previous: number[] = new Array<number>(ys.length + 1).fill(0);
+  for (let i = 1; i <= xs.length; i += 1) {
+    const current: number[] = new Array<number>(ys.length + 1).fill(0);
+    for (let j = 1; j <= ys.length; j += 1) {
+      if (xs[i - 1] === ys[j - 1]) {
         const value = (previous[j - 1] ?? 0) + 1;
         current[j] = value;
         if (value > best) best = value;

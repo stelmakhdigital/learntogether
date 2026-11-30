@@ -176,20 +176,50 @@ test("the leak rule cuts both ways: a topic passes, the node's own words do not"
   const db = lesson();
   const claimId = bornNode(db, "энтропия замкнутой системы не убывает");
 
-  // Вопрос про ту же тему — общими остаются только отдельные слова.
-  const step2 = openStepRow(db, "pln_2");
+  // Мера по границам слов, не по знакам: тема держится отдельными словами и
+  // трёхсловными падежными фразами. Общая фраза «в замкнутой системе» длиннее
+  // прежнего 20-значного порога (21 знак), но это три токена — вопрос проходит.
+  // Ровно эту пару мерил судья на старом правиле и получал отказ.
+  const topicStep = openStepRow(db, "pln_1");
   assert.equal(code(() => openCheck(db, {
     sessionId: "ses_1",
-    stepId: step2,
+    stepId: topicStep,
     kind: "choice",
-    stem: "Почему энтропия вообще не убывает?",
-    options: ["потому что", "случайно"],
+    stem: "Что происходит с энтропией в замкнутой системе?",
+    options: ["растёт", "не меняется"],
     correct: 0,
     claimId,
-  })), null, "вопрос про тему обязан проходить");
-  // Закрыть открытую проверку, чтобы открыть следующую: одна открытая за раз.
-  const open = db.prepare(`select id from "check" where closed_at is null`).get() as { id: string };
-  recordAnswer(db, { checkId: open.id, unknown: true, confidence: 0 });
+  })), null, "вопрос про тему обязан проходить, даже деля с узлом 20+ знаков");
+  const topicOpen = db.prepare(`select id from "check" where closed_at is null`).get() as { id: string };
+  recordAnswer(db, { checkId: topicOpen.id, unknown: true, confidence: 0 });
+
+  // Дословные 3–4 слова узла — цитата, и она отвергается.
+  const quoteStep = openStepRow(db, "pln_1");
+  assert.equal(code(() => openCheck(db, {
+    sessionId: "ses_1",
+    stepId: quoteStep,
+    kind: "choice",
+    stem: "Верно, что энтропия замкнутой системы не убывает?",
+    options: ["да", "нет"],
+    correct: 0,
+    claimId,
+  })), "check_leaks_claim", "четыре слова узла подряд — цитата");
+
+  // Регистр и Ё не обходят меру: тот же прогон заглавными и с «е» вместо «ё» —
+  // та же цитата (wordsKey ровняет их до сверки).
+  const shoutStep = openStepRow(db, "pln_1");
+  assert.equal(code(() => openCheck(db, {
+    sessionId: "ses_1",
+    stepId: shoutStep,
+    kind: "choice",
+    stem: "ЭНТРОПИЯ ЗАМКНУТОЙ СИСТЕМЫ НЕ УБЫВАЕТ?",
+    options: ["да", "нет"],
+    correct: 0,
+    claimId,
+  })), "check_leaks_claim", "крик и ё правила не обходят");
+  // Обе цитаты отвергнуты молча: открытых проверок нет, идти дальше можно.
+  assert.equal((db.prepare(`select count(*) n from "check" where closed_at is null`).get() as { n: number }).n, 0,
+    "отказанная цитата не оставляет открытой проверки");
 
   const eventsBefore = (db.prepare("select count(*) n from event").get() as { n: number }).n;
   const step3 = openStepRow(db, "pln_2");
