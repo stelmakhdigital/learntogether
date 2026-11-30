@@ -265,3 +265,32 @@ test("the queue reads the whole graph: a repetition does not belong to one lesso
   drop();
 });
 
+test("a node with no due date is silent about dates and speaks by the other reasons", () => {
+  const { db, sessionId, drop } = fresh();
+  put(db, sessionId, "clm_undated", "2026-01-01T00:00:00Z");
+  put(db, sessionId, "clm_ripe", "2026-03-09T00:00:00Z");
+  // Триггер рождения — only on insert; прямое update его обходит, и строка
+  // остаётся без срока. Так выглядит строка, пришедшая мимо путей записи.
+  db.prepare("update claim set due_at = null where id = 'clm_undated'").run();
+
+  assert.deepEqual(reviewQueue(db, NOW, 10).map((row) => row.id), ["clm_ripe"],
+    "срока нет — не о чём говорить: ни «срок», ни «раньше срока» такой ряд не зовёт");
+
+  db.prepare("update claim set status = 'question' where id = 'clm_undated'").run();
+  const questioned = reviewQueue(db, NOW, 10);
+  assert.deepEqual(questioned.map((row) => [row.id, row.reason]), [
+    ["clm_ripe", "due"],
+    ["clm_undated", "questioned"],
+  ], "одна строка без срока не обнуляет очередь и не рвёт её");
+  const broken = questioned.find((row) => row.id === "clm_undated")!;
+  assert.equal(broken.due_at, null, "экран видит отсутствие срока, а не 1970 год");
+  assert.equal(broken.overdue_days, 0, "нельзя просрочить то, чего не назначали");
+
+  db.prepare("update claim set status = 'ok' where id = 'clm_undated'").run();
+  db.prepare("insert into claim_support (claim_id, depends_on_claim_id) values ('clm_ripe', 'clm_undated')").run();
+  assert.deepEqual(reviewQueue(db, NOW, 5).map((row) => [row.id, row.reason]), [
+    ["clm_ripe", "due"],
+    ["clm_undated", "neighbour"],
+  ], "цепочка опор зовёт узел и без даты: причина не про срок");
+  drop();
+});
