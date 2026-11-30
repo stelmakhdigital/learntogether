@@ -258,14 +258,19 @@ export function recordVerdict(
   if (input.reason.trim() === "") throw new RefusedError("verdict_reason_missing", "вердикт обязан называть причину");
 
   const detail = input.detail === undefined ? null : input.detail.trim().slice(0, VERDICT_DETAIL_LIMIT);
-  closeWithVerdict(
-    db,
-    check,
-    { status: input.status, reason: input.reason.trim() },
-    (input.now ?? systemClock)().toISOString(),
-    detail,
-    input.detailCounts ?? null,
-  );
+  // One fact, not a half of it: the verdict, the closed check and the memory
+  // consequence of the verdict land together or not at all. `recordAnswer` and
+  // `acceptStep` in this file are wrapped for the same reason.
+  db.transaction(() => {
+    closeWithVerdict(
+      db,
+      check,
+      { status: input.status, reason: input.reason.trim() },
+      (input.now ?? systemClock)().toISOString(),
+      detail,
+      input.detailCounts ?? null,
+    );
+  })();
 }
 
 /**

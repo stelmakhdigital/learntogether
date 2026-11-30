@@ -14,6 +14,7 @@ import {
   plannedMigrations,
   QUEUE_LIMIT,
   recordReview,
+  rescheduleOnVerdict,
   reviewQueue,
   type Db,
   type QueueItem,
@@ -299,5 +300,57 @@ test("a node with no due date is skipped by every reason and named in skipped", 
   const ring = reviewQueue(db, NOW, 5);
   assert.deepEqual(ring.reviews.map((row) => [row.id, row.reason]), [["clm_ripe", "due"]]);
   assert.equal(ring.skipped, 1);
+  drop();
+});
+
+/**
+ * Политика вердикта: срок — следствие факта, следствие не отменяет факта и не
+ * имеет права молчать. `rescheduleOnVerdict` — единственная дверь, через которую
+ * вердикта касается памяти; она же стоит на рождении узла.
+ */
+test("a reschedule over unreadable memory dates is a named skip and touches nothing", () => {
+  const { db, sessionId, drop } = fresh();
+  put(db, sessionId, "clm_ripe", "2026-01-01T00:00:00Z");
+  recordReview(db, { claimId: "clm_ripe", rating: 3, now: NOW });
+  const before = claimMemory(db, "clm_ripe")!;
+  const reviewsBefore = (db.prepare("select count(*) n from event where type = 'review'").get() as { n: number }).n;
+  db.prepare("update claim set reviewed_at = 'на глаз' where id = 'clm_ripe'").run();
+
+  assert.doesNotThrow(() =>
+    rescheduleOnVerdict(db, { claimId: "clm_ripe", status: "passed", unknown: false, confidence: 90, at: isoSecond(at(2)) }),
+  );
+  const after = claimMemory(db, "clm_ripe")!;
+  assert.deepEqual({ stability: after.stability, reps: after.reps, due_at: after.due_at, reviewed_at: after.reviewed_at },
+    { stability: before.stability, reps: before.reps, due_at: before.due_at, reviewed_at: "на глаз" },
+    "сроки не тронуты: последнее честное значение остаётся");
+
+  const events = db.prepare("select type, payload from event where type = 'review_skipped'").all() as { type: string; payload: string }[];
+  assert.equal(events.length, 1, "пропуск назван в журнале урока");
+  const payload = JSON.parse(events[0]!.payload) as Record<string, unknown>;
+  assert.deepEqual(payload, { claim_id: "clm_ripe", text: "узел clm_ripe", reason: "unreadable_reviewed_at" });
+  assert.equal((db.prepare("select count(*) n from event where type = 'review'").get() as { n: number }).n, reviewsBefore,
+    "ни одного нового review: пересчёт не случился");
+  drop();
+});
+
+test("a row with no readable due date skips with that reason named", () => {
+  const { db, sessionId, drop } = fresh();
+  put(db, sessionId, "clm_undated", "2026-01-01T00:00:00Z");
+  db.prepare("update claim set due_at = null where id = 'clm_undated'").run();
+
+  rescheduleOnVerdict(db, { claimId: "clm_undated", status: "passed", unknown: false, confidence: 90, at: isoSecond(NOW) });
+  const payload = JSON.parse((db.prepare("select payload from event where type = 'review_skipped'").get() as { payload: string }).payload) as { reason: string };
+  assert.equal(payload.reason, "unreadable_due_at");
+  drop();
+});
+
+test("readable dates keep the plain path: the verdict reschedules, no skip is written", () => {
+  const { db, sessionId, drop } = fresh();
+  put(db, sessionId, "clm_ok", "2026-01-01T00:00:00Z");
+  rescheduleOnVerdict(db, { claimId: "clm_ok", status: "passed", unknown: false, confidence: 90, at: isoSecond(NOW) });
+  const memory = claimMemory(db, "clm_ok")!;
+  assert.deepEqual({ stability: memory.stability, reps: memory.reps }, { stability: 5.8, reps: 1 });
+  assert.equal(memory.due_at, "2026-03-16T12:00:00Z", "срок — момент ответа плюс интервал планировщика");
+  assert.equal((db.prepare("select count(*) n from event where type = 'review_skipped'").get() as { n: number }).n, 0);
   drop();
 });
