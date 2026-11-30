@@ -409,6 +409,10 @@
 @media (max-width: 900px) {
   .lesson-grid {
     flex-direction: column;
+    /* Column cross-axis: stretch, or the content-sized aside shrinks the
+       rail to its longest line (280px on a 375 screen) and the unfolded
+       rail is no longer «full width from there» (ui.md). */
+    align-items: stretch;
   }
 
   .side {
