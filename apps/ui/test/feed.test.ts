@@ -120,6 +120,13 @@ test("clip cuts by characters, not by UTF-16 units: no orphan surrogate on the c
   }
 });
 
+test("clip keeps ZWJ families whole: the cut falls between graphemes, not code points", () => {
+  const family = "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466}";
+  assert.ok([...family].length >= 7, "подстраховка: семья из нескольких кодовых точек");
+  const cut = clip("а".repeat(10) + family + "хвост", 11);
+  assert.equal(cut, "а".repeat(10) + family + "…", "семья на границе остаётся целой");
+});
+
 test("a verdict speaks the dictionary; the grader's words come clamped, whole in the title", () => {
   assert.deepEqual(verdictQuote({ status: "passed", reason: "matched", reason_code: "matched" }), { passed: true, kind: "none" });
   assert.deepEqual(verdictQuote({ status: "not_yet", reason: "", reason_code: "no_answer" }), {

@@ -192,6 +192,22 @@ openCheck(db, {
 });
 
 
+// Урок для клавиатурного обхода карточки в четырёх состояниях: ответ уходит
+// именно сюда, чтобы «Ряды» остался с открытой карточкой для кадров 06/08.
+const swept = createSession(db, { title: "Обходы" });
+appendEvent(db, { sessionId: swept.id, type: "teacher_text", actor: "teacher", payload: { text: "Здесь мы просто проходим карточку клавиатурой до конца." } });
+const sweepNode = addPlanNode(db, { sessionId: swept.id, title: "Обход", why: "клавиатурный контракт", readyWhen: "список остановов" });
+const sweepStep = openStep(db, { sessionId: swept.id, planNodeId: sweepNode.id });
+const SWEEP_STEM = "Что держит узел знания от сомнения?";
+openCheck(db, {
+  sessionId: swept.id,
+  stepId: sweepStep.id,
+  kind: "choice",
+  stem: SWEEP_STEM,
+  options: ["опоры, которые за него держат", "красивая формулировка", "количество упоминаний"],
+  correct: 0,
+});
+
 const long = createSession(db, { title: "Долгий разговор" });
 for (let i = 1; i <= 520; i += 1) {
   appendEvent(db, i % 2 === 0
@@ -350,12 +366,22 @@ if (!boxes.every((b) => b.width >= 44 && b.height >= 44)) throw new Error(`се�
 // листается, до стопы доезжаем скроллом, и под центром лежит именно она.
 for (let stop = 0; stop < boxes.length; stop += 1) {
   const one = confidence.locator('[role="radio"]').nth(stop);
-  await one.evaluate((node) => {
+  await one.evaluate(async (node) => {
     const n = node as HTMLElement;
     const group = n.closest(".radio-group") as HTMLElement;
-    group.scrollLeft = n.offsetLeft - group.clientWidth / 2 + n.offsetWidth / 2;
+    const target = n.offsetLeft - group.clientWidth / 2 + n.offsetWidth / 2;
+    const before = group.scrollLeft;
+    group.scrollLeft = target;
+    // Ждём scrollend, а не таймаут: если позиция не сдвинулась — события не
+    // будет, и это тоже «прокрутка завершилась».
+    if (group.scrollLeft !== before) {
+      await new Promise<void>((resolve) => {
+        group.addEventListener("scrollend", () => resolve(), { once: true });
+      });
+    }
+    // пара кадров после прокрутки: геометрия должна совпасть с хит-тестом
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
   });
-  await page.waitForTimeout(120);
   const groupBox = await confidence.boundingBox();
   const oneBox = await one.boundingBox();
   if (groupBox === null || oneBox === null) throw new Error(`стопа ${stop + 1}: не померить коробки`);
@@ -396,6 +422,107 @@ await snapTheme("09b-card-wrong-light.png", { wait: ".feed .entry", selector: "a
 await snapTheme("06-card-states-dark.png", { wait: ".feed .entry", openLesson: "Ряды" });
 await snapTheme("07-card-states-light.png", { wait: ".feed .entry", openLesson: "Ряды" });
 ok("карточки сняты в обеих темах (свежие страницы, matchMedia сверена)");
+
+// ---- Обход карточки в четырёх состояниях (item 98, мера 3). ----
+// Merolac: Recorder на focusin + MutationObserver — «Tab + activeElement»
+// недосчитывает стопы, когда стрелки roving-групп съедают табы.
+await page.evaluate(() => {
+  const w = window as unknown as { __focusStops?: string[] };
+  if (w.__focusStops !== undefined) return;
+  const rec: string[] = [];
+  w.__focusStops = rec;
+  let current: Element | null = null;
+  let timer = 0;
+  const labelOf = (el: Element): string => {
+    const e = el as HTMLElement;
+    const name = e.getAttribute("aria-label") ?? e.textContent?.replace(/\s+/g, " ").trim().slice(0, 40) ?? "";
+    return `${e.tagName.toLowerCase()}[${e.getAttribute("role") ?? ""}] ${name}`.trim();
+  };
+  const record = () => {
+    if (current !== null && current !== document.body && rec[rec.length - 1] !== labelOf(current)) rec.push(labelOf(current));
+  };
+  addEventListener("focusin", (event) => {
+    const next = event.target as Element;
+    if (next === current) return;
+    record();
+    current = next;
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      record();
+      current = null;
+    }, 300);
+  });
+  new MutationObserver(() => record()).observe(document.documentElement, { subtree: true, childList: true });
+});
+const walkStops = async (label: string, tabs: number): Promise<string[]> => {
+  const before = await page.evaluate(() => ((window as unknown as { __focusStops?: string[] }).__focusStops ?? []).length);
+  for (let i = 0; i < tabs; i += 1) {
+    await page.keyboard.press("Tab");
+    await page.waitForTimeout(330); // Merolac пишет с порогом устояния 300 мс
+    const ring = await page.evaluate(() => {
+      const el = document.activeElement;
+      return el !== null && el !== document.body && el.matches(":focus-visible");
+    });
+    if (!ring) throw new Error(`${label}: останов без :focus-visible: ${await page.evaluate(() => {
+      const el = document.activeElement;
+      return el === null ? "<null>" : `${el.tagName.toLowerCase()}.${el.getAttribute("aria-label") ?? el.className?.toString().slice(0, 30) ?? ""}`;
+    })}`);
+  }
+  const stops = await page.evaluate((from) => [...((window as unknown as { __focusStops?: string[] }).__focusStops ?? [])].slice(from), before);
+  console.log(`${label}: ${JSON.stringify(stops)}`);
+  return stops;
+};
+
+await page.getByRole("button", { name: "К списку уроков" }).click();
+await page.getByRole("button", { name: "Обходы" }).click();
+const sweepCard = page.locator("article.check-card", { hasText: SWEEP_STEM });
+await sweepCard.waitFor();
+const sweepRadio = () => sweepCard.locator('[role="radiogroup"]').first().locator('[role="radio"]').first().evaluate((n) => n.focus());
+const fromTop = () => page.getByRole("button", { name: "К списку уроков" }).evaluate((n) => n.focus());
+
+// Состояние «не выбран»: отправить нечего — «ответить» вне обхода, «не знаю» в нём.
+await fromTop();
+const stOpen = await walkStops("обход карточки · не выбран", 7);
+if (!stOpen.some((d) => /Не знаю/i.test(d))) throw new Error("«не знаю» пропала из обхода неотвеченной карточки");
+if (stOpen.some((d) => /Ответить/i.test(d))) throw new Error("«ответить» в обходе, когда отправлять нечего");
+
+// Состояние «выбран»: вариант + стоп уверенности — «ответить» появляется в обходе.
+await sweepRadio();
+await page.keyboard.press("Enter");
+await sweepCard.locator('[role="radiogroup"][aria-label="уверенность"] [role="radio"]').first().evaluate((n) => n.focus());
+await page.keyboard.press("Enter");
+await fromTop();
+const stChosen = await walkStops("обход карточки · выбран", 7);
+if (!stChosen.some((d) => /Ответить/i.test(d))) throw new Error("с выбором и уверенностью «ответить» не встала в обход");
+
+// Состояние «pending»: ответ в пути — кнопки ушли, фокус живёт в поле «Сказать».
+await page.route("**/api/**/answer**", (route) => {
+  setTimeout(() => void route.fallback(), 1200);
+});
+await sweepCard.getByRole("button", { name: "Ответить" }).evaluate((n) => n.focus());
+await page.keyboard.press("Enter");
+await page.waitForTimeout(250);
+const pendingFocus = await page.evaluate(() => document.activeElement?.id ?? "");
+if (pendingFocus !== "say-field") throw new Error(`на pending фокус уехал: ${pendingFocus || "<body>"}`);
+// На pending кнопка не размонтируется, а инвалидится — фокус с неё всё равно
+// уходит, и обход её не видит. Проверка: disabled + вне списка остановов.
+if (await sweepCard.getByRole("button", { name: "Ответить" }).evaluate((n) => n.hasAttribute("disabled")) === false)
+  throw new Error("на pending кнопка «Ответить» осталась активной");
+// На pending всё карточное инвалидно — в обходе остаются только поле и «Сказать».
+const stPending = await walkStops("обход карточки · pending", 1);
+if (stPending.some((d) => /Ответить/i.test(d))) throw new Error("на pending «ответить» всё ещё в обходе");
+
+// Состояние «вердикт»: карточка — эхо, кнопок ответа нет.
+await sweepCard.locator(".card-verdict").waitFor({ timeout: 20_000 });
+await page.unroute("**/api/**/answer**");
+await page.getByRole("button", { name: "К списку уроков" }).evaluate((n) => n.focus());
+const stVerdict = await walkStops("обход карточки · вердикт", 3);
+if (stVerdict.some((d) => /Ответить|Не знаю/i.test(d))) throw new Error("после вердикта кнопки ответа остались в обходе");
+ok("обход карточки: 4 состояния списком остановов, на pending активен say-field");
+
+await page.getByRole("button", { name: "К списку уроков" }).click();
+await page.getByRole("button", { name: "Ряды" }).click();
+await page.locator("article.check-card").last().waitFor();
 
 // ---- The teacher's turn: growth, stop, refusal at the button, retry. ----
 const pulse = page.getByText("учитель говорит…");
@@ -719,6 +846,31 @@ if (!census?.match(/отрисовано \d+ из 2(2[5-9]|3[0-2]) узлов/))
 await snapTheme("21-graph-200-dark.png", { wait: ".legend", toMap: true });
 await snapTheme("22-graph-200-light.png", { wait: ".legend", toMap: true });
 ok(`карта: ${census?.split(" ·")[0]} в обеих темах`);
+// Пин Tab-достижимости (форма Sentry, A/B на двух ветках): клик «Граф» оставляет
+// фокус на кнопке — с неё не больше трёх Tab до svg-узла графа с видимым кольцом.
+let nodeTab: "ring" | "no-ring" | null = null;
+for (let i = 0; i < 3; i += 1) {
+  await page.keyboard.press("Tab");
+  nodeTab = await page.evaluate(() => {
+    const el = document.activeElement;
+    if (el === null || el.tagName.toLowerCase() !== "g" || el.getAttribute("role") !== "button") return null;
+    const style = getComputedStyle(el);
+    return style.outlineStyle !== "none" && parseFloat(style.outlineWidth) > 0 ? "ring" : "no-ring";
+  });
+  if (nodeTab !== null) break;
+}
+if (nodeTab === null) throw new Error("за 3 Tab после клика «Граф» не встал на узел карты");
+if (nodeTab !== "ring") throw new Error("узел карты достигнут Tab'ом, но кольца :focus-visible нет");
+// Закрытая панель — не регрессия: на свежей загрузке без клика узлов в DOM нет.
+{
+  const fresh = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  await fresh.goto(address, { waitUntil: "load" });
+  await fresh.getByRole("listitem").first().waitFor();
+  const closed = await fresh.locator("g.node").count();
+  await fresh.close();
+  if (closed !== 0) throw new Error(`на свежей загрузке в DOM ${closed} узлов карты без открытия панели`);
+}
+ok("карта: узел достижим за ≤3 Tab с кольцом; закрытая панель пуста на свежей загрузке");
 // Цвет = урок: свежий урок крашеный, давний — нейтральный, легенда названа.
 const strokeOf = (id: string) => page.evaluate((nodeId) => {
   const node = document.querySelector(`g.node[data-id="${nodeId}"] circle.body`);
