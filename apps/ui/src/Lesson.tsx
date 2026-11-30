@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import {
   getEvents,
   getJournal,
@@ -74,6 +74,32 @@ export function LessonScreen({
   // the first one's turn already in flight and does nothing.
   const turnGuardRef = useRef(false);
 
+  // Scroll anchor. The feed grows upward (show-more) and its head slips off
+  // on a refetch — without an anchor the learner's visible record jumps.
+  // Before a change we remember the first and the last record standing in the
+  // viewport with their distance from its top; the layout effect (before the
+  // paint) shifts the window back by whatever the new layout moved them.
+  const anchorRef = useRef<{ first: Element | null; firstTop: number; last: Element | null; lastTop: number } | null>(null);
+
+  function holdFeedAnchor(): void {
+    let first: Element | null = null;
+    let firstTop = 0;
+    let last: Element | null = null;
+    let lastTop = 0;
+    for (const row of document.querySelectorAll(".feed > li")) {
+      const rect = row.getBoundingClientRect();
+      if (rect.bottom <= 0) continue;
+      if (rect.top >= window.innerHeight) break;
+      if (first === null) {
+        first = row;
+        firstTop = rect.top;
+      }
+      last = row;
+      lastTop = rect.top;
+    }
+    anchorRef.current = first === null ? null : { first, firstTop, last, lastTop };
+  }
+
   useEffect(() => {
     if (config.token === null) {
       setJournal(failed(t("server.notoken")));
@@ -89,7 +115,11 @@ export function LessonScreen({
         if (alive) setJournal((previous) => failed(said(error), previous));
       });
     getEvents(config, session.id, FEED_MAX)
-      .then((rows) => alive && setEvents(loaded(rows)))
+      .then((rows) => {
+        if (!alive) return;
+        holdFeedAnchor();
+        setEvents(loaded(rows));
+      })
       .catch((error: unknown) => {
         if (alive) setEvents((previous) => failed(said(error), previous));
       });
@@ -179,6 +209,21 @@ export function LessonScreen({
   const view = visibleEvents(rows, pages);
   const { cards, absorbedEventIds } = buildChecks(rows);
 
+  // Put the held record back where it stood. Runs before the paint, so the
+  // learner never sees the jump it corrects. React keeps the <li> node alive
+  // while its event id stays in the window; when the head of the window slid
+  // off, the last held record still carries the truth about what moved.
+  useLayoutEffect(() => {
+    const held = anchorRef.current;
+    anchorRef.current = null;
+    if (held === null) return;
+    const live = held.first !== null && held.first.isConnected ? held.first : held.last;
+    const was = live === held.first ? held.firstTop : held.lastTop;
+    if (live === null || !live.isConnected) return;
+    const delta = live.getBoundingClientRect().top - was;
+    if (delta !== 0) window.scrollBy(0, delta);
+  });
+
   return (
     <div className="lesson">
       <div className="lesson-head">
@@ -204,7 +249,10 @@ export function LessonScreen({
             sessionId={session.id}
             busy={speaking}
             onAnswered={() => setAttempt((n) => n + 1)}
-            onMore={() => setPages((p) => p + 1)}
+            onMore={() => {
+              holdFeedAnchor();
+              setPages((p) => p + 1);
+            }}
             onRetry={() => setAttempt((n) => n + 1)}
           />
           {speaking && (

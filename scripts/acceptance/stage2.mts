@@ -483,6 +483,69 @@ try {
     }
   }
 
+  // --- Шаг B2 (design/b2-feed): якорь прокрутки — лента не прыгает. ----------
+  await step("лента не прыгает: «Показать ещё» и рефетч держат видимую запись на месте", async () => {
+    await page.goto(url, { waitUntil: "load" });
+    await page.getByText("Лента 500", { exact: true }).first().click({ timeout: 5_000 });
+    await page.getByText("запись 500", { exact: false }).first().waitFor({ timeout: 10_000 });
+
+    // Позиция записи на экране — то, что уезжает без якоря.
+    const mark = (which: "first" | "last") =>
+      page.evaluate((pick: string) => {
+        let found: { text: string; top: number } | null = null;
+        for (const el of document.querySelectorAll(".feed > li")) {
+          const rect = el.getBoundingClientRect();
+          if (rect.bottom <= 0) continue;
+          if (rect.top >= window.innerHeight) break;
+          found = { text: (el.textContent ?? "").slice(0, 30), top: Math.round(rect.top) };
+          if (pick === "first") break;
+        }
+        return found;
+      }, which);
+    const topOf = (text: string) =>
+      page.evaluate((needle: string) => {
+        for (const el of document.querySelectorAll(".feed > li")) {
+          if ((el.textContent ?? "").startsWith(needle)) return Math.round(el.getBoundingClientRect().top);
+        }
+        return null; // запись сошла с окна — без якоря это и есть прыжок
+      }, text);
+
+    // «Показать ещё»: сто старых записей вставляется НАД экраном.
+    const first = await mark("first");
+    if (first === null) throw new Error("на экране нет ни одной записи ленты — мерить нечего");
+    await page.getByRole("button", { name: /показать ещё/i }).first().click();
+    await page.waitForFunction(() => document.querySelectorAll(".feed > li").length >= 200, null, { timeout: 5_000 });
+    const movedMore = (await topOf(first.text));
+    const jumpMore = movedMore === null ? Number.NaN : Math.abs(movedMore - first.top);
+
+    // Рефетч: новая запись сдвигает окно вперёд, голова окна уходит наверх.
+    // Мерим на уроке из 150 записей: окно в 100 здесь скользит, а серверная
+    // страница в 500 (`FEED_MAX`) причастна не была — иначе записи за 500 не
+    // дошли бы до экрана по другой причине.
+    const seeded = await api<{ session: { id: string } }>("/sessions", { method: "POST", body: JSON.stringify({ title: "Лента-якорь" }) });
+    for (let i = 1; i <= 150; i += 1) {
+      await api(`/sessions/${seeded.session.id}/say`, { method: "POST", body: JSON.stringify({ text: `страница ${String(i).padStart(3, "0")}: короткая реплика для замера якоря` }) });
+    }
+    await page.goto(url, { waitUntil: "load" });
+    await page.getByText("Лента-якорь", { exact: true }).first().click({ timeout: 5_000 });
+    await page.getByText("страница 150", { exact: false }).first().waitFor({ timeout: 10_000 });
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const last = await mark("last");
+    if (last === null) throw new Error("у конца ленты нет записи — мерить нечего");
+    await startTurn("якорь: рефетч не должен двигать ленту");
+    await page.getByText("якорь: рефетч не должен двигать ленту", { exact: false }).first().waitFor({ timeout: 20_000 });
+    await page.waitForTimeout(400);
+    const movedRefetch = await topOf(last.text);
+    const jumpRefetch = movedRefetch === null ? Number.NaN : Math.abs(movedRefetch - last.top);
+    await ensureQuiet();
+
+    const bad: string[] = [];
+    if (!(jumpMore <= 1)) bad.push(`после «Показать ещё» запись «${first.text}…» уехала на ${String(jumpMore)} px`);
+    if (!(jumpRefetch <= 1)) bad.push(`после рефетча запись «${last.text}…» уехала на ${String(jumpRefetch)} px`);
+    if (bad.length > 0) throw new Error(bad.join("; "));
+    return `сдвиг видимой записи: «Показать ещё» ${String(jumpMore)} px, рефетч ${String(jumpRefetch)} px (норма ≤1)`;
+  });
+
   await step("ход по SSE: текст учителя дорастает", async () => {
     try {
     // После шага про ленту страница осталась на уроке «Лента 500» — возвращаемся к карточному.
