@@ -1,9 +1,9 @@
-import { checkClaimDependencies, checkContradiction, newId, ratingForVerdict, systemClock, type Clock } from "@lth/domain";
+import { checkClaimDependencies, checkContradiction, newId, systemClock, type Clock } from "@lth/domain";
 import type { Db } from "../db.ts";
 import { RefusedError } from "../errors.ts";
 import { lastAnswerOf } from "./checks.ts";
 import { appendEvent } from "./events.ts";
-import { recordReview } from "./reviews.ts";
+import { rescheduleOnVerdict } from "./reviews.ts";
 import { stepVerdict } from "./steps.ts";
 
 export type Claim = {
@@ -135,14 +135,12 @@ export function recordClaim(
     const verdict = stepVerdict(db, step.id);
     if (verdict) {
       const answer = lastAnswerOf(db, verdict.checkId);
-      recordReview(db, {
+      rescheduleOnVerdict(db, {
         claimId: id,
-        rating: ratingForVerdict({
-          status: verdict.status,
-          unknown: answer?.unknown ?? true,
-          confidence: answer?.confidence ?? 0,
-        }),
-        now: new Date(verdict.createdAt),
+        status: verdict.status,
+        unknown: answer?.unknown ?? true,
+        confidence: answer?.confidence ?? 0,
+        at: verdict.createdAt,
       });
     }
     return getClaim(db, id)!;
