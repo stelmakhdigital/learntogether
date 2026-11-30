@@ -4,6 +4,8 @@
  * viewport (a missing `truncated`) do not.
  */
 import type { LessonColor, MapEdge, MapNode, MapWindow, NodeBrief, NodeScreen } from "./api.ts";
+import type { Key, Language } from "./i18n.ts";
+import { when } from "./time.ts";
 
 function str(v: unknown): string | null {
   return typeof v === "string" ? v : null;
@@ -11,6 +13,12 @@ function str(v: unknown): string | null {
 
 function num(v: unknown): number | null {
   return typeof v === "number" && Number.isFinite(v) ? v : null;
+}
+
+/** A due date we cannot read as a date is not a date: the panel gets «no date». */
+function date(v: unknown): string | null {
+  if (typeof v !== "string" || v === "") return null;
+  return Number.isNaN(Date.parse(v)) ? null : v;
 }
 
 export function parseWindow(raw: unknown): MapWindow {
@@ -89,8 +97,26 @@ export function parseNode(raw: unknown): NodeScreen | null {
     supported_by: briefs(n.supported_by),
     doubts: briefs(n.doubts),
     doubted_by: briefs(n.doubted_by),
-    review_at: null,
+    review_at: date(n.review_at),
+    stability: Math.max(0, num(n.stability) ?? 0),
   };
+}
+
+/** One line of the node panel's «when to review» block. */
+export type ReviewLine = { key: Key; params?: Record<string, string | number> };
+
+/**
+ * What the panel may say about a repeat, from the two facts the server signs:
+ * a date, and whether memory was ever measured for this node. No date says
+ * nothing else — «not measured» under «no date» would explain a schedule the
+ * learner cannot see. Absence of measurement is stability 0, the server's own
+ * marker; it is not a zero of forgetting and never reads as one.
+ */
+export function reviewLines(node: Pick<NodeScreen, "review_at" | "stability">, language: Language): ReviewLine[] {
+  if (node.review_at === null) return [{ key: "map.node.review.none" }];
+  const lines: ReviewLine[] = [{ key: "map.node.review.date", params: { when: when(node.review_at, language) } }];
+  if (node.stability === 0) lines.push({ key: "map.node.review.unmeasured" });
+  return lines;
 }
 
 /** World rectangle the viewport shows at this view. The window query rides it. */

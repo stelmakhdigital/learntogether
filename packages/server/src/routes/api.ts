@@ -149,7 +149,11 @@ export function registerApiRoutes(app: FastifyInstance, deps: ApiDeps): void {
           return reply.code(400).send({ error: `limit — целое число от 1 до ${QUEUE_LIMIT}`, code: "bad_limit" });
         }
         const now = new Date();
-        return { at: now.toISOString(), limit: asked, reviews: reviewQueue(deps.db, now, asked) };
+        // `skipped` — строки, которым очередь не могла назвать причину (нет срока
+        // или он не читается). Молчать об этом нельзя: экран показывает, что
+        // часть графа до неё не доехала, а не делает вид, что её нет.
+        const { reviews, skipped } = reviewQueue(deps.db, now, asked);
+        return { at: now.toISOString(), limit: asked, reviews, skipped };
       });
 
       api.post("/sessions", async (req, reply) => {

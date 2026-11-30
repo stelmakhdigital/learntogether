@@ -2,6 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   CATCH_UP_MS,
+  NOTE_LABELS,
+  noteLabel,
+  reviewIntervalDays,
   COUNTER_TAIL,
   FEED_MAX,
   FEED_PAGE,
@@ -21,6 +24,7 @@ import {
   windowOf,
 } from "../src/feed.ts";
 import { previewText } from "../src/markdown.ts";
+import { translate, type Language } from "../src/i18n.ts";
 
 // clip режет графемы — и предел меряем той же единицей, не кодовыми точками.
 const graphemeCount = (text: string): number => [...new Intl.Segmenter("und", { granularity: "grapheme" }).segment(text)].length;
@@ -181,4 +185,70 @@ test("ids fold to seven characters plus ellipsis; the whole one waits in the tit
   assert.deepEqual(parts[1], { full: "chk_bb8f9858-0032-43d0-83c8-b3841e392f6f", short: "chk_bb8…" });
   assert.equal(parts[2], " (choice)");
   assert.deepEqual(idParts("текст без идентификаторов"), ["текст без идентификаторов"]);
+});
+
+// Список типов события, которые сервер пишет в транскрипт урока.
+// Скопирован 2026-11-30 с main (1e1722f) так:
+//   grep -rhoP '(?<=type: ")[a-z_]+(?=")' packages/data/src packages/server/src | sort -u
+// Строки JSON-схемы инструментов (array/boolean/integer/object/string) — не события,
+// они в этом же grep шумят и в список не попали. Новый тип события, приехавший
+// с сервера, падает здесь, а не на экране ученика сырым кодом.
+const SERVER_EVENT_TYPES = [
+  "answer",
+  "check_opened",
+  "claim",
+  "contradiction_opened",
+  "contradiction_resolved",
+  "goal",
+  "limit_hit",
+  "phase",
+  "plan_node",
+  "probe",
+  "review",
+  "say",
+  "self_explanation",
+  "step_accepted",
+  "step_opened",
+  "teacher_text",
+  "turn_stopped",
+  "verdict",
+] as const;
+
+test("every event type the server writes has a name in the feed, never a raw code", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { fileURLToPath } = await import("node:url");
+  // Свою ветку рендера (реплика, карточка, вердикт) компонент объявляет сравнением
+  // event.type — читаем её из исходника, чтобы тест не держал второй список про себя.
+  const component = readFileSync(fileURLToPath(new URL("../src/Lesson.tsx", import.meta.url)), "utf8");
+  for (const type of SERVER_EVENT_TYPES) {
+    const ownLine = component.includes(`event.type === "${type}"`);
+    assert.ok(
+      NOTE_LABELS[type] !== undefined || ownLine,
+      `лента напечатает «${type}» сырым кодом: нет ни метки в NOTE_LABELS, ни своей ветки в Lesson.tsx`,
+    );
+    if (NOTE_LABELS[type] !== undefined) {
+      for (const language of ["ru", "en"] as const) {
+        assert.notEqual(translate(language, NOTE_LABELS[type]), NOTE_LABELS[type], `${type}: метки нет в ${language}`);
+      }
+    }
+  }
+});
+
+test("the review line names the term the scheduler chose, and admits when it cannot", () => {
+  const say = (event: { type: string; payload: unknown }, language: Language = "ru"): string =>
+    noteLabel(event, (key, params) => translate(language, key, params));
+
+  const reviewed = { type: "review", payload: { claim_id: "clm_1", text: "энтропия — логарифм", interval_days: 3.2 } };
+  assert.equal(reviewIntervalDays(reviewed), 3, "срок округляется до дня — ленты с 3.2 дн. не бывает");
+  assert.equal(say(reviewed), "повтор через 3 дн.");
+  assert.equal(say(reviewed, "en"), "review due in 3 d");
+  assert.equal(say({ type: "review", payload: { claim_id: "clm_1" } }), "повтор назначен, срок не назван");
+  assert.equal(say({ type: "review", payload: { interval_days: "завтра" } }), "повтор назначен, срок не назван");
+  assert.equal(say({ type: "review", payload: { interval_days: -1 } }), "повтор назначен, срок не назван");
+  assert.equal(reviewIntervalDays({ type: "review", payload: { interval_days: Number.NaN } }), null);
+
+  // Неизвестный тип остаётся кодом: выдуманная лента сказала бы то, чего сервер не писал.
+  assert.equal(say({ type: "quantum_leap", payload: {} }), "quantum_leap");
+  // Остальные заметки метятся как раньше — параметр нужен только повтору.
+  assert.equal(say({ type: "claim", payload: { text: "узел" } }), "узел знания");
 });

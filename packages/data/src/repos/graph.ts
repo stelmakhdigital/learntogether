@@ -70,14 +70,17 @@ export function recordClaim(
 
     const now = (input.now ?? systemClock)().toISOString();
     // The node's group is its lesson — a stable dense rank of the session
-    // (created_at, tie-break id). Ranks of existing lessons never change:
+    // (created_at, tie-break rowid = insertion order; id is a uuid and its
+    // tie-break would decide ranks by luck — the graphli documented in
+    // PROJECT_MEMORY). Ranks of existing lessons never change:
     // the map colors the six freshest; the data just states the order.
     const rank = db
       .prepare(
         `select count(*) + 1 as rank
            from session s2
           where s2.created_at < (select created_at from session where id = ?)
-             or (s2.created_at = (select created_at from session where id = ?) and s2.id < ?)`,
+             or (s2.created_at = (select created_at from session where id = ?)
+                  and s2.rowid < (select rowid from session where id = ?))`,
       )
       .get(input.sessionId, input.sessionId, input.sessionId) as { rank: number };
     db.prepare(`insert into claim (id, session_id, origin_step_id, text, is_root, "group", created_at) values (?, ?, ?, ?, ?, ?, ?)`).run(
@@ -364,20 +367,27 @@ export type NodeScreen = {
   supported_by: NodeBrief[];
   doubts: NodeBrief[];
   doubted_by: (NodeBrief & { evidence: string })[];
-  /** FSRS arrives with its own piece; until then the screen says «not scheduled». */
-  review_at: null;
+  /**
+   * When this node comes back — the stored due date, the same one the queue
+   * reads. Null only when there is genuinely no date (a row whose schedule was
+   * cleared); «not scheduled yet» is not a state a node is ever in.
+   */
+  review_at: string | null;
+  /** Measured memory strength in days; 0 = «не измерялось» — never asked before. */
+  stability: number;
 };
 
 export function nodeScreen(db: Db, id: string): NodeScreen | null {
   const row = db
     .prepare(
       `select c.id, c.text, c."group" as "group", c.status, c.session_id, s.title as session_title,
+              c.due_at as review_at, c.stability,
               case when st.status = 'accepted' then 1 else 0 end as origin_step_accepted
          from claim c join session s on s.id = c.session_id
          left join step st on st.id = c.origin_step_id
         where c.id = ?`,
     )
-    .get(id) as Omit<NodeScreen, "supports" | "supported_by" | "doubts" | "doubted_by" | "review_at"> | undefined;
+    .get(id) as Omit<NodeScreen, "supports" | "supported_by" | "doubts" | "doubted_by"> | undefined;
   if (!row) return null;
   const supports = db
     .prepare("select o.id, o.text from claim_support s join claim o on o.id = s.depends_on_claim_id where s.claim_id = ? order by o.id")
@@ -398,5 +408,5 @@ export function nodeScreen(db: Db, id: string): NodeScreen | null {
         where c.against_claim_id = ? and c.resolved_at is null order by o.id`,
     )
     .all(id) as (NodeBrief & { evidence: string })[];
-  return { ...row, supports, supported_by, doubts, doubted_by, review_at: null };
+  return { ...row, supports, supported_by, doubts, doubted_by };
 }

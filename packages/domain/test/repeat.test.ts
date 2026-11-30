@@ -13,9 +13,9 @@ import {
   UNREVIEWED,
   initialDifficulty,
   intervalFor,
-  isDue,
   lapseStability,
   nextDifficulty,
+  ratingForVerdict,
   recallStability,
   retrievability,
   schedule,
@@ -171,10 +171,30 @@ test("garbage in is refused, not quietly scheduled", () => {
   assert.throws(() => schedule(state, GOOD, Number.POSITIVE_INFINITY), RangeError);
 });
 
-test("isDue says yes only once the predicted recall has fallen under the floor", () => {
-  assert.equal(isDue(10, 0), false);
-  assert.equal(isDue(10, 5), false);
-  assert.equal(isDue(10, 10), true, "на S порог 0.9 ровно достигнут");
-  assert.equal(isDue(10, 30), true);
-  assert.equal(isDue(10, 5, 0.5), false, "более низкий порог не зовёт раньше");
+test("a verdict rates the memory: status decides, confidence says what it cost", () => {
+  assert.equal(ratingForVerdict({ status: "passed", unknown: false, confidence: 70 }), GOOD);
+  assert.equal(ratingForVerdict({ status: "passed", unknown: false, confidence: 50 }), GOOD);
+  assert.equal(ratingForVerdict({ status: "not_yet", unknown: false, confidence: 100 }), AGAIN,
+    "уверенность не спасает неверный ответ");
+  assert.equal(ratingForVerdict({ status: "not_yet", unknown: true, confidence: 0 }), AGAIN);
+  assert.equal(ratingForVerdict({ status: "passed", unknown: true, confidence: 100 }), AGAIN,
+    "«не знаю» — это провал, даже если в строке лежит прошедший вердикт");
+});
+
+test("the rating turns at the outer stops of the confidence scale, edges included", () => {
+  // Stops of the answer card: 0 · 30 · 50 · 70 · 90 · 100 — the thresholds are
+  // stops, so no reachable confidence is left undecided.
+  assert.equal(ratingForVerdict({ status: "passed", unknown: false, confidence: 90 }), EASY, "90 — верхний стоп");
+  assert.equal(ratingForVerdict({ status: "passed", unknown: false, confidence: 89 }), GOOD, "чуть ниже — уже не easy");
+  assert.equal(ratingForVerdict({ status: "passed", unknown: false, confidence: 100 }), EASY);
+  assert.equal(ratingForVerdict({ status: "passed", unknown: false, confidence: 30 }), HARD, "30 — нижний стоп");
+  assert.equal(ratingForVerdict({ status: "passed", unknown: false, confidence: 31 }), GOOD);
+  assert.equal(ratingForVerdict({ status: "passed", unknown: false, confidence: 0 }), HARD,
+    "уверенность в ноль — вспомнил через силу");
+});
+
+test("a confidence outside the scale is refused, not rated", () => {
+  for (const bad of [-1, 101, Number.NaN, Number.POSITIVE_INFINITY]) {
+    assert.throws(() => ratingForVerdict({ status: "passed", unknown: false, confidence: bad }), RangeError);
+  }
 });

@@ -25,7 +25,8 @@ export const DENIAL_HINT: Record<PhaseDenial, string> = {
   no_open_step: "откройте шаг для узла плана: step_open(plan_node_id)",
   steps_incomplete: "примите не меньше половины шагов: step_accept",
   check_open: "закройте открытую проверку ответом и вердиктом",
-  self_explanation_missing: "нужно финальное самообъяснение: finish_lesson(self_explanation)",
+  self_explanation_missing:
+    "нужно финальное самообъяснение: приносит его сам ученик — полем reasoning в ответе на проверку («как я рассуждал»); отдельного инструмента для него нет",
 };
 
 export function currentPhase(db: Db, sessionId: string): Phase {

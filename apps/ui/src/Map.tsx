@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { graphNode, graphWindow, moveNode, parseHits, searchGraph, type ApiConfig, type LessonColor, type MapEdge, type MapNode, type NodeScreen as NodeDto, type SearchHit } from "./api.ts";
-import { centerOn, colorOf, fitView, LABELS_MIN_ZOOM, parseNode, parseWindow, viewportBox, zoomAround } from "./graph.ts";
-import type { Key } from "./i18n.ts";
+import { centerOn, colorOf, fitView, LABELS_MIN_ZOOM, parseNode, parseWindow, reviewLines, viewportBox, zoomAround } from "./graph.ts";
+import type { Key, Language } from "./i18n.ts";
 import { failed, kindOf, loaded, type Load } from "./state.ts";
 
 type T = (key: Key, params?: Record<string, string | number>) => string;
@@ -37,7 +37,7 @@ function NodeLinks({ title, items, onGo }: { title: string; items: { id: string;
   );
 }
 
-export function MapScreen({ config, t, currentSessionId }: { config: ApiConfig; t: T; currentSessionId: string | null }) {
+export function MapScreen({ config, t, language, currentSessionId }: { config: ApiConfig; t: T; language: Language; currentSessionId: string | null }) {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [view, setView] = useState<View>({ x: 40, y: 40, k: 1 });
   const viewRef = useRef(view);
@@ -517,7 +517,9 @@ export function MapScreen({ config, t, currentSessionId }: { config: ApiConfig; 
                   : t("map.node.origin.unknown")}
               </p>
               <h3>{t("map.node.reviewHeading")}</h3>
-              <p className="plain">{t("map.node.review.none")}</p>
+              {reviewLines(dto, language).map((line) => (
+                <p className="plain" key={line.key}>{t(line.key, line.params)}</p>
+              ))}
             </>
           )}
         </aside>
