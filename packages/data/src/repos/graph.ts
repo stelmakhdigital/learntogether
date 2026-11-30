@@ -70,14 +70,17 @@ export function recordClaim(
 
     const now = (input.now ?? systemClock)().toISOString();
     // The node's group is its lesson — a stable dense rank of the session
-    // (created_at, tie-break id). Ranks of existing lessons never change:
+    // (created_at, tie-break rowid = insertion order; id is a uuid and its
+    // tie-break would decide ranks by luck — the graphli documented in
+    // PROJECT_MEMORY). Ranks of existing lessons never change:
     // the map colors the six freshest; the data just states the order.
     const rank = db
       .prepare(
         `select count(*) + 1 as rank
            from session s2
           where s2.created_at < (select created_at from session where id = ?)
-             or (s2.created_at = (select created_at from session where id = ?) and s2.id < ?)`,
+             or (s2.created_at = (select created_at from session where id = ?)
+                  and s2.rowid < (select rowid from session where id = ?))`,
       )
       .get(input.sessionId, input.sessionId, input.sessionId) as { rank: number };
     db.prepare(`insert into claim (id, session_id, origin_step_id, text, is_root, "group", created_at) values (?, ?, ?, ?, ?, ?, ?)`).run(
