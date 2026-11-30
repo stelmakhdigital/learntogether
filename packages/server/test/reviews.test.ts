@@ -54,9 +54,10 @@ test("an empty graph answers an empty queue and names the moment it read", async
   const app = appWith(store());
   const before = Date.now();
   const body = (await queue(app)).json();
-  assert.deepEqual(Object.keys(body).sort(), ["at", "limit", "reviews"]);
+  assert.deepEqual(Object.keys(body).sort(), ["at", "limit", "reviews", "skipped"]);
   assert.deepEqual(body.reviews, []);
   assert.equal(body.limit, 10);
+  assert.equal(body.skipped, 0, "нечего пропускать — пропуск обязан быть нулём, а не отсутствием поля");
   const at = Date.parse(body.at);
   assert.ok(Number.isFinite(at), "at — настоящий момент, а не строка на память");
   assert.ok(at >= before - 1000 && at <= Date.now() + 1000);
@@ -103,6 +104,22 @@ test("a node answered through the scheduler leaves the queue and the transcript 
   assert.ok(review, "ответ ученика не записан в транскрипт");
   assert.equal(review!.payload.claim_id, "clm_old");
   assert.equal(typeof review!.payload.due_at, "string");
+  // Лента строит метку по этим полям и больше ни к чему не обращается.
+  assert.equal(review!.payload.text, "первое начало");
+  assert.equal(typeof review!.payload.interval_days, "number");
+  await app.close();
+});
+
+test("a row without a readable date is counted in the answer, not quietly dropped", async () => {
+  const db = store();
+  seed(db);
+  // Прямой update обходит триггер рождения: строка остаётся без срока.
+  db.prepare("update claim set due_at = null, status = 'question' where id = 'clm_old'").run();
+  const app = appWith(db);
+  const body = (await queue(app)).json();
+  assert.deepEqual(body.reviews.map((row: { id: string }) => row.id), ["clm_fresh"],
+    "одна битая строка не оставляет экран очереди пустым");
+  assert.equal(body.skipped, 1, "сколько строк очередь не смогла назвать — это факт экрана");
   await app.close();
 });
 

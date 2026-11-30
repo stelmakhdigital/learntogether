@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createSession, migrate, openDb, recordClaim, type Db } from "@lth/data";
+import { claimMemory, createSession, migrate, openDb, recordClaim, recordReview, type Db } from "@lth/data";
 import { MODEL_FIELD_LIMITS } from "@lth/domain";
 import { executeTool } from "../src/teach/tools.ts";
 import { lessonJournal } from "../src/teach/lesson.ts";
@@ -213,7 +213,15 @@ test("node screen answers the roadmap questions or 404s", async () => {
   assert.equal(node.doubted_by[0].id, child, "кто шатает — видно, с основанием");
   assert.match(node.doubted_by[0].evidence, /ученик/);
   assert.equal(node.session_title, "Энтропия", "происхождение — фактом");
-  assert.equal(node.review_at, null, "FSRS ещё не назначал повторов");
+  // Экран «когда повторять» обязан называть срок: то же значение читает очередь.
+  assert.match(node.review_at, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/, "срок — настоящая дата, а не вечный null");
+  assert.ok(Date.parse(node.review_at) > Date.now(), "свежего узла касался только триггер рождения: срок через сутки");
+  assert.equal(node.stability, 0, "узла ещё не касался планировщик: 0 = «не измерялось», а не «забыт»");
+
+  recordReview(db, { claimId: root, rating: 3, now: new Date("2026-01-02T00:00:00Z") });
+  const after = (await app.inject({ method: "GET", url: `/api/graph/node/${root}`, headers: auth })).json().node;
+  assert.equal(after.review_at, claimMemory(db, root)!.due_at, "после ответа экран зовёт новый срок, а не прежний");
+  assert.ok(after.stability > 0, "появилось измерение памяти");
 
   const gone = await app.inject({ method: "GET", url: "/api/graph/node/cl_нету", headers: auth });
   assert.equal(gone.statusCode, 404);
