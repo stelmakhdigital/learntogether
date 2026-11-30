@@ -124,6 +124,8 @@ export const NOTE_LABELS: Record<string, Key> = {
   step_opened: "feed.note.step_opened",
   step_accepted: "feed.note.step_accepted",
   claim: "feed.note.claim",
+  review: "feed.note.review",
+  probe: "feed.note.probe",
   limit_hit: "feed.note.limit_hit",
   contradiction_opened: "feed.note.contradiction",
   contradiction_resolved: "feed.note.contradiction",
@@ -132,6 +134,35 @@ export const NOTE_LABELS: Record<string, Key> = {
 
 export function foldsSpeech(length: number): boolean {
   return length > LONG_SPEECH;
+}
+
+/** `(key, params) => string`, the shape every screen passes as `t`. */
+export type Translate = (key: Key, params?: Record<string, string | number>) => string;
+
+/**
+ * Days a review is set for, read the way the server wrote it. A payload that
+ * does not name a number names no term: the line then says so instead of
+ * inventing «today» or quoting a bare code at the learner.
+ */
+export function reviewIntervalDays(event: Pick<LessonEvent, "type" | "payload">): number | null {
+  const days = payloadOf(event).interval_days;
+  return typeof days === "number" && Number.isFinite(days) && days >= 0 ? Math.round(days) : null;
+}
+
+/**
+ * The caption of a server note. A known type speaks the screen's dictionary;
+ * the review line also names the term the scheduler chose, because «a review
+ * happened» without a date is a fact the learner cannot act on. An unknown
+ * type still shows its own code — a label we guessed would be a lie.
+ */
+export function noteLabel(event: Pick<LessonEvent, "type" | "payload">, t: Translate): string {
+  const key = NOTE_LABELS[event.type];
+  if (key === undefined) return event.type;
+  if (event.type === "review") {
+    const days = reviewIntervalDays(event);
+    return days === null ? t("feed.note.review.nodays") : t(key, { days });
+  }
+  return t(key);
 }
 
 /**
