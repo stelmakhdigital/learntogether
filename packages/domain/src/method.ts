@@ -210,6 +210,14 @@ export const MODEL_FIELD_LIMITS = {
   // The search line is model-written and screen-shown (journal); it obeys the
   // same ceilings as every other model field.
   q: 200,
+  // Node text and contradiction evidence are model-written too; the map and
+  // the node screen show them as they landed, so they carry ceilings as well.
+  claim: 600,
+  evidence: 1000,
+  // Probe observations are re-read into the fact block every turn; uncapped
+  // sign/note let one verbose probe weigh on every later turn.
+  sign: 200,
+  note: 500,
 } as const;
 
 /**

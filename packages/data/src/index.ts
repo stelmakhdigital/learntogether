@@ -60,7 +60,9 @@ export {
 } from "./repos/steps.ts";
 export { RefusedError } from "./errors.ts";
 export {
+  observationCounts,
   observations,
+  MAX_PROBE_OBSERVATIONS,
   recordObservations,
   RELATIONS,
   type Observation,
@@ -69,6 +71,8 @@ export {
 } from "./repos/observations.ts";
 export {
   claimsOf,
+  countClaims,
+  countHeldClaims,
   getClaim,
   getContradiction,
   heldClaims,

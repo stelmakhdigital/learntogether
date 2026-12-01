@@ -184,17 +184,6 @@ function selectMemory(db: Db, sql: string, params: readonly unknown[]): ClaimMem
 }
 
 /** Both directions of the support chain, excluding the seed itself. */
-function supportNeighbours(db: Db, claimId: string): string[] {
-  const rows = db
-    .prepare(
-      `select depends_on_claim_id as id from claim_support where claim_id = ?
-       union
-       select claim_id as id from claim_support where depends_on_claim_id = ?`,
-    )
-    .all(claimId, claimId) as { id: string }[];
-  return rows.map((row) => row.id);
-}
-
 function decorate(memory: ClaimMemory & { due_at: string }, nowIso: string, reason: QueueReason): QueueItem {
   const r = memory.stability > 0 ? retrievability(memory.stability, elapsedDays(memory.reviewed_at, nowIso)) : null;
   const overdue = Math.max(0, Math.floor(elapsedDays(memory.due_at, nowIso)));
@@ -317,13 +306,22 @@ export function reviewQueue(db: Db, at: Date, limit: number = 10): QueueRead {
   // 3. One ring of the support chain around what the queue already chose.
   if (picked.size < cap && picked.size > 0) {
     const seeds = [...picked.keys()];
+    const mark = seeds.map(() => "?").join(", ");
+    // One edge read for the whole ring — the per-seed round-trip made the
+    // queue cost one query per card on every reading.
+    const edges = db
+      .prepare(
+        `select claim_id, depends_on_claim_id from claim_support
+         where claim_id in (${mark}) or depends_on_claim_id in (${mark})`,
+      )
+      .all(...seeds, ...seeds) as { claim_id: string; depends_on_claim_id: string }[];
     const seen = new Set(seeds);
     const ring: string[] = [];
-    for (const seed of seeds) {
-      for (const neighbour of supportNeighbours(db, seed)) {
-        if (!seen.has(neighbour)) {
-          seen.add(neighbour);
-          ring.push(neighbour);
+    for (const row of edges) {
+      for (const id of [row.claim_id, row.depends_on_claim_id]) {
+        if (!seen.has(id)) {
+          seen.add(id);
+          ring.push(id);
         }
       }
     }
@@ -336,12 +334,17 @@ export function reviewQueue(db: Db, at: Date, limit: number = 10): QueueRead {
 
   // 4. Slightly early: the interval is nearly spent, the date has not come.
   if (picked.size < cap) {
+    // The julianday test alone scans every dated row. An interval never exceeds
+    // MAX_INTERVAL_DAYS, so an early card is never farther than
+    // (1 - EARLY_FRACTION) * MAX_INTERVAL_DAYS from its date — that range rides
+    // the due_at index, the exact test stays and decides inside it.
+    const scanUntil = isoSecond(new Date(at.getTime() + (1 - EARLY_FRACTION) * MAX_INTERVAL_DAYS * 86_400_000));
     const rows = selectMemory(
       db,
-      `due_at > ? and reviewed_at is not null and stability > 0
+      `due_at > ? and due_at <= ? and reviewed_at is not null and stability > 0
          and julianday(due_at) <= julianday(?) + ? * (julianday(due_at) - julianday(reviewed_at))
        order by due_at, id limit ?`,
-      [nowIso, nowIso, 1 - EARLY_FRACTION, cap * 4],
+      [nowIso, scanUntil, nowIso, 1 - EARLY_FRACTION, cap * 4],
     );
     take(rows, "early");
   }

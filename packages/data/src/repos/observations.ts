@@ -4,6 +4,9 @@ import { RefusedError } from "../errors.ts";
 import { appendEvent } from "./events.ts";
 
 export const RELATIONS = ["holds", "partial", "absent", "confused"] as const;
+
+/** How many observations one probe may record. Pinned by a test. */
+export const MAX_PROBE_OBSERVATIONS = 100;
 export type Relation = (typeof RELATIONS)[number];
 
 export type Observation = {
@@ -27,6 +30,9 @@ export function recordObservations(
   input: { sessionId: string; observations: readonly ObservationInput[]; now?: Clock },
 ): Observation[] {
   if (input.observations.length === 0) throw new RefusedError("probe_empty", "замер без наблюдения ничего не измеряет");
+  if (input.observations.length > MAX_PROBE_OBSERVATIONS) {
+    throw new RefusedError("probe_too_many", `за один замер — не больше ${MAX_PROBE_OBSERVATIONS} наблюдений, разби на несколько`);
+  }
 
   const rows = input.observations.map((row) => {
     const sign = row.sign.trim();
@@ -62,4 +68,11 @@ export function recordObservations(
 
 export function observations(db: Db, sessionId: string): Observation[] {
   return db.prepare("select * from observation where session_id = ? order by rowid").all(sessionId) as Observation[];
+}
+
+/** Relations counted in the base — the fact block shows counts, not rows. */
+export function observationCounts(db: Db, sessionId: string): { relation: Relation; count: number }[] {
+  return db
+    .prepare("select relation, count(*) as count from observation where session_id = ? group by relation")
+    .all(sessionId) as { relation: Relation; count: number }[];
 }
