@@ -6,6 +6,7 @@ import { filterSessions, type SideFilter } from "./lib/sessions.ts";
 import { Lesson } from "./Lesson.tsx";
 import { Graph } from "./Graph.tsx";
 import { Boundary } from "./Boundary.tsx";
+import { StateScreen } from "./State.tsx";
 import "katex/dist/katex.min.css";
 import "./styles/tokens.css";
 import "./styles/app.css";
@@ -165,12 +166,9 @@ function App(): React.ReactElement {
             open={open}
           />
           <main>
-            {screen.kind === "loading" && <p className="state">{t("sessions.loading")}</p>}
+            {screen.kind === "loading" && <StateScreen state="loading" t={t} />}
             {screen.kind === "error" && (
-              <p className="state state-error">
-                {t("sessions.error")}{" "}
-                <button onClick={() => setReload((n) => n + 1)}>{t("sessions.retry")}</button>
-              </p>
+              <StateScreen state="offline" t={t} onRetry={() => setReload((n) => n + 1)} />
             )}
             {screen.kind === "ready" && screen.sessions.length === 0 && <p className="state">{t("sessions.empty")}</p>}
             {screen.kind === "ready" && screen.sessions.length > 0 && <p className="state">{t("sessions.pick")}</p>}
