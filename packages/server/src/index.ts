@@ -3,7 +3,7 @@ import fastifyStatic from "@fastify/static";
 import type { FastifyInstance } from "fastify";
 import { appendEvent, ensureLesson, freshSession, getLesson, listEvents, migrate, openDb, tailSeq, type Db } from "@lth/data";
 import type { ChatRequest, Message, Transport } from "@lth/models";
-import { answerCheck, runTurn, teacherBriefing } from "./teach.ts";
+import { answerCheck, readGraph, runTurn, teacherBriefing } from "./teach.ts";
 import { fileURLToPath } from "node:url";
 import { resolve as pathResolve } from "node:path";
 import { randomBytes } from "node:crypto";
@@ -103,6 +103,11 @@ export function startServer(options: ServerOptions): RunningServer {
       payload: { text: text.slice(0, 20_000) },
     });
     return await reply.code(201).send({ seq: event.seq });
+  });
+
+  app.get<{ Querystring: { limit?: string } }>("/v1/graph", (request) => {
+    const limit = Number(request.query.limit) || undefined;
+    return readGraph(db, limit);
   });
 
   // One turn per lesson at a time (M-09): the server is the single writer, so

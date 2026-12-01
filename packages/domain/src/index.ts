@@ -14,6 +14,7 @@ export {
   type Phase,
   type Verdict,
 } from "./method.ts";
+export { computeLayout, type LayoutEdge, type LayoutNode, type Point } from "./layout.ts";
 
 /** A clock is injectable so a test can pin every timestamp. */
 export type Clock = () => Date;

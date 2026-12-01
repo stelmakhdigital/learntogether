@@ -1,0 +1,82 @@
+import { newId, systemClock, type Clock } from "@lth/domain";
+import type { Db } from "../migrate.ts";
+
+export type NodeRow = {
+  id: string;
+  kind: "concept" | "aim" | "source" | "question";
+  title: string;
+  summary: string;
+  rating: number;
+  due_at: string | null;
+};
+
+export type EdgeRow = { id: string; from_node: string; to_node: string; kind: string; weight: number };
+
+/** M-08 in its minimal form: an accepted check is a piece of knowledge born.
+ * Same title means the same node — a lesson must not clone concepts. */
+export function upsertNode(
+  db: Db,
+  input: { title: string; kind?: NodeRow["kind"]; summary?: string; sessionId?: string },
+  now: Clock = systemClock,
+): NodeRow {
+  const title = input.title.trim();
+  if (title === "") throw new Error("узел без названия не рождается");
+  const existing = db.prepare("select id from node where lower(title) = lower(?)").get(title) as
+    | { id: string }
+    | undefined;
+  if (existing !== undefined) return getNode(db, existing.id) as NodeRow;
+  const id = newId("nd");
+  db.prepare(
+    "insert into node (id, kind, title, summary, source_session, created_at) values (?, ?, ?, ?, ?, ?)",
+  ).run(id, input.kind ?? "concept", title, input.summary ?? "", input.sessionId ?? null, now().toISOString());
+  return getNode(db, id) as NodeRow;
+}
+
+export function getNode(db: Db, id: string): NodeRow | undefined {
+  return db.prepare("select id, kind, title, summary, rating, due_at from node where id = ?").get(id) as
+    | NodeRow
+    | undefined;
+}
+
+export function linkNodes(
+  db: Db,
+  input: { from: string; to: string; kind?: EdgeRow["kind"]; weight?: number },
+  now: Clock = systemClock,
+): void {
+  if (input.from === input.to) throw new Error("узел не опирается на себя");
+  db.prepare(
+    "insert into edge (id, from_node, to_node, kind, weight, created_at) values (?, ?, ?, ?, ?, ?) on conflict (from_node, to_node, kind) do nothing",
+  ).run(newId("ed"), input.from, input.to, input.kind ?? "supports", input.weight ?? 1, now().toISOString());
+}
+
+/** The window is capped by rule, not by hope: the client gets at most this many nodes. */
+export const GRAPH_WINDOW_LIMIT = 20_000;
+
+export function graphWindow(db: Db, limit = GRAPH_WINDOW_LIMIT): { nodes: (NodeRow & { x: number; y: number })[]; edges: EdgeRow[] } {
+  const capped = Math.max(1, Math.min(limit, GRAPH_WINDOW_LIMIT));
+  const nodes = db
+    .prepare(
+      `select n.id, n.kind, n.title, n.summary, n.rating, n.due_at, coalesce(l.x, 0) as x, coalesce(l.y, 0) as y
+       from node n left join layout l on l.node_id = n.id order by n.created_at limit ?`,
+    )
+    .all(capped) as (NodeRow & { x: number; y: number })[];
+  const ids = new Set(nodes.map((n) => n.id));
+  const edges = db
+    .prepare("select id, from_node, to_node, kind, weight from edge")
+    .all()
+    .filter((e) => ids.has((e as EdgeRow).from_node) && ids.has((e as EdgeRow).to_node)) as EdgeRow[];
+  return { nodes, edges };
+}
+
+export function unpositionedNodeIds(db: Db): string[] {
+  return (db.prepare("select id from node where id not in (select node_id from layout)").all() as { id: string }[]).map(
+    (row) => row.id,
+  );
+}
+
+export function savePositions(db: Db, positions: readonly { id: string; x: number; y: number }[]): void {
+  const put = db.prepare("insert into layout (node_id, x, y) values (?, ?, ?) on conflict (node_id) do update set x = excluded.x, y = excluded.y");
+  db.transaction(() => {
+    for (const p of positions) put.run(p.id, p.x, p.y);
+  })();
+}
