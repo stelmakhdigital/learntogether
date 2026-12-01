@@ -142,3 +142,79 @@ test("a priced model puts a number on the line, an unpriced one keeps the dash",
   assert.deepEqual(priced.cost, { in: 0.001851, out: 0.001701 });
   await s.close();
 });
+
+test("rename rewrites the name; delete erases the lesson but keeps what it taught", async () => {
+  const s = server();
+  const auth = { authorization: `Bearer ${s.token}` };
+  const id = (
+    await s.app.inject({ method: "POST", url: "/v1/sessions", headers: auth, payload: { title: "старое имя" } })
+  ).json<{ id: string }>().id;
+  await s.app.inject({ method: "POST", url: `/v1/sessions/${id}/say`, headers: auth, payload: { text: "первая фраза" } });
+
+  const bad = await s.app.inject({ method: "PATCH", url: `/v1/sessions/${id}`, headers: auth, payload: { title: "  " } });
+  assert.equal(bad.statusCode, 400);
+  const renamed = await s.app.inject({
+    method: "PATCH",
+    url: `/v1/sessions/${id}`,
+    headers: auth,
+    payload: { title: "новое имя" },
+  });
+  assert.equal(renamed.statusCode, 200);
+  const rows = (await s.app.inject({ method: "GET", url: "/v1/sessions", headers: auth })).json<{ title: string }[]>();
+  assert.equal(rows[0]?.title, "новое имя");
+
+  const gone = await s.app.inject({ method: "DELETE", url: `/v1/sessions/${id}`, headers: auth });
+  assert.equal(gone.statusCode, 200);
+  const after = await s.app.inject({ method: "GET", url: `/v1/sessions/${id}`, headers: auth });
+  assert.equal(after.statusCode, 404);
+  const events = await s.app.inject({ method: "GET", url: `/v1/sessions/${id}/events`, headers: auth });
+  assert.equal(events.statusCode, 404);
+  const ghost = await s.app.inject({ method: "DELETE", url: "/v1/sessions/ses_нет", headers: auth });
+  assert.equal(ghost.statusCode, 404);
+  await s.close();
+});
+
+test("a deleted lesson leaves its cards and nodes standing", async () => {
+  const transport = scriptedTransport([
+    {
+      text: "",
+      toolCalls: [
+        { id: "p", name: "phase_set", args: { phase: "probing" } },
+        {
+          id: "c1",
+          name: "check_ask",
+          args: { prompt: "Что растёт при неопределённости?", options: ["энтропия", "порядок"], correct_index: 0, reference: "энтропия" },
+        },
+      ],
+      stop: "stop",
+    },
+    "готово",
+  ]);
+  const s = startServer({ dbFile: ":memory:", token: "t", transport });
+  const auth = { authorization: `Bearer ${s.token}` };
+  const id = (
+    await s.app.inject({ method: "POST", url: "/v1/sessions", headers: auth, payload: { title: "урок" } })
+  ).json<{ id: string }>().id;
+  await s.app.inject({ method: "POST", url: `/v1/sessions/${id}/turn`, headers: auth });
+  const feed = (
+    await s.app.inject({ method: "GET", url: `/v1/sessions/${id}/events`, headers: auth })
+  ).json<{ events: { type: string; payload: { check_id?: string } }[] }>();
+  const checkId = feed.events.find((e) => e.type === "check")?.payload.check_id ?? "";
+  assert.ok(checkId !== "", "проверка заведена");
+  const graded = await s.app.inject({
+    method: "POST",
+    url: `/v1/sessions/${id}/answer`,
+    headers: auth,
+    payload: { check_id: checkId, answer: 0 },
+  });
+  assert.equal(graded.statusCode, 200);
+  const before = (await s.app.inject({ method: "GET", url: "/v1/graph", headers: auth })).json<{ nodes: unknown[] }>();
+  assert.ok(before.nodes.length > 0, "урок оставил узлы");
+  const del = await s.app.inject({ method: "DELETE", url: `/v1/sessions/${id}`, headers: auth });
+  assert.equal(del.statusCode, 200);
+  const gone = await s.app.inject({ method: "GET", url: `/v1/sessions/${id}`, headers: auth });
+  assert.equal(gone.statusCode, 404, "урока больше нет");
+  const after = (await s.app.inject({ method: "GET", url: "/v1/graph", headers: auth })).json<{ nodes: unknown[] }>();
+  assert.equal(after.nodes.length, before.nodes.length, "удаление урока не трогает граф");
+  await s.close();
+});

@@ -1237,3 +1237,30 @@ main.lesson-main {
   font-size: 13px;
   color: var(--ink-muted);
 }
+
+/* Row tools appear on approach and on focus — keyboard users must see them too. */
+.session-actions {
+  position: absolute;
+  top: 0.35rem;
+  right: 0.4rem;
+  display: flex;
+  gap: 0.15rem;
+  opacity: 0;
+}
+.sessions li:hover .session-actions,
+.sessions li:focus-within .session-actions {
+  opacity: 1;
+}
+.icon-btn {
+  border: 1px solid var(--line);
+  background: var(--bg-raised);
+  color: var(--ink-dim);
+  border-radius: var(--radius);
+  min-width: 1.6rem;
+  padding: 0.05rem 0.3rem;
+  cursor: pointer;
+  font: inherit;
+}
+.icon-btn:hover {
+  color: var(--ink);
+}
