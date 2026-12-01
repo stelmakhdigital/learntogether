@@ -1,3 +1,5 @@
+import type { Key } from "./i18n.ts";
+
 export type Session = { id: string; title: string; phase: string; created_at: string };
 export type ModelLine = { configured: boolean; endpoint?: string; model?: string; keyPresent?: boolean };
 
@@ -40,13 +42,31 @@ export class ApiError extends Error {
   readonly kind: FailureKind;
   /** The machine code the server sent with a refusal, when it named one. */
   readonly code: string | null;
+  /** Interface key for the learner-facing words; null means `message` is shown as it is
+   * (the server's own refusal, quoted verbatim per ui.md). */
+  readonly key: Key | null;
+  readonly params: Record<string, string | number> | null;
 
-  constructor(kind: FailureKind, message: string, code: string | null = null) {
+  constructor(
+    kind: FailureKind,
+    message: string,
+    code: string | null = null,
+    key: Key | null = null,
+    params: Record<string, string | number> | null = null,
+  ) {
     super(message);
     this.name = "ApiError";
     this.kind = kind;
     this.code = code;
+    this.key = key;
+    this.params = params;
   }
+}
+
+/** Learner-facing words for a request failure, in the screen's language. */
+export function failureText(error: unknown, t: (key: Key, params?: Record<string, string | number>) => string): string | null {
+  if (error instanceof ApiError) return error.key === null ? error.message : t(error.key, error.params ?? undefined);
+  return null;
 }
 
 declare global {
@@ -84,29 +104,37 @@ function serverRefusal(body: string): { error: string | null; code: string | nul
 export function failureFromResponse(status: number, body: string): ApiError {
   const excerpt = body.replace(/\s+/g, " ").trim().slice(0, 200);
   if (status === 401 || status === 403) {
-    return new ApiError("notoken", "сервер не признал токен доступа");
+    return new ApiError("notoken", `token refused (HTTP ${status})`, null, "api.notoken.refused");
   }
   // A JSON refusal is quoted verbatim: the screen must show the server's reason,
-  // not our guess about it (ui.md: «текст отказа сервера дословно»).
+  // not our guess about it (ui.md names the refusal text as the server's own words;
+  // the frame around it is the interface's own line).
   const refusal = serverRefusal(body);
-  if (refusal.error !== null) return new ApiError("http", `сервер ответил ${status}: ${refusal.error}`, refusal.code);
-  return new ApiError("http", `сервер ответил ${status}${excerpt === "" ? "" : `: ${excerpt}`}`);
+  if (refusal.error !== null) {
+    return new ApiError("http", `HTTP ${status}: ${refusal.error}`, refusal.code, "api.http.detail", {
+      status,
+      detail: refusal.error,
+    });
+  }
+  return excerpt === ""
+    ? new ApiError("http", `HTTP ${status}`, null, "api.http", { status })
+    : new ApiError("http", `HTTP ${status}: ${excerpt}`, null, "api.http.detail", { status, detail: excerpt });
 }
 
 export function failureFromError(error: unknown, endpoint: string): ApiError {
   if (error instanceof Error && error.name === "AbortError") {
-    return new ApiError("offline", `запрос отменён: ${endpoint}`);
+    return new ApiError("offline", `request cancelled: ${endpoint}`, null, "api.cancelled", { endpoint });
   }
-  return new ApiError("offline", `сервер не отвечает: ${endpoint}`);
+  return new ApiError("offline", `server not answering: ${endpoint}`, null, "server.offline", { endpoint });
 }
 
 async function call<T>(config: ApiConfig, path: string, init: RequestInit): Promise<T> {
   if (config.token === null) {
-    throw new ApiError("notoken", "токен доступа не передан");
+    throw new ApiError("notoken", "no access token", null, "api.notoken.missing");
   }
   if (!/^[!-~]+$/.test(config.token)) {
     // Same rule the server checks on the way in: the header cannot carry it.
-    throw new ApiError("notoken", "токен доступа не перевозится заголовком: нужны ASCII-символы без пробелов");
+    throw new ApiError("notoken", "the token cannot ride the header", null, "api.notoken.ascii");
   }
   let response: Response;
   try {
@@ -127,7 +155,10 @@ async function call<T>(config: ApiConfig, path: string, init: RequestInit): Prom
   try {
     return JSON.parse(text) as T;
   } catch {
-    throw new ApiError("parse", `сервер ответил не JSON (${response.status}): ${text.replace(/\s+/g, " ").slice(0, 120)}`);
+    throw new ApiError("parse", `non-JSON answer (HTTP ${response.status})`, null, "api.parse", {
+      status: response.status,
+      excerpt: text.replace(/\s+/g, " ").slice(0, 120),
+    });
   }
 }
 
@@ -157,8 +188,9 @@ export function getJournal(config: ApiConfig, sessionId: string, limit = 100): P
   );
 }
 
-export function getEvents(config: ApiConfig, sessionId: string, limit: number): Promise<LessonEvent[]> {
-  return call<{ events: LessonEvent[] }>(config, `/api/sessions/${sessionId}/events?limit=${limit}`, { method: "GET" }).then(
+export function getEvents(config: ApiConfig, sessionId: string, limit: number, afterSeq = 0): Promise<LessonEvent[]> {
+  const query = afterSeq > 0 ? `limit=${limit}&after_seq=${afterSeq}` : `limit=${limit}`;
+  return call<{ events: LessonEvent[] }>(config, `/api/sessions/${sessionId}/events?${query}`, { method: "GET" }).then(
     (data) => data.events,
   );
 }
@@ -205,9 +237,9 @@ export function answerToCheck(config: ApiConfig, sessionId: string, request: Ans
 
 /** A guard the other calls share: a token must exist and be header-safe. */
 function guarded(config: ApiConfig): void {
-  if (config.token === null) throw new ApiError("notoken", "токен доступа не передан");
+  if (config.token === null) throw new ApiError("notoken", "no access token", null, "api.notoken.missing");
   if (!/^[!-~]+$/.test(config.token)) {
-    throw new ApiError("notoken", "токен доступа не перевозится заголовком: нужны ASCII-символы без пробелов");
+    throw new ApiError("notoken", "the token cannot ride the header", null, "api.notoken.ascii");
   }
 }
 
@@ -303,7 +335,7 @@ export async function runTurn(
       };
     }
     if (parsed.event === "error") {
-      outcome.refusal = { error: String(row.error ?? "учитель не ответил"), code: typeof row.code === "string" ? row.code : null };
+      outcome.refusal = { error: String(row.error ?? "teacher refused"), code: typeof row.code === "string" ? row.code : null };
     }
   };
 
@@ -331,11 +363,11 @@ export async function runTurn(
 
   if (signal.aborted) return null;
   if (outcome.refusal !== null) throw new ApiError("http", outcome.refusal.error, outcome.refusal.code);
-  if (outcome.done === null) throw new ApiError("parse", `ход оборвался без итога: ${endpointOf(config)}`);
+  if (outcome.done === null) throw new ApiError("parse", `turn ended without an outcome: ${endpointOf(config)}`, null, "api.turn.incomplete", { endpoint: endpointOf(config) });
   return outcome.done;
 }
 
-/* ---------- карта графа (Этап 3): только то, что сервер уже умеет ---------- */
+/* ---------- the graph map (Stage 3): only what the server already answers ---------- */
 
 export type MapNode = { id: string; text: string; session_id: string; session_title: string; x: number; y: number; layer: number; status: string; group: number | null };
 export type LessonColor = { rank: number; title: string };

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { graphNode, graphWindow, moveNode, parseHits, searchGraph, type ApiConfig, type LessonColor, type MapEdge, type MapNode, type NodeScreen as NodeDto, type SearchHit } from "./api.ts";
+import { failureText, graphNode, graphWindow, moveNode, parseHits, searchGraph, type ApiConfig, type LessonColor, type MapEdge, type MapNode, type NodeScreen as NodeDto, type SearchHit } from "./api.ts";
 import { centerOn, colorOf, fitView, LABELS_MIN_ZOOM, parseNode, parseWindow, reviewLines, viewportBox, zoomAround } from "./graph.ts";
 import type { Key, Language } from "./i18n.ts";
 import { failed, kindOf, loaded, type Load } from "./state.ts";
@@ -13,8 +13,8 @@ const NODE_R = 10;
 /** A window of the map: the Load state of its nodes plus the facts drawn with them. */
 type WinState = Load<MapNode> & { edges: MapEdge[]; truncated: boolean; total: number; lessons: LessonColor[] };
 
-function technical(error: unknown, fallback: string): string {
-  return error instanceof Error ? error.message : fallback;
+function technical(error: unknown, t: T, fallback: string): string {
+  return failureText(error, t) ?? (error instanceof Error ? error.message : fallback);
 }
 
 /** The node screen's list of jumps; empty sections do not print their title. */
@@ -92,7 +92,7 @@ export function MapScreen({ config, t, language, currentSessionId }: { config: A
         .catch((error: unknown) => {
           if (!alive) return;
           setWin((previous) => ({
-            ...failed(technical(error, t("map.error")), previous ?? undefined),
+            ...failed(technical(error, t, t("map.error")), previous ?? undefined),
             edges: previous?.edges ?? [],
             truncated: false,
             total: previous?.total ?? 0,
@@ -119,15 +119,20 @@ export function MapScreen({ config, t, language, currentSessionId }: { config: A
     else svgRef.current?.focus();
   }, []);
 
+  const openSeqRef = useRef(0);
   const openNode = useCallback((id: string) => {
+    const seq = ++openSeqRef.current;
     setOpenId(id);
     setNode({ status: "loading", stale: null });
     graphNode(config, id)
       .then((raw) => {
+        if (openSeqRef.current !== seq) return; // a later node is open already
         const parsed = parseNode(raw);
         setNode(parsed === null ? failed(t("map.error")) : loaded([parsed]));
       })
-      .catch((error: unknown) => setNode(failed(technical(error, t("map.error")))));
+      .catch((error: unknown) => {
+        if (openSeqRef.current === seq) setNode(failed(technical(error, t, t("map.error"))));
+      });
   }, [config, t]);
 
   const goTo = useCallback((id: string) => {
@@ -199,13 +204,22 @@ export function MapScreen({ config, t, language, currentSessionId }: { config: A
     setView((previous) => zoomAround(previous, previous.k * factor, w / 2, h / 2));
   };
 
-  const onWheel = (event: React.WheelEvent<SVGSVGElement>) => {
-    event.preventDefault();
-    const rect = svgRef.current?.getBoundingClientRect();
-    const px = (event.clientX ?? 0) - (rect?.left ?? 0);
-    const py = (event.clientY ?? 0) - (rect?.top ?? 0);
-    setView((previous) => zoomAround(previous, previous.k * (event.deltaY < 0 ? 1.12 : 0.9), px, py));
-  };
+  // React binds wheel passive at the root, so a synthetic preventDefault here
+  // would not stop the page from scrolling under the cursor. A native
+  // non-passive listener on the canvas is the only honest zoom.
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (svg === null) return;
+    const onWheel = (event: WheelEvent): void => {
+      event.preventDefault();
+      const rect = svg.getBoundingClientRect();
+      const px = event.clientX - rect.left;
+      const py = event.clientY - rect.top;
+      setView((previous) => zoomAround(previous, previous.k * (event.deltaY < 0 ? 1.12 : 0.9), px, py));
+    };
+    svg.addEventListener("wheel", onWheel, { passive: false });
+    return () => svg.removeEventListener("wheel", onWheel);
+  }, []);
 
   const onBackgroundDown = (event: ReactPointerEvent<SVGSVGElement>) => {
     if (event.button !== 0) return;
@@ -220,9 +234,13 @@ export function MapScreen({ config, t, language, currentSessionId }: { config: A
       panRef.current = null;
       removeEventListener("pointermove", move);
       removeEventListener("pointerup", up);
+      removeEventListener("pointercancel", up);
     };
     addEventListener("pointermove", move);
     addEventListener("pointerup", up);
+    // pointercancel: the pointer leaving the window or the OS taking the
+    // gesture over must end the pan, or it keeps following an invisible finger.
+    addEventListener("pointercancel", up);
   };
 
   const onNodeDown = (event: ReactPointerEvent<SVGGElement>, node: MapNode) => {
@@ -242,6 +260,7 @@ export function MapScreen({ config, t, language, currentSessionId }: { config: A
     const up = () => {
       removeEventListener("pointermove", move);
       removeEventListener("pointerup", up);
+      removeEventListener("pointercancel", up);
       if (dragRef.current === grip) dragRef.current = null;
       if (grip.moved) {
         // The commit rides on release — one PATCH, the subtree follows server-side.
@@ -253,6 +272,7 @@ export function MapScreen({ config, t, language, currentSessionId }: { config: A
     };
     addEventListener("pointermove", move);
     addEventListener("pointerup", up);
+    addEventListener("pointercancel", up);
   };
 
   const onNodeKey = (event: KeyboardEvent<SVGGElement>, id: string) => {
@@ -333,7 +353,6 @@ export function MapScreen({ config, t, language, currentSessionId }: { config: A
           aria-label={t("map.map.label")}
           tabIndex={-1}
           onPointerDown={onBackgroundDown}
-          onWheel={onWheel}
         >
           <defs>
             <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
@@ -345,7 +364,7 @@ export function MapScreen({ config, t, language, currentSessionId }: { config: A
           </defs>
           <g transform={`translate(${view.x} ${view.y}) scale(${view.k})`}>
             <g aria-hidden="true">
-              {edges.map((edge, index) => {
+              {edges.map((edge) => {
                 const a = byId.get(edge.from);
                 const b = byId.get(edge.to);
                 if (!a || !b) return null;
@@ -358,7 +377,7 @@ export function MapScreen({ config, t, language, currentSessionId }: { config: A
                 const len = Math.hypot(dx, dy) || 1;
                 return (
                   <line
-                    key={`${edge.kind}:${index}`}
+                    key={`${edge.kind}:${edge.from}:${edge.to}`}
                     className={edge.kind === "hold" ? "edge-hold" : "edge-doubt"}
                     x1={ax + (dx * 12) / len}
                     y1={ay + (dy * 12) / len}

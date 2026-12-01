@@ -4,7 +4,7 @@ import { App } from "./App.tsx";
 import "./styles.css";
 
 const host = document.getElementById("root");
-if (host === null) throw new Error("в index.html нет #root");
+if (host === null) throw new Error("index.html has no #root");
 
 createRoot(host).render(
   <StrictMode>

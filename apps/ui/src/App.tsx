@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import {
   createSession,
   endpointOf,
-  isFailure,
+  failureText,
   listSessions,
   modelInfo,
   readConfig,
@@ -10,14 +10,13 @@ import {
   type Session,
 } from "./api.ts";
 import { readLanguage, saveLanguage, translate, type Key, type Language } from "./i18n.ts";
-import { LessonScreen } from "./Lesson.tsx";
+import { LessonScreen, type Translate } from "./Lesson.tsx";
 import { MapScreen } from "./Map.tsx";
 import { when } from "./time.ts";
 import { begin, failed, kindOf, loaded, type Load } from "./state.ts";
 
-function technical(error: unknown, fallback: string): string {
-  if (isFailure(error)) return error.message;
-  return error instanceof Error ? error.message : fallback;
+function technical(error: unknown, t: Translate, fallback: string): string {
+  return failureText(error, t) ?? (error instanceof Error ? error.message : fallback);
 }
 
 function rowsOf<T>(state: Load<T>): T[] | null {
@@ -60,12 +59,12 @@ export function App() {
     listSessions(config)
       .then((data) => alive && setSessions(loaded(data.sessions)))
       .catch((error: unknown) => {
-        if (alive) setSessions((previous) => failed(technical(error, t("server.offline", { endpoint: endpointOf(config) })), previous));
+        if (alive) setSessions((previous) => failed(technical(error, t, t("server.offline", { endpoint: endpointOf(config) })), previous));
       });
     modelInfo(config)
       .then((line) => alive && setModel(loaded([line])))
       .catch((error: unknown) => {
-        if (alive) setModel((previous) => failed(technical(error, "модель не отвечает"), previous));
+        if (alive) setModel((previous) => failed(technical(error, t, t("model.unreachable")), previous));
       });
     return () => {
       alive = false;
@@ -86,7 +85,7 @@ export function App() {
       setDraft("");
       setAttempt((n) => n + 1);
     } catch (error: unknown) {
-      setCreateError(technical(error, "не создалось"));
+      setCreateError(technical(error, t, t("lessons.new.failed")));
     } finally {
       setCreating(false);
     }
