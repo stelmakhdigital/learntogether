@@ -5,6 +5,7 @@ export {
   canMove,
   canUse,
   capabilities,
+  fsrsRating,
   gradeChoice,
   parseEvaluatorVerdict,
   nextRating,
@@ -20,14 +21,21 @@ export { computeLayout, type LayoutEdge, type LayoutNode, type Point } from "./l
 export { brierScore, summarizeCalibration, type Observation } from "./calibration.ts";
 
 export {
-  BASE_DAYS,
-  GROWTH,
-  TARGET_RETRIEVABILITY,
-  nextDueAt,
+  DEFAULT_FSRS_SETTINGS,
+  DEFAULT_WEIGHTS,
+  currentRetrievability,
+  dayStartAt,
+  grade,
+  memoryFromSm2,
+  newCard,
+  nextIntervalDays,
   retrievability,
-  reviewIntervalDays,
-  stabilityDays,
-} from "./scheduler.ts";
+  type CardState,
+  type FsrsSettings,
+  type MemoryState,
+  type Rating,
+  type SchedState,
+} from "./fsrs.ts";
 
 /** A clock is injectable so a test can pin every timestamp. */
 export type Clock = () => Date;

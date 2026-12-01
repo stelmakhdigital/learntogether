@@ -244,6 +244,7 @@ export function startServer(options: ServerOptions): RunningServer {
       if (cardId === "") return reply.code(400).send({ error: "нужен card_id" });
       const outcome = await answerReview(db, cardId, answer, resolveTransport()!, {
         ...(confidence === undefined ? {} : { confidence }),
+        ...(options.now === undefined ? {} : { now: options.now }),
       });
       return outcome.ok ? outcome : reply.code(outcome.status).send({ error: outcome.error });
     },
