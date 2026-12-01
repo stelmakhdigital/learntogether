@@ -12,6 +12,7 @@ export function Lesson(props: { sessionId: string; lang: Lang; onBack: () => voi
   const t = useCallback((key: string) => translate(props.lang, key), [props.lang]);
   const [screen, setScreen] = useState<Screen>({ kind: "loading" });
   const [busy, setBusy] = useState(false);
+  const turnAbort = useRef<AbortController | null>(null);
   const [answerError, setAnswerError] = useState("");
   const [draft, setDraft] = useState("");
   const [lastTurn, setLastTurn] = useState<TurnResult | null>(null);
@@ -41,14 +42,22 @@ export function Lesson(props: { sessionId: string; lang: Lang; onBack: () => voi
     } catch {
       // error state keeps its meaning even after a failed action
     } finally {
+      turnAbort.current = null;
       setBusy(false);
     }
   };
 
   const onTurn = () =>
     void run(async () => {
-      setLastTurn(await api.turn(props.sessionId));
+      const controller = new AbortController();
+      turnAbort.current = controller;
+      setLastTurn(await api.turn(props.sessionId, controller.signal));
     });
+
+  const onStop = () => {
+    turnAbort.current?.abort();
+    turnAbort.current = null;
+  };
 
   const onSay = () => {
     const text = draft.trim();
@@ -102,9 +111,12 @@ export function Lesson(props: { sessionId: string; lang: Lang; onBack: () => voi
         {screen.kind === "ready" && <Feed feed={toFeed(screen.events)} onAnswer={busy ? null : onAnswer} t={t} />}
       </main>
       <footer className="composer">
-        {screen.kind === "ready" && screen.events.length > 0 && (
-          <button disabled={busy} onClick={onTurn}>
-            {busy ? t("lesson.working") : t("lesson.turn")}
+        {screen.kind === "ready" && screen.events.length > 0 && !busy && (
+          <button onClick={onTurn}>{t("lesson.turn")}</button>
+        )}
+        {busy && (
+          <button className="stop" onClick={onStop}>
+            {t("lesson.stop")}
           </button>
         )}
         <input

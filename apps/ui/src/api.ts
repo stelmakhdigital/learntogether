@@ -18,11 +18,12 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const token = sessionStorage.getItem(TOKEN_KEY) ?? "";
   const response = await fetch(path, {
     method,
     headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+    ...(signal === undefined ? {} : { signal }),
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   if (!response.ok) throw new ApiError(response.status);
@@ -58,7 +59,7 @@ export const api = {
   events: (id: string, afterSeq = 0): Promise<{ events: EventRow[]; tail: number }> =>
     request("GET", `/v1/sessions/${id}/events?afterSeq=${afterSeq}`),
   say: (id: string, text: string): Promise<{ seq: number }> => request("POST", `/v1/sessions/${id}/say`, { text }),
-  turn: (id: string): Promise<TurnResult> => request("POST", `/v1/sessions/${id}/turn`),
+  turn: (id: string, signal?: AbortSignal): Promise<TurnResult> => request("POST", `/v1/sessions/${id}/turn`, undefined, signal),
   answer: (id: string, checkId: string, answer: number | string): Promise<{ verdict: string }> =>
     request("POST", `/v1/sessions/${id}/answer`, { check_id: checkId, answer }),
   graph: (): Promise<GraphData> => request("GET", "/v1/graph"),

@@ -231,6 +231,7 @@ export async function runTurn(
   transport: Transport,
   sessionId: string,
   baseRequest: (sessionId: string) => ChatRequest,
+  signal?: AbortSignal,
 ): Promise<TurnResult> {
   ensureLesson(db, sessionId);
   const usage = { input: 0, output: 0 };
@@ -241,10 +242,16 @@ export async function runTurn(
 
   for (let round = 0; round <= MAX_TOOL_CALLS_PER_TURN; round += 1) {
     const phase = getLesson(db, sessionId).phase;
-    const reply = await transport.chat({ messages, tools: schemasFor(phase) });
+    const reply = await transport.chat({ messages, tools: schemasFor(phase), ...(signal === undefined ? {} : { signal }) });
     usage.input += reply.usage?.input ?? 0;
     usage.output += reply.usage?.output ?? 0;
     stop = reply.stop;
+    if (reply.stop === "aborted") {
+      // A stopped turn is a fact of the lesson: the learner pressed stop, and
+      // the transcript must not pretend nothing happened.
+      appendEvent(db, { sessionId, type: "turn_stopped", actor: "server", payload: { round } });
+      break;
+    }
     if (reply.toolCalls.length === 0) break;
 
     messages.push({ role: "assistant", content: reply.text, toolCalls: reply.toolCalls });

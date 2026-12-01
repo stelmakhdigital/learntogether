@@ -133,8 +133,14 @@ export function startServer(options: ServerOptions): RunningServer {
       return await reply.code(409).send({ error: "ход уже идёт" });
     }
     inFlight.add(sessionId);
+    // Stop means stop: the window closing or the button pressed cuts the
+    // model call, not just the browser's patience.
+    const turn = new AbortController();
+    request.raw.once("close", () => {
+      if (!reply.sent) turn.abort(new Error("ход остановлен на клиенте"));
+    });
     try {
-      const result = await runTurn(db, options.transport, sessionId, transcriptRequest(sessionId));
+      const result = await runTurn(db, options.transport, sessionId, transcriptRequest(sessionId), turn.signal);
       return await reply.send(result);
     } finally {
       inFlight.delete(sessionId);
