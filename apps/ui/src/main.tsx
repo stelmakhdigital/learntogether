@@ -6,6 +6,7 @@ import { filterSessions, type SideFilter } from "./lib/sessions.ts";
 import { Lesson } from "./Lesson.tsx";
 import { Graph } from "./Graph.tsx";
 import { Boundary } from "./Boundary.tsx";
+import "katex/dist/katex.min.css";
 import "./styles/tokens.css";
 import "./styles/app.css";
 
