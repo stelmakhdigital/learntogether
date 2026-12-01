@@ -173,22 +173,28 @@ export const TOOLS: Record<string, Tool> = {
         options: { type: "array", items: { type: "string" }, description: "2-4 варианта ответа (choice)" },
         correct_index: { type: "integer", description: "индекс правильного варианта, 0-based (choice)" },
         points: { type: "array", items: { type: "string" }, description: "обязательные пункты ответа (free)" },
+        reference: { type: "string", description: "эталон объяснения: что ученик должен уметь сказать после; пишется ДО показа вопроса" },
       },
-      required: ["prompt"],
+      required: ["prompt", "reference"],
     },
     run: (db, sessionId, args) => {
       try {
         const prompt = capField(str(args.prompt), MODEL_FIELD_LIMITS.stem);
+        // Wave 2: the question without a reference is a test, not a lesson.
+        const reference = capField(str(args.reference), MODEL_FIELD_LIMITS.reference);
+        if (reference === "") return { ok: false, message: "проверка без эталона объяснения не задаётся" };
         const check = args.kind === "free"
           ? createCheck(db, {
               sessionId,
               prompt,
+              reference,
               kind: "free",
               points: asStringArray(args.points).map((p) => capField(p, MODEL_FIELD_LIMITS.option)),
             })
           : createCheck(db, {
               sessionId,
               prompt,
+              reference,
               options: asStringArray(args.options).map((o) => capField(o, MODEL_FIELD_LIMITS.option)),
               correctIndex: Number(args.correct_index) | 0,
             });
@@ -230,11 +236,11 @@ export function teacherBriefing(phase: Phase): string {
     case "start":
       return 'Фаза start: спроси, что ученик уже знает о теме (say), затем предложи цель с критерием готовности (aim_set) и иди в probing (phase_set "probing").';
     case "probing":
-      return "Фаза probing: одной проверкой (check_ask) оцени уровень; по результату поймай цель и иди в planned (phase_set).";
+      return "Фаза probing: одной проверкой (check_ask) оцени уровень; эталон объяснения пиши в reference до показа вопроса; по результату поймай цель и иди в planned (phase_set).";
     case "planned":
       return "Фаза planned: опиши маршрут урока (say) и начинай обучение (phase_set teaching).";
     case "teaching":
-      return "Фаза teaching: объясняй кратко (say), проверяй пониманием (check_ask) после каждого куска; не переходи дальше без вердикта.";
+      return "Фаза teaching: объясняй кратко (say), проверяй пониманием (check_ask) после каждого куска, reference проверки — эталон того, что ученик должен уметь сказать; не переходи дальше без вердикта.";
     case "held":
       return "Фаза held: подведи итог (say) и предложи, что повторить позже.";
   }
@@ -413,6 +419,8 @@ export async function answerCheck(
       ...(why === "" ? {} : { why }),
       ...(meta?.confidence === undefined ? {} : { confidence: meta.confidence }),
       ...(meta?.reasoning === undefined || meta.reasoning === "" ? {} : { reasoning_of: learnerSay }),
+      // The reference reaches the wire only now — after the answer was given.
+      ...(open.reference === "" ? {} : { reference: open.reference }),
     },
   });
   // M-08 minimal: a correct answer births a knowledge node, tied to the lesson.

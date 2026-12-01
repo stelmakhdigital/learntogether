@@ -574,3 +574,13 @@ button:disabled {
   color: var(--ink-dim);
   font-size: 0.85rem;
 }
+
+.verdict-reference {
+  margin-top: 4px;
+  color: var(--ink);
+}
+
+.verdict-reference summary {
+  color: var(--ink-dim);
+  cursor: pointer;
+}

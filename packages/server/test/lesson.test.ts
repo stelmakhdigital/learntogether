@@ -56,7 +56,7 @@ test("a turn runs tools under phase rights and writes the transcript", async () 
 
 test("a tool the phase forbids is refused and recorded, the model learns why", async () => {
   const s = server([
-    call_("check_ask", { prompt: "вопрос", options: ["а", "б"], correct_index: 0 }),
+    call_("check_ask", { prompt: "вопрос", options: ["а", "б"], correct_index: 0, reference: "эталон: мера микросостояний" }),
     "отказали — ладно",
   ]);
   const id = await s.newSession();
@@ -74,7 +74,7 @@ test("a tool the phase forbids is refused and recorded, the model learns why", a
 test("the learner answer is graded on the server, the wire never carries the key", async () => {
   const s = server([
     call_("phase_set", { phase: "probing" }),
-    call_("check_ask", { prompt: "Что растёт в замкнутой системе?", options: ["энтропия", "порядок"], correct_index: 0 }),
+    call_("check_ask", { prompt: "Что растёт в замкнутой системе?", options: ["энтропия", "порядок"], correct_index: 0, reference: "эталон: мера микросостояний" }),
     "жду ответа",
   ]);
   const id = await s.newSession();

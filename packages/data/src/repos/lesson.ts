@@ -60,13 +60,15 @@ export type CheckRow = {
   /** choice: the shown options; free: the required points. */
   options: string[];
   verdict: Verdict | null;
+  /** Reference explanation, written before the question was shown. */
+  reference: string;
 };
 
 export type OpenCheck = CheckRow & { correctIndex: number };
 
 type CreateCheckInput =
-  | { sessionId: string; prompt: string; kind?: "choice"; options: string[]; correctIndex: number }
-  | { sessionId: string; prompt: string; kind: "free"; points: string[] };
+  | { sessionId: string; prompt: string; reference: string; kind?: "choice"; options: string[]; correctIndex: number }
+  | { sessionId: string; prompt: string; reference: string; kind: "free"; points: string[] };
 
 /** The key stays in the base; callers get the row without it. */
 export function createCheck(db: Db, input: CreateCheckInput, now = systemClock): CheckRow {
@@ -75,8 +77,8 @@ export function createCheck(db: Db, input: CreateCheckInput, now = systemClock):
     const points = input.points.map((p) => p.trim()).filter((p) => p !== "");
     if (points.length === 0) throw new Error("проверка свободного ответа требует хотя бы одного пункта");
     db.prepare(
-      "insert into check_item (id, session_id, prompt, options, correct_index, kind, points, created_at) values (?, ?, ?, ?, 0, 'free', ?, ?)",
-    ).run(id, input.sessionId, input.prompt, "[]", JSON.stringify(points), now().toISOString());
+      "insert into check_item (id, session_id, prompt, options, correct_index, kind, points, reference_text, created_at) values (?, ?, ?, ?, 0, 'free', ?, ?, ?)",
+    ).run(id, input.sessionId, input.prompt, "[]", JSON.stringify(points), input.reference, now().toISOString());
     return getCheck(db, id) as CheckRow;
   }
   if (input.options.length < 2) throw new Error("проверка выбора требует двух вариантов");
@@ -84,14 +86,14 @@ export function createCheck(db: Db, input: CreateCheckInput, now = systemClock):
     throw new Error("ключ проверки вне списка вариантов");
   }
   db.prepare(
-    "insert into check_item (id, session_id, prompt, options, correct_index, kind, created_at) values (?, ?, ?, ?, ?, 'choice', ?)",
-  ).run(id, input.sessionId, input.prompt, JSON.stringify(input.options), input.correctIndex, now().toISOString());
+    "insert into check_item (id, session_id, prompt, options, correct_index, kind, reference_text, created_at) values (?, ?, ?, ?, ?, 'choice', ?, ?)",
+  ).run(id, input.sessionId, input.prompt, JSON.stringify(input.options), input.correctIndex, input.reference, now().toISOString());
   return getCheck(db, id) as CheckRow;
 }
 
 export function getCheck(db: Db, id: string, withKey = false): CheckRow | OpenCheck | undefined {
   const row = db.prepare("select * from check_item where id = ?").get(id) as
-    | { id: string; session_id: string; prompt: string; options: string; correct_index: number; kind: "choice" | "free"; points: string | null; verdict: Verdict | null }
+    | { id: string; session_id: string; prompt: string; options: string; correct_index: number; kind: "choice" | "free"; points: string | null; verdict: Verdict | null; reference_text: string | null }
     | undefined;
   if (row === undefined) return undefined;
   const base: CheckRow = {
@@ -101,6 +103,7 @@ export function getCheck(db: Db, id: string, withKey = false): CheckRow | OpenCh
     kind: row.kind,
     options: row.kind === "free" ? (JSON.parse(row.points ?? "[]") as string[]) : (JSON.parse(row.options) as string[]),
     verdict: row.verdict,
+    reference: row.reference_text ?? "",
   };
   return withKey ? { ...base, correctIndex: row.correct_index } : base;
 }

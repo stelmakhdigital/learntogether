@@ -57,8 +57,10 @@ test("the check key never leaves the repository, the verdict counts on the serve
     prompt: "Что растёт в замкнутой системе?",
     options: ["энтропия", "порядок", "энергия"],
     correctIndex: 0,
+    reference: "энтропия растёт",
   });
   assert.equal("correctIndex" in created, false, "создатель не получает ключ обратно видом");
+  assert.equal(created.reference, "энтропия растёт", "эталон переживает запись");
   const open = openCheckOf(db, sessionId);
   assert.equal(open?.correctIndex, 0, "серверный оценщик ключ видит");
 
@@ -71,9 +73,9 @@ test("the check key never leaves the repository, the verdict counts on the serve
 test("honest ignorance and silence are their own verdicts (M-05)", () => {
   const { db, sessionId } = migrated();
   ensureLesson(db, sessionId);
-  const a = createCheck(db, { sessionId, prompt: "p", options: ["a", "b"], correctIndex: 1 });
+  const a = createCheck(db, { sessionId, prompt: "p", options: ["a", "b"], correctIndex: 1, reference: "эталон" });
   assert.equal(gradeCheck(db, a.id, "unknown").verdict, "unknown_admitted");
-  const b = createCheck(db, { sessionId, prompt: "p", options: ["a", "b"], correctIndex: 1 });
+  const b = createCheck(db, { sessionId, prompt: "p", options: ["a", "b"], correctIndex: 1, reference: "эталон" });
   assert.equal(gradeCheck(db, b.id, "pass").verdict, "no_answer");
 });
 
@@ -81,9 +83,9 @@ test("free checks keep points as the key and only the evaluator grades them", ()
   const { db } = migrated();
   const { id: session } = freshSession(db, "свободная проверка");
   ensureLesson(db, session);
-  const check = createCheck(db, { sessionId: session, prompt: "объясни энтропию", kind: "free", points: ["мера", "микросостояния"] });
+  const check = createCheck(db, { sessionId: session, prompt: "объясни энтропию", kind: "free", points: ["мера", "микросостояния"], reference: "эталон" });
   assert.deepEqual(check.options, ["мера", "микросостояния"]);
-  assert.throws(() => createCheck(db, { sessionId: session, prompt: "пусто", kind: "free", points: ["  "] }));
+  assert.throws(() => createCheck(db, { sessionId: session, prompt: "пусто", kind: "free", points: ["  "], reference: "эталон" }));
   assert.throws(() => gradeCheck(db, check.id, 0), /оценщик/);
   const graded = gradeFreeCheck(db, check.id, "correct");
   assert.equal(graded.verdict, "correct");

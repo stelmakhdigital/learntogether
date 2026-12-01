@@ -173,6 +173,13 @@ function Feed(props: {
               {props.t(`verdict.${item.verdict}`)}
               {item.confidence > 0 && <span className="verdict-confidence">{props.t("lesson.confidence")} {item.confidence}/5</span>}
               {item.why !== "" && <span className="verdict-why">{item.why}</span>}
+              {/* The reference was written before the question; it shows only now. */}
+              {item.reference !== "" && (
+                <details className="verdict-reference">
+                  <summary>{props.t("verdict.reference")}</summary>
+                  <MathText text={item.reference} />
+                </details>
+              )}
             </li>
           );
         }

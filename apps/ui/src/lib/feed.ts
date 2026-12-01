@@ -5,7 +5,7 @@ import type { EventRow } from "../api.ts";
 export type FeedItem =
   | { kind: "say"; actor: "teacher" | "learner"; text: string; seq: number }
   | { kind: "check"; checkId: string; prompt: string; options: string[]; free: boolean; seq: number }
-  | { kind: "verdict"; verdict: string; checkId: string; why: string; confidence: number; seq: number }
+  | { kind: "verdict"; verdict: string; checkId: string; why: string; confidence: number; reference: string; seq: number }
   | { kind: "refused"; reason: "tool_failed" | "tool_denied" | "limit_hit"; text: string; seq: number };
 
 function refusalText(event: EventRow): string {
@@ -41,6 +41,7 @@ export function toFeed(events: readonly EventRow[]): FeedItem[] {
         checkId: asText(event.payload["check_id"]),
         why: asText(event.payload["why"]),
         confidence: typeof event.payload["confidence"] === "number" ? event.payload["confidence"] : 0,
+        reference: asText(event.payload["reference"]),
         seq: event.seq,
       });
     } else if (event.type === "aim") {

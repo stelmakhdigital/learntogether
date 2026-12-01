@@ -31,7 +31,7 @@ test("a free answer is graded by the parsed evaluator verdict, unparsable leaves
   const s = server([
     call_("aim_set", { aim: "энтропия", ready_when: "объясню сам" }),
     call_("phase_set", { phase: "probing" }),
-    call_("check_ask", { prompt: "что такое энтропия", kind: "free", points: ["мера беспорядка", "число микросостояний"] }),
+    call_("check_ask", { prompt: "что такое энтропия", kind: "free", points: ["мера беспорядка", "число микросостояний"], reference: "энтропия — мера беспорядка, число микросостояний" }),
     "жду ответ",
     "это как беспорядок",
     '{"ok": false, "why": "нет про микросостояния"}',
@@ -87,7 +87,7 @@ test("a choice check refuses a text answer", async () => {
   const s = server([
     call_("aim_set", { aim: "энтропия", ready_when: "объясню сам" }),
     call_("phase_set", { phase: "probing" }),
-    call_("check_ask", { prompt: "сколько", options: ["два", "три"], correct_index: 0 }),
+    call_("check_ask", { prompt: "сколько", options: ["два", "три"], correct_index: 0, reference: "эталон: мера микросостояний" }),
     "жду",
   ]);
   const id = await s.newSession();
@@ -100,5 +100,44 @@ test("a choice check refuses a text answer", async () => {
     body: { check_id: checkId, answer: "два" },
   });
   assert.equal(r.statusCode, 400);
+  await s.close();
+});
+
+test("a check without a reference is refused; the reference arrives only with the verdict", async () => {
+  const s = server([
+    call_("phase_set", { phase: "probing" }),
+    call_("check_ask", { prompt: "без эталона" }),
+    "жду",
+    call_("check_ask", { prompt: "со эталоном", kind: "free", points: ["суть"], reference: "эталон: суть" }),
+    "жду",
+    '{"ok": true, "why": "суть есть"}',
+  ]);
+  const id = await s.newSession();
+  await s.call("POST", `/v1/sessions/${id}/turn`);
+  let feed = (await s.call("GET", `/v1/sessions/${id}/events`)).json<{
+    events: { type: string; payload: Record<string, unknown> }[];
+  }>();
+  assert.equal(feed.events.filter((e) => e.type === "check").length, 0, "проверка без эталона не задана");
+  assert.ok(
+    feed.events.some((e) => e.type === "tool_failed" || e.type === "tool_denied") ||
+      JSON.stringify(feed.events).includes("эталон"),
+    "отказ назван словами, а не молчанием",
+  );
+
+  await s.call("POST", `/v1/sessions/${id}/turn`);
+  feed = (await s.call("GET", `/v1/sessions/${id}/events`)).json<{
+    events: { type: string; payload: Record<string, unknown> }[];
+  }>();
+  const checkEvent = feed.events.find((e) => e.type === "check")!;
+  assert.equal(checkEvent.payload["reference"], undefined, "эталон не едет в провокацию вопроса");
+  const checkId = checkEvent.payload["check_id"] as string;
+  await s.call("POST", `/v1/sessions/${id}/answer`, {
+    body: { check_id: checkId, answer: "вот суть" },
+  });
+  const after = (await s.call("GET", `/v1/sessions/${id}/events`)).json<{
+    events: { type: string; payload: Record<string, unknown> }[];
+  }>();
+  const verdict = after.events.find((e) => e.type === "verdict");
+  assert.equal(verdict?.payload["reference"], "эталон: суть", "эталон показан после ответа");
   await s.close();
 });
