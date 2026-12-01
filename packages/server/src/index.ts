@@ -5,7 +5,7 @@ import { appendEvent, dueCardCount, dueCards, ensureLesson, freshSession, getLes
 import { summarizeCalibration } from "@lth/domain";
 import { capField, type Clock } from "@lth/domain";
 import type { ChatRequest, Message, Transport } from "@lth/models";
-import { answerCheck, readGraph, runTurn, teacherBriefing, transcriptMessages } from "./teach.ts";
+import { answerCheck, carrySideChat, readGraph, runTurn, sideChat, teacherBriefing, transcriptMessages } from "./teach.ts";
 import { answerReview } from "./teach/review.ts";
 import { fileURLToPath } from "node:url";
 import { resolve as pathResolve } from "node:path";
@@ -124,6 +124,29 @@ export function startServer(options: ServerOptions): RunningServer {
     const calibration = summarizeCalibration(nodeObservations(db, request.params.id));
     return { ...screen, calibration };
   });
+
+  app.post<{ Params: { id: string }; Body: { quote?: unknown; question?: unknown } }>(
+    "/v1/sessions/:id/sidechat",
+    async (request, reply) => {
+      if (options.transport === undefined) return reply.code(503).send({ error: "модель не настроена" });
+      const quote = typeof request.body?.quote === "string" ? request.body.quote.trim() : "";
+      const question = typeof request.body?.question === "string" ? request.body.question.trim() : "";
+      if (quote === "" || question === "") return reply.code(400).send({ error: "нужны фрагмент и вопрос" });
+      try {
+        return await sideChat(db, options.transport, request.params.id, quote, question);
+      } catch (error) {
+        return reply.code(502).send({ error: String(error instanceof Error ? error.message : error) });
+      }
+    },
+  );
+
+  app.post<{ Params: { id: string }; Body: { seq?: unknown } }>(
+    "/v1/sessions/:id/sidechat/carry",
+    (request, reply) => {
+      const ok = carrySideChat(db, request.params.id, Number(request.body?.seq));
+      return ok ? { ok: true } : reply.code(404).send({ error: "нет такого ответа side-chat" });
+    },
+  );
 
   app.get("/v1/reviews/queue", () => ({ cards: dueCards(db, options.now) }));
 

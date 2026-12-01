@@ -3,6 +3,7 @@ import {
   createCheck,
   ensureLesson,
   getLesson,
+  listEvents,
   gradeCheck,
   gradedCheckCount,
   gradeFreeCheck,
@@ -498,4 +499,55 @@ export function transcriptMessages(
     (lesson.ready_when !== null ? ` Готовность: ${lesson.ready_when}.` : "") +
     " Последние события — дословно ниже.";
   return [{ role: "user", content: digest }, ...events.slice(-TRANSCRIPT_TAIL).map(convert)];
+}
+
+/** Side chat (wave 5): one question about a fragment, answered with the
+ * lesson in view but with no tools — a question must not steer the lesson.
+ * The exchange is a sidechat event: visible, attributable, carryable. */
+export async function sideChat(
+  db: Db,
+  transport: Transport,
+  sessionId: string,
+  quote: string,
+  question: string,
+) : Promise<{ answer: string; seq: number; usage: { input: number; output: number } }> {
+  ensureLesson(db, sessionId);
+  const events = listEvents(db, sessionId, { limit: 2000 });
+  const messages: Message[] = [
+    {
+      role: "system",
+      content:
+        "Ты отвечаешь на один вопрос ученика про фрагмент урока. Не задавай вопросов, не ведай урок, не зови инструменты: объясни коротко и по делу.",
+    },
+    ...transcriptMessages(events, getLesson(db, sessionId)),
+    { role: "user", content: `Фрагмент: «${quote}»\nВопрос: ${question}` },
+  ];
+  const reply = await transport.chat({ messages, tools: [] });
+  const answer = capField(reply.text, MODEL_FIELD_LIMITS.reference);
+  if (answer === "") throw new Error("модель промолчала");
+  const event = appendEvent(db, {
+    sessionId,
+    type: "sidechat",
+    actor: "server",
+    payload: { quote: capField(quote, 500), question: capField(question, 500), answer },
+  });
+  return { answer, seq: event.seq, usage: { input: reply.usage?.input ?? 0, output: reply.usage?.output ?? 0 } };
+}
+
+/** Carry moves a stored answer into the lesson line by line — by seq, so the
+ * wire never dictates what the teacher supposedly said (M-11 in spirit). */
+export function carrySideChat(db: Db, sessionId: string, seq: number): boolean {
+  const row = db
+    .prepare("select payload from event where session_id = ? and seq = ? and type = 'sidechat'")
+    .get(sessionId, seq) as { payload: string } | undefined;
+  if (row === undefined) return false;
+  const payload = JSON.parse(row.payload) as { answer?: string };
+  if (typeof payload.answer !== "string" || payload.answer === "") return false;
+  appendEvent(db, {
+    sessionId,
+    type: "say",
+    actor: "teacher",
+    payload: { text: payload.answer, carried_from: seq },
+  });
+  return true;
 }

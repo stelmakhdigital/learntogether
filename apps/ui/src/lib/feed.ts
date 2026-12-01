@@ -5,6 +5,7 @@ import type { EventRow } from "../api.ts";
 export type FeedItem =
   | { kind: "say"; actor: "teacher" | "learner"; text: string; seq: number }
   | { kind: "check"; checkId: string; prompt: string; options: string[]; free: boolean; seq: number }
+  | { kind: "sidechat"; quote: string; question: string; answer: string; seq: number }
   | { kind: "verdict"; verdict: string; checkId: string; why: string; confidence: number; reference: string; seq: number }
   | { kind: "refused"; reason: "tool_failed" | "tool_denied" | "limit_hit"; text: string; seq: number };
 
@@ -42,6 +43,14 @@ export function toFeed(events: readonly EventRow[]): FeedItem[] {
         why: asText(event.payload["why"]),
         confidence: typeof event.payload["confidence"] === "number" ? event.payload["confidence"] : 0,
         reference: asText(event.payload["reference"]),
+        seq: event.seq,
+      });
+    } else if (event.type === "sidechat") {
+      items.push({
+        kind: "sidechat",
+        quote: asText(event.payload["quote"]),
+        question: asText(event.payload["question"]),
+        answer: asText(event.payload["answer"]),
         seq: event.seq,
       });
     } else if (event.type === "aim") {
