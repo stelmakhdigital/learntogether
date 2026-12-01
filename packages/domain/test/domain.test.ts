@@ -1,0 +1,21 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { capField, MODEL_FIELD_LIMITS, newId } from "../src/index.ts";
+
+test("an id names its kind and does not repeat", () => {
+  const seen = new Set<string>();
+  for (let i = 0; i < 1000; i += 1) {
+    const id = newId("ses");
+    assert.match(id, /^ses_[0-9a-z]{24}$/);
+    seen.add(id);
+  }
+  assert.equal(seen.size, 1000);
+});
+
+test("a capped field keeps its head and shows the cut", () => {
+  const long = "д".repeat(MODEL_FIELD_LIMITS.stem + 100);
+  const cut = capField(long, MODEL_FIELD_LIMITS.stem);
+  assert.equal(cut.length, MODEL_FIELD_LIMITS.stem + 1);
+  assert.ok(cut.endsWith("…"), "срез обозначен знаком, а не молча проглочен");
+  assert.equal(capField("коротко", MODEL_FIELD_LIMITS.stem), "коротко");
+});
