@@ -94,8 +94,11 @@ export function getCheck(db: Db, id: string, withKey = false): CheckRow | OpenCh
   return withKey ? { ...base, correctIndex: row.correct_index } : base;
 }
 
-export function openCheckOf(db: Db, sessionId: string): OpenCheck | undefined {
-  const row = db
+export function gradedCheckCount(db: Db, sessionId: string): number {
+  return (db.prepare("select count(*) as n from check_item where session_id = ? and verdict is not null").get(sessionId) as { n: number }).n;
+}
+
+export function openCheckOf(db: Db, sessionId: string): OpenCheck | undefined {  const row = db
     .prepare("select id from check_item where session_id = ? and verdict is null order by created_at limit 1")
     .get(sessionId) as { id: string } | undefined;
   return row === undefined ? undefined : (getCheck(db, row.id, true) as OpenCheck);

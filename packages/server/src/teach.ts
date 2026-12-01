@@ -4,6 +4,7 @@ import {
   ensureLesson,
   getLesson,
   gradeCheck,
+  gradedCheckCount,
   openCheckOf,
   setAim,
   setPhase,
@@ -23,11 +24,29 @@ import type { ChatRequest, Message, Transport } from "@lth/models";
 type Tool = {
   capability: Capability;
   description: string;
+  /** Argument shape shown to the model — an empty schema is an invitation to guess. */
+  parameters: Record<string, unknown>;
   run: (db: Db, sessionId: string, args: Record<string, unknown>) => { ok: boolean; message: string };
 };
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 const errMessage = (error: unknown): string => String(error instanceof Error ? error.message : error);
+
+/** Models stringify nested values under load; an array arrives as JSON text or
+ * newline soup. Accept the three shapes, refuse everything else. */
+function asStringArray(value: unknown): string[] {
+  if (Array.isArray(value)) return value.map((v) => (typeof v === "string" ? v : JSON.stringify(v) ?? ""));
+  if (typeof value === "string") {
+    try {
+      const parsed: unknown = JSON.parse(value);
+      if (Array.isArray(parsed)) return parsed.map((v) => (typeof v === "string" ? v : JSON.stringify(v) ?? ""));
+    } catch {
+      // fall through to the line split below
+    }
+    return value.split("\n").map((line) => line.trim()).filter((line) => line !== "");
+  }
+  return [];
+}
 
 /** Tools the model can call. Availability comes from the phase, not from the
  * prompt: a tool the phase does not grant is absent from the schema list. */
@@ -35,6 +54,11 @@ export const TOOLS: Record<string, Tool> = {
   say: {
     capability: "say",
     description: "Сказать ученику что-то текстом (часть урока).",
+    parameters: {
+      type: "object",
+      properties: { text: { type: "string", description: "текст реплики" } },
+      required: ["text"],
+    },
     run: (db, sessionId, args) => {
       const text = capField(str(args.text), MODEL_FIELD_LIMITS.reference);
       if (text === "") return { ok: false, message: "пустая реплика не пишется" };
@@ -45,6 +69,14 @@ export const TOOLS: Record<string, Tool> = {
   aim_set: {
     capability: "aim.set",
     description: "Зафиксировать цель урока и критерий готовности (оба обязательны).",
+    parameters: {
+      type: "object",
+      properties: {
+        aim: { type: "string", description: "цель урока" },
+        ready_when: { type: "string", description: "как ученик поймёт, что готов" },
+      },
+      required: ["aim", "ready_when"],
+    },
     run: (db, sessionId, args) => {
       try {
         setAim(db, sessionId, str(args.aim), str(args.ready_when));
@@ -63,9 +95,20 @@ export const TOOLS: Record<string, Tool> = {
   phase_set: {
     capability: "phase.move",
     description: "Перевести урок в фазу: probing, planned, teaching, held.",
+    parameters: {
+      type: "object",
+      properties: { phase: { type: "string", enum: ["probing", "planned", "teaching", "held"] } },
+      required: ["phase"],
+    },
     run: (db, sessionId, args) => {
       try {
-        const lesson = setPhase(db, sessionId, str(args.phase) as Phase);
+        const from = getLesson(db, sessionId).phase;
+        const to = str(args.phase) as Phase;
+        // The method holds the door: probing closes only over a graded check.
+        if (from === "probing" && to === "planned" && gradedCheckCount(db, sessionId) === 0) {
+          return { ok: false, message: "из probing в planned пускаем только после оценённой проверки" };
+        }
+        const lesson = setPhase(db, sessionId, to);
         appendEvent(db, { sessionId, type: "phase", actor: "server", payload: { phase: lesson.phase } });
         return { ok: true, message: `фаза ${lesson.phase}` };
       } catch (error) {
@@ -75,10 +118,19 @@ export const TOOLS: Record<string, Tool> = {
   },
   check_ask: {
     capability: "check.ask",
-    description: "Задать проверку выбора: вопрос, 2+ вариантов, индекс правильного ответа.",
+    description: "Задать проверку выбора: вопрос, 2-4 варианта, индекс правильного ответа.",
+    parameters: {
+      type: "object",
+      properties: {
+        prompt: { type: "string", description: "вопрос проверки" },
+        options: { type: "array", items: { type: "string" }, description: "2-4 варианта ответа" },
+        correct_index: { type: "integer", description: "индекс правильного варианта (0-based)" },
+      },
+      required: ["prompt", "options", "correct_index"],
+    },
     run: (db, sessionId, args) => {
       try {
-        const options = Array.isArray(args.options) ? args.options.map((o) => str(o)).filter((o) => o !== "") : [];
+        const options = asStringArray(args.options);
         const check = createCheck(db, {
           sessionId,
           prompt: capField(str(args.prompt), MODEL_FIELD_LIMITS.stem),
@@ -107,10 +159,27 @@ export function toolsFor(phase: Phase): string[] {
     .map(([name]) => name);
 }
 
+/** What the teacher is told about the current phase — short, per-phase, and
+ * always true because the tools enforce the same rules. */
+export function teacherBriefing(phase: Phase): string {
+  switch (phase) {
+    case "start":
+      return 'Фаза start: спроси, что ученик уже знает о теме (say), затем предложи цель с критерием готовности (aim_set) и иди в probing (phase_set "probing").';
+    case "probing":
+      return "Фаза probing: одной проверкой (check_ask) оцени уровень; по результату поймай цель и иди в planned (phase_set).";
+    case "planned":
+      return "Фаза planned: опиши маршрут урока (say) и начинай обучение (phase_set teaching).";
+    case "teaching":
+      return "Фаза teaching: объясняй кратко (say), проверяй пониманием (check_ask) после каждого куска; не переходи дальше без вердикта.";
+    case "held":
+      return "Фаза held: подведи итог (say) и предложи, что повторить позже.";
+  }
+}
+
 function schemasFor(phase: Phase): unknown[] {
   return toolsFor(phase).map((name) => ({
     type: "function",
-    function: { name, description: TOOLS[name]?.description ?? "", parameters: { type: "object" } },
+    function: { name, description: TOOLS[name]?.description ?? "", parameters: TOOLS[name]?.parameters ?? { type: "object" } },
   }));
 }
 
@@ -119,6 +188,8 @@ export type TurnResult = {
   usage: { input: number; output: number };
   stop: string;
   limitHit: boolean;
+  /** Which transport produced the numbers — every visible figure names it. */
+  source: string;
 };
 
 const MAX_TOOL_CALLS_PER_TURN = 12;
@@ -173,13 +244,25 @@ export async function runTurn(
         });
       } else {
         result = tool.run(db, sessionId, (call.args ?? {}) as Record<string, unknown>);
+        if (!result.ok) {
+          // Why the model was refused is transcript, not a log line: the screen
+          // shows what the turn did, limits included (M-10).
+          appendEvent(db, {
+            sessionId,
+            type: "tool_failed",
+            actor: "server",
+            payload: { tool: call.name, why: result.message },
+          });
+        }
       }
       calls += 1;
-      messages.push({ role: "system", content: `результат ${call.name}: ${result.message}` });
+      // Tool results ride as user-role annotations: templates forbid system
+      // messages after the first one.
+      messages.push({ role: "user", content: `[сервер] результат ${call.name}: ${result.message}` });
     }
     if (limitHit) break;
   }
-  return { tail: tailSeq(db, sessionId), usage, stop, limitHit };
+  return { tail: tailSeq(db, sessionId), usage, stop, limitHit, source: transport.label };
 }
 
 /** The learner answers an open check; the verdict is computed here (M-02). */
