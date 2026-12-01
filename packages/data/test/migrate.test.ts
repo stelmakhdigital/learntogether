@@ -1,0 +1,69 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { appendEvent, freshSession, listEvents, migrate, openDb, tailSeq } from "../src/index.ts";
+
+const MIGRATIONS = fileURLToPath(new URL("../migrations", import.meta.url));
+
+function copyMigrations(): { dir: string; migrations: string } {
+  const root = mkdtempSync(join(tmpdir(), "lth-db-"));
+  const migrations = join(root, "migrations");
+  mkdirSync(migrations);
+  for (const name of readdirSync(MIGRATIONS)) copyFileSync(join(MIGRATIONS, name), join(migrations, name));
+  return { dir: root, migrations };
+}
+
+function migrated(): { db: ReturnType<typeof openDb>; file: string; dir: string; migrations: string } {
+  const { dir, migrations } = copyMigrations();
+  const file = join(dir, "app.db");
+  const db = openDb(file);
+  const applied = migrate(db, migrations, file);
+  assert.ok(applied.length >= 1, "первый прогон что-то применяет");
+  return { db, file, dir, migrations };
+}
+
+test("migrations apply once, and a changed applied file is a loud refusal", () => {
+  const { db, file, dir, migrations } = migrated();
+  assert.deepEqual(migrate(db, migrations, file), [], "повтор не применяет ничего");
+
+  const first = join(migrations, "001_init.sql");
+  writeFileSync(first, `${readFileSync(first, "utf8")}\n-- quietly edited after the fact\n`);
+  assert.throws(() => migrate(db, migrations, file), /изменена после применения/);
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("a database that journals files missing from the catalogue refuses to start", () => {
+  const { db, file, dir, migrations } = migrated();
+  db.prepare("insert into _migration (name, checksum, applied_at) values ('009_ghost.sql', 'x', 'now')").run();
+  assert.throws(() => migrate(db, migrations, file), /нет в каталоге/);
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("events append with dense seq and keep their payload", () => {
+  const { db, dir } = migrated();
+  const { id } = freshSession(db, "Энтропия");
+  const first = appendEvent(db, { sessionId: id, type: "say", actor: "learner", payload: { text: "привет" } });
+  appendEvent(db, { sessionId: id, type: "say", actor: "teacher", payload: { text: "расскажи" } });
+  assert.equal(first.seq, 1);
+  assert.equal(tailSeq(db, id), 2);
+
+  const rows = listEvents(db, id, { afterSeq: 1 });
+  assert.equal(rows.length, 1);
+  assert.deepEqual(rows[0]!.payload, { text: "расскажи" });
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("a data-bearing base is copied before a migration run touches it", () => {
+  const { db, file, dir, migrations } = migrated();
+  const { id } = freshSession(db, "копия");
+  appendEvent(db, { sessionId: id, type: "say", actor: "learner", payload: {} });
+
+  writeFileSync(join(migrations, "999_probe.sql"), "create table _probe (x integer);\n");
+  migrate(db, migrations, file);
+  const backups = readdirSync(join(dir, "app.db-backups"));
+  assert.equal(backups.length, 1, "копия взята ровно одна");
+  rmSync(dir, { recursive: true, force: true });
+});
