@@ -1,8 +1,0 @@
-/* Единая точка входа (main.tsx). Зоны разрезаны по экранам, чтобы шаги B
-   правили свои файлы, а не один styles.css (бриф редизайна, §5).
-   Токены и смыслы — docs/design/rework-tokens.md; палитра графа — docs/design/graph.md. */
-@import "./styles/tokens.css";
-@import "./styles/app.css";
-@import "./styles/lesson.css";
-@import "./styles/check.css";
-@import "./styles/map.css";
