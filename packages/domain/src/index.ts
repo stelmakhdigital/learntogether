@@ -6,6 +6,7 @@ export {
   canUse,
   capabilities,
   gradeChoice,
+  parseEvaluatorVerdict,
   nextRating,
   shownOrder,
   PHASES,

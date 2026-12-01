@@ -268,3 +268,24 @@ button:disabled {
   top: var(--space-6);
   left: var(--space-6);
 }
+
+.free-answer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.free-answer textarea {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0.5rem;
+  font: inherit;
+  resize: vertical;
+}
+
+.verdict-why {
+  color: var(--ink-dim);
+  margin-left: 0.5rem;
+}

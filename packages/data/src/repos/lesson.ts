@@ -56,39 +56,50 @@ export type CheckRow = {
   id: string;
   session_id: string;
   prompt: string;
+  kind: "choice" | "free";
+  /** choice: the shown options; free: the required points. */
   options: string[];
   verdict: Verdict | null;
 };
 
 export type OpenCheck = CheckRow & { correctIndex: number };
 
+type CreateCheckInput =
+  | { sessionId: string; prompt: string; kind?: "choice"; options: string[]; correctIndex: number }
+  | { sessionId: string; prompt: string; kind: "free"; points: string[] };
+
 /** The key stays in the base; callers get the row without it. */
-export function createCheck(
-  db: Db,
-  input: { sessionId: string; prompt: string; options: string[]; correctIndex: number },
-  now = systemClock,
-): CheckRow {
+export function createCheck(db: Db, input: CreateCheckInput, now = systemClock): CheckRow {
+  const id = newId("chk");
+  if (input.kind === "free") {
+    const points = input.points.map((p) => p.trim()).filter((p) => p !== "");
+    if (points.length === 0) throw new Error("проверка свободного ответа требует хотя бы одного пункта");
+    db.prepare(
+      "insert into check_item (id, session_id, prompt, options, correct_index, kind, points, created_at) values (?, ?, ?, ?, 0, 'free', ?, ?)",
+    ).run(id, input.sessionId, input.prompt, "[]", JSON.stringify(points), now().toISOString());
+    return getCheck(db, id) as CheckRow;
+  }
   if (input.options.length < 2) throw new Error("проверка выбора требует двух вариантов");
   if (input.correctIndex < 0 || input.correctIndex >= input.options.length) {
     throw new Error("ключ проверки вне списка вариантов");
   }
-  const id = newId("chk");
   db.prepare(
-    "insert into check_item (id, session_id, prompt, options, correct_index, created_at) values (?, ?, ?, ?, ?, ?)",
+    "insert into check_item (id, session_id, prompt, options, correct_index, kind, created_at) values (?, ?, ?, ?, ?, 'choice', ?)",
   ).run(id, input.sessionId, input.prompt, JSON.stringify(input.options), input.correctIndex, now().toISOString());
   return getCheck(db, id) as CheckRow;
 }
 
 export function getCheck(db: Db, id: string, withKey = false): CheckRow | OpenCheck | undefined {
   const row = db.prepare("select * from check_item where id = ?").get(id) as
-    | { id: string; session_id: string; prompt: string; options: string; correct_index: number; verdict: Verdict | null }
+    | { id: string; session_id: string; prompt: string; options: string; correct_index: number; kind: "choice" | "free"; points: string | null; verdict: Verdict | null }
     | undefined;
   if (row === undefined) return undefined;
   const base: CheckRow = {
     id: row.id,
     session_id: row.session_id,
     prompt: row.prompt,
-    options: JSON.parse(row.options) as string[],
+    kind: row.kind,
+    options: row.kind === "free" ? (JSON.parse(row.points ?? "[]") as string[]) : (JSON.parse(row.options) as string[]),
     verdict: row.verdict,
   };
   return withKey ? { ...base, correctIndex: row.correct_index } : base;
@@ -114,7 +125,24 @@ export function gradeCheck(
   const open = getCheck(db, checkId, true) as OpenCheck | undefined;
   if (open === undefined) throw new Error(`проверки ${checkId} нет`);
   if (open.verdict !== null) throw new Error("проверка уже оценена");
+  if (open.kind === "free") throw new Error("свободный ответ оценивает оценщик, не индекс");
   const verdict = gradeChoice({ correctIndex: open.correctIndex, options: open.options }, answer);
+  db.prepare("update check_item set verdict = ?, graded_at = ? where id = ?").run(verdict, now().toISOString(), checkId);
+  return getCheck(db, checkId) as CheckRow & { verdict: Verdict };
+}
+
+/** Free-text verdict: computed server-side by the evaluator, written here.
+ * The evaluator never talks to the database directly (M-02). */
+export function gradeFreeCheck(
+  db: Db,
+  checkId: string,
+  verdict: Verdict,
+  now = systemClock,
+): CheckRow & { verdict: Verdict } {
+  const open = getCheck(db, checkId) as CheckRow | undefined;
+  if (open === undefined) throw new Error(`проверки ${checkId} нет`);
+  if (open.verdict !== null) throw new Error("проверка уже оценена");
+  if (open.kind !== "free") throw new Error("только свободные ответы оценщик оценивает");
   db.prepare("update check_item set verdict = ?, graded_at = ? where id = ?").run(verdict, now().toISOString(), checkId);
   return getCheck(db, checkId) as CheckRow & { verdict: Verdict };
 }

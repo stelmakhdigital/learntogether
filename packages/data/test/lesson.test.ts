@@ -5,6 +5,7 @@ import {
   ensureLesson,
   freshSession,
   gradeCheck,
+  gradeFreeCheck,
   openCheckOf,
   setAim,
   setPhase,
@@ -74,4 +75,17 @@ test("honest ignorance and silence are their own verdicts (M-05)", () => {
   assert.equal(gradeCheck(db, a.id, "unknown").verdict, "unknown_admitted");
   const b = createCheck(db, { sessionId, prompt: "p", options: ["a", "b"], correctIndex: 1 });
   assert.equal(gradeCheck(db, b.id, "pass").verdict, "no_answer");
+});
+
+test("free checks keep points as the key and only the evaluator grades them", () => {
+  const { db } = migrated();
+  const { id: session } = freshSession(db, "свободная проверка");
+  ensureLesson(db, session);
+  const check = createCheck(db, { sessionId: session, prompt: "объясни энтропию", kind: "free", points: ["мера", "микросостояния"] });
+  assert.deepEqual(check.options, ["мера", "микросостояния"]);
+  assert.throws(() => createCheck(db, { sessionId: session, prompt: "пусто", kind: "free", points: ["  "] }));
+  assert.throws(() => gradeCheck(db, check.id, 0), /оценщик/);
+  const graded = gradeFreeCheck(db, check.id, "correct");
+  assert.equal(graded.verdict, "correct");
+  assert.throws(() => gradeFreeCheck(db, check.id, "incorrect"), /уже оценена/);
 });

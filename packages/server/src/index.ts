@@ -138,11 +138,15 @@ export function startServer(options: ServerOptions): RunningServer {
     const body = request.body as { check_id?: unknown; answer?: unknown } | null;
     const checkId = typeof body?.check_id === "string" ? body.check_id : "";
     const raw = body?.answer;
-    const answer = raw === "pass" || raw === "unknown" ? raw : Number.isInteger(raw) ? (raw as number) : null;
+    const answer =
+      raw === "pass" || raw === "unknown" ? raw
+        : Number.isInteger(raw) ? (raw as number)
+        : typeof raw === "string" && raw.trim() !== "" ? raw
+        : null;
     if (checkId === "" || answer === null) {
-      return await reply.code(400).send({ error: "нужны check_id и answer (число, pass или unknown)" });
+      return await reply.code(400).send({ error: "нужны check_id и answer (число, текст, pass или unknown)" });
     }
-    const verdict = answerCheck(db, sessionId, checkId, answer);
+    const verdict = await answerCheck(db, sessionId, checkId, answer, options.transport);
     if (!verdict.ok) return await reply.code(verdict.status).send({ error: verdict.error });
     return await reply.send({ verdict: verdict.verdict });
   });

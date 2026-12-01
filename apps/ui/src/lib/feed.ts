@@ -4,8 +4,8 @@ import type { EventRow } from "../api.ts";
  * never raw payloads, so the states and the text rules are testable without DOM. */
 export type FeedItem =
   | { kind: "say"; actor: "teacher" | "learner"; text: string; seq: number }
-  | { kind: "check"; checkId: string; prompt: string; options: string[]; seq: number }
-  | { kind: "verdict"; verdict: string; checkId: string; seq: number }
+  | { kind: "check"; checkId: string; prompt: string; options: string[]; free: boolean; seq: number }
+  | { kind: "verdict"; verdict: string; checkId: string; why: string; seq: number }
   | { kind: "refused"; reason: "tool_failed" | "tool_denied" | "limit_hit"; text: string; seq: number };
 
 function refusalText(event: EventRow): string {
@@ -31,6 +31,7 @@ export function toFeed(events: readonly EventRow[]): FeedItem[] {
         checkId: asText(event.payload["check_id"]),
         prompt: asText(event.payload["prompt"]),
         options: rawOptions.map(asText),
+        free: event.payload["free"] === true,
         seq: event.seq,
       });
     } else if (event.type === "verdict") {
@@ -38,6 +39,7 @@ export function toFeed(events: readonly EventRow[]): FeedItem[] {
         kind: "verdict",
         verdict: asText(event.payload["verdict"]),
         checkId: asText(event.payload["check_id"]),
+        why: asText(event.payload["why"]),
         seq: event.seq,
       });
     } else if (event.type === "tool_failed" || event.type === "tool_denied" || event.type === "limit_hit") {
