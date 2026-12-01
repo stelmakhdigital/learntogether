@@ -1,9 +1,9 @@
 import Fastify from "fastify";
 import fastifyStatic from "@fastify/static";
 import type { FastifyInstance } from "fastify";
-import { appendEvent, freshSession, listEvents, migrate, openDb, tailSeq, type Db } from "@lth/data";
-import type { ChatRequest, Transport } from "@lth/models";
-import { answerCheck, runTurn } from "./teach.ts";
+import { appendEvent, ensureLesson, freshSession, getLesson, listEvents, migrate, openDb, tailSeq, type Db } from "@lth/data";
+import type { ChatRequest, Message, Transport } from "@lth/models";
+import { answerCheck, runTurn, teacherBriefing } from "./teach.ts";
 import { fileURLToPath } from "node:url";
 import { resolve as pathResolve } from "node:path";
 import { randomBytes } from "node:crypto";
@@ -72,6 +72,14 @@ export function startServer(options: ServerOptions): RunningServer {
     db.prepare("select id, title, created_at from session order by created_at desc").all(),
   );
 
+  app.get<{ Params: { id: string } }>("/v1/sessions/:id", async (request, reply) => {
+    const session = db.prepare("select id, title, created_at from session where id = ?").get(request.params.id) as
+      | { id: string; title: string; created_at: string }
+      | undefined;
+    if (!session) return await reply.code(404).send({ error: "сессии нет" });
+    return { session, lesson: ensureLesson(db, request.params.id) };
+  });
+
   app.get<{ Params: { id: string }; Querystring: { afterSeq?: string } }>(
     "/v1/sessions/:id/events",
     async (request, reply) => {
@@ -135,12 +143,17 @@ export function startServer(options: ServerOptions): RunningServer {
   });
 
   // The transcript is rebuilt from events each turn — the model sees exactly
-  // what the lesson remembers, nothing more.
+  // what the lesson remembers, nothing more. A lesson opened without a word
+  // from the learner sends one on their behalf: that is what "start" means.
   function transcriptRequest(sessionId: string): (id: string) => ChatRequest {
-    return () => ({
-      messages: [
-        { role: "system", content: "Ты учитель. Работай инструментами; право на них даёт фаза." },
-        ...listEvents(db, sessionId, { limit: 500 }).map((event) => {
+    return () => {
+      const events = listEvents(db, sessionId, { limit: 500 });
+      const messages: Message[] = [
+        {
+          role: "system",
+          content: `Ты учитель. Работай инструментами; право на них даёт фаза. ${teacherBriefing(getLesson(db, sessionId).phase)}`,
+        },
+        ...events.map((event) => {
           const payload = event.payload as { text?: string; prompt?: string; verdict?: string; phase?: string };
           if (event.type === "say" && event.actor === "learner") {
             return { role: "user" as const, content: payload.text ?? "" };
@@ -148,10 +161,19 @@ export function startServer(options: ServerOptions): RunningServer {
           if (event.type === "say" && event.actor === "teacher") {
             return { role: "assistant" as const, content: payload.text ?? "" };
           }
-          return { role: "system" as const, content: `событие ${event.type}: ${JSON.stringify(event.payload)}` };
+          // Chat templates (Qwen at least) reject system messages mid-history:
+          // server notes ride as user-role annotations, labelled as such.
+          return { role: "user" as const, content: `[сервер] событие ${event.type}: ${JSON.stringify(event.payload)}` };
         }),
-      ],
-    });
+      ];
+      if (!messages.some((message) => message.role === "user")) {
+        const session = db.prepare("select title from session where id = ?").get(sessionId) as
+          | { title: string }
+          | undefined;
+        messages.push({ role: "user", content: `Начни урок по теме: ${session?.title ?? "?"}` });
+      }
+      return { messages };
+    };
   }
 
   return {

@@ -5,6 +5,7 @@ export {
   ensureLesson,
   getCheck,
   getLesson,
+  gradedCheckCount,
   gradeCheck,
   openCheckOf,
   setAim,

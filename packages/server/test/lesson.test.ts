@@ -98,6 +98,23 @@ test("the learner answer is graded on the server, the wire never carries the key
   await s.close();
 });
 
+test("probing closes only over a graded check — words do not open planned", async () => {
+  const s = server([
+    call_("phase_set", { phase: "probing" }),
+    call_("phase_set", { phase: "planned" }),
+    call_("say", { text: "проверку словами не заменишь" }),
+  ]);
+  const id = await s.newSession();
+  await s.call("POST", `/v1/sessions/${id}/turn`);
+  const feed = (await s.call("GET", `/v1/sessions/${id}/events`)).json<{ events: { type: string }[] }>();
+  assert.deepEqual(
+    feed.events.map((e) => e.type),
+    ["phase", "tool_failed", "say"],
+    "ход в planned без вердикта не случился, и отказ записан",
+  );
+  await s.close();
+});
+
 test("one turn at a time: the second request gets 409 while the first is in flight", async () => {
   let release: () => void = () => {};
   const gate = new Promise<void>((done) => (release = done));
