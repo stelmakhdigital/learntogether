@@ -14,8 +14,6 @@ export type EndpointConfig = {
   baseUrl: string;
   model: string;
   apiKey?: string;
-  /** Ask for usage stats in the stream body; some proxies sulk about it. */
-  includeUsage?: boolean;
   /** Default request timeout; per-request timeoutMs wins. */
   timeoutMs?: number;
   fetchImpl?: typeof fetch;
@@ -45,7 +43,8 @@ export function openaiCompatible(config: EndpointConfig): Transport {
             model: config.model,
             messages: request.messages.map(toWire),
             ...(request.tools && request.tools.length > 0 ? { tools: request.tools } : {}),
-            ...(config.includeUsage === false ? {} : { stream_options: { include_usage: true } }),
+            // no stream_options: in a non-stream reply usage rides along, and
+            // vLLM rejects the option unless stream=true.
           }),
           signal: controller.signal,
         });
