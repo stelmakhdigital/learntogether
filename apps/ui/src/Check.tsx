@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import {
   answerToCheck,
+  failureText,
   isFailure,
   type ApiConfig,
-  type ApiError,
 } from "./api.ts";
 import {
   CONFIDENCE_STOPS,
@@ -20,9 +20,11 @@ import type { Key } from "./i18n.ts";
 
 type Translate = (key: Key, params?: Record<string, string | number>) => string;
 
-function errorOf(error: unknown): ApiError | { message: string; code: null } {
-  if (isFailure(error)) return error;
-  return { message: error instanceof Error ? error.message : String(error), code: null };
+function errorOf(error: unknown, t: Translate): { message: string; code: string | null } {
+  return {
+    message: failureText(error, t) ?? (error instanceof Error ? error.message : String(error)),
+    code: isFailure(error) ? error.code : null,
+  };
 }
 
 /**
@@ -193,8 +195,8 @@ export function CheckCardView({
 
   async function send(unknown: boolean): Promise<void> {
     if (pending) return;
-    // Паттерн item 40: кнопки ответа размонтируются на pending — фокус уходит
-    // не в <body>, а в поле «Сказать», где он переживает смену фазы.
+    // Item 40's pattern: the answer buttons unmount while pending — the focus
+    // goes to the «say» field, not to <body>, and survives the phase change.
     document.getElementById("say-field")?.focus();
     setPending(true);
     setFailure(null);
@@ -207,7 +209,7 @@ export function CheckCardView({
       setFresh(answer.verdict ?? null);
       onAnswered();
     } catch (error: unknown) {
-      setFailure(errorOf(error));
+      setFailure(errorOf(error, t));
       // A grader refusal already recorded the answer: let the transcript speak.
       if (isFailure(error) && isJudgeCode(error.code)) onAnswered();
     } finally {
@@ -223,7 +225,7 @@ export function CheckCardView({
   );
 
   // role=status: the verdict is announced once, here — and it replaces the
-  // «оцениваю…» status in the same slot, so nothing is read twice.
+  // The «grading…» status shares this slot, so nothing is read twice.
   const verdictBlock = card.verdict !== null || fresh !== null ? (
     <p role="status" className={((card.verdict ?? fresh) as CheckVerdict).status === "passed" ? "card-verdict passed" : "card-verdict notyet"}>
       {((card.verdict ?? fresh) as CheckVerdict).status === "passed" ? t("card.passed") : t("card.notyet")}
@@ -276,7 +278,7 @@ export function CheckCardView({
       setFresh(answer.verdict ?? null);
       onAnswered();
     } catch (error: unknown) {
-      setFailure(errorOf(error));
+      setFailure(errorOf(error, t));
     } finally {
       setPending(false);
     }

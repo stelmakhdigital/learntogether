@@ -6,6 +6,7 @@ import type { AddressInfo } from "node:net";
 import {
   createSession,
   endpointOf,
+  failureText,
   getEvents,
   getJournal,
   failureFromError,
@@ -16,6 +17,10 @@ import {
   sayToTeacher,
   type ApiConfig,
 } from "../src/api.ts";
+import { translate } from "../src/i18n.ts";
+
+const ru = (key: Parameters<typeof translate>[1], params?: Record<string, string | number>) => translate("ru", key, params);
+const en = (key: Parameters<typeof translate>[1], params?: Record<string, string | number>) => translate("en", key, params);
 
 test("the injected config is read once, and an empty token counts as none", () => {
   globalThis.__LTH__ = undefined;
@@ -36,25 +41,29 @@ test("the address we blame for a failure is the one we called", () => {
 
 test("http failures are described by status, not by a bare code", () => {
   const denied = failureFromResponse(401, "нет доступа");
-  assert.deepEqual({ kind: denied.kind, message: denied.message }, { kind: "notoken", message: "сервер не признал токен доступа" });
+  assert.deepEqual({ kind: denied.kind, key: denied.key }, { kind: "notoken", key: "api.notoken.refused" });
+  assert.equal(failureText(denied, ru), "Сервер не признал токен доступа");
   assert.equal(failureFromResponse(403, "").kind, "notoken");
 
   const http = failureFromResponse(500, "  база\nзабитая   ");
   assert.equal(http.kind, "http");
-  assert.equal(http.message, "сервер ответил 500: база забитая");
+  assert.deepEqual({ key: http.key, params: http.params }, { key: "api.http.detail", params: { status: 500, detail: "база забитая" } });
+  assert.equal(failureText(http, ru), "Сервер ответил 500: база забитая");
+  // The frame around the server's words comes from the dictionary, not from
+  // the module's strings; the words themselves stay the server's (ui.md).
+  assert.equal((failureText(http, en) ?? "").startsWith("The server answered 500:"), true);
 
   const long = failureFromResponse(502, "д".repeat(400));
-  assert.equal(long.message.length <= "сервер ответил 502: ".length + 200, true);
+  assert.equal(((long.params?.detail as string) ?? "").length <= 200, true, "срез деталя живёт в параметре");
 });
 
 test("a network failure names the address instead of saying fetch failed", () => {
   const abort = failureFromError(new DOMException("stop", "AbortError"), "http://x:1");
-  assert.deepEqual({ kind: abort.kind, message: abort.message }, { kind: "offline", message: "запрос отменён: http://x:1" });
+  assert.deepEqual({ kind: abort.kind, key: abort.key }, { kind: "offline", key: "api.cancelled" });
+  assert.equal(failureText(abort, ru), "Запрос отменён: http://x:1");
   const unreachable = failureFromError(new TypeError("Failed to fetch"), "http://x:1");
-  assert.deepEqual({ kind: unreachable.kind, message: unreachable.message }, {
-    kind: "offline",
-    message: "сервер не отвечает: http://x:1",
-  });
+  assert.deepEqual({ kind: unreachable.kind, key: unreachable.key }, { kind: "offline", key: "server.offline" });
+  assert.match(failureText(unreachable, ru) ?? "", /http:\/\/x:1/, "адрес назван");
   assert.equal(isFailure(abort), true);
   assert.equal(isFailure(new Error("нет")), false);
   assert.equal(isFailure(null), false);
@@ -68,7 +77,7 @@ test("without a token the interface does not knock on the door", async () => {
 test("a token the header cannot carry is named as such, not as a dead server", async () => {
   await assert.rejects(
     listSessions({ token: "дано", base: "http://127.0.0.1:1" }),
-    (error: unknown) => isFailure(error) && error.kind === "notoken" && /ASCII/.test(error.message),
+    (error: unknown) => isFailure(error) && error.kind === "notoken" && error.key === "api.notoken.ascii",
   );
   await assert.rejects(
     listSessions({ token: "no spaces allowed", base: "http://127.0.0.1:1" }),
@@ -164,7 +173,9 @@ test("a dead server is named as offline, not as an empty library", async () => {
 test("a json refusal is shown with the server's own words", () => {
   const refusal = failureFromResponse(413, JSON.stringify({ error: "реплика длиннее 4000 знаков", code: "say_too_long", limit: 4000 }));
   assert.equal(refusal.kind, "http");
-  assert.equal(refusal.message, "сервер ответил 413: реплика длиннее 4000 знаков");
+  assert.equal(refusal.code, "say_too_long");
+  // The server's sentence rides inside the interface's own frame, unchanged.
+  assert.match(failureText(refusal, ru) ?? "", /реплика длиннее 4000 знаков/);
 });
 
 test("the feed calls the routes it is contracted to, with the token", async () => {

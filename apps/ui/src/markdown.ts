@@ -192,8 +192,24 @@ const isDivider = (line: string): boolean => /^\|(?:\s*:?-{2,}:?\s*\|)+$/.test(l
 const cells = (line: string): string[] =>
   line.split("|").slice(1, line.trimEnd().endsWith("|") ? -1 : undefined).map((one) => one.trim());
 
-/** The whole speech into blocks. Never throws; leftovers are paragraphs. */
+/** The whole speech into blocks. Never throws; leftovers are paragraphs.
+ * Cached by source: the feed repaints the same speech on every local
+ * keystroke, and reparsing identical text is the work that must not repeat. */
+const PARSE_CACHE_MAX = 200;
+const parseCache = new Map<string, Block[]>();
+
 export function parseMarkdown(source: string): Block[] {
+  const cached = parseCache.get(source);
+  if (cached !== undefined) return cached;
+  const blocks = parseBlocks(source);
+  // Map keeps insertion order: the oldest speech leaves first. Blocks are
+  // read-only for every caller — the same array is handed to every repaint.
+  if (parseCache.size >= PARSE_CACHE_MAX) parseCache.delete(parseCache.keys().next().value as string);
+  parseCache.set(source, blocks);
+  return blocks;
+}
+
+function parseBlocks(source: string): Block[] {
   const lines = source.replaceAll("\r\n", "\n").split("\n");
   const blocks: Block[] = [];
   let para: string[] = [];

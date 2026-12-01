@@ -1,8 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { forwardRef, memo, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
+  failureText,
   getEvents,
   getJournal,
-  isFailure,
   runTurn,
   sayToTeacher,
   type ApiConfig,
@@ -64,7 +64,7 @@ export function LessonScreen({
   const [events, setEvents] = useState<Load<LessonEvent>>({ status: "idle" });
   const [pages, setPages] = useState(1);
   const [attempt, setAttempt] = useState(0);
-  const [draft, setDraft] = useState("");
+  const composerRef = useRef<ComposerHandle>(null);
   const [sending, setSending] = useState(false);
   const [sayError, setSayError] = useState<string | null>(null);
   const [speaking, setSpeaking] = useState(false);
@@ -118,7 +118,7 @@ export function LessonScreen({
     getJournal(config, session.id)
       .then((data) => alive && setJournal(loaded([data])))
       .catch((error: unknown) => {
-        if (alive) setJournal((previous) => failed(said(error), previous));
+        if (alive) setJournal((previous) => failed(failureText(error, t) ?? said(error), previous));
       });
     getEvents(config, session.id, FEED_MAX)
       .then((rows) => {
@@ -128,7 +128,7 @@ export function LessonScreen({
         setEvents(loaded(rows));
       })
       .catch((error: unknown) => {
-        if (alive) setEvents((previous) => failed(said(error), previous));
+        if (alive) setEvents((previous) => failed(failureText(error, t) ?? said(error), previous));
       });
     return () => {
       alive = false;
@@ -144,20 +144,36 @@ export function LessonScreen({
   // of the whole journal (SSE already carries the teacher's turn).
   useEffect(() => {
     if (config.token === null) return;
+    let alive = true;
     const timer = setInterval(() => {
       if (!pollDue({ speaking, sending, hidden: document.hidden })) return;
-      Promise.all([getEvents(config, session.id, FEED_MAX), getJournal(config, session.id)])
-        .then(([rows, journalData]) => {
-          const tail = tailSeq(rows);
-          if (tail === lastSeqRef.current) return;
-          lastSeqRef.current = tail;
-          holdFeedAnchor();
-          setEvents(loaded(rows));
+      // The screen holds the transcript up to lastSeq, so the poll asks only
+      // for what came after it — the whole 500-row window every four seconds
+      // was traffic and parsing for lines already on screen.
+      const known = lastSeqRef.current;
+      Promise.all([getEvents(config, session.id, FEED_MAX, known ?? 0), getJournal(config, session.id)])
+        .then(([fresh, journalData]) => {
+          if (!alive) return;
           setJournal(loaded([journalData]));
+          if (fresh.length === 0) return;
+          lastSeqRef.current = tailSeq(fresh);
+          holdFeedAnchor();
+          setEvents((previous) =>
+            // Ready with a known tail: the fresh rows are exactly what came
+            // after it, so they are appended. Anything else: the request ran
+            // with after_seq=0 and the answer is the whole window — through
+            // the poll a broken feed recovers, as it did before.
+            previous.status === "ready" && known !== null && known > 0
+              ? loaded([...previous.items, ...fresh])
+              : loaded(fresh),
+          );
         })
         .catch(() => undefined);
     }, CATCH_UP_MS);
-    return () => clearInterval(timer);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
   }, [config, session.id, speaking, sending]);
 
   // A turn streams over SSE: deltas grow the live line, a stop closes the
@@ -174,11 +190,11 @@ export function LessonScreen({
         setSayError(null);
         try {
           await sayToTeacher(config, session.id, input.say);
-          setDraft("");
+          composerRef.current?.clear();
           setAttempt((n) => n + 1);
         } catch (error: unknown) {
           // The field keeps its text: a refused sentence must not vanish (ui.md).
-          setSayError(isFailure(error) ? error.message : said(error));
+          setSayError(failureText(error, t) ?? said(error));
           return;
         } finally {
           setSending(false);
@@ -201,7 +217,7 @@ export function LessonScreen({
         );
       } catch (error: unknown) {
         // A stop by the learner is not a failure; only a real refusal is shown.
-        if (!controller.signal.aborted) setTurnError(isFailure(error) ? error.message : said(error));
+        if (!controller.signal.aborted) setTurnError(failureText(error, t) ?? said(error));
       } finally {
         const stoppedByLearner = controller.signal.aborted;
         setSpeaking(false);
@@ -222,16 +238,21 @@ export function LessonScreen({
     controllerRef.current?.abort();
   }
 
-  function speak(event: FormEvent): void {
-    event.preventDefault();
-    if (draft.trim() === "") return;
-    void startTurn({ say: draft });
-  }
-
   const facts = journal.status === "ready" ? (journal.items[0]?.facts ?? []) : [];
   const sayLimit = journal.status === "ready" ? (journal.items[0]?.say_limit ?? null) : null;
-  const rows = rowsOf(events);
-  const openCheck = openCheckId(rows) !== null;
+  // Rows and their derivations recompute when the feed state changes, not when
+  // the screen re-renders for any other reason (a poll, a click, a clock).
+  const { rows, openCheck, view, cards, absorbedEventIds } = useMemo(() => {
+    const rows = rowsOf(events);
+    const { cards, absorbedEventIds } = buildChecks(rows);
+    return {
+      rows,
+      openCheck: openCheckId(rows) !== null,
+      view: visibleEvents(rows, pages),
+      cards,
+      absorbedEventIds,
+    };
+  }, [events, pages]);
   // The last word was the server's limit note: the teacher stopped mid-turn and
   // the next /turn continues from the transcript as it stands (docs/tool-contracts).
   // A refused turn already owns the composer with its retry button — two
@@ -245,8 +266,6 @@ export function LessonScreen({
 
   const limitStopped =
     events.status === "ready" && !speaking && turnError === null && rows.at(-1)?.type === "limit_hit";
-  const view = visibleEvents(rows, pages);
-  const { cards, absorbedEventIds } = buildChecks(rows);
 
   // Put the held record back where it stood. Runs before the paint, so the
   // learner never sees the jump it corrects. React keeps the <li> node alive
@@ -338,8 +357,7 @@ export function LessonScreen({
             </p>
           )}
           <Composer
-            draft={draft}
-            setDraft={setDraft}
+            ref={composerRef}
             sending={sending}
             speaking={speaking}
             error={sayError}
@@ -347,7 +365,7 @@ export function LessonScreen({
             limit={sayLimit}
             openCheck={openCheck}
             t={t}
-            onSubmit={(event) => void speak(event)}
+            onSubmit={(text) => void startTurn({ say: text })}
             onStop={stopTurn}
             onRetryTurn={() => void startTurn()}
           />
@@ -538,7 +556,7 @@ function stampOf(event: LessonEvent, language: Language) {
   return <time dateTime={event.created_at}>{when(event.created_at, language)}</time>;
 }
 
-function FeedItem({ event, language, t }: { event: LessonEvent; language: Language; t: Translate }) {
+const FeedItem = memo(function FeedItem({ event, language, t }: { event: LessonEvent; language: Language; t: Translate }) {
   const payload = payloadOf(event);
   const stamp = stampOf(event, language);
 
@@ -630,24 +648,12 @@ function FeedItem({ event, language, t }: { event: LessonEvent; language: Langua
       {stamp}
     </li>
   );
-}
+});
 
-function Composer({
-  draft,
-  setDraft,
-  sending,
-  speaking,
-  error,
-  turnError,
-  limit,
-  openCheck,
-  t,
-  onSubmit,
-  onStop,
-  onRetryTurn,
-}: {
-  draft: string;
-  setDraft: (value: string) => void;
+/** Imperative: the parent clears the field only after the server took the words. */
+export type ComposerHandle = { clear: () => void };
+
+const Composer = forwardRef<ComposerHandle, {
   sending: boolean;
   speaking: boolean;
   error: string | null;
@@ -655,26 +661,53 @@ function Composer({
   limit: number | null;
   openCheck: boolean;
   t: Translate;
-  onSubmit: (event: FormEvent) => void;
+  onSubmit: (text: string) => void;
   onStop: () => void;
   onRetryTurn: () => void;
-}) {
+}>(function Composer(
+  {
+    sending,
+    speaking,
+    error,
+    turnError,
+    limit,
+    openCheck,
+    t,
+    onSubmit,
+    onStop,
+    onRetryTurn,
+  },
+  ref,
+) {
+  // The draft lives in the composer: a keystroke repaints this form, not the
+  // feed behind it. The parent only says «the server took it» — clear().
+  const [value, setValue] = useState("");
+  useImperativeHandle(ref, () => ({ clear: () => setValue("") }), []);
   return (
-    <form className="composer" onSubmit={onSubmit} aria-busy={sending || speaking || undefined}>
+    <form
+      className="composer"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const text = value.trim();
+        if (text === "") return;
+        onSubmit(text);
+      }}
+      aria-busy={sending || speaking || undefined}
+    >
       <label htmlFor="say-field">{t("composer.label")}</label>
       {openCheck && <p className="warning">{t("composer.notanswer")}</p>}
       <textarea
         id="say-field"
-        value={draft}
+        value={value}
         rows={2}
         placeholder={t("composer.placeholder")}
         disabled={speaking || sending}
-        onChange={(event) => setDraft(event.target.value)}
+        onChange={(event) => setValue(event.target.value)}
       />
       <div className="composer-row">
-        {limit !== null && showCounter(draft.length, limit) && (
+        {limit !== null && showCounter(value.length, limit) && (
           <span className="muted">
-            {draft.length}/{limit}
+            {value.length}/{limit}
           </span>
         )}
         {/* One button, never disabled: the same element changes its work and
@@ -701,4 +734,4 @@ function Composer({
       )}
     </form>
   );
-}
+});
