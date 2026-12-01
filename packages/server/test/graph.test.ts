@@ -154,6 +154,7 @@ test("cards wait for the node due date and the review answer moves the schedule"
       call_("card_create", {
         title: "Что такое энтропия",
         cue: "Одно предложение: что это",
+        variants: ["Как считается энтропия?", "лишняя-формулировка"],
         points: ["мера числа микросостояний"],
       }),
       '{"ok": true, "why": "покрыто"}',
@@ -170,21 +171,25 @@ test("cards wait for the node due date and the review answer moves the schedule"
   await s.call("POST", `/v1/sessions/${id}/answer`, { body: { check_id: checkId, answer: 0 } });
   await s.call("POST", `/v1/sessions/${id}/turn`);
   const cardFeed = (await s.call("GET", `/v1/sessions/${id}/events`)).json<{
-    events: { type: string }[];
+    events: { type: string; payload: Record<string, unknown> }[];
   }>();
-  assert.ok(cardFeed.events.some((e) => e.type === "card"), "карточка заведена в фазе teaching");
+  const cardEvent = cardFeed.events.find((e) => e.type === "card");
+  assert.ok(cardEvent !== undefined, "карточка заведена в фазе teaching");
+  assert.deepEqual(cardEvent.payload["variants"], ["Как считается энтропия?", "лишняя-формулировка"]);
 
   const empty = (await s.call("GET", "/v1/reviews/queue")).json<{ cards: unknown[] }>();
   assert.equal(empty.cards.length, 0, "срок узла ещё не пришёл — карточка не висит в очереди");
 
   nowMs += 2 * 86_400_000; // две практики спустя срок наступил
   const queue = (await s.call("GET", "/v1/reviews/queue")).json<{
-    cards: { id: string; cue: string; reason: string; node_title: string }[];
+    cards: { id: string; cue: string; variants: string[]; reps: number; reason: string; node_title: string }[];
   }>();
   assert.equal(queue.cards.length, 1, "карточка всплыла, когда срок узла пришёл");
   assert.equal(queue.cards[0]!.cue, "Одно предложение: что это");
   assert.equal(queue.cards[0]!.node_title, "Что такое энтропия");
   assert.ok(["due", "questioned"].includes(queue.cards[0]!.reason));
+  assert.deepEqual(queue.cards[0]!.variants, ["Как считается энтропия?", "лишняя-формулировка"]);
+  assert.equal(typeof queue.cards[0]!.reps, "number");
 
   const answered = await s.call("POST", "/v1/reviews/answer", {
     body: { card_id: queue.cards[0]!.id, answer: "это мера числа микросостояний", confidence: 4 },

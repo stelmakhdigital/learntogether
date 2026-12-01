@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { confidenceLevel } from "./lib/feed.ts";
 import { api, type ReviewCard } from "./api.ts";
+import { pickCue } from "./lib/cards.ts";
 import { StateScreen } from "./State.tsx";
 
 /** Repetition practice: one due card at a time, the answer is graded by the
@@ -75,7 +76,7 @@ export function Reviews(props: {
       </p>
       <div className="review-card">
         <p className="review-node">{props.t(`reviews.reason.${card.reason}`)} — {card.node_title}</p>
-        <p className="review-cue">{card.cue}</p>
+        <p className="review-cue">{pickCue(card.cue, card.variants, card.reps)}</p>
         {result === null ? (
           <>
             <textarea

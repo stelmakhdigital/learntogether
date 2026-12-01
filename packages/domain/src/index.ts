@@ -74,6 +74,13 @@ export function capField(text: string, cap: number): string {
   return text.length <= cap ? text : `${text.slice(0, cap)}…`;
 }
 
+/** Which wording a review round asks with: rotations must vary on screen and
+ * in tests alike, so the choice is data (the node's round count), not chance. */
+export function pickCue(cue: string, variants: readonly string[], reps: number): string {
+  const all = [cue, ...variants];
+  return all[Math.abs(reps) % all.length] ?? cue;
+}
+
 /** Cost of one usage against a price per million tokens. Null when the learner
  * set no price: a made-up number on the screen is worse than an honest dash. */
 export function costFor(
