@@ -7,6 +7,7 @@ import {
   gradedCheckCount,
   gradeFreeCheck,
   graphWindow,
+  getNodeByTitle,
   linkNodes,
   openCheckOf,
   savePositions,
@@ -14,6 +15,7 @@ import {
   setPhase,
   tailSeq,
   unpositionedNodeIds,
+  reviewNode,
   upsertNode,
   type Db,
   type EventRow,
@@ -393,6 +395,12 @@ export async function answerCheck(
       actor: "server",
       payload: { node_id: node.id, title: node.title, from: "verdict" },
     });
+    // M-13: every verdict is a review event for the node it touches —
+    // a wrong answer pulls the due date closer, not further away.
+    reviewNode(db, node.id, graded.verdict);
+  } else {
+    const known = getNodeByTitle(db, open.prompt);
+    if (known !== undefined) reviewNode(db, known.id, graded.verdict);
   }
   return { ok: true, status: 200, verdict: graded.verdict };
 }

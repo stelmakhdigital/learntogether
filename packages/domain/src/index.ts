@@ -17,6 +17,16 @@ export {
 } from "./method.ts";
 export { computeLayout, type LayoutEdge, type LayoutNode, type Point } from "./layout.ts";
 
+export {
+  BASE_DAYS,
+  GROWTH,
+  TARGET_RETRIEVABILITY,
+  nextDueAt,
+  retrievability,
+  reviewIntervalDays,
+  stabilityDays,
+} from "./scheduler.ts";
+
 /** A clock is injectable so a test can pin every timestamp. */
 export type Clock = () => Date;
 export const systemClock: Clock = () => new Date();

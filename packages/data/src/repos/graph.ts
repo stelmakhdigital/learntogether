@@ -1,4 +1,4 @@
-import { newId, systemClock, type Clock } from "@lth/domain";
+import { newId, nextDueAt, nextRating, systemClock, type Clock, type Verdict } from "@lth/domain";
 import type { Db } from "../migrate.ts";
 
 export type NodeRow = {
@@ -133,4 +133,22 @@ export function searchNodes(
        where node_search match ? order by rank limit ?`,
     )
     .all(q, Math.max(1, Math.min(limit, 100))) as { id: string; kind: NodeRow["kind"]; title: string }[];
+}
+
+/** M-13: the verdict moves the rating and the due date follows the rating.
+ * The scheduler lives in the domain; the row only stores its answer. */
+export function reviewNode(db: Db, id: string, verdict: Verdict, now: Clock = systemClock): NodeRow {
+  const node = getNode(db, id);
+  if (node === undefined) throw new Error("повторяем только существующий узел");
+  const rating = nextRating(node.rating, verdict);
+  const due = nextDueAt(rating, now().toISOString());
+  db.prepare("update node set rating = ?, due_at = ? where id = ?").run(rating, due, id);
+  return getNode(db, id) as NodeRow;
+}
+
+export function getNodeByTitle(db: Db, title: string): NodeRow | undefined {
+  const row = db.prepare("select id from node where lower(title) = lower(?)").get(title.trim()) as
+    | { id: string }
+    | undefined;
+  return row === undefined ? undefined : getNode(db, row.id);
 }
