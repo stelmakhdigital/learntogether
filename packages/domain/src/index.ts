@@ -1,0 +1,36 @@
+// Pure rules of the method live here: no database, no network, no HTTP.
+// Anything this package needs from the world arrives as an argument.
+
+/** A clock is injectable so a test can pin every timestamp. */
+export type Clock = () => Date;
+export const systemClock: Clock = () => new Date();
+
+const ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyz";
+
+/** Identifiers name their kind: a prefix tells a human what they are holding. */
+export function newId(prefix: string, random: () => number = Math.random): string {
+  let tail = "";
+  for (let i = 0; i < 24; i += 1) tail += ALPHABET[Math.floor(random() * ALPHABET.length)];
+  return `${prefix}_${tail}`;
+}
+
+/** Ceilings for the text a model writes into the base; pinned by tests. */
+export const MODEL_FIELD_LIMITS = {
+  stem: 800,
+  option: 200,
+  reference: 1500,
+  aim: 500,
+  readyWhen: 500,
+  title: 200,
+  why: 500,
+  q: 200,
+  claim: 600,
+  evidence: 1000,
+  sign: 200,
+  note: 500,
+} as const;
+
+/** A model-written field keeps its head and says so with a visible mark. */
+export function capField(text: string, cap: number): string {
+  return text.length <= cap ? text : `${text.slice(0, cap)}…`;
+}
