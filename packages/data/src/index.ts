@@ -19,10 +19,12 @@ export {
   getNode,
   graphWindow,
   linkNodes,
+  nodeNeighbors,
   savePositions,
   unpositionedNodeIds,
   upsertNode,
   GRAPH_WINDOW_LIMIT,
   type EdgeRow,
+  type NeighborLink,
   type NodeRow,
 } from "./repos/graph.ts";

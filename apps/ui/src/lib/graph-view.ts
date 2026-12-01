@@ -37,3 +37,29 @@ export function labelCandidates(nodes: readonly GraphNode[], bounds: Bounds, lim
 export function screenToWorld(camera: Camera, width: number, height: number, px: number, py: number): { x: number; y: number } {
   return { x: (px - width / 2) / camera.zoom + camera.x, y: (py - height / 2) / camera.zoom + camera.y };
 }
+
+/** Screen-space radius must match the painter exactly, or clicks land wrong. */
+export function nodeRadius(rating: number, zoom: number): number {
+  return (5 + rating) * Math.min(Math.max(zoom, 0.5), 2);
+}
+
+/** Pick: the nearest node whose circle covers the click point, or none. */
+export function hitTest<T extends { id: string; x: number; y: number; rating: number }>(
+  nodes: readonly T[],
+  point: { x: number; y: number },
+  camera: Camera,
+  size: { w: number; h: number },
+): T | null {
+  let best: T | null = null;
+  let bestDist = Infinity;
+  for (const node of nodes) {
+    const dx = (node.x - camera.x) * camera.zoom + size.w / 2 - point.x;
+    const dy = size.h / 2 - (node.y - camera.y) * camera.zoom - point.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist <= nodeRadius(node.rating, camera.zoom) + 4 && dist < bestDist) {
+      best = node;
+      bestDist = dist;
+    }
+  }
+  return best;
+}

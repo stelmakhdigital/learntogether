@@ -68,4 +68,10 @@ export const api = {
   ): Promise<{ verdict: string }> =>
     request("POST", `/v1/sessions/${id}/answer`, { check_id: checkId, answer, ...meta }),
   graph: (): Promise<GraphData> => request("GET", "/v1/graph"),
+  node: (id: string): Promise<NodeScreen> => request("GET", `/v1/nodes/${encodeURIComponent(id)}`),
+};
+
+export type NodeScreen = {
+  node: { id: string; kind: string; title: string; summary: string; rating: number; due_at: string | null };
+  links: { kind: string; direction: "out" | "in"; node: { id: string; kind: string; title: string } }[];
 };
