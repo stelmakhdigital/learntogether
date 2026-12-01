@@ -1,0 +1,13 @@
+{
+  "name": "@lth/server",
+  "version": "0.0.0",
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "dependencies": {
+    "@fastify/static": "^9.1.3",
+    "@lth/data": "workspace:*",
+    "@lth/domain": "workspace:*",
+    "@lth/models": "workspace:*",
+    "fastify": "^5.7.4"
+  }
+}
