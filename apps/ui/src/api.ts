@@ -1,3 +1,4 @@
+import { translateCode, type Lang } from "./i18n.ts";
 // The only door to the server. Token lives in sessionStorage: dev links carry
 // it in the query, the desktop shell injects it into the window URL.
 const TOKEN_KEY = "lth.token";
@@ -14,10 +15,15 @@ export function readTokenFromUrl(): void {
 
 export class ApiError extends Error {
   readonly status: number;
+  readonly code: string | null;
 
-  constructor(status: number) {
-    super(`сервер ответил ${status}`);
+  /** A refusal with a known code speaks the learner's language; the raw server
+   * text stays as the fallback, the status only as the last resort. */
+  constructor(status: number, serverText: string | null = null, code: string | null = null) {
+    const lang = (globalThis.localStorage?.getItem("lth.lang") as Lang | null) ?? "ru";
+    super((code === null ? null : translateCode(lang, code)) ?? serverText ?? `сервер ответил ${status}`);
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -33,7 +39,14 @@ async function request<T>(method: string, path: string, body?: unknown, signal?:
     ...(signal === undefined ? {} : { signal }),
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
-  if (!response.ok) throw new ApiError(response.status);
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as { error?: unknown; code?: unknown } | null;
+    throw new ApiError(
+      response.status,
+      typeof body?.error === "string" ? body.error : null,
+      typeof body?.code === "string" ? body.code : null,
+    );
+  }
   return (await response.json()) as T;
 }
 

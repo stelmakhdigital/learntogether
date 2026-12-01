@@ -104,7 +104,7 @@ export function startServer(options: ServerOptions): RunningServer {
   app.addHook("onRequest", async (request, reply) => {
     if (!request.url.startsWith("/v1/")) return;
     if (request.headers.authorization !== `Bearer ${token}`) {
-      await reply.code(401).send({ error: "нужен токен доступа" });
+      await reply.code(401).send({ error: "нужен токен доступа", code: "token_needed" });
     }
   });
 
@@ -115,7 +115,7 @@ export function startServer(options: ServerOptions): RunningServer {
     app.register(fastifyStatic, { root: pathResolve(options.uiDist) });
     app.setNotFoundHandler((request, reply) => {
       if (request.url.startsWith("/v1/")) {
-        void reply.code(404).send({ error: "нет такого маршрута" });
+        void reply.code(404).send({ error: "нет такого маршрута", code: "not_found" });
         return;
       }
       void reply.sendFile("index.html");
@@ -126,7 +126,7 @@ export function startServer(options: ServerOptions): RunningServer {
     const body = request.body as { title?: unknown; kind?: unknown } | null;
     const title = typeof body?.title === "string" ? body.title.trim() : "";
     if (title === "") {
-      return await reply.code(400).send({ error: "название не может быть пустым" });
+      return await reply.code(400).send({ error: "название не может быть пустым", code: "title_empty" });
     }
     const kind = body?.kind === "practice" ? ("practice" as const) : ("teach" as const);
     const session = freshSession(db, title.slice(0, 200));
@@ -153,15 +153,15 @@ export function startServer(options: ServerOptions): RunningServer {
     const session = db.prepare("select id, title, created_at from session where id = ?").get(request.params.id) as
       | { id: string; title: string; created_at: string }
       | undefined;
-    if (!session) return await reply.code(404).send({ error: "сессии нет" });
+    if (!session) return await reply.code(404).send({ error: "сессии нет", code: "no_session" });
     return { session, lesson: ensureLesson(db, request.params.id) };
   });
 
   app.patch<{ Params: { id: string }; Body: { title?: unknown } }>("/v1/sessions/:id", async (request, reply) => {
     const title = typeof request.body?.title === "string" ? capField(request.body.title.trim(), 200) : "";
-    if (title === "") return await reply.code(400).send({ error: "имя не может быть пустым" });
+    if (title === "") return await reply.code(400).send({ error: "имя не может быть пустым", code: "title_empty" });
     if (db.prepare("select 1 from session where id = ?").get(request.params.id) === undefined) {
-      return await reply.code(404).send({ error: "сессии нет" });
+      return await reply.code(404).send({ error: "сессии нет", code: "no_session" });
     }
     renameSession(db, request.params.id, title);
     return await reply.send({ ok: true });
@@ -169,10 +169,10 @@ export function startServer(options: ServerOptions): RunningServer {
 
   app.delete<{ Params: { id: string } }>("/v1/sessions/:id", async (request, reply) => {
     if (inFlight.has(request.params.id)) {
-      return await reply.code(409).send({ error: "урок идёт — дождитесь остановки" });
+      return await reply.code(409).send({ error: "урок идёт — дождитесь остановки", code: "lesson_running" });
     }
     if (db.prepare("select 1 from session where id = ?").get(request.params.id) === undefined) {
-      return await reply.code(404).send({ error: "сессии нет" });
+      return await reply.code(404).send({ error: "сессии нет", code: "no_session" });
     }
     deleteSession(db, request.params.id);
     return await reply.send({ ok: true });
@@ -182,7 +182,7 @@ export function startServer(options: ServerOptions): RunningServer {
     "/v1/sessions/:id/events",
     async (request, reply) => {
       const known = db.prepare("select id from session where id = ?").get(request.params.id);
-      if (!known) return await reply.code(404).send({ error: "сессии нет" });
+      if (!known) return await reply.code(404).send({ error: "сессии нет", code: "no_session" });
       const afterSeq = Number(request.query.afterSeq) || 0;
       return { events: listEvents(db, request.params.id, { afterSeq }), tail: tailSeq(db, request.params.id) };
     },
@@ -190,10 +190,10 @@ export function startServer(options: ServerOptions): RunningServer {
 
   app.post<{ Params: { id: string } }>("/v1/sessions/:id/say", async (request, reply) => {
     const known = db.prepare("select id from session where id = ?").get(request.params.id);
-    if (!known) return await reply.code(404).send({ error: "сессии нет" });
+    if (!known) return await reply.code(404).send({ error: "сессии нет", code: "no_session" });
     const body = request.body as { text?: unknown } | null;
     const text = typeof body?.text === "string" ? body.text.trim() : "";
-    if (text === "") return await reply.code(400).send({ error: "пустое сообщение" });
+    if (text === "") return await reply.code(400).send({ error: "пустое сообщение", code: "empty_say" });
     const event = appendEvent(db, {
       sessionId: request.params.id,
       type: "say",
@@ -225,7 +225,7 @@ export function startServer(options: ServerOptions): RunningServer {
       const report = importDump(db, request.body);
       return await reply.send({ report });
     } catch (error) {
-      return await reply.code(400).send({ error: error instanceof Error ? error.message : String(error) });
+      return await reply.code(400).send({ error: error instanceof Error ? error.message : String(error), code: "import_bad" });
     }
   });
 
@@ -241,18 +241,18 @@ export function startServer(options: ServerOptions): RunningServer {
   }));
   app.post<{ Body: { url?: unknown } }>("/v1/plugins/install", async (request, reply) => {
     const url = typeof request.body?.url === "string" ? request.body.url.trim() : "";
-    if (url === "") return reply.code(400).send({ error: "нужен git-адрес плагина" });
+    if (url === "") return reply.code(400).send({ error: "нужен git-адрес плагина", code: "plugin_url" });
     try {
       const plugin = await installPlugin(pluginsDir, url);
       syncPlugins();
       return { plugin: { name: plugin.manifest.name, commit: plugin.commit } };
     } catch (error) {
-      return reply.code(400).send({ error: String(error instanceof Error ? error.message : error) });
+      return reply.code(400).send({ error: String(error instanceof Error ? error.message : error), code: "plugin_install" });
     }
   });
   app.delete<{ Params: { name: string } }>("/v1/plugins/:name", (request, reply) => {
     const plugin = loadedPlugins.find((p) => p.manifest.name === request.params.name);
-    if (plugin === undefined) return reply.code(404).send({ error: "нет такого плагина" });
+    if (plugin === undefined) return reply.code(404).send({ error: "нет такого плагина", code: "no_plugin" });
     removePlugin(plugin);
     syncPlugins();
     return { ok: true };
@@ -265,9 +265,9 @@ export function startServer(options: ServerOptions): RunningServer {
     (request, reply) => {
       const name = typeof request.body?.name === "string" ? request.body.name.trim() : "";
       const text = typeof request.body?.text === "string" ? request.body.text : "";
-      if (name === "" || text.trim() === "") return reply.code(400).send({ error: "нужны имя файла и текст" });
+      if (name === "" || text.trim() === "") return reply.code(400).send({ error: "нужны имя файла и текст", code: "material_args" });
       if (text.length > MATERIAL_LIMIT)
-        return reply.code(413).send({ error: `материал больше ${MATERIAL_LIMIT} знаков` });
+        return reply.code(413).send({ error: `материал больше ${MATERIAL_LIMIT} знаков`, code: "file_too_large" });
       const seq = appendEvent(db, {
         sessionId: request.params.id,
         type: "material",
@@ -280,7 +280,7 @@ export function startServer(options: ServerOptions): RunningServer {
 
   app.get<{ Params: { id: string } }>("/v1/nodes/:id", (request, reply) => {
     const screen = nodeNeighbors(db, request.params.id);
-    if (screen === null) return reply.code(404).send({ error: "no_such_node" });
+    if (screen === null) return reply.code(404).send({ error: "no_such_node", code: "no_node" });
     const calibration = summarizeCalibration(nodeObservations(db, request.params.id));
     return { ...screen, calibration };
   });
@@ -289,14 +289,14 @@ export function startServer(options: ServerOptions): RunningServer {
     "/v1/sessions/:id/sidechat",
     async (request, reply) => {
       const transport = resolveTransport();
-      if (transport === undefined) return reply.code(503).send({ error: "модель не настроена" });
+      if (transport === undefined) return reply.code(503).send({ error: "модель не настроена", code: "no_model" });
       const quote = typeof request.body?.quote === "string" ? request.body.quote.trim() : "";
       const question = typeof request.body?.question === "string" ? request.body.question.trim() : "";
-      if (quote === "" || question === "") return reply.code(400).send({ error: "нужны фрагмент и вопрос" });
+      if (quote === "" || question === "") return reply.code(400).send({ error: "нужны фрагмент и вопрос", code: "sidechat_args" });
       try {
         return await sideChat(db, transport, request.params.id, quote, question);
       } catch (error) {
-        return reply.code(502).send({ error: String(error instanceof Error ? error.message : error) });
+        return reply.code(502).send({ error: String(error instanceof Error ? error.message : error), code: "provider_unreachable" });
       }
     },
   );
@@ -305,7 +305,7 @@ export function startServer(options: ServerOptions): RunningServer {
     "/v1/sessions/:id/sidechat/carry",
     (request, reply) => {
       const ok = carrySideChat(db, request.params.id, Number(request.body?.seq));
-      return ok ? { ok: true } : reply.code(404).send({ error: "нет такого ответа side-chat" });
+      return ok ? { ok: true } : reply.code(404).send({ error: "нет такого ответа side-chat", code: "no_sidechat" });
     },
   );
 
@@ -331,8 +331,8 @@ export function startServer(options: ServerOptions): RunningServer {
       const base = typeof request.body?.base === "string" ? request.body.base.trim() : "";
       const model = typeof request.body?.model === "string" ? request.body.model.trim() : "";
       const apiKey = typeof request.body?.apiKey === "string" ? request.body.apiKey.trim() : "";
-      if (base === "" || model === "") return reply.code(400).send({ error: "нужны адрес и модель" });
-      if (!/^https?:\/\//.test(base)) return reply.code(400).send({ error: "адрес должен быть http(s)" });
+      if (base === "" || model === "") return reply.code(400).send({ error: "нужны адрес и модель", code: "provider_args" });
+      if (!/^https?:\/\//.test(base)) return reply.code(400).send({ error: "адрес должен быть http(s)", code: "provider_args" });
       const previous = getProvider(db);
       const cheap = typeof request.body?.cheap === "string" ? request.body.cheap.trim() : "";
       const price = (value: unknown, keep: number): number =>
@@ -361,12 +361,12 @@ export function startServer(options: ServerOptions): RunningServer {
 
   app.post("/v1/settings/provider/test", async (_request, reply) => {
     const transport = resolveTransport();
-    if (transport === undefined) return reply.code(503).send({ error: "провайдер не настроен" });
+    if (transport === undefined) return reply.code(503).send({ error: "провайдер не настроен", code: "no_provider" });
     try {
       const reply_ = await transport.chat({ messages: [{ role: "user", content: "ping" }], tools: [] });
       return { ok: true, stop: reply_.stop };
     } catch (error) {
-      return reply.code(502).send({ ok: false, error: String(error instanceof Error ? error.message : error) });
+      return reply.code(502).send({ ok: false, error: String(error instanceof Error ? error.message : error), code: "provider_unreachable" });
     }
   });
 
@@ -380,7 +380,7 @@ export function startServer(options: ServerOptions): RunningServer {
         const lesson = setModel(db, request.params.id, model, thinking);
         return { model: lesson.model, thinking: lesson.thinking };
       } catch (error) {
-        return reply.code(400).send({ error: String(error instanceof Error ? error.message : error) });
+        return reply.code(400).send({ error: String(error instanceof Error ? error.message : error), code: "plugin_install" });
       }
     },
   );
@@ -396,25 +396,25 @@ export function startServer(options: ServerOptions): RunningServer {
   });
   app.put<{ Body: unknown }>("/v1/settings/themes", (request, reply) => {
     const presets = parseThemePresetList((request.body as { presets?: unknown })?.presets);
-    if (presets === null) return reply.code(400).send({ error: "пресеты не проходят проверку" });
+    if (presets === null) return reply.code(400).send({ error: "пресеты не проходят проверку", code: "theme_rejected" });
     setSetting(db, "themes", JSON.stringify(presets));
     return { presets };
   });
 
   app.get("/v1/settings/models", async (_request, reply) => {
     const provider = getProvider(db);
-    if (provider === null) return reply.code(503).send({ error: "провайдер не настроен" });
+    if (provider === null) return reply.code(503).send({ error: "провайдер не настроен", code: "no_provider" });
     try {
       const response = await fetch(`${provider.base}/models`, {
         ...(provider.apiKey === "" ? {} : { headers: { authorization: `Bearer ${provider.apiKey}` } }),
         signal: AbortSignal.timeout(10_000),
       });
-      if (!response.ok) return reply.code(502).send({ error: `эндпоинт ответил ${response.status}` });
+      if (!response.ok) return reply.code(502).send({ error: `эндпоинт ответил ${response.status}`, code: "endpoint_answered" });
       const body = (await response.json()) as { data?: { id?: unknown }[] };
       const models = (body.data ?? []).map((m) => (typeof m.id === "string" ? m.id : "")).filter((m) => m !== "");
       return { models };
     } catch (error) {
-      return reply.code(502).send({ error: String(error instanceof Error ? error.message : error) });
+      return reply.code(502).send({ error: String(error instanceof Error ? error.message : error), code: "provider_unreachable" });
     }
   });
 
@@ -429,7 +429,7 @@ export function startServer(options: ServerOptions): RunningServer {
       if (getDeck(db, request.params.id) === undefined) return reply.code(404).send({ error: "нет такой колоды" });
       const text = typeof request.body?.text === "string" ? request.body.text : "";
       if (text.trim() === "") return reply.code(400).send({ error: "в файле нет строк" });
-      if (text.length > 200_000) return reply.code(413).send({ error: "файл больше 200 000 знаков" });
+      if (text.length > 200_000) return reply.code(413).send({ error: "файл больше 200 000 знаков", code: "file_too_large" });
       const { pairs, skipped } = parseCardPairs(text);
       for (const pair of pairs) {
         const node = upsertNode(db, { title: pair.cue.slice(0, 200), summary: pair.answer.slice(0, 600) });
@@ -441,7 +441,7 @@ export function startServer(options: ServerOptions): RunningServer {
   app.get("/v1/decks", () => ({ decks: listDecks(db, options.now) }));
   app.post<{ Body: { title?: unknown } }>("/v1/decks", (request, reply) => {
     const title = typeof request.body?.["title"] === "string" ? request.body["title"] : "";
-    if (title.trim() === "") return reply.code(400).send({ error: "нужно название колоды" });
+    if (title.trim() === "") return reply.code(400).send({ error: "нужно название колоды", code: "deck_title" });
     return { deck: createDeck(db, capField(title, 200)) };
   });
 
@@ -449,7 +449,7 @@ export function startServer(options: ServerOptions): RunningServer {
     "/v1/reviews/answer",
     async (request, reply) => {
       const transport = resolveTransport();
-      if (transport === undefined) return reply.code(503).send({ error: "модель не настроена" });
+      if (transport === undefined) return reply.code(503).send({ error: "модель не настроена", code: "no_model" });
       const cardId = typeof request.body?.card_id === "string" ? request.body.card_id : "";
       const answer = typeof request.body?.answer === "string" ? request.body.answer : "";
       const confidence =
@@ -485,15 +485,15 @@ export function startServer(options: ServerOptions): RunningServer {
   app.post<{ Params: { id: string } }>("/v1/sessions/:id/turn", async (request, reply) => {
     const sessionId = request.params.id;
     const known = db.prepare("select id from session where id = ?").get(sessionId);
-    if (!known) return await reply.code(404).send({ error: "сессии нет" });
+    if (!known) return await reply.code(404).send({ error: "сессии нет", code: "no_session" });
     ensureLesson(db, sessionId);
     const lesson = getLesson(db, sessionId);
     const transport = resolveTransport("teacher", lesson.model ?? undefined);
     if (transport === undefined) {
-      return await reply.code(503).send({ error: "модель не настроена" });
+      return await reply.code(503).send({ error: "модель не настроена", code: "no_model" });
     }
     if (inFlight.has(sessionId)) {
-      return await reply.code(409).send({ error: "ход уже идёт" });
+      return await reply.code(409).send({ error: "ход уже идёт", code: "turn_running" });
     }
     inFlight.add(sessionId);
     // Stop means stop: the window closing or the button pressed cuts the
@@ -528,7 +528,7 @@ export function startServer(options: ServerOptions): RunningServer {
         : typeof raw === "string" && raw.trim() !== "" ? raw
         : null;
     if (checkId === "" || answer === null) {
-      return await reply.code(400).send({ error: "нужны check_id и answer (число, текст, pass или unknown)" });
+      return await reply.code(400).send({ error: "нужны check_id и answer (число, текст, pass или unknown)", code: "answer_args" });
     }
     const reasoning = typeof body?.reasoning === "string" && body.reasoning.trim() !== "" ? capField(body.reasoning.trim(), 2000) : undefined;
     const confidence = Number.isInteger(body?.confidence) && (body?.confidence as number) >= 1 && (body?.confidence as number) <= 5
@@ -622,10 +622,10 @@ export function startServer(options: ServerOptions): RunningServer {
     "/v1/sessions/:id/background",
     (request, reply) => {
       const known = db.prepare("select id from session where id = ?").get(request.params.id);
-      if (!known) return reply.code(404).send({ error: "сессии нет" });
+      if (!known) return reply.code(404).send({ error: "сессии нет", code: "no_session" });
       const instruction = typeof request.body?.instruction === "string" ? request.body.instruction.trim() : "";
       if (instruction === "" || instruction.length > 2000)
-        return reply.code(400).send({ error: "указание нужно, до 2000 знаков" });
+        return reply.code(400).send({ error: "указание нужно, до 2000 знаков", code: "instruction_needed" });
       const job = enqueueJob(db, { kind: "background", sessionId: request.params.id, instruction }, options.now);
       void drainJobs();
       return reply.code(202).send({ job: { id: job.id, status: job.status } });
