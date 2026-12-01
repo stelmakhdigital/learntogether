@@ -63,6 +63,9 @@ export function registerApiRoutes(app: FastifyInstance, deps: ApiDeps): void {
   // client's guard (a second tab, a scripted caller) is refused by name —
   // two turns weaving one transcript would corrupt the lesson, not merely race.
   const inFlightTurns = new Set<string>();
+  // Grading an explain answer costs a model call; a double click while the
+  // first verdict is on its way would pay twice for one check.
+  const inFlightAnswers = new Set<string>();
 
   app.register(
     async (api) => {
@@ -288,15 +291,24 @@ export function registerApiRoutes(app: FastifyInstance, deps: ApiDeps): void {
             .send({ error: `ответ длиннее ${ANSWER_TEXT_LIMIT} знаков`, code: "answer_too_long", limit: ANSWER_TEXT_LIMIT });
         }
 
-        const answer = await submitAnswer(deps.db, {
-          sessionId: id,
-          confidence,
-          ...(body.unknown === true ? { unknown: true } : {}),
-          ...(typeof chosen === "number" ? { chosen } : {}),
-          ...(typeof text === "string" ? { text } : {}),
-          ...(typeof reasoning === "string" ? { reasoning } : {}),
-          ...(deps.transport ? { transport: deps.transport() } : {}),
-        });
+        if (inFlightAnswers.has(id)) {
+          return reply.code(409).send({ error: "ответ уже оценивается: дождись вердикта", code: "answer_in_progress" });
+        }
+        inFlightAnswers.add(id);
+        let answer;
+        try {
+          answer = await submitAnswer(deps.db, {
+            sessionId: id,
+            confidence,
+            ...(body.unknown === true ? { unknown: true } : {}),
+            ...(typeof chosen === "number" ? { chosen } : {}),
+            ...(typeof text === "string" ? { text } : {}),
+            ...(typeof reasoning === "string" ? { reasoning } : {}),
+            ...(deps.transport ? { transport: deps.transport() } : {}),
+          });
+        } finally {
+          inFlightAnswers.delete(id);
+        }
 
         if ("ok" in answer && answer.ok === false) {
           const status =

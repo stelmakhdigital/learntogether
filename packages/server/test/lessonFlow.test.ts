@@ -560,7 +560,7 @@ test("a wrong option: the wire carries the code and the shown position, not a se
   await app.close();
 });
 
-test("two «grade again» clicks at once: one verdict on the record, both callers read it", async () => {
+test("two «grade again» clicks at once: one verdict on the record, the other refused by name", async () => {
   const slow = (text: string) => () => new Promise<string>((resolve) => setTimeout(() => resolve(text), 15));
   const { app, db } = lesson([
     ...prepared,
@@ -583,14 +583,19 @@ test("two «grade again» clicks at once: one verdict on the record, both caller
   const failed = await answer(app, id, { text: "энтропия не убывает", confidence: 60 });
   assert.equal(failed.statusCode, 502, failed.body);
 
-  // Both retries enter the re-grade path while the slow judge is still grading.
+  // Both retries enter the route while the slow judge is still grading.
   const both = await Promise.all([answer(app, id, { confidence: 60 }), answer(app, id, { confidence: 60 })]);
+  // The first grades and closes; the second is refused by name rather than
+  // paying the model twice — a verdict never lands twice, and nobody sees a 500.
   assert.deepEqual(
-    both.map((row) => row.statusCode),
-    [200, 200],
-    `оба повтора получают вердикт, а не 500: ${both.map((row) => row.body).join(" / ")}`,
+    both.map((row) => row.statusCode).sort(),
+    [200, 409],
+    `один повтор получает вердикт, второй назван: ${both.map((row) => row.body).join(" / ")}`,
   );
-  for (const row of both) assert.equal(row.json().answer.verdict.reason_code, "reference_covered");
+  const winner = both.find((row) => row.statusCode === 200)!;
+  assert.equal(winner.json().answer.verdict.reason_code, "reference_covered");
+  const loser = both.find((row) => row.statusCode === 409)!;
+  assert.equal(loser.json().code, "answer_in_progress");
   assert.equal((db.prepare("select count(*) as n from verdict").get() as { n: number }).n, 1, "вердикт записан ровно один раз");
   await app.close();
 });
@@ -621,5 +626,38 @@ test("a retry body that brings new words is refused out loud, and the reasoning 
   assert.equal((db.prepare("select count(*) as n from answer").get() as { n: number }).n, 1, "второго ответа нет");
   const self = (db.prepare("select count(*) as n from event where type = 'self_explanation'").get() as { n: number }).n;
   assert.equal(self, 1, "M-11: рассуждение из тела повтора записано голосом ученика");
+  await app.close();
+});
+
+test("while the first verdict is on its way, a second answer is refused by name", async () => {
+  let release: (reply: string) => void = () => {};
+  const gate = new Promise<string>((resolve) => {
+    release = resolve;
+  });
+  const { app } = lesson([
+    ...prepared,
+    (db2, id) =>
+      calls([
+        ["c1", "step_open", { planNodeId: planNodes(db2, id)[0]!.id }],
+        ["c2", "set_phase", { to: "teaching", reason: "шаг открыт" }],
+        ["c3", "check_ask", { kind: "explain", stem: "Сформулируй", reference: "энтропия не убывает" }],
+      ]),
+    () => "Напиши своими словами.",
+    () => gate,
+    () => '{"status":"passed","missing":[]}',
+  ]);
+  const id = await create(app);
+  await turn(app, id);
+  await turn(app, id);
+  const first = answer(app, id, { text: "энтропия не убывает", confidence: 60 });
+  // Первый запрос внутри оценщика; второй не должен заплатить за модель второй раз.
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  const second = await answer(app, id, { text: "ещё и ещё", confidence: 60 });
+  assert.equal(second.statusCode, 409, second.body);
+  assert.equal(second.json().code, "answer_in_progress");
+  release('{"status":"passed","missing":[]}');
+  const firstRow = await first;
+  assert.equal(firstRow.statusCode, 200, firstRow.body);
+  assert.equal(firstRow.json().answer.verdict.status, "passed");
   await app.close();
 });

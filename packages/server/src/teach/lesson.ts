@@ -1,6 +1,5 @@
 import {
   appendEvent,
-  getCheck,
   lastAnswerOf,
   openCheckOf,
   recordAnswer,
@@ -16,7 +15,7 @@ import {
 import type { Clock, Verdict, VerdictWire } from "@lth/domain";
 import { MODEL_FIELD_LIMITS, verdictWire } from "@lth/domain";
 import type { Transport, Usage } from "@lth/models";
-import { gradeAnswer } from "./judge.ts";
+import { gradeAnswer, type Grade } from "./judge.ts";
 import { lessonFactsAndState, teacherPrompt, TRANSCRIPT_CAP, type Prompt } from "./prompt.ts";
 import { runTurn, type TurnEvent, type TurnOutcome } from "./turn.ts";
 import { capField, toolJournal, toolJournalCount } from "./tools.ts";
@@ -91,6 +90,29 @@ function closeVerdict(
 }
 
 /**
+ * One grader call, the first pass and the retry alike: the same failure shape
+ * and the one place the money is spent. Whether to close the check and when to
+ * record the reasoning stays with the caller — the order there is the method's.
+ */
+async function gradeWords(
+  transport: Transport,
+  open: NonNullable<ReturnType<typeof openCheckOf>>,
+  answer: string,
+): Promise<Grade> {
+  try {
+    return await gradeAnswer(transport, { stem: open.stem, reference: open.reference ?? "", answer });
+  } catch (error) {
+    // The answer (already recorded or waiting in the base) stands, the check
+    // stays open, the screen hears why — instead of a half-written 500.
+    return {
+      ok: false,
+      code: "judge_failed",
+      hint: `оценщик не ответил: ${error instanceof Error ? error.message : String(error)}; ответ записан, проверка осталась открытой`,
+    };
+  }
+}
+
+/**
  * The learner's answer. Only the server writes it — a model has no tool for it,
  * so praise cannot be manufactured out of a wish. A free answer goes to the
  * grader in the same call; if the grader stays silent, the check stays open and
@@ -120,20 +142,7 @@ export async function submitAnswer(
     if (stored === null) {
       return { ok: false, code: "answer_missing", hint: "записанного ответа не нашлось: проверка осталась открытой" };
     }
-    let retried;
-    try {
-      retried = await gradeAnswer(input.transport, {
-        stem: open.stem,
-        reference: open.reference ?? "",
-        answer: stored.text ?? "",
-      });
-    } catch (error) {
-      return {
-        ok: false,
-        code: "judge_failed",
-        hint: `оценщик не ответил: ${error instanceof Error ? error.message : String(error)}; ответ записан, проверка осталась открытой`,
-      };
-    }
+    const retried = await gradeWords(input.transport, open, stored.text ?? "");
     if (!retried.ok) return retried;
     // M-11: «how I reasoned» is the learner's own words, not a second answer —
     // a retry body may carry it, and it is recorded even though the answer is not.
@@ -188,7 +197,6 @@ export async function submitAnswer(
   let verdict: AnswerResult["verdict"] = result.verdict;
 
   if (result.needsJudge) {
-    const check = getCheck(db, open.id);
     if (input.transport === undefined) {
       return {
         ok: false,
@@ -196,23 +204,8 @@ export async function submitAnswer(
         hint: "модель не настроена: свободный ответ некому оценить, проверка осталась открытой",
       };
     }
-    let graded;
-    try {
-      graded = await gradeAnswer(input.transport, {
-        stem: check?.stem ?? open.stem,
-        reference: check?.reference ?? "",
-        answer: input.text ?? "",
-      });
-    } catch (error) {
-      // The answer is already recorded and stays recorded; the verdict is simply
-      // not there, and the screen is told so instead of a half-written 500.
-      return {
-        ok: false,
-        code: "judge_failed",
-        hint: `оценщик не ответил: ${error instanceof Error ? error.message : String(error)}; ответ записан, проверка осталась открытой`,
-      };
-    }
-    if (!graded.ok) return { ok: false, code: graded.code, hint: graded.hint };
+    const graded = await gradeWords(input.transport, open, input.text ?? "");
+    if (!graded.ok) return graded;
     usage = graded.usage;
     verdict = closeVerdict(db, open.id, graded.verdict, graded, input.now);
   }
