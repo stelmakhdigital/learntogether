@@ -3,6 +3,8 @@ import { createRoot } from "react-dom/client";
 import { api, readTokenFromUrl, type SessionRow } from "./api.ts";
 import { LANG_OPTIONS, translate, type Lang } from "./i18n.ts";
 import { Lesson } from "./Lesson.tsx";
+import { Graph } from "./Graph.tsx";
+import { Boundary } from "./Boundary.tsx";
 import "./styles/tokens.css";
 import "./styles/app.css";
 
@@ -33,6 +35,7 @@ function App(): React.ReactElement {
   const [opened, setOpened] = useState<string | null>(() =>
     location.hash.startsWith("#ses_") ? location.hash.slice(1) : null,
   );
+  const [view, setView] = useState<"lessons" | "graph">(() => (location.hash === "#graph" ? "graph" : "lessons"));
   const [draft, setDraft] = useState("");
   const t = (key: string): string => translate(lang, key);
 
@@ -74,6 +77,14 @@ function App(): React.ReactElement {
     <div className="shell">
       <header className="topbar">
         <h1 className="brand">{t("app.title")}</h1>
+        <nav className="picker" aria-label={t("app.title")}>
+          <button className={view === "lessons" ? "tab tab-on" : "tab"} onClick={() => setView("lessons")}>
+            {t("nav.lessons")}
+          </button>
+          <button className={view === "graph" ? "tab tab-on" : "tab"} onClick={() => (setView("graph"), (location.hash = "graph"))}>
+            {t("nav.graph")}
+          </button>
+        </nav>
         <div className="picker">
           <label>
             {t("lang.label")}{" "}
@@ -96,6 +107,11 @@ function App(): React.ReactElement {
           </label>
         </div>
       </header>
+      {view === "graph" ? (
+        <Boundary fallback={<p className="state state-error" style={{ padding: "var(--space-6)" }}>{t("graph.error")}</p>}>
+          <Graph lang={lang} theme={theme} />
+        </Boundary>
+      ) : (
       <main>
         <div className="new-session">
           <input
@@ -128,11 +144,16 @@ function App(): React.ReactElement {
           </ul>
         )}
       </main>
+      )}
     </div>
   );
 }
 
 readTokenFromUrl();
+// Any uncaught error must be readable from the outside (smoke reads stderr).
+window.addEventListener("error", (event) =>
+  console.error("window error", event.error instanceof Error ? event.error.stack : event.message),
+);
 const root = document.getElementById("root");
 if (root === null) throw new Error("missing #root container");
 createRoot(root).render(

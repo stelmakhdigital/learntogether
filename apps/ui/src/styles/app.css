@@ -217,3 +217,54 @@ button:disabled {
 .lesson main {
   max-width: 72ch;
 }
+
+.tab {
+  background: none;
+  border: none;
+  color: var(--ink-muted);
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+}
+
+.tab-on {
+  color: var(--ink);
+  border-bottom-color: var(--accent);
+}
+
+.graph-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.graph-canvas {
+  width: 100%;
+  height: calc(100vh - 57px);
+  display: block;
+  touch-action: none;
+  cursor: grab;
+}
+
+.graph-labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.graph-labels span {
+  position: absolute;
+  transform: translate(8px, -8px);
+  font-size: 11px;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.graph-wrap .state {
+  position: absolute;
+  top: var(--space-6);
+  left: var(--space-6);
+}

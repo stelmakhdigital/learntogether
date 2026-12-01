@@ -46,6 +46,10 @@ export type TurnResult = {
   limitHit: boolean;
   source: string;
 };
+export type GraphData = {
+  nodes: { id: string; kind: string; title: string; summary: string; rating: number; due_at: string | null; x: number; y: number }[];
+  edges: { id: string; from_node: string; to_node: string; kind: string; weight: number }[];
+};
 
 export const api = {
   sessions: (): Promise<SessionRow[]> => request("GET", "/v1/sessions"),
@@ -57,4 +61,5 @@ export const api = {
   turn: (id: string): Promise<TurnResult> => request("POST", `/v1/sessions/${id}/turn`),
   answer: (id: string, checkId: string, answer: number | "pass" | "unknown"): Promise<{ verdict: string }> =>
     request("POST", `/v1/sessions/${id}/answer`, { check_id: checkId, answer }),
+  graph: (): Promise<GraphData> => request("GET", "/v1/graph"),
 };
