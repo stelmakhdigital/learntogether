@@ -30,7 +30,7 @@ const call_ = (name: string, args: Record<string, unknown>): ScriptedReply => ({
 test("a correct answer births a graph node, the graph comes back positioned", async () => {
   const s = server([
     call_("phase_set", { phase: "probing" }),
-    call_("check_ask", { prompt: "Что такое энтропия", options: ["мера состояний", "мера тепла"], correct_index: 0 }),
+    call_("check_ask", { prompt: "Что такое энтропия", options: ["мера состояний", "мера тепла"], correct_index: 0, reference: "эталон: мера микросостояний" }),
     "жду",
   ]);
   const id = await s.newSession();
@@ -67,7 +67,7 @@ test("the node screen answers what holds the node without downloading the graph"
   const s = server([
     call_("phase_set", { phase: "probing" }),
     call_("aim_set", { aim: "держать энтропию", ready_when: "объясню без подсказки" }),
-    call_("check_ask", { prompt: "Что такое энтропия", options: ["мера состояний", "мера тепла"], correct_index: 0 }),
+    call_("check_ask", { prompt: "Что такое энтропия", options: ["мера состояний", "мера тепла"], correct_index: 0, reference: "эталон: мера микросостояний" }),
   ]);
   const id = await s.newSession();
   await s.call("POST", `/v1/sessions/${id}/turn`);
@@ -96,7 +96,7 @@ test("the node screen answers what holds the node without downloading the graph"
 test("node search finds by title prefix and refuses an empty query", async () => {
   const s = server([
     call_("phase_set", { phase: "probing" }),
-    call_("check_ask", { prompt: "Что такое энтропия", options: ["мера состояний", "мера тепла"], correct_index: 0 }),
+    call_("check_ask", { prompt: "Что такое энтропия", options: ["мера состояний", "мера тепла"], correct_index: 0, reference: "эталон: мера микросостояний" }),
   ]);
   const id = await s.newSession();
   await s.call("POST", `/v1/sessions/${id}/turn`);
@@ -119,7 +119,7 @@ test("node search finds by title prefix and refuses an empty query", async () =>
 test("a verdict sets the node rating and the review date the scheduler promised", async () => {
   const s = server([
     call_("phase_set", { phase: "probing" }),
-    call_("check_ask", { prompt: "Что такое энтропия", options: ["мера состояний", "мера тепла"], correct_index: 0 }),
+    call_("check_ask", { prompt: "Что такое энтропия", options: ["мера состояний", "мера тепла"], correct_index: 0, reference: "эталон: мера микросостояний" }),
   ]);
   const id = await s.newSession();
   await s.call("POST", `/v1/sessions/${id}/turn`);
@@ -147,7 +147,7 @@ test("cards wait for the node due date and the review answer moves the schedule"
   const s = server(
     [
       call_("phase_set", { phase: "probing" }),
-      call_("check_ask", { prompt: "Что такое энтропия", options: ["мера состояний", "мера тепла"], correct_index: 0 }),
+      call_("check_ask", { prompt: "Что такое энтропия", options: ["мера состояний", "мера тепла"], correct_index: 0, reference: "эталон: мера микросостояний" }),
       "жду",
       call_("phase_set", { phase: "planned" }),
       call_("phase_set", { phase: "teaching" }),
@@ -202,7 +202,7 @@ test("cards wait for the node due date and the review answer moves the schedule"
 test("the node screen tells confidence against reality, or says there is no data", async () => {
   const s = server([
     call_("phase_set", { phase: "probing" }),
-    call_("check_ask", { prompt: "Что такое энтропия", options: ["мера состояний", "мера тепла"], correct_index: 0 }),
+    call_("check_ask", { prompt: "Что такое энтропия", options: ["мера состояний", "мера тепла"], correct_index: 0, reference: "эталон: мера микросостояний" }),
   ]);
   const id = await s.newSession();
   await s.call("POST", `/v1/sessions/${id}/turn`);
