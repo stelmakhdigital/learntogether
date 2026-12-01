@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type EventRow, type LessonRow, type TurnResult } from "./api.ts";
 import { openCheckId, toFeed, type FeedItem } from "./lib/feed.ts";
+import { MathText } from "./MathText.tsx";
 import { translate, type Lang } from "./i18n.ts";
 
 type Screen =
@@ -151,7 +152,7 @@ function Feed(props: {
         if (item.kind === "say") {
           return (
             <li key={item.seq} className={`say say-${item.actor}`}>
-              {item.text}
+              <MathText text={item.text} />
             </li>
           );
         }
@@ -204,7 +205,7 @@ function CheckCard(props: {
   const sendReady = (props.item.free ? text.trim() !== "" : picked !== null) && !props.disabled;
   return (
     <li className="check">
-      <p className="check-prompt">{props.item.prompt}</p>
+      <p className="check-prompt"><MathText text={props.item.prompt} /></p>
       {props.item.free ? (
         <textarea
           value={text}
