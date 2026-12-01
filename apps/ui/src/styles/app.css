@@ -480,3 +480,15 @@ button:disabled {
   flex-direction: column;
   gap: 4px;
 }
+
+.graph-minimap {
+  position: absolute;
+  right: var(--space-4);
+  bottom: var(--space-4);
+  width: 160px;
+  height: 120px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  cursor: crosshair;
+}
