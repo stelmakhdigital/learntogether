@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type EventRow, type LessonRow, type TurnResult } from "./api.ts";
 import { confidenceLevel, openCheckId, toFeed, type FeedItem } from "./lib/feed.ts";
+import { keyAction } from "./lib/keys.ts";
 import { MathText } from "./MathText.tsx";
 import { translate, type Lang } from "./i18n.ts";
 
@@ -64,6 +65,19 @@ export function Lesson(props: { sessionId: string; lang: Lang; onBack: () => voi
         setTurnError(error instanceof Error ? error.message : String(error));
       }
     });
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => {
+      // One rule for the whole screen: Ctrl/Cmd+Enter sends when there is
+      // something to send, and continues the lesson when the field is empty.
+      if (keyAction(event) !== "send") return;
+      event.preventDefault();
+      if (draft.trim() !== "") onSay();
+      else if (!busy) onTurn();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
 
   const onStop = () => {
     turnAbort.current?.abort();
@@ -222,7 +236,7 @@ export function Lesson(props: { sessionId: string; lang: Lang; onBack: () => voi
           value={draft}
           placeholder={t("lesson.placeholder")}
           onChange={(event) => setDraft(event.target.value)}
-          onKeyDown={(event) => event.key === "Enter" && onSay()}
+          onKeyDown={(event) => event.key === "Enter" && !event.ctrlKey && !event.metaKey && onSay()}
         />
         <button className="btn-primary" disabled={busy || draft.trim() === ""} onClick={onSay}>
           {t("lesson.send")}

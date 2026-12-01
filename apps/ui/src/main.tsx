@@ -9,6 +9,7 @@ import { Reviews } from "./Reviews.tsx";
 import { Decks } from "./Decks.tsx";
 import type { PluginView, ThemePreset } from "./api.ts";
 import { presetCss } from "./lib/theme.ts";
+import { keyAction } from "./lib/keys.ts";
 import { Boundary } from "./Boundary.tsx";
 import { StateScreen } from "./State.tsx";
 import "katex/dist/katex.min.css";
@@ -78,9 +79,27 @@ function App(): React.ReactElement {
   const [navOpen, setNavOpen] = useState(false);
   const [draft, setDraft] = useState("");
   const [newKind, setNewKind] = useState<"teach" | "practice">("teach");
+  const [helpOpen, setHelpOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<SideFilter>("all");
   const t = (key: string): string => translate(lang, key);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => {
+      const action = keyAction(event);
+      if (action === "help") {
+        event.preventDefault();
+        setHelpOpen((v) => !v);
+      } else if (action === "new") {
+        event.preventDefault();
+        setView("lessons");
+        location.hash = "";
+        document.querySelector<HTMLInputElement>(".new-session input")?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -224,6 +243,7 @@ function App(): React.ReactElement {
           <button onClick={() => setSettingsOpen(true)}>{t("settings.title")}</button>
         </div>
       </header>
+      {helpOpen && <ShortcutsOverlay t={t} onClose={() => setHelpOpen(false)} />}
       {settingsOpen && (
         <SettingsPanel
           t={t}
@@ -667,6 +687,47 @@ function PluginsSection(props: { t: (key: string) => string }): React.ReactEleme
         </button>
       </div>
       {note !== "" && <p className="plugin-note">{note}</p>}
+    </div>
+  );
+}
+
+/** The keyboard is discoverable or it does not exist: one overlay, every
+ * combination the app answers to. */
+function ShortcutsOverlay(props: { t: (key: string) => string; onClose: () => void }): React.ReactElement {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === "Escape") props.onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [props]);
+  const rows: [string, string][] = [
+    ["Ctrl / Cmd + Enter", props.t("keys.send")],
+    ["Enter", props.t("keys.enter")],
+    ["?", props.t("keys.help")],
+    ["n", props.t("keys.new")],
+    ["Esc", props.t("keys.close")],
+  ];
+  return (
+    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label={props.t("keys.title")} onClick={props.onClose}>
+      <div className="modal" onClick={(event) => event.stopPropagation()}>
+        <h2>{props.t("keys.title")}</h2>
+        <table className="deck-table">
+          <tbody>
+            {rows.map(([keys, what]) => (
+              <tr key={keys}>
+                <th scope="row">{keys}</th>
+                <td>{what}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <div className="modal-actions">
+          <button className="btn-ghost" onClick={props.onClose}>
+            {props.t("keys.close")}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
