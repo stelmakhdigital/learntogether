@@ -3,7 +3,8 @@
     "target": "ES2023",
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
-    "lib": ["ES2023"],
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
     "strict": true,
     "allowJs": true,
     "checkJs": false,
@@ -14,5 +15,6 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["packages/*/src/**/*.ts", "packages/*/test/**/*.ts", "scripts/**/*.mjs"]
+  "include": ["packages/*/src/**/*.ts", "packages/*/test/**/*.ts", "apps/*/src/**/*", "apps/*/test/**/*.ts", "scripts/**/*.mjs"],
+  "exclude": ["apps/*/vite.config.ts", "**/node_modules/**", "**/dist/**"]
 }
