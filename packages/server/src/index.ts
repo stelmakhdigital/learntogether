@@ -3,7 +3,7 @@ import fastifyStatic from "@fastify/static";
 import type { FastifyInstance } from "fastify";
 import { abandonRunningJobs, appendEvent, claimQueuedJob, createCard, createDeck, dueCardCount, dueCards, ensureLesson, enqueueJob, finishJob, freshSession, getDeck, getLesson, getProvider, listJobs, getSetting, listDecks, listEvents, migrate, nodeNeighbors, nodeObservations, openDb, searchNodes, setModel, setProvider, setSetting, tailSeq, upsertNode, type Db, type ProviderConfig } from "@lth/data";
 import { summarizeCalibration } from "@lth/domain";
-import { capField, parseCardPairs, parseThemePresetList, type Clock } from "@lth/domain";
+import { capField, costFor, parseCardPairs, parseThemePresetList, type Clock } from "@lth/domain";
 import { openaiCompatible, type ChatRequest, type Message, type Transport } from "@lth/models";
 import { answerCheck, carrySideChat, MATERIAL_LIMIT, readGraph, runTurn, sideChat, teacherBriefing, transcriptMessages, TOOLS } from "./teach.ts";
 import { contextFor, installPlugin, removePlugin, runPluginTool, scanPlugins, type Plugin } from "./plugins.ts";
@@ -281,10 +281,19 @@ export function startServer(options: ServerOptions): RunningServer {
     const provider = getProvider(db);
     if (provider === null) return { provider: null };
     // The key never rides the wire; presence is all a screen may show.
-    return { provider: { base: provider.base, model: provider.model, cheap: provider.cheap, hasKey: provider.apiKey !== "" } };
+    return {
+      provider: {
+        base: provider.base,
+        model: provider.model,
+        cheap: provider.cheap,
+        priceIn: provider.priceIn,
+        priceOut: provider.priceOut,
+        hasKey: provider.apiKey !== "",
+      },
+    };
   });
 
-  app.put<{ Body: { base?: unknown; model?: unknown; apiKey?: unknown; cheap?: unknown } }>(
+  app.put<{ Body: { base?: unknown; model?: unknown; apiKey?: unknown; cheap?: unknown; priceIn?: unknown; priceOut?: unknown } }>(
     "/v1/settings/provider",
     (request, reply) => {
       const base = typeof request.body?.base === "string" ? request.body.base.trim() : "";
@@ -294,14 +303,27 @@ export function startServer(options: ServerOptions): RunningServer {
       if (!/^https?:\/\//.test(base)) return reply.code(400).send({ error: "адрес должен быть http(s)" });
       const previous = getProvider(db);
       const cheap = typeof request.body?.cheap === "string" ? request.body.cheap.trim() : "";
+      const price = (value: unknown, keep: number): number =>
+        typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : keep;
       const saved: ProviderConfig = {
         base,
         model,
         apiKey: apiKey === "" && previous !== null ? previous.apiKey : apiKey,
         cheap: cheap === "" && previous !== null ? previous.cheap : cheap,
+        priceIn: price(request.body?.priceIn, previous?.priceIn ?? 0),
+        priceOut: price(request.body?.priceOut, previous?.priceOut ?? 0),
       };
       setProvider(db, saved);
-      return { provider: { base, model, cheap: saved.cheap, hasKey: saved.apiKey !== "" } };
+      return {
+        provider: {
+          base,
+          model,
+          cheap: saved.cheap,
+          priceIn: saved.priceIn,
+          priceOut: saved.priceOut,
+          hasKey: saved.apiKey !== "",
+        },
+      };
     },
   );
 
@@ -450,7 +472,14 @@ export function startServer(options: ServerOptions): RunningServer {
     });
     try {
       const result = await runTurn(db, transport, sessionId, transcriptRequest(sessionId), turn.signal);
-      return await reply.send(result);
+      const pricing = getProvider(db);
+      return await reply.send({
+        ...result,
+        cost:
+          pricing === null
+            ? null
+            : costFor(result.usage, pricing.priceIn, pricing.priceOut),
+      });
     } finally {
       inFlight.delete(sessionId);
     }

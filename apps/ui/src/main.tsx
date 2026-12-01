@@ -781,6 +781,8 @@ function SettingsPanel(props: {
   const [base, setBase] = useState("");
   const [model, setModel] = useState("");
   const [cheap, setCheap] = useState("");
+  const [priceIn, setPriceIn] = useState(0);
+  const [priceOut, setPriceOut] = useState(0);
   const [key, setKey] = useState("");
   const [hasKey, setHasKey] = useState(false);
   const [note, setNote] = useState("");
@@ -794,6 +796,8 @@ function SettingsPanel(props: {
           setBase(r.provider.base);
           setModel(r.provider.model);
           setCheap(r.provider.cheap);
+          setPriceIn(r.provider.priceIn);
+          setPriceOut(r.provider.priceOut);
           setHasKey(r.provider.hasKey);
         }
       })
@@ -803,7 +807,7 @@ function SettingsPanel(props: {
     setBusy(true);
     setError("");
     api
-      .saveProvider(base.trim(), model.trim(), key.trim(), cheap.trim())
+      .saveProvider(base.trim(), model.trim(), key.trim(), cheap.trim(), priceIn, priceOut)
       .then(() => {
         setHasKey(key.trim() !== "" || hasKey);
         setKey("");
@@ -846,6 +850,26 @@ function SettingsPanel(props: {
             value={cheap}
             placeholder={props.t("settings.cheap.placeholder")}
             onChange={(event) => setCheap(event.target.value)}
+          />
+        </label>
+        <label>
+          {props.t("settings.price.in")}
+          <input
+            type="number"
+            min={0}
+            step="0.01"
+            value={priceIn}
+            onChange={(event) => setPriceIn(Math.max(0, Number(event.target.value) || 0))}
+          />
+        </label>
+        <label>
+          {props.t("settings.price.out")}
+          <input
+            type="number"
+            min={0}
+            step="0.01"
+            value={priceOut}
+            onChange={(event) => setPriceOut(Math.max(0, Number(event.target.value) || 0))}
           />
         </label>
         <label>

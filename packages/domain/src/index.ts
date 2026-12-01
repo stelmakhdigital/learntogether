@@ -73,3 +73,15 @@ export const MODEL_FIELD_LIMITS = {
 export function capField(text: string, cap: number): string {
   return text.length <= cap ? text : `${text.slice(0, cap)}…`;
 }
+
+/** Cost of one usage against a price per million tokens. Null when the learner
+ * set no price: a made-up number on the screen is worse than an honest dash. */
+export function costFor(
+  usage: { input: number; output: number },
+  priceIn: number,
+  priceOut: number,
+): { in: number; out: number } | null {
+  if (priceIn <= 0 && priceOut <= 0) return null;
+  const at = (tokens: number, perMillion: number): number => Math.round((tokens / 1_000_000) * perMillion * 1e6) / 1e6;
+  return { in: at(usage.input, priceIn), out: at(usage.output, priceOut) };
+}

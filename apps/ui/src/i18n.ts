@@ -104,6 +104,8 @@ const ru: Dictionary = {
   "plugins.local": "локально",
   "settings.loading": "Загрузка…",
   "settings.cheap": "Модель оценщика (дешёвая, необязательно)",
+  "settings.price.in": "Цена миллиона входных токенов",
+  "settings.price.out": "Цена миллиона выходных токенов",
   "settings.cheap.placeholder": "Та же, что у учителя",
   "settings.model": "Модель",
   "settings.key": "Ключ доступа",
@@ -172,6 +174,7 @@ const ru: Dictionary = {
   "feed.error": "Ход урока не удался",
   "feed.answer.error": "Ответ не принят",
   "lesson.cost": "стоимость",
+  "lesson.cost.source": "по цене модели из настроек (за миллион токенов)",
   "lesson.cost.unknown": "Цена модели ещё не задана",
   "lesson.confidence.none": "не указывать",
 };
@@ -276,6 +279,8 @@ const en: Dictionary = {
   "plugins.local": "local",
   "settings.loading": "Loading…",
   "settings.cheap": "Evaluator model (cheap, optional)",
+  "settings.price.in": "Price per million input tokens",
+  "settings.price.out": "Price per million output tokens",
   "settings.cheap.placeholder": "Same as the teacher",
   "settings.model": "Model",
   "settings.key": "Access key",
@@ -344,6 +349,7 @@ const en: Dictionary = {
   "feed.error": "The lesson turn failed",
   "feed.answer.error": "Answer not accepted",
   "lesson.cost": "cost",
+  "lesson.cost.source": "at the configured model price (per million tokens)",
   "lesson.cost.unknown": "Model price is not set yet",
   "lesson.confidence.none": "not stated",
 };
