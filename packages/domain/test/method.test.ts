@@ -1,0 +1,43 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { canMove, canUse, gradeChoice, nextRating, shownOrder } from "../src/method.ts";
+
+test("tools exist for the model only when the phase grants the capability", () => {
+  assert.ok(canUse("start", "aim.set"));
+  assert.ok(!canUse("start", "check.ask"), "в start проверку не задать");
+  assert.ok(canUse("probing", "check.grade"));
+  assert.ok(!canUse("planned", "check.ask"), "план без проверок");
+  assert.ok(canUse("teaching", "step.open"));
+  assert.ok(!canUse("held", "graph.write"), "на удержании граф не пишется");
+});
+
+test("phase moves are explicit, jumps are refusals", () => {
+  assert.ok(canMove("start", "probing"));
+  assert.ok(!canMove("start", "teaching"), "без плана в обучение не прыгают");
+  assert.ok(canMove("teaching", "probing"), "вернуться назад можно явным ходом");
+  assert.ok(!canMove("start", "held"));
+});
+
+test("the verdict counts from the server key, the shown order is seeded but guessable by nobody", () => {
+  const check = { correctIndex: 2, options: ["a", "b", "c", "d"] };
+  assert.equal(gradeChoice(check, 2), "correct");
+  assert.equal(gradeChoice(check, 0), "incorrect");
+  assert.equal(gradeChoice(check, "unknown"), "unknown_admitted");
+  assert.equal(gradeChoice(check, "pass"), "no_answer");
+
+  const order = shownOrder("chk_alpha", 4);
+  assert.deepEqual([...order].sort((a, b) => a - b), [0, 1, 2, 3], "порядок — перестановка");
+  assert.deepEqual(shownOrder("chk_alpha", 4), order, "тот же id — тот же порядок");
+  assert.notDeepEqual(shownOrder("chk_beta", 4), order, "другой id — другой порядок");
+
+  const shownPosition = order.indexOf(check.correctIndex);
+  assert.ok(shownPosition >= 0 && shownPosition < 4);
+});
+
+test("rating follows verdicts, honest ignorance is its own grade", () => {
+  assert.equal(nextRating(2, "correct"), 3);
+  assert.equal(nextRating(5, "correct"), 5);
+  assert.equal(nextRating(2, "incorrect"), 0);
+  assert.equal(nextRating(2, "unknown_admitted"), 1);
+  assert.equal(nextRating(2, "no_answer"), 2);
+});
