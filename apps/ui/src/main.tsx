@@ -7,6 +7,7 @@ import { Lesson } from "./Lesson.tsx";
 import { Graph } from "./Graph.tsx";
 import { Reviews } from "./Reviews.tsx";
 import { Decks } from "./Decks.tsx";
+import type { PluginView } from "./api.ts";
 import { Boundary } from "./Boundary.tsx";
 import { StateScreen } from "./State.tsx";
 import "katex/dist/katex.min.css";
@@ -429,6 +430,85 @@ createRoot(root).render(
 
 /** Provider screen: base, model, key. The key reads back as presence only —
  * the server never sends it out, so the field stays empty by design. */
+/** Plugins list with git install. What a plugin asks for is shown before it
+ * runs — the learner trusts with open eyes, and removal is one honest click. */
+function PluginsSection(props: { t: (key: string) => string }): React.ReactElement {
+  const [plugins, setPlugins] = useState<PluginView[] | null>(null);
+  const [url, setUrl] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
+  const load = (): void => {
+    api
+      .plugins()
+      .then((r) => setPlugins(r.plugins))
+      .catch(() => setPlugins([]));
+  };
+  useEffect(load, []);
+  const install = (): void => {
+    if (url.trim() === "" || busy) return;
+    setBusy(true);
+    setNote("");
+    api
+      .installPlugin(url.trim())
+      .then((r) => {
+        setNote(`${props.t("plugins.installed")}: ${r.plugin.name}@${r.plugin.commit?.slice(0, 8) ?? "?"}`);
+        setUrl("");
+        load();
+      })
+      .catch((error: unknown) => setNote(String(error instanceof Error ? error.message : error)))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <div className="plugins-section">
+      <h3>{props.t("plugins.title")}</h3>
+      {plugins === null ? (
+        <p className="state">{props.t("settings.loading")}</p>
+      ) : (
+        <ul className="plugin-list">
+          {plugins.map((plugin) => (
+            <li key={plugin.name}>
+              <span className="plugin-name">{plugin.description.ru || plugin.name}</span>
+              <span className="plugin-meta">
+                {plugin.name} · {plugin.version} · {plugin.commit?.slice(0, 8) ?? props.t("plugins.local")}
+              </span>
+              <span className="plugin-meta">{plugin.requires.join(", ")}</span>
+              <button
+                className="btn-ghost"
+                disabled={busy}
+                onClick={() => {
+                  setBusy(true);
+                  api
+                    .removePlugin(plugin.name)
+                    .then(() => {
+                      load();
+                      setBusy(false);
+                    })
+                    .catch(() => setBusy(false));
+                }}
+              >
+                {props.t("plugins.remove")}
+              </button>
+            </li>
+          ))}
+          {plugins.length === 0 && <li className="state">{props.t("plugins.empty")}</li>}
+        </ul>
+      )}
+      <div className="deck-create">
+        <input
+          value={url}
+          placeholder={props.t("plugins.url")}
+          aria-label={props.t("plugins.url")}
+          onChange={(event) => setUrl(event.target.value)}
+        />
+        <button className="btn-primary" disabled={busy || url.trim() === ""} onClick={install}>
+          {props.t("plugins.install")}
+        </button>
+      </div>
+      {note !== "" && <p className="plugin-note">{note}</p>}
+    </div>
+  );
+}
+
 function SettingsPanel(props: { t: (key: string) => string; onClose: () => void }): React.ReactElement {
   const [base, setBase] = useState("");
   const [model, setModel] = useState("");
@@ -509,6 +589,7 @@ function SettingsPanel(props: { t: (key: string) => string; onClose: () => void 
             onChange={(event) => setKey(event.target.value)}
           />
         </label>
+        <PluginsSection t={props.t} />
         <p className={`modal-status ${error !== "" ? "bad" : note !== "" ? "ok" : ""}`} role="status" aria-live="polite">
           {error !== "" ? error : note}
         </p>

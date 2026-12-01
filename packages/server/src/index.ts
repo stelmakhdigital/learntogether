@@ -5,11 +5,13 @@ import { appendEvent, createDeck, dueCardCount, dueCards, ensureLesson, freshSes
 import { summarizeCalibration } from "@lth/domain";
 import { capField, type Clock } from "@lth/domain";
 import { openaiCompatible, type ChatRequest, type Message, type Transport } from "@lth/models";
-import { answerCheck, carrySideChat, MATERIAL_LIMIT, readGraph, runTurn, sideChat, teacherBriefing, transcriptMessages } from "./teach.ts";
+import { answerCheck, carrySideChat, MATERIAL_LIMIT, readGraph, runTurn, sideChat, teacherBriefing, transcriptMessages, TOOLS } from "./teach.ts";
+import { contextFor, installPlugin, removePlugin, runPluginTool, scanPlugins, type Plugin } from "./plugins.ts";
 import { answerReview } from "./teach/review.ts";
 import { fileURLToPath } from "node:url";
 import { resolve as pathResolve } from "node:path";
 import { randomBytes } from "node:crypto";
+import { dirname, join } from "node:path";
 
 /** Which job asks for a model. The evaluator grades against the reference and
  * needs no strength; the teacher carries the lesson and the user picks it. */
@@ -28,6 +30,8 @@ export type ServerOptions = {
   now?: Clock;
   /** How a saved provider setting becomes a transport; tests stand a fake here. */
   makeTransport?: (config: ProviderConfig) => Transport;
+  /** Where plugin directories live; default: a plugins folder next to the database. */
+  pluginsDir?: string;
   log?: boolean;
 };
 
@@ -48,6 +52,42 @@ export function startServer(options: ServerOptions): RunningServer {
   const token = options.token ?? randomBytes(24).toString("base64url");
 
   const app = Fastify({ logger: options.log ?? false });
+
+  // Plugins re-register on sight: their tools join the registry under the
+  // plugin capability and vanish with the directory. Collisions with core
+  // tools lose on the plugin side — the method outranks the extension.
+  const pluginsDir =
+    options.pluginsDir ?? (options.dbFile === ":memory:" ? join(process.cwd(), "plugins") : join(dirname(options.dbFile), "plugins"));
+  let loadedPlugins: Plugin[] = [];
+  function syncPlugins(): Plugin[] {
+    for (const [name, tool] of Object.entries(TOOLS)) {
+      if (tool.capability === "plugin") delete TOOLS[name];
+    }
+    loadedPlugins = scanPlugins(pluginsDir);
+    for (const plugin of loadedPlugins) {
+      const toolName = plugin.manifest.tool.name;
+      if (TOOLS[toolName] !== undefined) continue;
+      TOOLS[toolName] = {
+        capability: "plugin",
+        description: plugin.manifest.tool.description.ru || plugin.manifest.tool.name,
+        parameters: plugin.manifest.tool.parameters,
+        run: async (db, sessionId, args) => {
+          const lesson = getLesson(db, sessionId);
+          const session = db.prepare("select title from session where id = ?").get(sessionId) as
+            | { title: string }
+            | undefined;
+          const ctx = contextFor(plugin.manifest.requires, {
+            phase: lesson.phase,
+            aim: lesson.aim,
+            sessionTitle: session?.title ?? "",
+          });
+          return runPluginTool(plugin, args, ctx);
+        },
+      };
+    }
+    return loadedPlugins;
+  }
+  syncPlugins();
 
   // The teacher is either wired at start (tests, dev) or built from the saved
   // provider setting; the setting wins nothing — an explicit transport does.
@@ -138,6 +178,35 @@ export function startServer(options: ServerOptions): RunningServer {
       payload: { text: text.slice(0, 20_000) },
     });
     return await reply.code(201).send({ seq: event.seq });
+  });
+
+  app.get("/v1/plugins", () => ({
+    plugins: syncPlugins().map((p) => ({
+      name: p.manifest.name,
+      version: p.manifest.version,
+      description: p.manifest.description,
+      tool: p.manifest.tool.name,
+      requires: p.manifest.requires,
+      commit: p.commit,
+    })),
+  }));
+  app.post<{ Body: { url?: unknown } }>("/v1/plugins/install", async (request, reply) => {
+    const url = typeof request.body?.url === "string" ? request.body.url.trim() : "";
+    if (url === "") return reply.code(400).send({ error: "нужен git-адрес плагина" });
+    try {
+      const plugin = await installPlugin(pluginsDir, url);
+      syncPlugins();
+      return { plugin: { name: plugin.manifest.name, commit: plugin.commit } };
+    } catch (error) {
+      return reply.code(400).send({ error: String(error instanceof Error ? error.message : error) });
+    }
+  });
+  app.delete<{ Params: { name: string } }>("/v1/plugins/:name", (request, reply) => {
+    const plugin = loadedPlugins.find((p) => p.manifest.name === request.params.name);
+    if (plugin === undefined) return reply.code(404).send({ error: "нет такого плагина" });
+    removePlugin(plugin);
+    syncPlugins();
+    return { ok: true };
   });
 
   // A learner's file becomes lesson material: kept whole in the transcript,

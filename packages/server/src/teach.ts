@@ -41,7 +41,7 @@ type Tool = {
   description: string;
   /** Argument shape shown to the model — an empty schema is an invitation to guess. */
   parameters: Record<string, unknown>;
-  run: (db: Db, sessionId: string, args: Record<string, unknown>) => { ok: boolean; message: string };
+  run: (db: Db, sessionId: string, args: Record<string, unknown>) => { ok: boolean; message: string } | Promise<{ ok: boolean; message: string }>;
 };
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
@@ -356,7 +356,7 @@ export async function runTurn(
           payload: { tool: call.name, phase: currentPhase },
         });
       } else {
-        result = tool.run(db, sessionId, (call.args ?? {}) as Record<string, unknown>);
+        result = await tool.run(db, sessionId, (call.args ?? {}) as Record<string, unknown>);
         if (!result.ok) {
           // Why the model was refused is transcript, not a log line: the screen
           // shows what the turn did, limits included (M-10).
