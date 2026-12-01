@@ -432,6 +432,33 @@ createRoot(root).render(
  * the server never sends it out, so the field stays empty by design. */
 /** Plugins list with git install. What a plugin asks for is shown before it
  * runs — the learner trusts with open eyes, and removal is one honest click. */
+function DataSection(props: { t: (key: string) => string }): React.ReactElement {
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="plugins-section">
+      <h3>{props.t("data.title")}</h3>
+      <div className="deck-create">
+        <button
+          className="btn-ghost"
+          disabled={busy}
+          onClick={() => {
+            setBusy(true);
+            setNote("");
+            api
+              .downloadExport()
+              .catch((error: unknown) => setNote(String(error instanceof Error ? error.message : error)))
+              .finally(() => setBusy(false));
+          }}
+        >
+          {props.t("data.export")}
+        </button>
+      </div>
+      {note !== "" && <p className="plugin-note">{note}</p>}
+    </div>
+  );
+}
+
 function PluginsSection(props: { t: (key: string) => string }): React.ReactElement {
   const [plugins, setPlugins] = useState<PluginView[] | null>(null);
   const [url, setUrl] = useState("");
@@ -590,6 +617,7 @@ function SettingsPanel(props: { t: (key: string) => string; onClose: () => void 
           />
         </label>
         <PluginsSection t={props.t} />
+        <DataSection t={props.t} />
         <p className={`modal-status ${error !== "" ? "bad" : note !== "" ? "ok" : ""}`} role="status" aria-live="polite">
           {error !== "" ? error : note}
         </p>

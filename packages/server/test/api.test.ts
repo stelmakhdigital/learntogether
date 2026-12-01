@@ -59,3 +59,27 @@ test("say appends dense events and the feed reads from a known seq", async () =>
   assert.equal((await s.call("GET", "/v1/sessions/ses_nope/events")).statusCode, 404);
   await s.close();
 });
+
+test("the export carries the learner's data and never the key", async () => {
+  const s = startServer({ dbFile: ":memory:", token: "t" });
+  const auth = { authorization: `Bearer ${s.token}` };
+  await s.app.inject({
+    method: "PUT",
+    url: "/v1/settings/provider",
+    headers: auth,
+    payload: { base: "http://example.test/v1", model: "m", apiKey: "sekret-naruto" },
+  });
+  const id = (
+    await s.app.inject({ method: "POST", url: "/v1/sessions", headers: auth, payload: { title: "урок" } })
+  ).json<{ id: string }>().id;
+  const out = (await s.app.inject({ method: "GET", url: "/v1/export", headers: auth })).json<
+    Record<string, unknown[]>
+  >();
+  assert.equal((out["session"] as { id: string }[]).length, 1);
+  assert.equal((out["session"] as { id: string }[])[0]!.id, id);
+  assert.ok(Array.isArray(out["event"]) && Array.isArray(out["node"]) && Array.isArray(out["deck"]));
+  const settings = out["setting"] as { key: string; value: string }[];
+  assert.ok(!settings.some((row) => row.key === "provider"), "провайдер с ключом не уезжает");
+  assert.ok(!(await s.app.inject({ method: "GET", url: "/v1/export", headers: auth })).body.includes("sekret-naruto"));
+  await s.close();
+});

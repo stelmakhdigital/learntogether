@@ -91,6 +91,22 @@ export const api = {
   installPlugin: (url: string): Promise<{ plugin: { name: string; commit: string | null } }> =>
     request("POST", "/v1/plugins/install", { url }),
   removePlugin: (name: string): Promise<{ ok: true }> => request("DELETE", `/v1/plugins/${encodeURIComponent(name)}`),
+  /** Whole database as one file. The token cannot ride a download link, so the
+   * header request reads the body and hands it over as a real file. */
+  async downloadExport(): Promise<void> {
+    const token = sessionStorage.getItem(TOKEN_KEY) ?? "";
+    const response = await fetch("/v1/export", { headers: { authorization: `Bearer ${token}` } });
+    if (!response.ok) throw new ApiError(response.status);
+    const blob = await response.blob();
+    const href = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = href;
+    link.download = `learntogether-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(href);
+  },
   reviewQueue: (deckId?: string): Promise<{ cards: ReviewCard[] }> =>
     request("GET", `/v1/reviews/queue${deckId === undefined ? "" : `?deck=${encodeURIComponent(deckId)}`}`),
   decks: (): Promise<{ decks: DeckSummary[] }> => request("GET", "/v1/decks"),
