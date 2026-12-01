@@ -1,9 +1,9 @@
 import Fastify from "fastify";
 import fastifyStatic from "@fastify/static";
 import type { FastifyInstance } from "fastify";
-import { appendEvent, createDeck, dueCardCount, dueCards, ensureLesson, freshSession, getLesson, getProvider, listDecks, listEvents, migrate, nodeNeighbors, nodeObservations, openDb, searchNodes, setModel, setProvider, tailSeq, type Db, type ProviderConfig } from "@lth/data";
+import { appendEvent, createCard, createDeck, dueCardCount, dueCards, ensureLesson, freshSession, getDeck, getLesson, getProvider, listDecks, listEvents, migrate, nodeNeighbors, nodeObservations, openDb, searchNodes, setModel, setProvider, tailSeq, upsertNode, type Db, type ProviderConfig } from "@lth/data";
 import { summarizeCalibration } from "@lth/domain";
-import { capField, type Clock } from "@lth/domain";
+import { capField, parseCardPairs, type Clock } from "@lth/domain";
 import { openaiCompatible, type ChatRequest, type Message, type Transport } from "@lth/models";
 import { answerCheck, carrySideChat, MATERIAL_LIMIT, readGraph, runTurn, sideChat, teacherBriefing, transcriptMessages, TOOLS } from "./teach.ts";
 import { contextFor, installPlugin, removePlugin, runPluginTool, scanPlugins, type Plugin } from "./plugins.ts";
@@ -351,6 +351,23 @@ export function startServer(options: ServerOptions): RunningServer {
   app.get<{ Querystring: { deck?: string } }>("/v1/reviews/queue", (request) => ({
     cards: dueCards(db, options.now, 20, request.query.deck === undefined ? undefined : request.query.deck),
   }));
+  // Dictionary import: one card per «cue<sep>answer» line. Nodes are born
+  // with the card (title = cue), so the graph learns what the deck teaches.
+  app.post<{ Params: { id: string }; Body: { text?: unknown } }>(
+    "/v1/decks/:id/cards/import",
+    (request, reply) => {
+      if (getDeck(db, request.params.id) === undefined) return reply.code(404).send({ error: "нет такой колоды" });
+      const text = typeof request.body?.text === "string" ? request.body.text : "";
+      if (text.trim() === "") return reply.code(400).send({ error: "в файле нет строк" });
+      if (text.length > 200_000) return reply.code(413).send({ error: "файл больше 200 000 знаков" });
+      const { pairs, skipped } = parseCardPairs(text);
+      for (const pair of pairs) {
+        const node = upsertNode(db, { title: pair.cue.slice(0, 200), summary: pair.answer.slice(0, 600) });
+        createCard(db, { nodeId: node.id, cue: pair.cue, points: [pair.answer], deckId: request.params.id });
+      }
+      return { created: pairs.length, skipped };
+    },
+  );
   app.get("/v1/decks", () => ({ decks: listDecks(db, options.now) }));
   app.post<{ Body: { title?: unknown } }>("/v1/decks", (request, reply) => {
     const title = typeof request.body?.["title"] === "string" ? request.body["title"] : "";

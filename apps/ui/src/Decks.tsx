@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type DeckSummary } from "./api.ts";
 import { StateScreen } from "./State.tsx";
 
@@ -14,6 +14,9 @@ export function Decks(props: {
   const [title, setTitle] = useState("");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState("");
+  const [importNote, setImportNote] = useState("");
+  const fileRef = useRef<HTMLInputElement>(null);
+  const importDeckId = useRef<string | null>(null);
 
   const load = useCallback((): void => {
     setError(false);
@@ -62,6 +65,28 @@ export function Decks(props: {
         </button>
       </form>
       {failed !== "" && <p className="state-error">{failed}</p>}
+      {importNote !== "" && <p className="state">{importNote}</p>}
+      <input
+        ref={fileRef}
+        type="file"
+        accept=".txt,.md,text/plain"
+        className="visually-hidden"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          const deckId = importDeckId.current;
+          if (file === undefined || deckId === null) return;
+          setImportNote("");
+          void file
+            .text()
+            .then((text) => api.importCards(deckId, text))
+            .then((r) => {
+              setImportNote(`${props.t("decks.imported")}: ${r.created}${r.skipped > 0 ? ` · ${props.t("decks.skipped")} ${r.skipped}` : ""}`);
+              load();
+            })
+            .catch((error: unknown) => setFailed(String(error instanceof Error ? error.message : error)));
+        }}
+      />
       {decks.length === 0 ? (
         <p className="state">{props.t("decks.empty")}</p>
       ) : (
@@ -85,6 +110,15 @@ export function Decks(props: {
                 <td>
                   <button disabled={deck.due === 0} onClick={() => props.onReview(deck.id, deck.title)}>
                     {props.t("decks.review")}
+                  </button>
+                  <button
+                    className="btn-ghost"
+                    onClick={() => {
+                      importDeckId.current = deck.id;
+                      fileRef.current?.click();
+                    }}
+                  >
+                    {props.t("decks.import")}
                   </button>
                 </td>
               </tr>
