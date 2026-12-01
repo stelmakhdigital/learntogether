@@ -1,0 +1,115 @@
+/* Themes change token values and nothing else. No hex outside this file. */
+
+:root,
+[data-theme="dark-ink"] {
+  --bg: #17181c;
+  --bg-raised: #1f2126;
+  --bg-sunken: #101114;
+  --ink: #e8e6e1;
+  --ink-muted: #a3a19c;
+  --ink-faint: #6e6c68;
+  --line: #2c2e34;
+  --line-strong: #3d4046;
+  --accent: #7aa2ff;
+  --accent-ink: #10131c;
+  --ok: #6fbf73;
+  --warn: #d9a441;
+  --bad: #d96b64;
+  --graph-node: #8b93a7;
+  --graph-edge: #3a3d44;
+  --graph-fog: #1b1d21;
+  --focus-ring: #9db8ff;
+  --font-display: Georgia, "Times New Roman", serif;
+  --font-body: system-ui, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", monospace;
+  --r-sm: 4px;
+  --r-md: 8px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+}
+
+[data-theme="light-paper"] {
+  --bg: #f6f4ef;
+  --bg-raised: #fffdf8;
+  --bg-sunken: #ece9e2;
+  --ink: #26251f;
+  --ink-muted: #5f5d55;
+  --ink-faint: #8b897f;
+  --line: #dcd8ce;
+  --line-strong: #b9b5aa;
+  --accent: #2f5fd0;
+  --accent-ink: #ffffff;
+  --ok: #2e7d32;
+  --warn: #9a6b00;
+  --bad: #b3261e;
+  --graph-node: #6b7280;
+  --graph-edge: #cfcabd;
+  --graph-fog: #eeebe3;
+  --focus-ring: #2f5fd0;
+}
+
+[data-theme="high-contrast"] {
+  --bg: #000000;
+  --bg-raised: #0a0a0a;
+  --bg-sunken: #000000;
+  --ink: #ffffff;
+  --ink-muted: #d9d9d9;
+  --ink-faint: #a6a6a6;
+  --line: #4d4d4d;
+  --line-strong: #808080;
+  --accent: #4d9fff;
+  --accent-ink: #000000;
+  --ok: #35d43b;
+  --warn: #ffd400;
+  --bad: #ff5c5c;
+  --graph-node: #cfcfcf;
+  --graph-edge: #737373;
+  --graph-fog: #111111;
+  --focus-ring: #ffd400;
+}
+
+[data-theme="sepia"] {
+  --bg: #efe5d0;
+  --bg-raised: #f8efdb;
+  --bg-sunken: #e4d8bf;
+  --ink: #3a2f1d;
+  --ink-muted: #6d5c40;
+  --ink-faint: #94825f;
+  --line: #d6c7a6;
+  --line-strong: #b09c74;
+  --accent: #8a5a1e;
+  --accent-ink: #fdf7e8;
+  --ok: #3f6d2c;
+  --warn: #8a6414;
+  --bad: #9c3a24;
+  --graph-node: #7c6a4d;
+  --graph-edge: #cdbb95;
+  --graph-fog: #e6dbc2;
+  --focus-ring: #8a5a1e;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

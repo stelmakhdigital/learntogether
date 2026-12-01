@@ -2,7 +2,7 @@ import tseslint from "typescript-eslint";
 import globals from "globals";
 
 export default tseslint.config(
-  { ignores: ["**/node_modules/**", "**/dist/**", ".tmp/**"] },
+  { ignores: ["**/node_modules/**", "**/dist/**", ".tmp/**", "apps/*/vite.config.ts"] },
   ...tseslint.configs.recommendedTypeChecked,
   {
     languageOptions: {
@@ -12,6 +12,11 @@ export default tseslint.config(
     rules: {
       "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_" }],
     },
+  },
+  // The UI source is browser code: window/localStorage are not node globals here.
+  {
+    files: ["apps/*/src/**/*.{ts,tsx}"],
+    languageOptions: { globals: { ...globals.browser } },
   },
   // Config and scripts are plain JS: lint them for mistakes, not through the typed program.
   {
