@@ -133,24 +133,32 @@ export function moveSubtree(db: Db, id: string, x: number, y: number): { moved: 
   const current = db.prepare("select x, y from claim where id = ?").get(id) as { x: number | null; y: number | null } | undefined;
   if (!current) return null;
   if (current.x === null || current.y === null) return "unplaced";
-  const { kids } = loadGraph(db);
-  const subtree = new Set<string>([id]);
-  const stack = [id];
-  while (stack.length > 0) {
-    for (const kid of kids.get(stack.pop()!) ?? []) {
-      if (!subtree.has(kid)) {
-        subtree.add(kid);
-        stack.push(kid);
-      }
-    }
-  }
+  // The subtree is walked in the base, not through memory: one drag must not
+  // read the whole graph (every claim, every edge) to move one branch.
+  // `union` dedups, so a mistaken support cycle cannot spin the walk.
   const delta = { dx: x - current.x!, dy: y - current.y! };
-  db.transaction(() => {
+  const moved = db.transaction(() => {
     // Only placed descendants ride along; the unplaced ones belong to layoutGraph.
-    const up = db.prepare("update claim set x = x + ?, y = y + ? where id = ? and x is not null and y is not null");
-    for (const node of subtree) up.run(delta.dx, delta.dy, node);
+    const size = db
+      .prepare(
+        `with recursive sub(id) as (
+           select @root
+           union
+           select s.claim_id from claim_support s join sub on sub.id = s.depends_on_claim_id
+         ) select count(*) as n from sub`,
+      )
+      .get({ root: id }) as { n: number };
+    db.prepare(
+      `with recursive sub(id) as (
+         select @root
+         union
+         select s.claim_id from claim_support s join sub on sub.id = s.depends_on_claim_id
+       ) update claim set x = x + @dx, y = y + @dy
+         where x is not null and y is not null and id in (select id from sub)`,
+    ).run({ root: id, dx: delta.dx, dy: delta.dy });
+    return size.n;
   })();
-  return { moved: subtree.size, delta };
+  return { moved, delta };
 }
 
 /** Viewport read: deterministic order, hard limit; the bbox rides claim_pos(x,y). */

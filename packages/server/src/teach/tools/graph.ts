@@ -45,7 +45,7 @@ export const graphTools: readonly ToolSpec[] = [
         db,
         withNow({
           sessionId: ctx.sessionId,
-          text: requiredText(ctx.args, "text"),
+          text: capField(requiredText(ctx.args, "text"), MODEL_FIELD_LIMITS.claim),
           dependsOn: optionalList(ctx.args, "dependsOn"),
           isRoot: optionalFlag(ctx.args, "isRoot"),
           originStepId,
@@ -69,7 +69,7 @@ export const graphTools: readonly ToolSpec[] = [
           sessionId: ctx.sessionId,
           claimId: requiredText(ctx.args, "claimId"),
           againstClaimId: requiredText(ctx.args, "againstClaimId"),
-          evidence: requiredText(ctx.args, "evidence"),
+          evidence: capField(requiredText(ctx.args, "evidence"), MODEL_FIELD_LIMITS.evidence),
         }, ctx.now),
       );
       return { contradiction_id: clash.id, claim_id: clash.claim_id, against_claim_id: clash.against_claim_id };

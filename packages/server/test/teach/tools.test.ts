@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { MODEL_FIELD_LIMITS, optionOrder, type Clock } from "@lth/domain";
 import {
   createSession,
+  MAX_PROBE_OBSERVATIONS,
   migrate,
   openDb,
   planNodes,
@@ -284,6 +285,44 @@ test("a choice check lives between two and eight options, refused rather than tr
     correct: 7,
   });
   assert.ok(eight.ok, "восемь вариантов — вопрос ещё влезает в карточку");
+});
+
+test("the probe, the node text and the evidence land under their ceilings too", () => {
+  const { db, sessionId } = lesson();
+  // Замер: sign и note — текст модели, они под теми же колпаками, что и всё остальное.
+  const long = "д".repeat(3000);
+  effect(call(db, sessionId, "probe_record", { observations: [{ sign: long, relation: "holds", note: long }] }));
+  const obs = db.prepare("select sign, note from observation order by rowid desc limit 1").get() as { sign: string; note: string };
+  assert.equal(obs.sign.length, MODEL_FIELD_LIMITS.sign + 1);
+  assert.equal(obs.note.length, MODEL_FIELD_LIMITS.note + 1);
+  // Число наблюдений за один замер закреплено тестом, а не комментарием.
+  const many = call(db, sessionId, "probe_record", {
+    observations: Array.from({ length: MAX_PROBE_OBSERVATIONS + 1 }, (_, i) => ({ sign: `признак ${i}`, relation: "holds" })),
+  });
+  assert.equal(refusal(many).code, "probe_too_many");
+
+  // Узел и противоречие: текст карты тоже пишется моделью.
+  const { stepId, nodeId } = toTeaching(db, sessionId);
+  call(db, sessionId, "check_ask", { stepId, kind: "choice", stem: "Что не убывает?", options: ["энтропия", "порядок"], correct: 0 });
+  const checkId = (db.prepare(`select id from "check" order by rowid desc limit 1`).get() as { id: string }).id;
+  const key = (db.prepare(`select correct_choice as k from "check" where id = ?`).get(checkId) as { k: number }).k;
+  recordAnswer(db, { checkId, chosen: optionOrder(checkId, 2).indexOf(key), confidence: 70 });
+  effect(call(db, sessionId, "step_accept", { stepId }));
+  const first = effect(call(db, sessionId, "node_record", { text: long, isRoot: true }));
+  // Второй узел — из второго принятого шага: шаг порождает ровно один узел.
+  const spare = planNodes(db, sessionId).find((node) => node.id !== nodeId)!;
+  const stepId2 = String(effect(call(db, sessionId, "step_open", { planNodeId: spare.id })).step_id);
+  call(db, sessionId, "check_ask", { stepId: stepId2, kind: "choice", stem: "Второй вопрос?", options: ["а", "б"], correct: 0 });
+  const checkId2 = (db.prepare(`select id from "check" order by rowid desc limit 1`).get() as { id: string }).id;
+  const key2 = (db.prepare(`select correct_choice as k from "check" where id = ?`).get(checkId2) as { k: number }).k;
+  recordAnswer(db, { checkId: checkId2, chosen: optionOrder(checkId2, 2).indexOf(key2), confidence: 70 });
+  effect(call(db, sessionId, "step_accept", { stepId: stepId2 }));
+  const second = effect(call(db, sessionId, "node_record", { text: "второй узел", isRoot: true }));
+  const storedClaim = db.prepare("select text from claim where id = ?").get(first.claim_id) as { text: string };
+  assert.equal(storedClaim.text.length, MODEL_FIELD_LIMITS.claim + 1);
+  effect(call(db, sessionId, "contradiction_open", { claimId: first.claim_id, againstClaimId: second.claim_id, evidence: long }));
+  const clash = db.prepare("select evidence from contradiction limit 1").get() as { evidence: string };
+  assert.equal(clash.evidence.length, MODEL_FIELD_LIMITS.evidence + 1);
 });
 
 test("item 46: the accepted step calls for its node, and the node is born there", () => {

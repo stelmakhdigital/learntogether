@@ -1,7 +1,7 @@
 // Tools of the method: the phase the lesson stands in, the goal, the plan,
 // and the record of what the learner's answers actually showed.
 import { MODEL_FIELD_LIMITS, PHASES } from "@lth/domain";
-import { addPlanNode, recordObservations, setGoal, transitionPhase, type ObservationInput } from "@lth/data";
+import { addPlanNode, MAX_PROBE_OBSERVATIONS, recordObservations, setGoal, transitionPhase, type ObservationInput } from "@lth/data";
 import { optionalText, requiredChoice, requiredObjects, requiredText } from "../args.ts";
 import { capField, object, STRING, withNow, type ToolSpec } from "./shared.ts";
 
@@ -67,6 +67,7 @@ export const methodTools: readonly ToolSpec[] = [
       {
         observations: {
           type: "array",
+          maxItems: MAX_PROBE_OBSERVATIONS,
           items: object({ sign: STRING, relation: { type: "string", enum: ["holds", "partial", "absent", "confused"] }, note: STRING }, ["sign", "relation"]),
         },
       },
@@ -76,9 +77,9 @@ export const methodTools: readonly ToolSpec[] = [
       const rows = requiredObjects(ctx.args, "observations").map((row): ObservationInput => {
         const note = optionalText(row, "note");
         return {
-          sign: requiredText(row, "sign"),
+          sign: capField(requiredText(row, "sign"), MODEL_FIELD_LIMITS.sign),
           relation: requiredChoice(row, "relation", ["holds", "partial", "absent", "confused"] as const),
-          ...(note === undefined ? {} : { note }),
+          ...(note === undefined ? {} : { note: capField(note, MODEL_FIELD_LIMITS.note) }),
         };
       });
       const written = recordObservations(db, withNow({ sessionId: ctx.sessionId, observations: rows }, ctx.now));

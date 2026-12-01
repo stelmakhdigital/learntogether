@@ -1,6 +1,7 @@
 import {
   capabilities,
-  claimsOf,
+  countClaims,
+  countHeldClaims,
   currentGoal,
   currentPhase,
   currentStep,
@@ -10,7 +11,7 @@ import {
   heldClaims,
   lastEventSeq,
   listEvents,
-  observations,
+  observationCounts,
   openCheckOf,
   planNodes,
   steps,
@@ -130,12 +131,6 @@ function spoken(row: EventRow, detail: string | null = null, echo: { n: number; 
   return null;
 }
 
-function countBy<T>(rows: readonly T[], key: (row: T) => string): Map<string, number> {
-  const counts = new Map<string, number>();
-  for (const row of rows) counts.set(key(row), (counts.get(key(row)) ?? 0) + 1);
-  return counts;
-}
-
 /** What the teacher is allowed to know right now, in words. Never the key. */
 export function lessonFacts(db: Db, sessionId: string): string[] {
   return lessonFactsAndState(db, sessionId).lines;
@@ -200,17 +195,17 @@ export function lessonFactsAndState(db: Db, sessionId: string): { lines: string[
     if (check.kind === "explain" && check.reference !== null) lines.push("  эталон записан, ученику он не показывается.");
   }
 
-  const seen = observations(db, sessionId);
-  if (seen.length > 0) {
-    const by = countBy(seen, (row) => row.relation);
-    lines.push(`Замер: ${seen.length} наблюдений (${[...by].map(([relation, count]) => `${relation}×${count}`).join(", ")}).`);
+  const seen = observationCounts(db, sessionId);
+  const seenTotal = seen.reduce((sum, row) => sum + row.count, 0);
+  if (seenTotal > 0) {
+    lines.push(`Замер: ${seenTotal} наблюдений (${seen.map((row) => `${row.relation}×${row.count}`).join(", ")}).`);
   }
 
-  const heldNow = heldClaims(db).length;
-  const sessionClaims = claimsOf(db, sessionId).length;
+  const heldNow = countHeldClaims(db);
+  const sessionClaims = countClaims(db, sessionId);
   const heldLine = `Узлы: в этом уроке ${sessionClaims}, удержано всего ${heldNow}.`;
   lines.push(heldLine);
-  const acceptedSteps = steps(db, sessionId).filter((step) => step.status === "accepted").length;
+  const acceptedSteps = all.filter((step) => step.status === "accepted").length;
   if (acceptedSteps > sessionClaims) {
     // Watchdog: more accepted steps than nodes means the graph is starving one
     // step after its only birth moment (item 46, measured on 36 lessons). The
@@ -232,7 +227,7 @@ export function lessonFactsAndState(db: Db, sessionId: string): { lines: string[
       : open.length > 0
         ? { code: "open_step", phase, source: stepsLine }
         : { code: "phase", phase, source: phaseLine };
-  const currentStepRow = currentStep(db, sessionId);
+  const currentStepRow = current;
   const rail = {
     plan: nodes.map((node) => ({
       id: node.id,

@@ -157,14 +157,33 @@ export function getClaim(db: Db, id: string): ClaimView | null {
  * Nodes that count as held. A node with an open contradiction is excluded:
  * until the clash is resolved the learner does not hold both of them, and
  * quietly preferring the newer one is how a graph starts lying.
+ * The exclusion lives in one SQL fragment so counting cannot drift from reading.
  */
+const HELD_CLAIMS_FILTER = `claim.id not in (select claim_id from contradiction where resolved_at is null)
+    and claim.id not in (select against_claim_id from contradiction where resolved_at is null)`;
+
 export function heldClaims(db: Db, sessionId?: string): ClaimView[] {
   const claims = (
     sessionId === undefined
-      ? db.prepare("select * from claim order by rowid").all()
-      : db.prepare("select * from claim where session_id = ? order by rowid").all(sessionId)
+      ? db.prepare(`select claim.* from claim where ${HELD_CLAIMS_FILTER} order by rowid`).all()
+      : db.prepare(`select claim.* from claim where ${HELD_CLAIMS_FILTER} and claim.session_id = ? order by rowid`).all(sessionId)
   ) as Claim[];
-  return decorate(db, claims).filter((claim) => !claim.contradicted);
+  return decorate(db, claims);
+}
+
+/** How many nodes are held — the fact line needs the number, not the rows. */
+export function countHeldClaims(db: Db, sessionId?: string): number {
+  const row = (
+    sessionId === undefined
+      ? db.prepare(`select count(*) as n from claim where ${HELD_CLAIMS_FILTER}`).get()
+      : db.prepare(`select count(*) as n from claim where ${HELD_CLAIMS_FILTER} and claim.session_id = ?`).get(sessionId)
+  ) as { n: number };
+  return row.n;
+}
+
+/** How many nodes a lesson has born — a count, not the rows. */
+export function countClaims(db: Db, sessionId: string): number {
+  return (db.prepare("select count(*) as n from claim where session_id = ?").get(sessionId) as { n: number }).n;
 }
 
 export function claimsOf(db: Db, sessionId: string): ClaimView[] {
@@ -256,21 +275,40 @@ export function openContradictions(db: Db, sessionId?: string): Contradiction[] 
 }
 
 function decorate(db: Db, claims: readonly Claim[]): ClaimView[] {
-  const supports = db.prepare("select claim_id, depends_on_claim_id from claim_support").all() as {
-    claim_id: string;
-    depends_on_claim_id: string;
-  }[];
-  const open = new Set(
-    (db.prepare("select claim_id, against_claim_id from contradiction where resolved_at is null").all() as {
-      claim_id: string;
-      against_claim_id: string;
-    }[]).flatMap((row) => [row.claim_id, row.against_claim_id]),
-  );
+  // Targeted reads: one node on the screen must not drag the whole edge
+  // table through memory (the full-table version refetched every support
+  // row and filtered it quadratically on every claim reading).
+  const dependsOn = new Map<string, string[]>();
+  const contradicted = new Set<string>();
+  const ids = claims.map((claim) => claim.id);
+  // Chunked so a huge page never exceeds the host's SQLITE_MAX_VARIABLE_NUMBER.
+  for (let from = 0; from < ids.length; from += 500) {
+    const part = ids.slice(from, from + 500);
+    const mark = part.map(() => "?").join(", ");
+    const supportRows = db
+      .prepare(`select claim_id, depends_on_claim_id from claim_support where claim_id in (${mark}) order by rowid`)
+      .all(...part) as { claim_id: string; depends_on_claim_id: string }[];
+    for (const row of supportRows) {
+      const list = dependsOn.get(row.claim_id);
+      if (list) list.push(row.depends_on_claim_id);
+      else dependsOn.set(row.claim_id, [row.depends_on_claim_id]);
+    }
+    const clashRows = db
+      .prepare(
+        `select claim_id, against_claim_id from contradiction
+         where resolved_at is null and (claim_id in (${mark}) or against_claim_id in (${mark}))`,
+      )
+      .all(...part, ...part) as { claim_id: string; against_claim_id: string }[];
+    for (const row of clashRows) {
+      contradicted.add(row.claim_id);
+      contradicted.add(row.against_claim_id);
+    }
+  }
 
   return claims.map((claim) => ({
     ...claim,
-    depends_on: supports.filter((row) => row.claim_id === claim.id).map((row) => row.depends_on_claim_id),
-    contradicted: open.has(claim.id),
+    depends_on: dependsOn.get(claim.id) ?? [],
+    contradicted: contradicted.has(claim.id),
   }));
 }
 
