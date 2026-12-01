@@ -16,6 +16,17 @@ export {
   type OpenCheck,
 } from "./repos/lesson.ts";
 export {
+  cardsOfNode,
+  createCard,
+  dueCardCount,
+  dueCards,
+  getCard,
+  recordCardResult,
+  type CardRow,
+  type DueCard,
+} from "./repos/card.ts";
+
+export {
   getNode,
   getNodeByTitle,
   graphWindow,

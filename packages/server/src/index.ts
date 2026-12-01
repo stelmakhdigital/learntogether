@@ -1,10 +1,11 @@
 import Fastify from "fastify";
 import fastifyStatic from "@fastify/static";
 import type { FastifyInstance } from "fastify";
-import { appendEvent, ensureLesson, freshSession, getLesson, listEvents, migrate, nodeNeighbors, openDb, searchNodes, tailSeq, type Db } from "@lth/data";
-import { capField } from "@lth/domain";
+import { appendEvent, dueCardCount, dueCards, ensureLesson, freshSession, getLesson, listEvents, migrate, nodeNeighbors, openDb, searchNodes, tailSeq, type Db } from "@lth/data";
+import { capField, type Clock } from "@lth/domain";
 import type { ChatRequest, Message, Transport } from "@lth/models";
 import { answerCheck, readGraph, runTurn, teacherBriefing, transcriptMessages } from "./teach.ts";
+import { answerReview } from "./teach/review.ts";
 import { fileURLToPath } from "node:url";
 import { resolve as pathResolve } from "node:path";
 import { randomBytes } from "node:crypto";
@@ -18,6 +19,8 @@ export type ServerOptions = {
   token?: string;
   /** The teacher transport; absent means /turn answers 503 until configured. */
   transport?: Transport;
+  /** Clock behind due dates — tests stand time forward without waiting. */
+  now?: Clock;
   log?: boolean;
 };
 
@@ -118,6 +121,28 @@ export function startServer(options: ServerOptions): RunningServer {
     const screen = nodeNeighbors(db, request.params.id);
     return screen === null ? reply.code(404).send({ error: "no_such_node" }) : screen;
   });
+
+  app.get("/v1/reviews/queue", () => ({ cards: dueCards(db, options.now) }));
+
+  app.post<{ Body: { card_id?: unknown; answer?: unknown; confidence?: unknown } }>(
+    "/v1/reviews/answer",
+    async (request, reply) => {
+      if (options.transport === undefined) return reply.code(503).send({ error: "модель не настроена" });
+      const cardId = typeof request.body?.card_id === "string" ? request.body.card_id : "";
+      const answer = typeof request.body?.answer === "string" ? request.body.answer : "";
+      const confidence =
+        Number.isInteger(request.body?.confidence) && (request.body?.confidence as number) >= 1 && (request.body?.confidence as number) <= 5
+          ? (request.body?.confidence as number)
+          : undefined;
+      if (cardId === "") return reply.code(400).send({ error: "нужен card_id" });
+      const outcome = await answerReview(db, cardId, answer, options.transport, {
+        ...(confidence === undefined ? {} : { confidence }),
+      });
+      return outcome.ok ? outcome : reply.code(outcome.status).send({ error: outcome.error });
+    },
+  );
+
+  app.get("/v1/reviews/count", () => ({ due: dueCardCount(db, options.now) }));
 
   app.get<{ Querystring: { q?: string } }>("/v1/search", (request) => {
     const q = typeof request.query.q === "string" ? request.query.q.trim() : "";

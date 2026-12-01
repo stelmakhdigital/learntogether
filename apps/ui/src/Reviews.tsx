@@ -1,0 +1,103 @@
+import { useCallback, useEffect, useState } from "react";
+import { api, type ReviewCard } from "./api.ts";
+import { StateScreen } from "./State.tsx";
+
+/** Repetition practice: one due card at a time, the answer is graded by the
+ * same evaluator as lesson checks, and the verdict moves the node's schedule.
+ * Points stay hidden until the answer is graded — showing them is cheating. */
+export function Reviews(props: { t: (key: string) => string; onCount: (n: number) => void }): React.ReactElement {
+  const [cards, setCards] = useState<ReviewCard[] | null>(null);
+  const [error, setError] = useState(false);
+  const [answer, setAnswer] = useState("");
+  const [confidence, setConfidence] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ verdict: string; why: string } | null>(null);
+  const [failed, setFailed] = useState("");
+
+  const load = useCallback((): void => {
+    setError(false);
+    api
+      .reviewQueue()
+      .then((r) => {
+        setCards(r.cards);
+        props.onCount(r.cards.length);
+      })
+      .catch(() => setError(true));
+  }, [props]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  if (error) return <StateScreen state="error" t={props.t} onRetry={load} />;
+  if (cards === null) return <StateScreen state="loading" t={props.t} />;
+  const card = cards[0];
+  if (card === undefined) {
+    return (
+      <div className="reviews">
+        <p className="state">{props.t("reviews.empty")}</p>
+        <button onClick={load}>{props.t("reviews.refresh")}</button>
+      </div>
+    );
+  }
+
+  const send = (): void => {
+    if (answer.trim() === "" || busy) return;
+    setBusy(true);
+    setFailed("");
+    api
+      .reviewAnswer(card.id, answer.trim(), confidence > 0 ? { confidence } : undefined)
+      .then((v) => setResult({ verdict: v.verdict, why: "" }))
+      .catch((error: unknown) => setFailed(String(error instanceof Error ? error.message : error)))
+      .finally(() => setBusy(false));
+  };
+
+  const next = (): void => {
+    setResult(null);
+    setAnswer("");
+    setConfidence(0);
+    load();
+  };
+
+  return (
+    <div className="reviews">
+      <p className="review-reason">{props.t(`reviews.reason.${card.reason}`)} · {card.node_title}</p>
+      <p className="check-prompt">{card.cue}</p>
+      {result === null ? (
+        <>
+          <textarea
+            value={answer}
+            rows={5}
+            disabled={busy}
+            placeholder={props.t("reviews.answer")}
+            onChange={(event) => setAnswer(event.target.value)}
+          />
+          <div className="confidence" role="group" aria-label={props.t("lesson.confidence")}>
+            <span>{props.t("lesson.confidence")}</span>
+            {[1, 2, 3, 4, 5].map((level) => (
+              <button
+                key={level}
+                className={confidence === level ? "conf conf-on" : "conf"}
+                disabled={busy}
+                onClick={() => setConfidence(level)}
+              >
+                {level}
+              </button>
+            ))}
+          </div>
+          <div className="check-actions">
+            <button disabled={busy || answer.trim() === ""} onClick={send}>
+              {props.t("lesson.answer.send")}
+            </button>
+          </div>
+          {failed !== "" && <p className="state state-error">{failed}</p>}
+        </>
+      ) : (
+        <>
+          <p className={`verdict verdict-${result.verdict}`}>{props.t(`verdict.${result.verdict}`)}</p>
+          <button onClick={next}>{props.t("reviews.next")}</button>
+        </>
+      )}
+    </div>
+  );
+}

@@ -5,6 +5,7 @@ import { LANG_OPTIONS, translate, type Lang } from "./i18n.ts";
 import { filterSessions, type SideFilter } from "./lib/sessions.ts";
 import { Lesson } from "./Lesson.tsx";
 import { Graph } from "./Graph.tsx";
+import { Reviews } from "./Reviews.tsx";
 import { Boundary } from "./Boundary.tsx";
 import { StateScreen } from "./State.tsx";
 import "katex/dist/katex.min.css";
@@ -38,7 +39,10 @@ function App(): React.ReactElement {
   const [opened, setOpened] = useState<string | null>(() =>
     location.hash.startsWith("#ses_") ? location.hash.slice(1) : null,
   );
-  const [view, setView] = useState<"lessons" | "graph">(() => (location.hash === "#graph" ? "graph" : "lessons"));
+  const [view, setView] = useState<"lessons" | "graph" | "reviews">(() =>
+    location.hash === "#graph" ? "graph" : location.hash === "#reviews" ? "reviews" : "lessons",
+  );
+  const [dueReviews, setDueReviews] = useState(0);
   const [draft, setDraft] = useState("");
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<SideFilter>("all");
@@ -122,6 +126,10 @@ function App(): React.ReactElement {
           <button className={view === "graph" ? "tab tab-on" : "tab"} onClick={() => (setView("graph"), (location.hash = "graph"))}>
             {t("nav.graph")}
           </button>
+          <button className={view === "reviews" ? "tab tab-on" : "tab"} onClick={() => (setView("reviews"), (location.hash = "reviews"))}>
+            {t("nav.reviews")}
+            {dueReviews > 0 && <span className="tab-badge">{dueReviews}</span>}
+          </button>
         </nav>
         <div className="picker">
           <label>
@@ -145,7 +153,11 @@ function App(): React.ReactElement {
           </label>
         </div>
       </header>
-      {view === "graph" ? (
+      {view === "reviews" ? (
+        <div className="reviews-wrap">
+          <Reviews t={t} onCount={setDueReviews} />
+        </div>
+      ) : view === "graph" ? (
         <Boundary fallback={<p className="state state-error" style={{ padding: "var(--space-6)" }}>{t("graph.error")}</p>}>
           <Graph lang={lang} theme={theme} />
         </Boundary>

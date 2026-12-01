@@ -26,3 +26,14 @@ test("search is a substring on title, waiting lessons float to the top", () => {
     ["b"],
   );
 });
+
+test("the reviews ledger never shows as a lesson in the sidebar", () => {
+  const rows = [
+    { id: "a", title: "повторения", phase: null, waiting: 0 },
+    { id: "b", title: "энтропия", phase: null, waiting: 0 },
+  ] as never;
+  assert.deepEqual(
+    filterSessions(rows, "", "all").map((s) => s.id),
+    ["b"],
+  );
+});

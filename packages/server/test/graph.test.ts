@@ -4,9 +4,9 @@ import type { InjectOptions, LightMyRequestResponse } from "fastify";
 import { scriptedTransport, type ScriptedReply } from "@lth/models";
 import { startServer } from "../src/index.ts";
 
-function server(replies: (string | ScriptedReply)[] = []) {
+function server(replies: (string | ScriptedReply)[] = [], now?: () => Date) {
   const transport = scriptedTransport(replies);
-  const s = startServer({ dbFile: ":memory:", token: "t", transport });
+  const s = startServer({ dbFile: ":memory:", token: "t", transport, ...(now === undefined ? {} : { now }) });
   const call = async (
     method: "GET" | "POST",
     url: string,
@@ -138,5 +138,63 @@ test("a verdict sets the node rating and the review date the scheduler promised"
   const dueMs = Date.parse(node.due_at!);
   const expected = Date.now() + 1.1 * 86_400_000; // stabilityDays(1), секундный допуск на прогон
   assert.ok(Math.abs(dueMs - expected) < 60_000, "срок = now + интервал рейтинга 1");
+  await s.close();
+});
+
+test("cards wait for the node due date and the review answer moves the schedule", async () => {
+  let nowMs = Date.now();
+  const clock = () => new Date(nowMs);
+  const s = server(
+    [
+      call_("phase_set", { phase: "probing" }),
+      call_("check_ask", { prompt: "Что такое энтропия", options: ["мера состояний", "мера тепла"], correct_index: 0 }),
+      "жду",
+      call_("phase_set", { phase: "planned" }),
+      call_("phase_set", { phase: "teaching" }),
+      call_("card_create", {
+        title: "Что такое энтропия",
+        cue: "Одно предложение: что это",
+        points: ["мера числа микросостояний"],
+      }),
+      '{"ok": true, "why": "покрыто"}',
+      '{"ok": true, "why": "покрыто"}',
+    ],
+    clock,
+  );
+  const id = await s.newSession();
+  await s.call("POST", `/v1/sessions/${id}/turn`);
+  const feed = (await s.call("GET", `/v1/sessions/${id}/events`)).json<{
+    events: { type: string; payload: Record<string, unknown> }[];
+  }>();
+  const checkId = feed.events.find((e) => e.type === "check")!.payload["check_id"] as string;
+  await s.call("POST", `/v1/sessions/${id}/answer`, { body: { check_id: checkId, answer: 0 } });
+  await s.call("POST", `/v1/sessions/${id}/turn`);
+  const cardFeed = (await s.call("GET", `/v1/sessions/${id}/events`)).json<{
+    events: { type: string }[];
+  }>();
+  assert.ok(cardFeed.events.some((e) => e.type === "card"), "карточка заведена в фазе teaching");
+
+  const empty = (await s.call("GET", "/v1/reviews/queue")).json<{ cards: unknown[] }>();
+  assert.equal(empty.cards.length, 0, "срок узла ещё не пришёл — карточка не висит в очереди");
+
+  nowMs += 2 * 86_400_000; // две практики спустя срок наступил
+  const queue = (await s.call("GET", "/v1/reviews/queue")).json<{
+    cards: { id: string; cue: string; reason: string; node_title: string }[];
+  }>();
+  assert.equal(queue.cards.length, 1, "карточка всплыла, когда срок узла пришёл");
+  assert.equal(queue.cards[0]!.cue, "Одно предложение: что это");
+  assert.equal(queue.cards[0]!.node_title, "Что такое энтропия");
+  assert.ok(["due", "questioned"].includes(queue.cards[0]!.reason));
+
+  const answered = await s.call("POST", "/v1/reviews/answer", {
+    body: { card_id: queue.cards[0]!.id, answer: "это мера числа микросостояний", confidence: 4 },
+  });
+  assert.equal(answered.json<{ verdict: string }>().verdict, "correct");
+
+  const after = (await s.call("GET", "/v1/reviews/queue")).json<{ cards: unknown[] }>();
+  assert.equal(after.cards.length, 0, "верный ответ отодвинул срок — карточка ушла из очереди");
+  const graph = (await s.call("GET", "/v1/graph")).json<{ nodes: { rating: number }[] }>();
+  const node = graph.nodes.find((n) => n.rating > 0)!;
+  assert.equal(node.rating, 2, "повтор — вердикт: рейтинг вырос ещё на ступень");
   await s.close();
 });
