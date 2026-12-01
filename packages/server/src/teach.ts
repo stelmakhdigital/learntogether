@@ -139,6 +139,7 @@ export const TOOLS: Record<string, Tool> = {
       properties: {
         title: { type: "string", description: "название узла знания" },
         cue: { type: "string", description: "вопрос-реплика карточки" },
+        variants: { type: "array", items: { type: "string" }, description: "до других формулировок того же вопроса (до 4)" },
         points: { type: "array", items: { type: "string" }, description: "пункты, без которых ответ не зачёт" },
       },
       required: ["title", "cue", "points"],
@@ -151,12 +152,27 @@ export const TOOLS: Record<string, Tool> = {
           .map((p) => capField(p, MODEL_FIELD_LIMITS.why))
           .filter((p) => p !== "");
         if (points.length === 0) return { ok: false, message: "пустые пункты не принимаются" };
-        const card = createCard(db, { nodeId: node.id, cue: capField(str(args.cue), MODEL_FIELD_LIMITS.stem), points });
+        const variants = asStringArray(args.variants)
+          .map((v) => capField(v, MODEL_FIELD_LIMITS.stem))
+          .filter((v) => v !== "")
+          .slice(0, 4);
+        const card = createCard(db, {
+          nodeId: node.id,
+          cue: capField(str(args.cue), MODEL_FIELD_LIMITS.stem),
+          points,
+          variants,
+        });
         appendEvent(db, {
           sessionId,
           type: "card",
           actor: "server",
-          payload: { card_id: card.id, node_id: node.id, cue: card.cue, points: card.points },
+          payload: {
+            card_id: card.id,
+            node_id: node.id,
+            cue: card.cue,
+            ...(card.variants.length === 0 ? {} : { variants: card.variants }),
+            points: card.points,
+          },
         });
         return { ok: true, message: "карточка заведена" };
       } catch (error) {

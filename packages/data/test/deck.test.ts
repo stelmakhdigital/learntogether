@@ -64,3 +64,24 @@ test("the queue filter answers only the asked deck", () => {
   assert.deepEqual(dueCards(db, clock, 20, DEFAULT_DECK_ID), [], "чужая колода не видит карточку");
   assert.equal(dueCards(db, clock).length, 1, "без фильтра видно всё");
 });
+
+test("a card carries up to four extra wordings of its question", () => {
+  const db = freshDb();
+  const node = upsertNode(db, { title: "Энтропия" }).id;
+  const card = createCard(db, {
+    nodeId: node,
+    cue: "Что такое энтропия?",
+    points: ["мера"],
+    variants: ["  ", "Мера чего?", "Формула?", "Четвёртая", "Пятая лишняя"],
+  });
+  assert.deepEqual(card.variants, ["Мера чего?", "Формула?", "Четвёртая", "Пятая лишняя"], "пятая влезла, шестая бы не влезла");
+  const overflow = createCard(db, {
+    nodeId: node,
+    cue: "другая",
+    points: ["мера"],
+    variants: ["а", "б", "в", "г", "д"],
+  });
+  assert.equal(overflow.variants.length, 4);
+  const again = createCard(db, { nodeId: node, cue: "базовая", points: ["мера"] });
+  assert.deepEqual(again.variants, []);
+});

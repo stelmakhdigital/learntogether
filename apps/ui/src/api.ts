@@ -144,10 +144,12 @@ export const api = {
 export type ReviewCard = {
   id: string;
   cue: string;
+  variants: string[];
   points: string[];
   reason: "due" | "questioned";
   node_title: string;
   rating: number;
+  reps: number;
   due_at: string;
   deck_id: string | null;
 };
