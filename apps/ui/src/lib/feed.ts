@@ -49,6 +49,8 @@ export function toFeed(events: readonly EventRow[]): FeedItem[] {
     } else if (event.type === "phase") {
       // The phase rides in the lesson header forever; in the feed it is noise.
       continue;
+    } else if (event.type === "turn_stopped") {
+      items.push({ kind: "refused", reason: "limit_hit", text: "ход остановлен", seq: event.seq });
     } else if (event.type === "tool_failed" || event.type === "tool_denied" || event.type === "limit_hit") {
       items.push({ kind: "refused", reason: event.type, text: refusalText(event), seq: event.seq });
     } else {

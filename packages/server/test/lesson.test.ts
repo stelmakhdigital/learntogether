@@ -148,3 +148,20 @@ test("one turn at a time: the second request gets 409 while the first is in flig
   assert.equal((await first).statusCode, 200);
   await s2.close();
 });
+
+test("a stopped turn is a fact in the transcript, not silence", async () => {
+  const stopping = {
+    label: "останавливающаяся",
+    describe: () => ({ endpoint: "нет", model: "нет", keyPresent: false }),
+    chat: () => Promise.resolve({ text: "", toolCalls: [], usage: null, stop: "aborted" as const, model: null }),
+  };
+  const s = startServer({ dbFile: ":memory:", token: "t", transport: stopping });
+  const id = (await s.app.inject({ method: "POST", url: "/v1/sessions", headers: { authorization: `Bearer ${s.token}` }, payload: { title: "стоп" } })).json<{ id: string }>().id;
+  const turn = await s.app.inject({ method: "POST", url: `/v1/sessions/${id}/turn`, headers: { authorization: `Bearer ${s.token}` } });
+  assert.equal(turn.statusCode, 200);
+  assert.equal(turn.json<{ stop: string }>().stop, "aborted");
+  const feed = await s.app.inject({ method: "GET", url: `/v1/sessions/${id}/events`, headers: { authorization: `Bearer ${s.token}` } });
+  const types = (feed.json<{ events: { type: string }[] }>().events).map((e) => e.type);
+  assert.ok(types.includes("turn_stopped"), "ход остановлен записан");
+  await s.close();
+});
