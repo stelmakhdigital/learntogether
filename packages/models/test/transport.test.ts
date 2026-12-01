@@ -26,8 +26,9 @@ test("the endpoint reply keeps text, usage and stop reason as reported", async (
   assert.equal(reply.text, "разберёмся");
   assert.deepEqual(reply.usage, { input: 120, output: 30 });
   assert.equal(reply.stop, "stop");
-  const sent = (await calls[0]!.json()) as { stream_options?: { include_usage?: boolean } };
-  assert.equal(sent.stream_options?.include_usage, true, "статистику просим по умолчанию — иначе строке стоимости неоткуда брать числа");
+  const sent = (await calls[0]!.json()) as { model?: string; stream_options?: unknown };
+  assert.equal(sent.model, "test-model");
+  assert.equal(sent.stream_options, undefined, "в нестримовом запросе stream_options — отказ vLLM");
 });
 
 test("tool calls arrive parsed, unparsable arguments keep their raw form", async () => {
