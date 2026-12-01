@@ -165,3 +165,23 @@ test("a stopped turn is a fact in the transcript, not silence", async () => {
   assert.ok(types.includes("turn_stopped"), "ход остановлен записан");
   await s.close();
 });
+
+test("an old transcript rides as a digest, the tail stays verbatim", async () => {
+  const { transcriptMessages, TRANSCRIPT_EVENTS_LIMIT, TRANSCRIPT_TAIL } = await import("../src/teach.ts");
+  const events = Array.from({ length: TRANSCRIPT_EVENTS_LIMIT + 20 }, (_, i) => ({
+    id: `e${i}`,
+    session_id: "s",
+    seq: i + 1,
+    type: "say",
+    actor: i % 2 === 0 ? ("teacher" as const) : ("learner" as const),
+    payload: { text: `реплика ${i}` },
+    created_at: "2026-01-01T00:00:00Z",
+  }));
+  const messages = transcriptMessages(events, { aim: "разобрать энтропию", ready_when: "объясню сам", phase: "teaching" });
+  assert.equal(messages.length, TRANSCRIPT_TAIL + 1, "дайджест + хвост дословно");
+  assert.match(messages[0]!.content, /^\[сжатый протокол\]/);
+  assert.match(messages[0]!.content, /разобрать энтропию/);
+  assert.match(messages.at(-1)!.content, new RegExp(`реплика ${events.length - 1}`));
+  const short = transcriptMessages(events.slice(-5), { aim: null, ready_when: null, phase: "start" });
+  assert.equal(short.length, 5, "до предела — без дайджеста");
+});

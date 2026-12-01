@@ -3,7 +3,7 @@ import fastifyStatic from "@fastify/static";
 import type { FastifyInstance } from "fastify";
 import { appendEvent, ensureLesson, freshSession, getLesson, listEvents, migrate, openDb, tailSeq, type Db } from "@lth/data";
 import type { ChatRequest, Message, Transport } from "@lth/models";
-import { answerCheck, readGraph, runTurn, teacherBriefing } from "./teach.ts";
+import { answerCheck, readGraph, runTurn, teacherBriefing, transcriptMessages } from "./teach.ts";
 import { fileURLToPath } from "node:url";
 import { resolve as pathResolve } from "node:path";
 import { randomBytes } from "node:crypto";
@@ -170,24 +170,16 @@ export function startServer(options: ServerOptions): RunningServer {
   // from the learner sends one on their behalf: that is what "start" means.
   function transcriptRequest(sessionId: string): (id: string) => ChatRequest {
     return () => {
-      const events = listEvents(db, sessionId, { limit: 500 });
+      // The transcript is rebuilt from events each turn — the model sees
+      // exactly what the lesson remembers. Past the limit old events ride as
+      // a digest (M-10), never silently dropped.
+      const events = listEvents(db, sessionId, { limit: 2000 });
       const messages: Message[] = [
         {
           role: "system",
           content: `Ты учитель. Работай инструментами; право на них даёт фаза. ${teacherBriefing(getLesson(db, sessionId).phase)}`,
         },
-        ...events.map((event) => {
-          const payload = event.payload as { text?: string; prompt?: string; verdict?: string; phase?: string };
-          if (event.type === "say" && event.actor === "learner") {
-            return { role: "user" as const, content: payload.text ?? "" };
-          }
-          if (event.type === "say" && event.actor === "teacher") {
-            return { role: "assistant" as const, content: payload.text ?? "" };
-          }
-          // Chat templates (Qwen at least) reject system messages mid-history:
-          // server notes ride as user-role annotations, labelled as such.
-          return { role: "user" as const, content: `[сервер] событие ${event.type}: ${JSON.stringify(event.payload)}` };
-        }),
+        ...transcriptMessages(events, getLesson(db, sessionId)),
       ];
       if (!messages.some((message) => message.role === "user")) {
         const session = db.prepare("select title from session where id = ?").get(sessionId) as

@@ -16,6 +16,7 @@ import {
   unpositionedNodeIds,
   upsertNode,
   type Db,
+  type EventRow,
 } from "@lth/data";
 import {
   capField,
@@ -401,4 +402,37 @@ export function readGraph(db: Db, limit?: number) {
     );
   }
   return graphWindow(db, limit);
+}
+
+/** Context limits named by M-10/M-14: beyond this many events the old
+ * transcript rides as a digest, the last TAIL events ride as themselves. */
+export const TRANSCRIPT_EVENTS_LIMIT = 80;
+export const TRANSCRIPT_TAIL = 30;
+
+export function transcriptMessages(
+  events: readonly EventRow[],
+  lesson: { aim: string | null; ready_when: string | null; phase: string },
+): Message[] {
+  const convert = (event: (typeof events)[number]): Message => {
+    const payload = event.payload as { text?: string };
+    if (event.type === "say" && event.actor === "learner") return { role: "user", content: payload.text ?? "" };
+    if (event.type === "say" && event.actor === "teacher") return { role: "assistant", content: payload.text ?? "" };
+    // Chat templates (Qwen at least) reject system messages mid-history:
+    // server notes ride as user-role annotations, labelled as such.
+    return { role: "user", content: `[сервер] событие ${event.type}: ${JSON.stringify(event.payload)}` };
+  };
+  if (events.length <= TRANSCRIPT_EVENTS_LIMIT) return events.map(convert);
+  const old = events.slice(0, -TRANSCRIPT_TAIL);
+  const counts = (type: string, actor?: string) =>
+    old.filter((e) => e.type === type && (actor === undefined || e.actor === actor)).length;
+  const graded = old.filter((e) => e.type === "verdict");
+  const correct = graded.filter((e) => (e.payload as { verdict?: string }).verdict === "correct").length;
+  const digest =
+    `[сжатый протокол] прежние события (${old.length}): высказываний учителя ${counts("say", "teacher")}, ` +
+    `ответов ученика ${counts("say", "learner")}, проверок ${graded.length} (верных ${correct}), ` +
+    `остановок хода ${counts("turn_stopped")}.` +
+    (lesson.aim !== null ? ` Цель урока: ${lesson.aim}.` : "") +
+    (lesson.ready_when !== null ? ` Готовность: ${lesson.ready_when}.` : "") +
+    " Последние события — дословно ниже.";
+  return [{ role: "user", content: digest }, ...events.slice(-TRANSCRIPT_TAIL).map(convert)];
 }
