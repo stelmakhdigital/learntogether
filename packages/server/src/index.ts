@@ -180,6 +180,23 @@ export function startServer(options: ServerOptions): RunningServer {
     return await reply.code(201).send({ seq: event.seq });
   });
 
+  // The learner owns the data: one call, whole database as JSON. Keys and
+  // provider secrets are not in the tables — the setting table rides, but the
+  // provider value is stripped: an export must never carry a key home.
+  app.get("/v1/export", (_request, reply) => {
+    const tables = ["session", "event", "node", "edge", "lesson", "check_item", "card", "deck", "layout", "setting"];
+    const dump: Record<string, unknown> = { exported_at: new Date().toISOString() };
+    for (const table of tables) {
+      const rows = db.prepare(`select * from ${table}`).all() as Record<string, unknown>[];
+      dump[table] =
+        table === "setting"
+          ? rows.filter((row) => row["key"] !== "provider").map((row) => ({ key: row["key"], value: row["value"] }))
+          : rows;
+    }
+    reply.type("application/json");
+    return dump;
+  });
+
   app.get("/v1/plugins", () => ({
     plugins: syncPlugins().map((p) => ({
       name: p.manifest.name,
