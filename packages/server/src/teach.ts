@@ -2,6 +2,7 @@ import {
   appendEvent,
   createCheck,
   ensureLesson,
+  type LessonKind,
   getLesson,
   listEvents,
   gradeCheck,
@@ -232,7 +233,24 @@ export function toolsFor(phase: Phase): string[] {
 
 /** What the teacher is told about the current phase — short, per-phase, and
  * always true because the tools enforce the same rules. */
-export function teacherBriefing(phase: Phase): string {
+export function teacherBriefing(phase: Phase, kind: LessonKind = "teach"): string {
+  if (kind === "practice") {
+    // Practice keeps the same phase machine; what changes is what a phase is for:
+    // the learner's attempt precedes the model's words, the reference waits
+    // until after the answer (M-05).
+    switch (phase) {
+      case "start":
+        return 'Фаза start (практика): уточни, какую задачу ученик хочет научиться решать (say), сформулируй цель «решит задачу сам» (aim_set) и иди в probing.';
+      case "probing":
+        return "Фаза probing (практика): дай одну задачу уровня ученика (check_ask, free) и жди решения до разбора; reference — эталон решения, он показывается после ответа.";
+      case "planned":
+        return "Фаза planned (практика): опиши, какие шаги задачи разберёте (say), и начинай (phase_set teaching).";
+      case "teaching":
+        return "Фаза teaching (практика): ученик решает, ты проверяешь по пунктам (check_ask free с points) и разбираешь ошибки после сдачи; новый шаг — только после вердикта.";
+      case "held":
+        return "Фаза held (практика): подведи итог (say): что решено самостоятельно, что повторить позже.";
+    }
+  }
   switch (phase) {
     case "start":
       return 'Фаза start: спроси, что ученик уже знает о теме (say), затем предложи цель с критерием готовности (aim_set) и иди в probing (phase_set "probing").';

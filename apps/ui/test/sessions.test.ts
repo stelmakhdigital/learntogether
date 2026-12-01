@@ -3,12 +3,13 @@ import assert from "node:assert/strict";
 import { filterSessions, formatWhen } from "../src/lib/sessions.ts";
 import type { SessionRow } from "../src/api.ts";
 
-const row = (id: string, title: string, waiting: 0 | 1): SessionRow => ({
+const row = (id: string, title: string, waiting: 0 | 1, kind: "teach" | "practice" = "teach"): SessionRow => ({
   id,
   title,
   updated_at: "2026-12-01T00:00:00Z",
   created_at: "2026-01-01T00:00:00Z",
   phase: "teaching",
+  kind,
   waiting,
 });
 
@@ -25,6 +26,19 @@ test("search is a substring on title, waiting lessons float to the top", () => {
   assert.deepEqual(
     filterSessions(rows, "", "waiting").map((r) => r.id),
     ["b"],
+  );
+});
+
+test("the practice filter keeps practice sessions only", () => {
+  const rows = [row("a", "Энтропия", 0), row("b", "Пилотирование", 0, "practice"), row("c", "Степень", 1, "practice")];
+  assert.deepEqual(
+    filterSessions(rows, "", "practice").map((r) => r.id),
+    ["c", "b"],
+  );
+  assert.deepEqual(
+    filterSessions(rows, "ЭНТРО", "practice").map((r) => r.id),
+    [],
+    "урок не пройдёт фильтр практики, каким бы близким ни было имя",
   );
 });
 

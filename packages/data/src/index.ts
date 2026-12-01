@@ -5,6 +5,7 @@ export { appendEvent, listEvents, tailSeq, type EventRow } from "./events.ts";
 export {
   createCheck,
   ensureLesson,
+  type LessonKind,
   getCheck,
   getLesson,
   gradedCheckCount,

@@ -30,8 +30,8 @@ async function request<T>(method: string, path: string, body?: unknown, signal?:
   return (await response.json()) as T;
 }
 
-export type SessionRow = { id: string; title: string; created_at: string; updated_at: string; phase: string; waiting: 0 | 1 };
-export type LessonRow = { session_id: string; phase: string; aim: string | null; ready_when: string | null; model: string | null; thinking: "off" | "low" | "medium" | "high" | null };
+export type SessionRow = { id: string; title: string; created_at: string; updated_at: string; phase: string; kind: "teach" | "practice"; waiting: 0 | 1 };
+export type LessonRow = { session_id: string; phase: string; kind: "teach" | "practice"; aim: string | null; ready_when: string | null; model: string | null; thinking: "off" | "low" | "medium" | "high" | null };
 export type EventRow = {
   id: string;
   seq: number;
@@ -54,7 +54,8 @@ export type GraphData = {
 
 export const api = {
   sessions: (): Promise<SessionRow[]> => request("GET", "/v1/sessions"),
-  createSession: (title: string): Promise<{ id: string }> => request("POST", "/v1/sessions", { title }),
+  createSession: (title: string, kind?: "teach" | "practice"): Promise<{ id: string }> =>
+    request("POST", "/v1/sessions", kind === undefined ? { title } : { title, kind }),
   session: (id: string): Promise<{ session: SessionRow; lesson: LessonRow }> => request("GET", `/v1/sessions/${id}`),
   events: (id: string, afterSeq = 0): Promise<{ events: EventRow[]; tail: number }> =>
     request("GET", `/v1/sessions/${id}/events?afterSeq=${afterSeq}`),

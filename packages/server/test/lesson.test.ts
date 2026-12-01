@@ -233,3 +233,20 @@ test("transcript building drops thinking events outright", async () => {
   assert.equal(messages.length, 1, "размышление — не реплика контекста");
   assert.equal(messages[0]!.content, "сказано вслух");
 });
+
+test("a practice session gets the practice briefing and keeps the same phases", async () => {
+  const s = server(["ok"]);
+  const id = (await s.call("POST", "/v1/sessions", { body: { title: "пилотирование", kind: "practice" } }))
+    .json<{ id: string }>()
+    .id;
+  const detail = (await s.call("GET", `/v1/sessions/${id}`)).json<{ lesson: { kind: string; phase: string } }>();
+  assert.equal(detail.lesson.kind, "practice");
+  assert.equal(detail.lesson.phase, "start", "машина фаз общая");
+  const teach = (await s.call("POST", "/v1/sessions", { body: { title: "энтропия" } })).json<{ id: string }>().id;
+  const teachDetail = (await s.call("GET", `/v1/sessions/${teach}`)).json<{ lesson: { kind: string } }>();
+  assert.equal(teachDetail.lesson.kind, "teach", "без поля — урок как раньше");
+  await s.close();
+  const { teacherBriefing } = await import("../src/teach.ts");
+  assert.notEqual(teacherBriefing("start", "practice"), teacherBriefing("start", "teach"));
+  assert.match(teacherBriefing("teaching", "practice"), /практика/);
+});
