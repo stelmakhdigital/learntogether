@@ -188,7 +188,7 @@ savePositions(db, layout);
 createCard(db, { nodeId: ids[0], cue: "Одним предложением: что энтропия считает?", points: ["число микросостояний", "связь с вероятностью макросостояния"] });
 createCard(db, { nodeId: ids[15], cue: "Когда закрытие владения ломает код? Приведи пример.", points: ["конец области видимости", "use after close на практике"] });
 createCard(db, { nodeId: ids[2], cue: "Собери скелет свободного ответа на любой вопрос.", points: ["спорный тезис", "опоры разных родов", "вывод возвращает к тезису"] });
-db.prepare("insert into card (id, node_id, cue, points, created_at) values ('cd_seed_4', ?, ?, ?, ?) on conflict (id) do nothing").run(
+db.prepare("insert into card (id, node_id, cue, points, deck_id, created_at) values ('cd_seed_4', ?, ?, ?, 'deck_default', ?) on conflict (id) do nothing").run(
   ids[12],
   "Чем неустойка отличается от убытков в споре с поставщиком?",
   JSON.stringify(["неустойка по договору", "убытки сверх неустойки", "бремя доказывания"]),
@@ -213,7 +213,8 @@ for (const [node, conf, correct] of [
     payload: { card_id: "cd_seed_1", node_id: node, verdict: correct ? "correct" : "incorrect", why: correct ? "покрыто" : "нет одного пункта", confidence: conf },
   });
 }
-// Make two cards due now.
-db.prepare("update node set due_at = ? where id in (?, ?)").run(at(0.1), ids[0], ids[2]);
+// Two nodes live in review with the due date arrived (FSRS state included,
+// otherwise the deck table honestly says "0 due").
+db.prepare("update node set due_at = ?, fsrs_state = 'review', stability = 6, stability_fast = 5, difficulty = 4, reps = 5, last_at = ? where id in (?, ?)").run(at(0.1), at(3), ids[0], ids[2]);
 
 console.log(`seeded ${dbFile}: ${titles.length} сессий, ${nodeSpecs.length} узлов, карточки, журнал повторений`);

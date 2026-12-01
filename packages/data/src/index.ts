@@ -46,3 +46,12 @@ export {
   type NeighborLink,
   type NodeRow,
 } from "./repos/graph.ts";
+
+export {
+  DEFAULT_DECK_ID,
+  createDeck,
+  getDeck,
+  listDecks,
+  type DeckRow,
+  type DeckSummary,
+} from "./repos/deck.ts";

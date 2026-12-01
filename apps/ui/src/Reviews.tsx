@@ -6,7 +6,12 @@ import { StateScreen } from "./State.tsx";
 /** Repetition practice: one due card at a time, the answer is graded by the
  * same evaluator as lesson checks, and the verdict moves the node's schedule.
  * Points stay hidden until the answer is graded — showing them is cheating. */
-export function Reviews(props: { t: (key: string) => string; onCount: (n: number) => void }): React.ReactElement {
+export function Reviews(props: {
+  t: (key: string) => string;
+  onCount: (n: number) => void;
+  deckId?: string;
+  deckTitle?: string;
+}): React.ReactElement {
   const [cards, setCards] = useState<ReviewCard[] | null>(null);
   const [error, setError] = useState(false);
   const [answer, setAnswer] = useState("");
@@ -18,7 +23,7 @@ export function Reviews(props: { t: (key: string) => string; onCount: (n: number
   const load = useCallback((): void => {
     setError(false);
     api
-      .reviewQueue()
+      .reviewQueue(props.deckId)
       .then((r) => {
         setCards(r.cards);
         props.onCount(r.cards.length);
@@ -65,6 +70,7 @@ export function Reviews(props: { t: (key: string) => string; onCount: (n: number
   return (
     <div className="reviews">
       <p className="reviews-summary">
+        {props.deckTitle !== undefined && <>{props.deckTitle} — </>}
         {props.t("reviews.left")} {cards.length}
       </p>
       <div className="review-card">
