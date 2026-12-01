@@ -300,7 +300,7 @@ function NodePanel(props: { id: string; t: (key: string) => string; onClose: () 
         <>
           {screen.node.summary !== "" && <p>{screen.node.summary}</p>}
           <p className="node-meta">
-            {props.t(`node.kind.${screen.node.kind}`)} · {props.t("graph.node.rating")} {screen.node.rating}/10
+            {props.t(`node.kind.${screen.node.kind}`)} · {props.t("graph.node.rating")} {screen.node.rating}/5
             {screen.node.due_at !== null && ` · ${props.t("graph.node.due")} ${screen.node.due_at.slice(0, 10)}`}
           </p>
           {screen.links.length === 0 && <p className="muted">{props.t("graph.node.lonely")}</p>}

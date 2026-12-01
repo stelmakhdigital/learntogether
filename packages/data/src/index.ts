@@ -17,9 +17,11 @@ export {
 } from "./repos/lesson.ts";
 export {
   getNode,
+  getNodeByTitle,
   graphWindow,
   linkNodes,
   nodeNeighbors,
+  reviewNode,
   savePositions,
   searchNodes,
   unpositionedNodeIds,
