@@ -133,11 +133,11 @@ test("a verdict sets the node rating and the review date the scheduler promised"
     nodes: { title: string; rating: number; due_at: string | null }[];
   }>();
   const node = graph.nodes.find((n) => n.title === "Что такое энтропия")!;
-  assert.equal(node.rating, 1, "верный ответ поднимает рейтинг с нуля до единицы");
   assert.notEqual(node.due_at, null, "срок повтора назначен вердиктом");
   const dueMs = Date.parse(node.due_at!);
-  const expected = Date.now() + 1.1 * 86_400_000; // stabilityDays(1), секундный допуск на прогон
-  assert.ok(Math.abs(dueMs - expected) < 60_000, "срок = now + интервал рейтинга 1");
+  // FSRS-7: a first Good starts the learning ladder — the 1m step, not a day.
+  assert.ok(dueMs - Date.now() < 90_000 && dueMs > Date.now(), "первый шаг обучения — минута");
+  assert.ok(node.rating >= 2, "верный ответ показывает узел изученным хотя бы частично");
   await s.close();
 });
 
@@ -195,7 +195,7 @@ test("cards wait for the node due date and the review answer moves the schedule"
   assert.equal(after.cards.length, 0, "верный ответ отодвинул срок — карточка ушла из очереди");
   const graph = (await s.call("GET", "/v1/graph")).json<{ nodes: { rating: number }[] }>();
   const node = graph.nodes.find((n) => n.rating > 0)!;
-  assert.equal(node.rating, 2, "повтор — вердикт: рейтинг вырос ещё на ступень");
+  assert.ok(node.rating >= 2, "повтор — вердикт: узел остаётся показанным изученным");
   await s.close();
 });
 

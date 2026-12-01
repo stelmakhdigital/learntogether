@@ -1,4 +1,16 @@
-import { newId, nextDueAt, nextRating, systemClock, type Clock, type Verdict } from "@lth/domain";
+import {
+  DEFAULT_FSRS_SETTINGS,
+  DEFAULT_WEIGHTS,
+  fsrsRating,
+  grade,
+  newCard,
+  newId,
+  systemClock,
+  type CardState,
+  type Clock,
+  type FsrsSettings,
+  type Verdict,
+} from "@lth/domain";
 import type { Db } from "../migrate.ts";
 
 export type NodeRow = {
@@ -135,14 +147,74 @@ export function searchNodes(
     .all(q, Math.max(1, Math.min(limit, 100))) as { id: string; kind: NodeRow["kind"]; title: string }[];
 }
 
-/** M-13: the verdict moves the rating and the due date follows the rating.
- * The scheduler lives in the domain; the row only stores its answer. */
-export function reviewNode(db: Db, id: string, verdict: Verdict, now: Clock = systemClock): NodeRow {
-  const node = getNode(db, id);
-  if (node === undefined) throw new Error("повторяем только существующий узел");
-  const rating = nextRating(node.rating, verdict);
-  const due = nextDueAt(rating, now().toISOString());
-  db.prepare("update node set rating = ?, due_at = ? where id = ?").run(rating, due, id);
+/** M-13 with FSRS-7: every graded answer moves the node's memory state and the
+ * due date; the display rating (graph radius) follows difficulty. Settings stay
+ * defaults until the settings screen lets the learner retune them. */
+export function reviewNode(
+  db: Db,
+  id: string,
+  verdict: Verdict,
+  settings: FsrsSettings = DEFAULT_FSRS_SETTINGS,
+  now: Clock = systemClock,
+): NodeRow {
+  const row = db
+    .prepare(
+      "select id, due_at, fsrs_state, step, stability, difficulty, stability_fast, reps, lapses, last_at from node where id = ?",
+    )
+    .get(id) as
+    | {
+        id: string;
+        due_at: string | null;
+        fsrs_state: CardState["state"];
+        step: number;
+        stability: number;
+        difficulty: number;
+        stability_fast: number;
+        reps: number;
+        lapses: number;
+        last_at: string | null;
+      }
+    | undefined;
+  if (row === undefined) throw new Error("повторяем только существующий узел");
+  const at = now().getTime();
+  const rating = fsrsRating(verdict);
+  if (rating === null) return getNode(db, id) as NodeRow; // no_answer: memory keeps its shape
+  const card: CardState =
+    row.reps === 0 && row.fsrs_state === "new"
+      ? newCard(at)
+      : {
+          state: row.fsrs_state,
+          step: row.step,
+          memory: {
+            stability: row.stability,
+            difficulty: row.difficulty,
+            stabilityFast: row.stability_fast > 0 ? row.stability_fast : row.stability,
+          },
+          reps: row.reps,
+          lapses: row.lapses,
+          dueAt: row.due_at === null ? at : Date.parse(row.due_at),
+          lastAt: row.last_at === null ? at : Date.parse(row.last_at),
+        };
+  const next = grade([...DEFAULT_WEIGHTS], card, rating, at, settings);
+  // Display rating 0..5 from difficulty: an easy card is a known card.
+  const display = Math.max(0, Math.min(5, Math.round(6 - next.memory.difficulty)));
+  db.prepare(
+    `update node set fsrs_state = ?, step = ?, stability = ?, difficulty = ?, stability_fast = ?,
+       reps = ?, lapses = ?, last_at = ?, rating = ?, due_at = ?
+     where id = ?`,
+  ).run(
+    next.state,
+    next.step,
+    next.memory.stability,
+    next.memory.difficulty,
+    next.memory.stabilityFast,
+    next.reps,
+    next.lapses,
+    new Date(next.lastAt).toISOString(),
+    display,
+    new Date(next.dueAt).toISOString(),
+    id,
+  );
   return getNode(db, id) as NodeRow;
 }
 

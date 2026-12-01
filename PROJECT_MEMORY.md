@@ -130,3 +130,15 @@ ui-review/journal.md, DESIGN.md): axe чисто на 375/768/1440 в двух �
 @lth/ui build`. Живой модельный эндпоинт — в ~/.pi/agent/models.json (1cat); хост менялся —
 проверять доступность перед live-проверками ответов модели (пути со scriptedTransport зелёные
 всегда).
+
+## D-023 (2026-12-11): FSRS-7 пришёл на смену нашему планировщику (снимает D-011)
+Порт опубликованного алгоритма (fsrs-rs v7.0.0, weights 34, two-component fast/slow кривая
+забывания, Newton+bisection поиск интервала; state machine по py-fsrs: learning steps
+1m/10m, graduation, relearning после lapses, day start 04:00, desired retention 0.9).
+Файлы: domain/fsrs.ts (порт), data/migrations/010_fsrs.sql (stability/difficulty/
+stability_fast/state/step/reps/lapses на узле), reviewNode ходит через grade().
+display-rating 0..5 = round(6 - difficulty) — ради радиуса узлов в графе.
+Вердикты: correctGood, incorrectAgain, честное «не знаю»Hard, нет ответа — не ответ.
+Инварианты из fsrs-rs (sm2 round-trip, независимость от w20) — тесты fsrs.test.ts.
+Эталонные golden-числа из fsrs-rs не прогонялись (нет rust-окружения) — риск расхождения
+с float32-эталоном мал (допуски тестов 1e-3), но под реальными весами не меряно.

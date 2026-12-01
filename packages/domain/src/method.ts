@@ -116,3 +116,18 @@ export function nextRating(rating: number, verdict: Verdict): number {
       return rating;
   }
 }
+
+/** A verdict answers FSRS in its own alphabet. An honest "I don't know" is
+ * Hard (seen, not recalled); no answer is not an answer and schedules nothing. */
+export function fsrsRating(verdict: Verdict): 1 | 2 | 3 | null {
+  switch (verdict) {
+    case "correct":
+      return 3;
+    case "incorrect":
+      return 1;
+    case "unknown_admitted":
+      return 2;
+    case "no_answer":
+      return null;
+  }
+}

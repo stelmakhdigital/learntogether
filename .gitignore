@@ -15,3 +15,6 @@ coverage/
 
 # design-review screenshots: large binaries, journals and DESIGN.md are committed instead
 ui-review/**/*.png
+
+# reference screenshots (private, never commit)
+docs/references/

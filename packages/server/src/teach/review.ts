@@ -7,7 +7,14 @@ import {
   reviewNode,
   type Db,
 } from "@lth/data";
-import { capField, MODEL_FIELD_LIMITS, parseEvaluatorVerdict, type Verdict } from "@lth/domain";
+import {
+  DEFAULT_FSRS_SETTINGS,
+  capField,
+  MODEL_FIELD_LIMITS,
+  parseEvaluatorVerdict,
+  type Clock,
+  type Verdict,
+} from "@lth/domain";
 import type { Transport } from "@lth/models";
 
 /** One session carries every review verdict: the transcript of repetitions
@@ -33,7 +40,7 @@ export async function answerReview(
   cardId: string,
   answer: string,
   evaluator: Transport,
-  meta?: { confidence?: number },
+  meta?: { confidence?: number; now?: Clock },
 ): Promise<ReviewOutcome> {
   const card = getCard(db, cardId);
   if (card === undefined) return { ok: false, status: 404, error: "нет такой карточки" };
@@ -84,7 +91,7 @@ export async function answerReview(
       ...(meta?.confidence === undefined ? {} : { confidence: meta.confidence }),
     },
   });
-  reviewNode(db, card.node_id, verdict);
+  reviewNode(db, card.node_id, verdict, DEFAULT_FSRS_SETTINGS, meta?.now);
   recordCardResult(db, cardId, verdict);
   return { ok: true, verdict, why: parsed.why };
 }
