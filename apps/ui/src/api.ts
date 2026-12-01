@@ -87,6 +87,9 @@ export const api = {
   setModel: (id: string, model: string | null, thinking: string | null): Promise<{ model: string | null; thinking: string | null }> =>
     request("POST", `/v1/sessions/${id}/model`, { model, thinking }),
   testProvider: (): Promise<{ ok: true; stop: string }> => request("POST", "/v1/settings/provider/test"),
+  themes: (): Promise<{ presets: ThemePreset[] }> => request("GET", "/v1/settings/themes"),
+  saveThemes: (presets: ThemePreset[]): Promise<{ presets: ThemePreset[] }> =>
+    request("PUT", "/v1/settings/themes", { presets }),
   plugins: (): Promise<{ plugins: PluginView[] }> => request("GET", "/v1/plugins"),
   installPlugin: (url: string): Promise<{ plugin: { name: string; commit: string | null } }> =>
     request("POST", "/v1/plugins/install", { url }),
@@ -133,6 +136,8 @@ export type ReviewCard = {
 };
 
 export type DeckSummary = { id: string; title: string; cards: number; due: number; news: number };
+
+export type ThemePreset = { name: string; tokens: Record<string, string> };
 
 export type PluginView = {
   name: string;

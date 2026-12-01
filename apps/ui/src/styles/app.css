@@ -1050,6 +1050,11 @@ main.lesson-main {
   flex-direction: column;
   gap: var(--space-4);
   color: var(--ink);
+  /* the panel outgrew the screen once sections arrived: it scrolls, and the
+     action row stays reachable instead of hiding below the viewport */
+  max-height: min(86dvh, 100%);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   animation: modal-in var(--motion) var(--ease);
 }
 
