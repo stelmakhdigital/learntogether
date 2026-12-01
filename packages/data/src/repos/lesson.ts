@@ -1,9 +1,12 @@
 import { newId, systemClock, canMove, gradeChoice, type Phase, type Verdict } from "@lth/domain";
 import type { Db } from "../migrate.ts";
 
+export type LessonKind = "teach" | "practice";
+
 export type LessonRow = {
   session_id: string;
   phase: Phase;
+  kind: LessonKind;
   aim: string | null;
   ready_when: string | null;
   /** Per-lesson model and thinking; null means the provider default. */
@@ -11,11 +14,12 @@ export type LessonRow = {
   thinking: "off" | "low" | "medium" | "high" | null;
 };
 
-export function ensureLesson(db: Db, sessionId: string, now = systemClock): LessonRow {
+export function ensureLesson(db: Db, sessionId: string, now = systemClock, kind: LessonKind = "teach"): LessonRow {
   const existing = db.prepare("select * from lesson where session_id = ?").get(sessionId) as LessonRow | undefined;
   if (existing !== undefined) return existing;
-  db.prepare("insert into lesson (session_id, phase, updated_at) values (?, 'start', ?)").run(
+  db.prepare("insert into lesson (session_id, phase, kind, updated_at) values (?, 'start', ?, ?)").run(
     sessionId,
+    kind,
     now().toISOString(),
   );
   return getLesson(db, sessionId);

@@ -76,12 +76,14 @@ export function startServer(options: ServerOptions): RunningServer {
   }
 
   app.post("/v1/sessions", async (request, reply) => {
-    const body = request.body as { title?: unknown } | null;
+    const body = request.body as { title?: unknown; kind?: unknown } | null;
     const title = typeof body?.title === "string" ? body.title.trim() : "";
     if (title === "") {
       return await reply.code(400).send({ error: "название не может быть пустым" });
     }
+    const kind = body?.kind === "practice" ? ("practice" as const) : ("teach" as const);
     const session = freshSession(db, title.slice(0, 200));
+    ensureLesson(db, session.id, undefined, kind);
     return await reply.code(201).send(session);
   });
 
@@ -92,6 +94,7 @@ export function startServer(options: ServerOptions): RunningServer {
     db.prepare(`
       select s.id, s.title, s.created_at,
         coalesce(l.phase, 'start') as phase,
+        coalesce(l.kind, 'teach') as kind,
         coalesce((select max(e.created_at) from event e where e.session_id = s.id), s.created_at) as updated_at,
         exists (select 1 from check_item c where c.session_id = s.id and c.verdict is null) as waiting
       from session s left join lesson l on l.session_id = s.id
@@ -340,7 +343,7 @@ export function startServer(options: ServerOptions): RunningServer {
       const messages: Message[] = [
         {
           role: "system",
-          content: `Ты учитель. Работай инструментами; право на них даёт фаза. ${teacherBriefing(getLesson(db, sessionId).phase)}`,
+          content: `Ты учитель. Работай инструментами; право на них даёт фаза. ${(() => { const lesson = getLesson(db, sessionId); return teacherBriefing(lesson.phase, lesson.kind); })()}`,
         },
         ...transcriptMessages(events, getLesson(db, sessionId)),
       ];

@@ -57,6 +57,7 @@ function App(): React.ReactElement {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
   const [draft, setDraft] = useState("");
+  const [newKind, setNewKind] = useState<"teach" | "practice">("teach");
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<SideFilter>("all");
   const t = (key: string): string => translate(lang, key);
@@ -90,7 +91,7 @@ function App(): React.ReactElement {
     const title = draft.trim();
     if (title === "") return;
     setDraft("");
-    const { id } = await api.createSession(title);
+    const { id } = await api.createSession(title, newKind);
     setOpened(id);
     location.hash = id;
   };
@@ -126,6 +127,8 @@ function App(): React.ReactElement {
             drawerOpen={navOpen}
             t={t}
             draft={draft}
+            kind={newKind}
+            setKind={setNewKind}
             setDraft={setDraft}
             create={create}
             query={query}
@@ -229,6 +232,8 @@ function App(): React.ReactElement {
             drawerOpen={navOpen}
             t={t}
             draft={draft}
+            kind={newKind}
+            setKind={setNewKind}
             setDraft={setDraft}
             create={create}
             query={query}
@@ -249,6 +254,8 @@ function App(): React.ReactElement {
               <LessonEmpty
                 t={t}
                 draft={draft}
+            kind={newKind}
+            setKind={setNewKind}
                 setDraft={setDraft}
                 create={create}
                 waiting={screen.sessions.filter((s) => s.waiting === 1 && s.title !== REVIEWS_TITLE).slice(0, 5)}
@@ -266,6 +273,8 @@ type SidebarProps = {
   drawerOpen: boolean;
   t: (key: string) => string;
   draft: string;
+  kind: "teach" | "practice";
+  setKind: (kind: "teach" | "practice") => void;
   setDraft: (value: string) => void;
   create: () => Promise<void>;
   query: string;
@@ -293,6 +302,7 @@ function Sidebar(props: SidebarProps): React.ReactElement {
         <button className="btn-primary" disabled={props.draft.trim() === ""} onClick={() => void props.create()}>
           {props.t("sessions.add")}
         </button>
+        <KindPicker kind={props.kind} setKind={props.setKind} t={props.t} />
       </div>
       <input
         className="search"
@@ -307,6 +317,9 @@ function Sidebar(props: SidebarProps): React.ReactElement {
         </button>
         <button className={props.filter === "waiting" ? "tab tab-on" : "tab"} onClick={() => props.setFilter("waiting")}>
           {props.t("sessions.filter.waiting")}
+        </button>
+        <button className={props.filter === "practice" ? "tab tab-on" : "tab"} onClick={() => props.setFilter("practice")}>
+          {props.t("sessions.filter.practice")}
         </button>
       </div>
       {props.screen.kind === "ready" && props.visible.length === 0 && <p className="state">{props.t("sessions.empty")}</p>}
@@ -333,9 +346,35 @@ function Sidebar(props: SidebarProps): React.ReactElement {
 
 /** The empty right pane is a desk, not a poster: it offers the act of starting
  * and what already waits for an answer. */
+/** What a new session is: a lesson that builds understanding or a practice
+ * session that drives the task. The phase machine is shared; the teacher's
+ * briefing differs by this one choice. */
+function KindPicker(props: {
+  kind: "teach" | "practice";
+  setKind: (kind: "teach" | "practice") => void;
+  t: (key: string) => string;
+}): React.ReactElement {
+  return (
+    <div className="kind-picker" role="group" aria-label={props.t("lesson.kind")}>
+      {(["teach", "practice"] as const).map((kind) => (
+        <button
+          key={kind}
+          type="button"
+          className={props.kind === kind ? "tab tab-on" : "tab"}
+          onClick={() => props.setKind(kind)}
+        >
+          {props.t(`kind.${kind}`)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function LessonEmpty(props: {
   t: (key: string) => string;
   draft: string;
+  kind: "teach" | "practice";
+  setKind: (kind: "teach" | "practice") => void;
   setDraft: (value: string) => void;
   create: () => Promise<void>;
   waiting: SessionRow[];
@@ -356,6 +395,7 @@ function LessonEmpty(props: {
         <button className="btn-primary" disabled={props.draft.trim() === ""} onClick={() => void props.create()}>
           {props.t("sessions.add")}
         </button>
+        <KindPicker kind={props.kind} setKind={props.setKind} t={props.t} />
       </div>
       <p className="hint">{props.t("empty.hint")}</p>
       {props.waiting.length > 0 && (
