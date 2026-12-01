@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { confidenceLevel } from "./lib/feed.ts";
 import { api, type ReviewCard } from "./api.ts";
 import { StateScreen } from "./State.tsx";
 
@@ -9,7 +10,7 @@ export function Reviews(props: { t: (key: string) => string; onCount: (n: number
   const [cards, setCards] = useState<ReviewCard[] | null>(null);
   const [error, setError] = useState(false);
   const [answer, setAnswer] = useState("");
-  const [confidence, setConfidence] = useState(0);
+  const [percent, setPercent] = useState(0);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ verdict: string; why: string } | null>(null);
   const [failed, setFailed] = useState("");
@@ -48,7 +49,7 @@ export function Reviews(props: { t: (key: string) => string; onCount: (n: number
     setBusy(true);
     setFailed("");
     api
-      .reviewAnswer(card.id, answer.trim(), confidence > 0 ? { confidence } : undefined)
+      .reviewAnswer(card.id, answer.trim(), confidenceLevel(percent) > 0 ? { confidence: confidenceLevel(percent) } : undefined)
       .then((v) => setResult({ verdict: v.verdict, why: "" }))
       .catch((error: unknown) => setFailed(String(error instanceof Error ? error.message : error)))
       .finally(() => setBusy(false));
@@ -57,7 +58,7 @@ export function Reviews(props: { t: (key: string) => string; onCount: (n: number
   const next = (): void => {
     setResult(null);
     setAnswer("");
-    setConfidence(0);
+    setPercent(0);
     load();
   };
 
@@ -80,19 +81,19 @@ export function Reviews(props: { t: (key: string) => string; onCount: (n: number
               onChange={(event) => setAnswer(event.target.value)}
             />
             <div className="confidence" role="group" aria-label={props.t("lesson.confidence")}>
-              <span>{props.t("lesson.confidence")}</span>
-              <span className="segmented">
-                {[1, 2, 3, 4, 5].map((level) => (
-                  <button
-                    key={level}
-                    className={confidence === level ? "conf conf-on" : "conf"}
-                    disabled={busy}
-                    onClick={() => setConfidence(level)}
-                  >
-                    {level}
-                  </button>
-                ))}
-              </span>
+              <label className="confidence-slider">
+                <span>{props.t("lesson.confidence")}</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={5}
+                  value={percent}
+                  disabled={busy}
+                  onChange={(event) => setPercent(Number(event.target.value))}
+                />
+                <output aria-live="polite">{percent === 0 ? props.t("lesson.confidence.none") : `${percent}%`}</output>
+              </label>
             </div>
             <div className="check-actions">
               <button className="btn-primary" disabled={busy || answer.trim() === ""} onClick={send}>

@@ -64,6 +64,7 @@ export const MODEL_FIELD_LIMITS = {
   evidence: 1000,
   sign: 200,
   note: 500,
+  thinking: 4000,
 } as const;
 
 /** A model-written field keeps its head and says so with a visible mark. */

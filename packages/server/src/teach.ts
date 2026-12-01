@@ -303,6 +303,16 @@ export async function runTurn(
       appendEvent(db, { sessionId, type: "turn_stopped", actor: "server", payload: { round } });
       break;
     }
+    // The chain-of-thought (when the endpoint returns one) is transcript for
+    // the screen only: it goes into a collapsed block, never back into context.
+    if (reply.reasoning !== undefined && reply.reasoning !== "") {
+      appendEvent(db, {
+        sessionId,
+        type: "thinking",
+        actor: "teacher",
+        payload: { text: capField(reply.reasoning, MODEL_FIELD_LIMITS.thinking) },
+      });
+    }
     if (reply.toolCalls.length === 0) break;
 
     messages.push({ role: "assistant", content: reply.text, toolCalls: reply.toolCalls });
@@ -481,9 +491,12 @@ export const TRANSCRIPT_EVENTS_LIMIT = 80;
 export const TRANSCRIPT_TAIL = 30;
 
 export function transcriptMessages(
-  events: readonly EventRow[],
+  all: readonly EventRow[],
   lesson: { aim: string | null; ready_when: string | null; phase: string },
 ): Message[] {
+  // A chain-of-thought is for the screen, not for the model: re-fed reasoning
+  // burns the context budget and drags the answer along old musings.
+  const events = all.filter((event) => event.type !== "thinking");
   const convert = (event: (typeof events)[number]): Message => {
     const payload = event.payload as { text?: string };
     if (event.type === "say" && event.actor === "learner") return { role: "user", content: payload.text ?? "" };
