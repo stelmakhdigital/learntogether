@@ -12,6 +12,9 @@ export type ScriptedReply = Partial<Reply>;
 
 export type Reply = {
   text: string;
+  /** Chain-of-thought the endpoint returned aside from the answer (vLLM
+   * reasoning_content). Displayed collapsed; never feeds back into the model. */
+  reasoning?: string;
   toolCalls: ToolCall[];
   usage: Usage | null;
   stop: Stop;

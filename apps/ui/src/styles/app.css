@@ -516,30 +516,71 @@ main.lesson-main {
   gap: var(--space-2);
 }
 
-.confidence .segmented {
+.confidence-slider {
   display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1;
+}
+
+.confidence-slider input[type="range"] {
+  flex: 1;
+  accent-color: var(--accent);
+}
+
+.confidence-slider output {
+  min-inline-size: 4ch;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+/* "I don't know" is a first-class answer — dashed, not a ghost of a button. */
+.btn-unknown {
+  border: 1px dashed var(--line-strong, var(--line));
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--ink-muted);
+  padding: var(--space-1) var(--space-3);
+}
+
+.btn-unknown:hover:not(:disabled) {
+  color: var(--ink);
+  border-color: var(--ink-muted);
+}
+
+.feed-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-block: var(--space-3) 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--bad);
+  border-radius: var(--r-md);
+  background: var(--bg-raised);
+  color: var(--bad);
+  font-size: 13px;
+}
+
+.thinking {
   border: 1px solid var(--line);
   border-radius: var(--r-md);
-  overflow: hidden;
-}
-
-.conf {
-  min-width: 30px;
-  padding: 2px 6px;
-  border: none;
-  border-inline-end: 1px solid var(--line);
-  border-radius: 0;
   background: var(--bg-sunken);
-  font-size: 12px;
+  padding: var(--space-2) var(--space-3);
 }
 
-.conf:last-child {
-  border-inline-end: none;
+.thinking summary {
+  cursor: pointer;
+  color: var(--ink-muted);
+  font-size: 13px;
 }
 
-.conf-on {
-  background: var(--accent);
-  color: var(--accent-ink);
+.thinking-text {
+  margin-block-start: var(--space-2);
+  white-space: pre-wrap;
+  color: var(--ink-muted);
+  font-size: 13px;
+  font-family: inherit;
 }
 
 .answer-meta input {

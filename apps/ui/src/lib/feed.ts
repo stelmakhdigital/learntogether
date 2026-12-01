@@ -9,7 +9,8 @@ export type FeedItem =
   | { kind: "check"; checkId: string; prompt: string; options: string[]; free: boolean; seq: number }
   | { kind: "sidechat"; quote: string; question: string; answer: string; seq: number }
   | { kind: "verdict"; verdict: string; checkId: string; why: string; confidence: number; reference: string; seq: number }
-  | { kind: "refused"; reason: "tool_failed" | "tool_denied" | "limit_hit"; text: string; seq: number };
+  | { kind: "refused"; reason: "tool_failed" | "tool_denied" | "limit_hit"; text: string; seq: number }
+  | { kind: "thinking"; text: string; seq: number };
 
 function refusalText(event: EventRow): string {
   if (event.type === "limit_hit") return "бюджет хода";
@@ -62,6 +63,8 @@ export function toFeed(events: readonly EventRow[]): FeedItem[] {
         ready: asText(event.payload["ready_when"]),
         seq: event.seq,
       });
+    } else if (event.type === "thinking") {
+      items.push({ kind: "thinking", text: asText(event.payload["text"]), seq: event.seq });
     } else if (event.type === "node") {
       // A born node must read as a fact of the lesson, not as a raw event name.
       items.push({ kind: "node", title: asText(event.payload["title"]), seq: event.seq });
@@ -84,9 +87,21 @@ export function toFeed(events: readonly EventRow[]): FeedItem[] {
     if (item.kind === "refused" && last?.kind === "refused" && last.reason === item.reason && last.text === item.text) {
       continue;
     }
+    if (item.kind === "thinking" && last?.kind === "thinking") {
+      // Several rounds of reasoning in one turn read as one collapsed block.
+      collapsed[collapsed.length - 1] = { ...last, text: `${last.text}\n\n${item.text}` };
+      continue;
+    }
     collapsed.push(item);
   }
   return collapsed;
+}
+
+/** The slider speaks percent, the calibration speaks 1..5 (D-008 stays).
+ * Untouched (0) means "I am not stating it" and sends nothing. */
+export function confidenceLevel(percent: number): number {
+  if (percent <= 0) return 0;
+  return Math.min(5, Math.max(1, Math.round(percent / 20)));
 }
 
 /** Only the newest unanswered check takes input — older cards are history. */

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type EventRow, type LessonRow, type TurnResult } from "./api.ts";
-import { openCheckId, toFeed, type FeedItem } from "./lib/feed.ts";
+import { confidenceLevel, openCheckId, toFeed, type FeedItem } from "./lib/feed.ts";
 import { MathText } from "./MathText.tsx";
 import { translate, type Lang } from "./i18n.ts";
 
@@ -16,6 +16,7 @@ export function Lesson(props: { sessionId: string; lang: Lang; onBack: () => voi
   const [askQuote, setAskQuote] = useState<string | null>(null);
   const turnAbort = useRef<AbortController | null>(null);
   const [answerError, setAnswerError] = useState("");
+  const [turnError, setTurnError] = useState("");
   const [draft, setDraft] = useState("");
   const [lastTurn, setLastTurn] = useState<TurnResult | null>(null);
   const alive = useRef(true);
@@ -53,7 +54,13 @@ export function Lesson(props: { sessionId: string; lang: Lang; onBack: () => voi
     void run(async () => {
       const controller = new AbortController();
       turnAbort.current = controller;
-      setLastTurn(await api.turn(props.sessionId, controller.signal));
+      try {
+        setLastTurn(await api.turn(props.sessionId, controller.signal));
+        setTurnError("");
+      } catch (error) {
+        // A failed turn is a line in the feed with a retry, not a silent dead button.
+        setTurnError(error instanceof Error ? error.message : String(error));
+      }
     });
 
   const onStop = () => {
@@ -129,6 +136,21 @@ export function Lesson(props: { sessionId: string; lang: Lang; onBack: () => voi
             <Feed feed={toFeed(screen.events)} onAnswer={busy ? null : onAnswer} t={t} />
           </div>
         )}
+        {screen.kind === "ready" && turnError !== "" && (
+          <p className="feed-error" role="status">
+            <span>
+              {t("feed.error")}: {turnError}
+            </span>
+            <button onClick={onTurn}>{t("sessions.retry")}</button>
+          </p>
+        )}
+        {screen.kind === "ready" && answerError !== "" && (
+          <p className="feed-error" role="status">
+            <span>
+              {t("feed.answer.error")}: {answerError}
+            </span>
+          </p>
+        )}
         {screen.kind === "ready" && askQuote !== null && (
           <SideChat
             sessionId={props.sessionId}
@@ -164,11 +186,14 @@ export function Lesson(props: { sessionId: string; lang: Lang; onBack: () => voi
           {t("lesson.send")}
         </button>
         <div className="usage" aria-live="polite">
-          {answerError !== "" && <span className="state-error">{answerError}</span>}
           {lastTurn !== null && (
             <span className="usage-line">
               <span>
                 {t("lesson.usage")}: {lastTurn.usage.input}/{lastTurn.usage.output}
+              </span>
+              {/* shortcut: no model price table yet — cost stays an honest dash. */}
+              <span title={t("lesson.cost.unknown")}>
+                {t("lesson.cost")}: –
               </span>
               <span>{lastTurn.stop}</span>
               <span>{lastTurn.source}</span>
@@ -206,6 +231,14 @@ function Feed(props: {
                 {props.t("feed.ready")}: <MathText text={item.ready} />
               </span>
             </li>
+          );
+        }
+        if (item.kind === "thinking") {
+          return (
+            <details key={item.seq} className="thinking">
+              <summary>{props.t("feed.thinking")}</summary>
+              <pre className="thinking-text">{item.text}</pre>
+            </details>
           );
         }
         if (item.kind === "node") {
@@ -272,12 +305,15 @@ function CheckCard(props: {
 }): React.ReactElement {
   const [picked, setPicked] = useState<number | null>(null);
   const [text, setText] = useState("");
-  const [confidence, setConfidence] = useState(0);
+  const [percent, setPercent] = useState(0);
   const [reasoning, setReasoning] = useState("");
-  const meta = () => ({
-    ...(confidence > 0 ? { confidence } : {}),
-    ...(reasoning.trim() !== "" ? { reasoning: reasoning.trim() } : {}),
-  });
+  const meta = () => {
+    const level = confidenceLevel(percent);
+    return {
+      ...(level > 0 ? { confidence: level } : {}),
+      ...(reasoning.trim() !== "" ? { reasoning: reasoning.trim() } : {}),
+    };
+  };
   const sendReady = (props.item.free ? text.trim() !== "" : picked !== null) && !props.disabled;
   return (
     <li className="check">
@@ -306,19 +342,19 @@ function CheckCard(props: {
       )}
       <div className="answer-meta">
         <div className="confidence" role="group" aria-label={props.t("lesson.confidence")}>
-          <span>{props.t("lesson.confidence")}</span>
-          <span className="segmented">
-            {[1, 2, 3, 4, 5].map((level) => (
-              <button
-                key={level}
-                className={confidence === level ? "conf conf-on" : "conf"}
-                disabled={props.disabled}
-                onClick={() => setConfidence(level)}
-              >
-                {level}
-              </button>
-            ))}
-          </span>
+          <label className="confidence-slider">
+            <span>{props.t("lesson.confidence")}</span>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              step={5}
+              value={percent}
+              disabled={props.disabled}
+              onChange={(event) => setPercent(Number(event.target.value))}
+            />
+            <output aria-live="polite">{percent === 0 ? props.t("lesson.confidence.none") : `${percent}%`}</output>
+          </label>
         </div>
         <input
           value={reasoning}
@@ -340,7 +376,7 @@ function CheckCard(props: {
         >
           {props.t("lesson.answer.send")}
         </button>
-        <button className="btn-ghost" disabled={props.disabled} onClick={() => props.onSubmit("unknown")}>
+        <button className="btn-unknown" disabled={props.disabled} onClick={() => props.onSubmit("unknown")}>
           {props.t("lesson.answer.unknown")}
         </button>
         <button className="btn-ghost" disabled={props.disabled} onClick={() => props.onSubmit("pass")}>

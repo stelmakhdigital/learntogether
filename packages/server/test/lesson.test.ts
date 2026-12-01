@@ -185,3 +185,51 @@ test("an old transcript rides as a digest, the tail stays verbatim", async () =>
   const short = transcriptMessages(events.slice(-5), { aim: null, ready_when: null, phase: "start" });
   assert.equal(short.length, 5, "до предела — без дайджеста");
 });
+
+test("teacher's reasoning rides the feed as a block and never returns into context", async () => {
+  const s = server([
+    { ...call_("say", { text: "привет, разберём энтропию" }), reasoning: "начну с проверочного вопроса" },
+    "готово",
+  ]);
+  const id = await s.newSession();
+  await s.call("POST", `/v1/sessions/${id}/turn`);
+  const feed = await s.call("GET", `/v1/sessions/${id}/events`);
+  const thinking = feed
+    .json<{ events: { type: string; payload: { text?: string } }[] }>()
+    .events.filter((e) => e.type === "thinking");
+  assert.equal(thinking.length, 1, "размышление записано в ленту");
+  assert.equal(thinking[0]!.payload.text, "начну с проверочного вопроса");
+  const secondCall = s.transport.asked[1]!;
+  assert.ok(
+    !JSON.stringify(secondCall.messages).includes("начну с проверочного вопроса"),
+    "в контекст модели размышление не попало",
+  );
+  await s.close();
+});
+
+test("transcript building drops thinking events outright", async () => {
+  const { transcriptMessages } = await import("../src/teach.ts");
+  const events = [
+    {
+      id: "e1",
+      session_id: "s",
+      seq: 1,
+      type: "thinking",
+      actor: "teacher" as const,
+      payload: { text: "думаю" },
+      created_at: "2026-01-01T00:00:00Z",
+    },
+    {
+      id: "e2",
+      session_id: "s",
+      seq: 2,
+      type: "say",
+      actor: "teacher" as const,
+      payload: { text: "сказано вслух" },
+      created_at: "2026-01-01T00:00:01Z",
+    },
+  ];
+  const messages = transcriptMessages(events, { aim: null, ready_when: null, phase: "teaching" });
+  assert.equal(messages.length, 1, "размышление — не реплика контекста");
+  assert.equal(messages[0]!.content, "сказано вслух");
+});

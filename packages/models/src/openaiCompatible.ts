@@ -65,11 +65,13 @@ export function openaiCompatible(config: EndpointConfig): Transport {
           args: parseArgs(call.function.arguments),
         }));
         const text = message?.content ?? "";
-        if (text === "" && toolCalls.length === 0) {
+        const reasoning = message?.reasoning_content ?? "";
+        if (text === "" && reasoning === "" && toolCalls.length === 0) {
           throw new EmptyReplyError(`модель ${config.model} не вернула ни текста, ни вызова`);
         }
         return {
           text,
+          ...(reasoning === "" ? {} : { reasoning }),
           toolCalls,
           usage: toUsage(body.usage),
           stop: toStop(choice?.finish_reason),
@@ -92,7 +94,7 @@ export function openaiCompatible(config: EndpointConfig): Transport {
 type WireResponse = {
   model?: string;
   usage?: { prompt_tokens?: number; completion_tokens?: number };
-  choices?: { message?: { content?: string; tool_calls?: { id: string; function: { name: string; arguments: string } }[] }; finish_reason?: string }[];
+  choices?: { message?: { content?: string; reasoning_content?: string; tool_calls?: { id: string; function: { name: string; arguments: string } }[] }; finish_reason?: string }[];
 };
 
 function toWire(message: Message): { role: string; content: string; tool_calls?: unknown } {

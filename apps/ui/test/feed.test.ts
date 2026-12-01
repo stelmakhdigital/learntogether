@@ -54,3 +54,20 @@ test("a born node is a named fact, never a raw event name", async () => {
   assert.equal(feed.length, 1);
   assert.ok(feed[0]!.kind === "node" && feed[0]!.title === "Энтропия");
 });
+
+test("reasoning blocks arrive collapsed together, the slider maps to 1..5", async () => {
+  const { toFeed, confidenceLevel } = await import("../src/lib/feed.ts");
+  const feed = toFeed([
+    event(1, "thinking", "teacher", { text: "первая мысль" }),
+    event(2, "thinking", "teacher", { text: "вторая мысль" }),
+    event(3, "say", "teacher", { text: "итог" }),
+  ]);
+  assert.equal(feed.length, 2, "два размышления одного хода — один блок");
+  const first = feed[0]!;
+  assert.ok(first.kind === "thinking" && first.text.includes("первая мысль") && first.text.includes("вторая мысль"));
+  assert.deepEqual(
+    [0, 5, 33, 100, 250].map(confidenceLevel),
+    [0, 1, 2, 5, 5],
+    "проценты шкалы уверенности",
+  );
+});

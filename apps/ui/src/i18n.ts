@@ -116,6 +116,12 @@ const ru: Dictionary = {
   "feed.node.born": "рождён узел",
   "feed.aim": "Цель урока",
   "feed.ready": "Готовность",
+  "feed.thinking": "Размышление учителя",
+  "feed.error": "Ход урока не удался",
+  "feed.answer.error": "Ответ не принят",
+  "lesson.cost": "стоимость",
+  "lesson.cost.unknown": "Цена модели ещё не задана",
+  "lesson.confidence.none": "не указывать",
 };
 
 const en: Dictionary = {
@@ -230,6 +236,12 @@ const en: Dictionary = {
   "feed.node.born": "node born",
   "feed.aim": "Lesson aim",
   "feed.ready": "Ready when",
+  "feed.thinking": "Teacher's reasoning",
+  "feed.error": "The lesson turn failed",
+  "feed.answer.error": "Answer not accepted",
+  "lesson.cost": "cost",
+  "lesson.cost.unknown": "Model price is not set yet",
+  "lesson.confidence.none": "not stated",
 };
 
 const dictionaries: Record<Lang, Dictionary> = { ru, en };
