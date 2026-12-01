@@ -1,0 +1,133 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import type { InjectOptions, LightMyRequestResponse } from "fastify";
+import { scriptedTransport, type ChatRequest, type ScriptedReply } from "@lth/models";
+import { startServer } from "../src/index.ts";
+
+function server(replies: (string | ScriptedReply)[] = []) {
+  const transport = scriptedTransport(replies);
+  const s = startServer({ dbFile: ":memory:", token: "t", transport });
+  const call = async (
+    method: "GET" | "POST",
+    url: string,
+    init: { body?: Record<string, unknown> } = {},
+  ): Promise<LightMyRequestResponse> => {
+    const opts: InjectOptions = { method, url, headers: { authorization: `Bearer ${s.token}` } };
+    if (init.body !== undefined) opts.payload = init.body;
+    return await s.app.inject(opts);
+  };
+  const newSession = async (): Promise<string> =>
+    (await call("POST", "/v1/sessions", { body: { title: "урок" } })).json<{ id: string }>().id;
+  return { ...s, call, newSession, transport };
+}
+
+const call_ = (name: string, args: Record<string, unknown>): ScriptedReply => ({
+  text: "",
+  toolCalls: [{ id: `c_${name}`, name, args }],
+  stop: "unknown",
+});
+
+test("without a configured model the turn says so, it does not hang", async () => {
+  const s = startServer({ dbFile: ":memory:", token: "t" });
+  const id = (await s.app.inject({ method: "POST", url: "/v1/sessions", headers: { authorization: `Bearer ${s.token}` }, payload: { title: "x" } })).json<{ id: string }>().id;
+  const r = await s.app.inject({ method: "POST", url: `/v1/sessions/${id}/turn`, headers: { authorization: `Bearer ${s.token}` } });
+  assert.equal(r.statusCode, 503);
+  await s.close();
+});
+
+test("a turn runs tools under phase rights and writes the transcript", async () => {
+  const s = server([
+    call_("say", { text: "привет, разберём энтропию" }),
+    call_("aim_set", { aim: "разобрать энтропию", ready_when: "объясню без конспекта" }),
+    call_("phase_set", { phase: "probing" }),
+    "готов спросить",
+  ]);
+  const id = await s.newSession();
+  const turn = await s.call("POST", `/v1/sessions/${id}/turn`);
+  assert.equal(turn.statusCode, 200);
+  const result = turn.json<{ tail: number; limitHit: boolean }>();
+  assert.equal(result.limitHit, false);
+  assert.equal(result.tail, 3, "say + aim + phase — три события");
+
+  const feed = (await s.call("GET", `/v1/sessions/${id}/events`)).json<{ events: { type: string }[] }>();
+  assert.deepEqual(feed.events.map((e) => e.type), ["say", "aim", "phase"]);
+  await s.close();
+});
+
+test("a tool the phase forbids is refused and recorded, the model learns why", async () => {
+  const s = server([
+    call_("check_ask", { prompt: "вопрос", options: ["а", "б"], correct_index: 0 }),
+    "отказали — ладно",
+  ]);
+  const id = await s.newSession();
+  await s.call("POST", `/v1/sessions/${id}/turn`);
+  const feed = (await s.call("GET", `/v1/sessions/${id}/events`)).json<{ events: { type: string }[] }>();
+  assert.deepEqual(feed.events.map((e) => e.type), ["tool_denied"], "в start проверка не задаётся");
+
+  const asked = s.transport.asked[0] as ChatRequest;
+  const names = (asked.tools as { function: { name: string } }[]).map((t) => t.function.name);
+  assert.ok(!names.includes("check_ask"), "схема недоступного инструмента не доезжает до модели");
+  assert.ok(names.includes("say") && !names.includes("check_ask"), "схемы приходят по правам фазы");
+  await s.close();
+});
+
+test("the learner answer is graded on the server, the wire never carries the key", async () => {
+  const s = server([
+    call_("phase_set", { phase: "probing" }),
+    call_("check_ask", { prompt: "Что растёт в замкнутой системе?", options: ["энтропия", "порядок"], correct_index: 0 }),
+    "жду ответа",
+  ]);
+  const id = await s.newSession();
+  await s.call("POST", `/v1/sessions/${id}/turn`);
+
+  const feed = (await s.call("GET", `/v1/sessions/${id}/events`)).json<{ events: { type: string; payload: Record<string, unknown> }[] }>();
+  const checkEvent = feed.events.find((e) => e.type === "check")!;
+  assert.equal("correct_index" in checkEvent.payload, false, "ключ не уезжает на провод");
+  assert.equal("correctIndex" in checkEvent.payload, false);
+
+  const wrong = await s.call("POST", `/v1/sessions/${id}/answer`, {
+    body: { check_id: checkEvent.payload["check_id"], answer: 1 },
+  });
+  assert.equal(wrong.statusCode, 200);
+  assert.equal(wrong.json<{ verdict: string }>().verdict, "incorrect");
+
+  const again = await s.call("POST", `/v1/sessions/${id}/answer`, {
+    body: { check_id: checkEvent.payload["check_id"], answer: 0 },
+  });
+  assert.equal(again.statusCode, 409, "оценённая проверка закрыта");
+  await s.close();
+});
+
+test("one turn at a time: the second request gets 409 while the first is in flight", async () => {
+  let release: () => void = () => {};
+  const gate = new Promise<void>((done) => (release = done));
+  // Replace the scripted transport with one that stays inside the call.
+  const slow = {
+    label: "slow",
+    describe: () => ({ endpoint: "s", model: "m", keyPresent: false }),
+    chat: async () => {
+      await gate;
+      return { text: "готово", toolCalls: [], usage: null, stop: "stop" as const, model: "m" };
+    },
+  };
+  // The slow transport holds the first turn open so the second one must hit
+  // the one-turn lock.
+  const s2 = startServer({ dbFile: ":memory:", token: "t", transport: slow });
+  await s2.app.ready();
+  const id2 = (
+    await s2.app.inject({
+      method: "POST",
+      url: "/v1/sessions",
+      headers: { authorization: `Bearer ${s2.token}` },
+      payload: { title: "x" },
+    })
+  ).json<{ id: string }>().id;
+  const first = s2.app.inject({ method: "POST", url: `/v1/sessions/${id2}/turn`, headers: { authorization: `Bearer ${s2.token}` } });
+  // One pump: the first handler must have reached the lock before we ask again.
+  await new Promise((pump) => setImmediate(pump));
+  const second = await s2.app.inject({ method: "POST", url: `/v1/sessions/${id2}/turn`, headers: { authorization: `Bearer ${s2.token}` } });
+  assert.equal(second.statusCode, 409);
+  release();
+  assert.equal((await first).statusCode, 200);
+  await s2.close();
+});
