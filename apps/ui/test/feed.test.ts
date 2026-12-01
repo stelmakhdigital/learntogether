@@ -52,7 +52,7 @@ test("a born node is a named fact, never a raw event name", async () => {
   const { toFeed } = await import("../src/lib/feed.ts");
   const feed = toFeed([event(1, "node", "server", { node_id: "nd_1", title: "Энтропия", from: "verdict" })]);
   assert.equal(feed.length, 1);
-  assert.ok(feed[0]!.kind === "node" && feed[0]!.title === "Энтропия");
+  assert.ok(feed[0]?.kind === "node" && feed[0]?.title === "Энтропия");
 });
 
 test("reasoning blocks arrive collapsed together, the slider maps to 1..5", async () => {
@@ -80,4 +80,12 @@ test("attached material is a named note with a preview, not the whole file", asy
   assert.ok(
     item.kind === "material" && item.name === "конспект.md" && item.chars === 500 && item.preview.length === 200,
   );
+});
+
+test("a background job names itself in the feed", async () => {
+  const { toFeed } = await import("../src/lib/feed.ts");
+  const feed = toFeed([event(1, "job", "server", { job_id: "jb_1", kind: "background", instruction: "извлеки узлы" })]);
+  assert.equal(feed.length, 1);
+  const item = feed[0]!;
+  assert.ok(item.kind === "job" && item.instruction === "извлеки узлы");
 });

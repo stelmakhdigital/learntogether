@@ -49,6 +49,17 @@ export {
 } from "./repos/graph.ts";
 
 export {
+  abandonRunningJobs,
+  claimQueuedJob,
+  enqueueJob,
+  finishJob,
+  getJob,
+  listJobs,
+  type JobRow,
+  type JobStatus,
+} from "./repos/jobs.ts";
+
+export {
   DEFAULT_DECK_ID,
   createDeck,
   getDeck,

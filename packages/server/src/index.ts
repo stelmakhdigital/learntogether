@@ -1,7 +1,7 @@
 import Fastify from "fastify";
 import fastifyStatic from "@fastify/static";
 import type { FastifyInstance } from "fastify";
-import { appendEvent, createCard, createDeck, dueCardCount, dueCards, ensureLesson, freshSession, getDeck, getLesson, getProvider, getSetting, listDecks, listEvents, migrate, nodeNeighbors, nodeObservations, openDb, searchNodes, setModel, setProvider, setSetting, tailSeq, upsertNode, type Db, type ProviderConfig } from "@lth/data";
+import { abandonRunningJobs, appendEvent, claimQueuedJob, createCard, createDeck, dueCardCount, dueCards, ensureLesson, enqueueJob, finishJob, freshSession, getDeck, getLesson, getProvider, listJobs, getSetting, listDecks, listEvents, migrate, nodeNeighbors, nodeObservations, openDb, searchNodes, setModel, setProvider, setSetting, tailSeq, upsertNode, type Db, type ProviderConfig } from "@lth/data";
 import { summarizeCalibration } from "@lth/domain";
 import { capField, parseCardPairs, parseThemePresetList, type Clock } from "@lth/domain";
 import { openaiCompatible, type ChatRequest, type Message, type Transport } from "@lth/models";
@@ -508,6 +508,81 @@ export function startServer(options: ServerOptions): RunningServer {
     };
   }
 
+  // Background jobs: an instruction rides the transcript as a server note,
+  // the turn runs under the same one-turn lock, and delivery is the lesson
+  // feed itself — a background turn writes what a foreground turn writes.
+  abandonRunningJobs(db, options.now);
+  let draining = false;
+  async function drainJobs(): Promise<void> {
+    if (draining) return;
+    draining = true;
+    try {
+      for (;;) {
+        const job = claimQueuedJob(db, options.now);
+        if (job === null) return;
+        if (inFlight.has(job.session_id)) {
+          // The lesson is speaking: the job waits, the queue does not burn.
+          db.prepare("update job set status = 'queued', started_at = null where id = ?").run(job.id);
+          return;
+        }
+        const transport = resolveTransport("teacher");
+        if (transport === undefined) {
+          finishJob(db, job.id, "failed", "модель не настроена", options.now);
+          continue;
+        }
+        appendEvent(db, {
+          sessionId: job.session_id,
+          type: "job",
+          actor: "server",
+          payload: { job_id: job.id, kind: job.kind, instruction: job.instruction },
+        });
+        try {
+          inFlight.add(job.session_id);
+          try {
+            await runTurn(db, transport, job.session_id, transcriptRequest(job.session_id));
+          } finally {
+            inFlight.delete(job.session_id);
+          }
+          finishJob(db, job.id, "done", "ход записан в урок", options.now);
+        } catch (error) {
+          finishJob(db, job.id, "failed", String(error instanceof Error ? error.message : error), options.now);
+        }
+      }
+    } finally {
+      draining = false;
+    }
+  }
+  const jobTimer = setInterval(() => {
+    void drainJobs();
+  }, 1500);
+  jobTimer.unref();
+
+  app.post<{ Params: { id: string }; Body: { instruction?: unknown } }>(
+    "/v1/sessions/:id/background",
+    (request, reply) => {
+      const known = db.prepare("select id from session where id = ?").get(request.params.id);
+      if (!known) return reply.code(404).send({ error: "сессии нет" });
+      const instruction = typeof request.body?.instruction === "string" ? request.body.instruction.trim() : "";
+      if (instruction === "" || instruction.length > 2000)
+        return reply.code(400).send({ error: "указание нужно, до 2000 знаков" });
+      const job = enqueueJob(db, { kind: "background", sessionId: request.params.id, instruction }, options.now);
+      void drainJobs();
+      return reply.code(202).send({ job: { id: job.id, status: job.status } });
+    },
+  );
+  app.get("/v1/jobs", () => ({
+    jobs: listJobs(db).map((j) => ({
+      id: j.id,
+      kind: j.kind,
+      session_id: j.session_id,
+      instruction: j.instruction.slice(0, 120),
+      status: j.status,
+      detail: j.detail,
+      created_at: j.created_at,
+      finished_at: j.finished_at,
+    })),
+  }));
+
   return {
     app,
     db,
@@ -518,6 +593,7 @@ export function startServer(options: ServerOptions): RunningServer {
       return { port: Number(url.port) };
     },
     close: async () => {
+      clearInterval(jobTimer);
       await app.close();
       db.close();
     },

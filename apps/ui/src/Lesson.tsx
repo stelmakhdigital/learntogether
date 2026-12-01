@@ -297,6 +297,13 @@ function Feed(props: {
             </details>
           );
         }
+        if (item.kind === "job") {
+          return (
+            <li key={item.seq} className="system-note">
+              {props.t("feed.job")}: {item.instruction}
+            </li>
+          );
+        }
         if (item.kind === "material") {
           return (
             <li key={item.seq} className="material-note">
