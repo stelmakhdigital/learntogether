@@ -1,9 +1,9 @@
 import Fastify from "fastify";
 import fastifyStatic from "@fastify/static";
 import type { FastifyInstance } from "fastify";
-import { appendEvent, createCard, createDeck, dueCardCount, dueCards, ensureLesson, freshSession, getDeck, getLesson, getProvider, listDecks, listEvents, migrate, nodeNeighbors, nodeObservations, openDb, searchNodes, setModel, setProvider, tailSeq, upsertNode, type Db, type ProviderConfig } from "@lth/data";
+import { appendEvent, createCard, createDeck, dueCardCount, dueCards, ensureLesson, freshSession, getDeck, getLesson, getProvider, getSetting, listDecks, listEvents, migrate, nodeNeighbors, nodeObservations, openDb, searchNodes, setModel, setProvider, setSetting, tailSeq, upsertNode, type Db, type ProviderConfig } from "@lth/data";
 import { summarizeCalibration } from "@lth/domain";
-import { capField, parseCardPairs, type Clock } from "@lth/domain";
+import { capField, parseCardPairs, parseThemePresetList, type Clock } from "@lth/domain";
 import { openaiCompatible, type ChatRequest, type Message, type Transport } from "@lth/models";
 import { answerCheck, carrySideChat, MATERIAL_LIMIT, readGraph, runTurn, sideChat, teacherBriefing, transcriptMessages, TOOLS } from "./teach.ts";
 import { contextFor, installPlugin, removePlugin, runPluginTool, scanPlugins, type Plugin } from "./plugins.ts";
@@ -330,6 +330,22 @@ export function startServer(options: ServerOptions): RunningServer {
       }
     },
   );
+
+  app.get("/v1/settings/themes", () => {
+    const raw = getSetting(db, "themes");
+    if (raw === null) return { presets: [] };
+    try {
+      return { presets: parseThemePresetList(JSON.parse(raw)) ?? [] };
+    } catch {
+      return { presets: [] };
+    }
+  });
+  app.put<{ Body: unknown }>("/v1/settings/themes", (request, reply) => {
+    const presets = parseThemePresetList((request.body as { presets?: unknown })?.presets);
+    if (presets === null) return reply.code(400).send({ error: "пресеты не проходят проверку" });
+    setSetting(db, "themes", JSON.stringify(presets));
+    return { presets };
+  });
 
   app.get("/v1/settings/models", async (_request, reply) => {
     const provider = getProvider(db);

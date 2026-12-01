@@ -1,4 +1,4 @@
-import { StrictMode, useEffect, useMemo, useState } from "react";
+import { StrictMode, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ApiError, api, readTokenFromUrl, type SessionRow } from "./api.ts";
 import { LANG_OPTIONS, translate, type Lang } from "./i18n.ts";
@@ -7,7 +7,8 @@ import { Lesson } from "./Lesson.tsx";
 import { Graph } from "./Graph.tsx";
 import { Reviews } from "./Reviews.tsx";
 import { Decks } from "./Decks.tsx";
-import type { PluginView } from "./api.ts";
+import type { PluginView, ThemePreset } from "./api.ts";
+import { presetCss } from "./lib/theme.ts";
 import { Boundary } from "./Boundary.tsx";
 import { StateScreen } from "./State.tsx";
 import "katex/dist/katex.min.css";
@@ -39,6 +40,24 @@ function useTheme(): [string, (theme: string) => void] {
 function App(): React.ReactElement {
   const [lang, setLang] = useLang();
   const [theme, setTheme] = useTheme();
+  const [presets, setPresets] = useState<ThemePreset[]>([]);
+  useEffect(() => {
+    api
+      .themes()
+      .then((r) => setPresets(r.presets))
+      .catch(() => setPresets([]));
+  }, []);
+  useEffect(() => {
+    // Custom themes ride a style tag scoped to their own data-theme value:
+    // a preset never reaches inside the built-in ones.
+    let el = document.getElementById("lth-custom-themes");
+    if (el === null) {
+      el = document.createElement("style");
+      el.id = "lth-custom-themes";
+      document.head.append(el);
+    }
+    el.textContent = presets.map(presetCss).join("\n");
+  }, [presets]);
   const [screen, setScreen] = useState<Screen>({ kind: "loading" });
   const [reload, setReload] = useState(0);
   const [opened, setOpened] = useState<string | null>(() =>
@@ -195,12 +214,24 @@ function App(): React.ReactElement {
               <option value="light-paper">light-paper</option>
               <option value="high-contrast">high-contrast</option>
               <option value="sepia">sepia</option>
+              {presets.map((preset) => (
+                <option key={preset.name} value={`custom:${preset.name}`}>
+                  {preset.name}
+                </option>
+              ))}
             </select>
           </label>
           <button onClick={() => setSettingsOpen(true)}>{t("settings.title")}</button>
         </div>
       </header>
-      {settingsOpen && <SettingsPanel t={t} onClose={() => setSettingsOpen(false)} />}
+      {settingsOpen && (
+        <SettingsPanel
+          t={t}
+          onClose={() => setSettingsOpen(false)}
+          presets={presets}
+          setPresets={setPresets}
+        />
+      )}
       {view === "decks" ? (
         <div className="reviews-wrap">
           <Decks
@@ -432,6 +463,110 @@ createRoot(root).render(
  * the server never sends it out, so the field stays empty by design. */
 /** Plugins list with git install. What a plugin asks for is shown before it
  * runs — the learner trusts with open eyes, and removal is one honest click. */
+/** Custom themes: a JSON file in, a name in the selector out. The server has
+ * already refused anything that is not a design token; the screen only names. */
+function ThemesSection(props: {
+  t: (key: string) => string;
+  presets: ThemePreset[];
+  setPresets: (presets: ThemePreset[]) => void;
+}): React.ReactElement {
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const save = (next: ThemePreset[]): void => {
+    setBusy(true);
+    api
+      .saveThemes(next)
+      .then((r) => {
+        props.setPresets(r.presets);
+        setNote(props.t("themes.saved"));
+      })
+      .catch((error: unknown) => setNote(String(error instanceof Error ? error.message : error)))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <div className="plugins-section">
+      <h3>{props.t("themes.title")}</h3>
+      <ul className="plugin-list">
+        {props.presets.map((preset) => (
+          <li key={preset.name}>
+            <span className="plugin-name">{preset.name}</span>
+            <span className="plugin-meta">{Object.keys(preset.tokens).length}</span>
+            <button
+              className="btn-ghost"
+              disabled={busy}
+              onClick={() => save(props.presets.filter((p) => p.name !== preset.name))}
+            >
+              {props.t("themes.remove")}
+            </button>
+          </li>
+        ))}
+        {props.presets.length === 0 && <li className="state">{props.t("themes.empty")}</li>}
+      </ul>
+      <input
+        ref={fileRef}
+        type="file"
+        accept=".json,application/json"
+        className="visually-hidden"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (file === undefined) return;
+          void file
+            .text()
+            .then((text) => {
+              const raw: unknown = JSON.parse(text);
+              const candidates: unknown[] = Array.isArray(raw)
+                ? raw
+                : typeof raw === "object" && raw !== null && "presets" in raw
+                  ? (((raw as { presets?: unknown }).presets ?? []) as unknown[])
+                  : [raw];
+              const merged = [...props.presets];
+              for (const item of candidates) {
+                const preset = item as Partial<ThemePreset> | null;
+                if (typeof preset?.name !== "string" || typeof preset.tokens !== "object" || preset.tokens === null)
+                  throw new Error(props.t("themes.bad"));
+                const value: ThemePreset = { name: preset.name, tokens: preset.tokens };
+                const at = merged.findIndex((p) => p.name === value.name);
+                if (at === -1) merged.push(value);
+                else merged[at] = value;
+              }
+              save(merged);
+            })
+            .catch((error: unknown) => setNote(String(error instanceof Error ? error.message : error)));
+        }}
+      />
+      <div className="deck-create">
+        <button className="btn-ghost" disabled={busy} onClick={() => fileRef.current?.click()}>
+          {props.t("themes.import")}
+        </button>
+        {props.presets.length > 0 && (
+          <button
+            className="btn-ghost"
+            disabled={busy}
+            onClick={() => {
+              const blob = new Blob([JSON.stringify({ presets: props.presets }, null, 2)], {
+                type: "application/json",
+              });
+              const href = URL.createObjectURL(blob);
+              const link = document.createElement("a");
+              link.href = href;
+              link.download = "learntogether-themes.json";
+              document.body.append(link);
+              link.click();
+              link.remove();
+              URL.revokeObjectURL(href);
+            }}
+          >
+            {props.t("themes.export")}
+          </button>
+        )}
+      </div>
+      {note !== "" && <p className="plugin-note">{note}</p>}
+    </div>
+  );
+}
+
 function DataSection(props: { t: (key: string) => string }): React.ReactElement {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -536,7 +671,12 @@ function PluginsSection(props: { t: (key: string) => string }): React.ReactEleme
   );
 }
 
-function SettingsPanel(props: { t: (key: string) => string; onClose: () => void }): React.ReactElement {
+function SettingsPanel(props: {
+  t: (key: string) => string;
+  onClose: () => void;
+  presets: ThemePreset[];
+  setPresets: (presets: ThemePreset[]) => void;
+}): React.ReactElement {
   const [base, setBase] = useState("");
   const [model, setModel] = useState("");
   const [cheap, setCheap] = useState("");
@@ -616,6 +756,7 @@ function SettingsPanel(props: { t: (key: string) => string; onClose: () => void 
             onChange={(event) => setKey(event.target.value)}
           />
         </label>
+        <ThemesSection t={props.t} presets={props.presets} setPresets={props.setPresets} />
         <PluginsSection t={props.t} />
         <DataSection t={props.t} />
         <p className={`modal-status ${error !== "" ? "bad" : note !== "" ? "ok" : ""}`} role="status" aria-live="polite">

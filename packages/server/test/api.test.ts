@@ -83,3 +83,31 @@ test("the export carries the learner's data and never the key", async () => {
   assert.ok(!(await s.app.inject({ method: "GET", url: "/v1/export", headers: auth })).body.includes("sekret-naruto"));
   await s.close();
 });
+
+test("theme presets are stored only when they pass the token gate", async () => {
+  const s = startServer({ dbFile: ":memory:", token: "t" });
+  const auth = { authorization: `Bearer ${s.token}` };
+  const empty = (await s.app.inject({ method: "GET", url: "/v1/settings/themes", headers: auth })).json<{
+    presets: unknown[];
+  }>();
+  assert.deepEqual(empty.presets, []);
+  const good = await s.app.inject({
+    method: "PUT",
+    url: "/v1/settings/themes",
+    headers: auth,
+    payload: { presets: [{ name: "nord", tokens: { "--bg": "#2e3440", "--ink": "#eceff4" } }] },
+  });
+  assert.equal(good.statusCode, 200);
+  const bad = await s.app.inject({
+    method: "PUT",
+    url: "/v1/settings/themes",
+    headers: auth,
+    payload: { presets: [{ name: "evil", tokens: { "--bg": "#000; } body { display:none" } }] },
+  });
+  assert.equal(bad.statusCode, 400);
+  const kept = (await s.app.inject({ method: "GET", url: "/v1/settings/themes", headers: auth })).json<{
+    presets: { name: string }[];
+  }>();
+  assert.deepEqual(kept.presets.map((p) => p.name), ["nord"], "плохой PUT не затер хороший");
+  await s.close();
+});
