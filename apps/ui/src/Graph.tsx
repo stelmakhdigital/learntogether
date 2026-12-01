@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, type GraphData } from "./api.ts";
-import { labelCandidates, visibleBounds, type Camera } from "./lib/graph-view.ts";
+import { api, type GraphData, type NodeScreen } from "./api.ts";
+import { hitTest, labelCandidates, visibleBounds, type Camera } from "./lib/graph-view.ts";
 import { translate } from "./i18n.ts";
 import type { Lang } from "./i18n.ts";
 
@@ -22,6 +22,8 @@ export function Graph({ lang, theme }: Props): React.ReactElement {
   const [camera, setCamera] = useState<Camera>({ x: 0, y: 0, zoom: 1 });
   const [size, setSize] = useState({ w: 0, h: 0 });
   const drag = useRef<{ px: number; py: number } | null>(null);
+  const press = useRef<{ px: number; py: number } | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
   // Fit owns the camera until the user touches it; resizes after that are the
   // user's business.
   const userMoved = useRef(false);
@@ -123,6 +125,7 @@ export function Graph({ lang, theme }: Props): React.ReactElement {
         onPointerDown={(event) => {
           userMoved.current = true;
           drag.current = { px: event.clientX, py: event.clientY };
+          press.current = { px: event.clientX, py: event.clientY };
         }}
         onPointerMove={(event) => {
           if (drag.current === null) return;
@@ -131,12 +134,25 @@ export function Graph({ lang, theme }: Props): React.ReactElement {
           drag.current = { px: event.clientX, py: event.clientY };
           setCamera((c) => ({ ...c, x: c.x - dx, y: c.y + dy }));
         }}
-        onPointerUp={() => (drag.current = null)}
+        onPointerUp={(event) => {
+          // A press that barely moved is a pick, not a pan.
+          if (press.current !== null && data !== null) {
+            const rect = event.currentTarget.getBoundingClientRect();
+            const moved = Math.hypot(event.clientX - press.current.px, event.clientY - press.current.py);
+            if (moved < 4) {
+              const hit = hitTest(data.nodes, { x: event.clientX - rect.left, y: event.clientY - rect.top }, camera, size);
+              setSelected(hit?.id ?? null);
+            }
+          }
+          press.current = null;
+          drag.current = null;
+        }}
       />
       {error && <p className="state state-error">{translate(lang, "graph.error")}</p>}
       {!error && data !== null && data.nodes.length === 0 && (
         <p className="state">{translate(lang, "graph.empty")}</p>
       )}
+      {selected !== null && <NodePanel id={selected} t={(k) => translate(lang, k)} onClose={() => setSelected(null)} />}
       <div className="graph-labels" aria-hidden="true">
         {labels.map((node) => (
           <span
@@ -151,5 +167,49 @@ export function Graph({ lang, theme }: Props): React.ReactElement {
         ))}
       </div>
     </div>
+  );
+}
+
+/** Clicking a node answers «what holds it, what questions it» from the edge
+ * table — the panel fetches neighbors, it never waits for the whole graph. */
+function NodePanel(props: { id: string; t: (key: string) => string; onClose: () => void }): React.ReactElement {
+  const [screen, setScreen] = useState<NodeScreen | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    setScreen(null);
+    setFailed(false);
+    api.node(props.id).then((s) => alive && setScreen(s)).catch(() => alive && setFailed(true));
+    return () => {
+      alive = false;
+    };
+  }, [props.id]);
+  return (
+    <aside className="node-panel" aria-label={props.t("graph.node.panel")}>
+      <div className="node-panel-head">
+        <strong>{screen?.node.title ?? props.t("graph.loading")}</strong>
+        <button onClick={props.onClose} aria-label={props.t("graph.node.close")}>
+          ×
+        </button>
+      </div>
+      {failed && <p className="state state-error">{props.t("graph.error")}</p>}
+      {screen !== null && (
+        <>
+          {screen.node.summary !== "" && <p>{screen.node.summary}</p>}
+          <p className="node-meta">
+            {props.t(`node.kind.${screen.node.kind}`)} · {props.t("graph.node.rating")} {screen.node.rating}/10
+            {screen.node.due_at !== null && ` · ${props.t("graph.node.due")} ${screen.node.due_at.slice(0, 10)}`}
+          </p>
+          {screen.links.length === 0 && <p className="muted">{props.t("graph.node.lonely")}</p>}
+          <ul className="node-links">
+            {screen.links.map((link, index) => (
+              <li key={index} className={`node-link node-link-${link.kind}`}>
+                <span className="node-link-kind">{props.t(`link.${link.kind}.${link.direction}`)}</span> {link.node.title}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </aside>
   );
 }

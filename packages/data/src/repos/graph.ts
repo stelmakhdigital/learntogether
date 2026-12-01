@@ -80,3 +80,34 @@ export function savePositions(db: Db, positions: readonly { id: string; x: numbe
     for (const p of positions) put.run(p.id, p.x, p.y);
   })();
 }
+
+export type NeighborLink = { kind: string; direction: "out" | "in"; node: { id: string; kind: NodeRow["kind"]; title: string } };
+
+/** The node screen answers «what holds it, what questions it» straight from
+ * the edges — the client must not download the whole graph to answer it. */
+export function nodeNeighbors(db: Db, id: string, limit = 40): { node: NodeRow; links: NeighborLink[] } | null {
+  const node = getNode(db, id);
+  if (node === undefined) return null;
+  const rows = db
+    .prepare(
+      `select e.kind as kind, e.from_node as from_node, e.to_node as to_node,
+              n.id as other_id, n.kind as other_kind, n.title as other_title
+       from edge e join node n on n.id = case when e.from_node = ? then e.to_node else e.from_node end
+       where e.from_node = ? or e.to_node = ?
+       order by e.created_at limit ?`,
+    )
+.all(id, id, id, Math.max(1, Math.min(limit, 200))) as {
+      kind: string;
+      from_node: string;
+      to_node: string;
+      other_id: string;
+      other_kind: NodeRow["kind"];
+      other_title: string;
+    }[];
+  const links: NeighborLink[] = rows.map((r) => ({
+    kind: r["kind"],
+    direction: r["from_node"] === id ? "out" : "in",
+    node: { id: r.other_id, kind: r.other_kind, title: r.other_title },
+  }));
+  return { node, links };
+}

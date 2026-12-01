@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { inBounds, labelCandidates, screenToWorld, visibleBounds, type GraphNode } from "../src/lib/graph-view.ts";
+import { hitTest, inBounds, labelCandidates, nodeRadius, screenToWorld, visibleBounds, type GraphNode } from "../src/lib/graph-view.ts";
 
 const node = (id: string, x: number, y: number, rating = 0): GraphNode => ({ id, title: id, x, y, rating });
 
@@ -24,4 +24,14 @@ test("pointer math is a round trip", () => {
   const world = screenToWorld(camera, 800, 600, 331, 274);
   const back = { x: (world.x - camera.x) * camera.zoom + 400, y: (world.y - camera.y) * camera.zoom + 300 };
   assert.ok(Math.abs(back.x - 331) < 1e-9 && Math.abs(back.y - 274) < 1e-9);
+});
+
+test("a click picks the node under the pointer, empty space picks nothing", () => {
+  const camera = { x: 10, y: 5, zoom: 2 };
+  const size = { w: 200, h: 100 };
+  const nodes = [{ id: "a", x: 10, y: 5, rating: 3 }, { id: "b", x: 50, y: 5, rating: 3 }];
+  // node a sits at screen center (100, 50).
+  assert.equal(hitTest(nodes, { x: 100, y: 50 }, camera, size)?.id, "a");
+  assert.equal(hitTest(nodes, { x: 100 + nodeRadius(3, 2) + 3, y: 50 }, camera, size)?.id, "a", "зазор в 4px прощает неточный тычок");
+  assert.equal(hitTest(nodes, { x: 5, y: 95 }, camera, size), null);
 });

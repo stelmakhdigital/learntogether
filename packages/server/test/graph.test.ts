@@ -62,3 +62,33 @@ test("the graph window is capped by rule, not by the size of the database", asyn
   assert.ok(Array.isArray(graph.nodes));
   await s.close();
 });
+
+test("the node screen answers what holds the node without downloading the graph", async () => {
+  const s = server([
+    call_("phase_set", { phase: "probing" }),
+    call_("aim_set", { aim: "держать энтропию", ready_when: "объясню без подсказки" }),
+    call_("check_ask", { prompt: "Что такое энтропия", options: ["мера состояний", "мера тепла"], correct_index: 0 }),
+  ]);
+  const id = await s.newSession();
+  await s.call("POST", `/v1/sessions/${id}/turn`);
+  const feed = (await s.call("GET", `/v1/sessions/${id}/events`)).json<{
+    events: { type: string; payload: Record<string, unknown> }[];
+  }>();
+  const checkId = feed.events.find((e) => e.type === "check")!.payload["check_id"] as string;
+  await s.call("POST", `/v1/sessions/${id}/answer`, { body: { check_id: checkId, answer: 0 } });
+
+  const graph = (await s.call("GET", "/v1/graph")).json<{ nodes: { id: string; kind: string; title: string }[] }>();
+  const concept = graph.nodes.find((n) => n.kind === "concept")!;
+  const screen = (await s.call("GET", `/v1/nodes/${concept.id}`)).json<{
+    node: { title: string };
+    links: { kind: string; direction: string; node: { title: string } }[];
+  }>();
+  assert.equal(screen.node.title, "Что такое энтропия");
+  assert.equal(screen.links.length, 1, "узел опирается на цель урока");
+  assert.equal(screen.links[0]!.direction, "out");
+  assert.equal(screen.links[0]!.node.title, "держать энтропию");
+
+  const missing = await s.call("GET", "/v1/nodes/nd_absent");
+  assert.equal(missing.statusCode, 404, "несуществующий узел не выдаёт пустой экран");
+  await s.close();
+});
