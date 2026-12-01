@@ -17,6 +17,8 @@ export function Lesson(props: { sessionId: string; lang: Lang; onBack: () => voi
   const turnAbort = useRef<AbortController | null>(null);
   const [answerError, setAnswerError] = useState("");
   const [turnError, setTurnError] = useState("");
+  const [attachError, setAttachError] = useState("");
+  const fileRef = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState("");
   const [lastTurn, setLastTurn] = useState<TurnResult | null>(null);
   const alive = useRef(true);
@@ -76,6 +78,28 @@ export function Lesson(props: { sessionId: string; lang: Lang; onBack: () => voi
       await api.say(props.sessionId, text);
       setLastTurn(await api.turn(props.sessionId));
     });
+  };
+
+  const onFile = (file: File | undefined): void => {
+    if (file === undefined) return;
+    setAttachError("");
+    // The server re-checks the cap and answers 413; the client warns earlier.
+    if (file.size > 200_000) {
+      setAttachError(t("material.toolong"));
+      return;
+    }
+    void file
+      .text()
+      .then((text) => {
+        if (text.trim() === "") {
+          setAttachError(t("material.empty"));
+          return;
+        }
+        return run(async () => {
+          await api.material(props.sessionId, file.name, text);
+        });
+      })
+      .catch((error: unknown) => setAttachError(String(error instanceof Error ? error.message : error)));
   };
 
   const onAnswer = (checkId: string, answer: number | string, meta?: { reasoning?: string; confidence?: number }) =>
@@ -144,6 +168,11 @@ export function Lesson(props: { sessionId: string; lang: Lang; onBack: () => voi
             <button onClick={onTurn}>{t("sessions.retry")}</button>
           </p>
         )}
+        {attachError !== "" && (
+          <p className="feed-error" role="status">
+            <span>{attachError}</span>
+          </p>
+        )}
         {screen.kind === "ready" && answerError !== "" && (
           <p className="feed-error" role="status">
             <span>
@@ -175,6 +204,19 @@ export function Lesson(props: { sessionId: string; lang: Lang; onBack: () => voi
             {t("lesson.stop")}
           </button>
         )}
+        <input
+          ref={fileRef}
+          type="file"
+          accept=".txt,.md,text/plain"
+          className="visually-hidden"
+          onChange={(event) => {
+            onFile(event.target.files?.[0]);
+            event.target.value = "";
+          }}
+        />
+        <button className="btn-ghost" disabled={busy} onClick={() => fileRef.current?.click()}>
+          {t("lesson.attach")}
+        </button>
         <input
           aria-label={t("lesson.placeholder")}
           value={draft}
@@ -239,6 +281,18 @@ function Feed(props: {
               <summary>{props.t("feed.thinking")}</summary>
               <pre className="thinking-text">{item.text}</pre>
             </details>
+          );
+        }
+        if (item.kind === "material") {
+          return (
+            <li key={item.seq} className="material-note">
+              <details>
+                <summary>
+                  {props.t("feed.material")}: {item.name} · {item.chars}
+                </summary>
+                <pre className="material-preview">{item.preview}</pre>
+              </details>
+            </li>
           );
         }
         if (item.kind === "node") {

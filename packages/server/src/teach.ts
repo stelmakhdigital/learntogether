@@ -503,6 +503,10 @@ export function readGraph(db: Db, limit?: number) {
   return graphWindow(db, limit);
 }
 
+/** A learner's file is admitted whole up to this; the model sees the head. */
+export const MATERIAL_LIMIT = 200_000;
+export const MATERIAL_CONTEXT_HEAD = 6_000;
+
 /** Context limits named by M-10/M-14: beyond this many events the old
  * transcript rides as a digest, the last TAIL events ride as themselves. */
 export const TRANSCRIPT_EVENTS_LIMIT = 80;
@@ -518,6 +522,12 @@ export function transcriptMessages(
   const convert = (event: (typeof events)[number]): Message => {
     const payload = event.payload as { text?: string };
     if (event.type === "say" && event.actor === "learner") return { role: "user", content: payload.text ?? "" };
+    if (event.type === "material") {
+      // Material rides whole-ish, but the context budget outranks the file:
+      // the head of the document is where its identity lives.
+      const p = event.payload as { name?: string; text?: string };
+      return { role: "user", content: `[материал: ${p.name ?? ""}]\n${(p.text ?? "").slice(0, MATERIAL_CONTEXT_HEAD)}` };
+    }
     if (event.type === "say" && event.actor === "teacher") return { role: "assistant", content: payload.text ?? "" };
     // Chat templates (Qwen at least) reject system messages mid-history:
     // server notes ride as user-role annotations, labelled as such.

@@ -68,6 +68,8 @@ export const api = {
     meta?: { reasoning?: string; confidence?: number },
   ): Promise<{ verdict: string }> =>
     request("POST", `/v1/sessions/${id}/answer`, { check_id: checkId, answer, ...meta }),
+  material: (id: string, name: string, text: string): Promise<{ seq: number }> =>
+    request("POST", `/v1/sessions/${id}/material`, { name, text }),
   graph: (): Promise<GraphData> => request("GET", "/v1/graph"),
   node: (id: string): Promise<NodeScreen> => request("GET", `/v1/nodes/${encodeURIComponent(id)}`),
   sidechat: (id: string, quote: string, question: string): Promise<{ answer: string; seq: number }> =>

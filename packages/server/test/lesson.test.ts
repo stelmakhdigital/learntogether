@@ -250,3 +250,43 @@ test("a practice session gets the practice briefing and keeps the same phases", 
   assert.notEqual(teacherBriefing("start", "practice"), teacherBriefing("start", "teach"));
   assert.match(teacherBriefing("teaching", "practice"), /практика/);
 });
+
+test("material joins the transcript whole and shows the model its head", async () => {
+  const s = server(["ok"]);
+  const id = await s.newSession();
+  const big = "начало лекции\n" + "x".repeat(7000);
+  const sent = await s.call("POST", `/v1/sessions/${id}/material`, { body: { name: "лекция.md", text: big } });
+  assert.equal(sent.statusCode, 200);
+  const feed = (await s.call("GET", `/v1/sessions/${id}/events`)).json<{
+    events: { type: string; payload: { name?: string; text?: string } }[];
+  }>();
+  const material = feed.events.find((e) => e.type === "material")!;
+  assert.equal(material.payload.name, "лекция.md");
+  assert.equal(material.payload.text, big, "в ленте материал целиком");
+  const empty = await s.call("POST", `/v1/sessions/${id}/material`, { body: { name: "пусто.txt", text: "   " } });
+  assert.equal(empty.statusCode, 400);
+  const huge = await s.call("POST", `/v1/sessions/${id}/material`, {
+    body: { name: "том.txt", text: "y".repeat(200_001) },
+  });
+  assert.equal(huge.statusCode, 413);
+  await s.close();
+
+  const { transcriptMessages } = await import("../src/teach.ts");
+  const messages = transcriptMessages(
+    [
+      {
+        id: "e1",
+        session_id: "s",
+        seq: 1,
+        type: "material",
+        actor: "learner",
+        payload: { name: "лекция.md", text: big },
+        created_at: "2026-01-01T00:00:00Z",
+      },
+    ],
+    { aim: null, ready_when: null, phase: "teaching" },
+  );
+  assert.equal(messages.length, 1);
+  assert.ok(messages[0]!.content.startsWith("[материал: лекция.md]\nначало лекции"));
+  assert.ok(messages[0]!.content.length < big.length + 40, "в контекст едет шапка, не весь том");
+});

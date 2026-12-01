@@ -5,7 +5,7 @@ import { appendEvent, createDeck, dueCardCount, dueCards, ensureLesson, freshSes
 import { summarizeCalibration } from "@lth/domain";
 import { capField, type Clock } from "@lth/domain";
 import { openaiCompatible, type ChatRequest, type Message, type Transport } from "@lth/models";
-import { answerCheck, carrySideChat, readGraph, runTurn, sideChat, teacherBriefing, transcriptMessages } from "./teach.ts";
+import { answerCheck, carrySideChat, MATERIAL_LIMIT, readGraph, runTurn, sideChat, teacherBriefing, transcriptMessages } from "./teach.ts";
 import { answerReview } from "./teach/review.ts";
 import { fileURLToPath } from "node:url";
 import { resolve as pathResolve } from "node:path";
@@ -139,6 +139,26 @@ export function startServer(options: ServerOptions): RunningServer {
     });
     return await reply.code(201).send({ seq: event.seq });
   });
+
+  // A learner's file becomes lesson material: kept whole in the transcript,
+  // shown to the model by its head. Verdicts never come from material (M-02).
+  app.post<{ Params: { id: string }; Body: { name?: unknown; text?: unknown } }>(
+    "/v1/sessions/:id/material",
+    (request, reply) => {
+      const name = typeof request.body?.name === "string" ? request.body.name.trim() : "";
+      const text = typeof request.body?.text === "string" ? request.body.text : "";
+      if (name === "" || text.trim() === "") return reply.code(400).send({ error: "нужны имя файла и текст" });
+      if (text.length > MATERIAL_LIMIT)
+        return reply.code(413).send({ error: `материал больше ${MATERIAL_LIMIT} знаков` });
+      const seq = appendEvent(db, {
+        sessionId: request.params.id,
+        type: "material",
+        actor: "learner",
+        payload: { name: name.slice(0, 200), text },
+      }).seq;
+      return { seq };
+    },
+  );
 
   app.get<{ Params: { id: string } }>("/v1/nodes/:id", (request, reply) => {
     const screen = nodeNeighbors(db, request.params.id);

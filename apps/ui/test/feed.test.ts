@@ -71,3 +71,13 @@ test("reasoning blocks arrive collapsed together, the slider maps to 1..5", asyn
     "проценты шкалы уверенности",
   );
 });
+
+test("attached material is a named note with a preview, not the whole file", async () => {
+  const { toFeed } = await import("../src/lib/feed.ts");
+  const feed = toFeed([event(1, "material", "learner", { name: "конспект.md", text: "а".repeat(500) })]);
+  assert.equal(feed.length, 1);
+  const item = feed[0]!;
+  assert.ok(
+    item.kind === "material" && item.name === "конспект.md" && item.chars === 500 && item.preview.length === 200,
+  );
+});
