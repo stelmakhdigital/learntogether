@@ -255,7 +255,7 @@ export function Graph({ lang, theme }: Props): React.ReactElement {
           }}
         />
       )}
-      {selected !== null && <NodePanel id={selected} t={(k) => translate(lang, k)} onClose={() => setSelected(null)} />}
+      {selected !== null && <NodePanel id={selected} t={(k, vars) => translate(lang, k, vars)} onClose={() => setSelected(null)} />}
       <div className="graph-labels" aria-hidden="true">
         {labels.map((node) => (
           <span
@@ -275,7 +275,7 @@ export function Graph({ lang, theme }: Props): React.ReactElement {
 
 /** Clicking a node answers «what holds it, what questions it» from the edge
  * table — the panel fetches neighbors, it never waits for the whole graph. */
-function NodePanel(props: { id: string; t: (key: string) => string; onClose: () => void }): React.ReactElement {
+function NodePanel(props: { id: string; t: (key: string, vars?: Record<string, string>) => string; onClose: () => void }): React.ReactElement {
   const [screen, setScreen] = useState<NodeScreen | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -303,6 +303,18 @@ function NodePanel(props: { id: string; t: (key: string) => string; onClose: () 
             {props.t(`node.kind.${screen.node.kind}`)} · {props.t("graph.node.rating")} {screen.node.rating}/5
             {screen.node.due_at !== null && ` · ${props.t("graph.node.due")} ${screen.node.due_at.slice(0, 10)}`}
           </p>
+          {/* Confidence against reality — the number the learner argued with. */}
+          {screen.calibration !== null ? (
+            <p className="node-calibration">
+              {props.t("graph.node.calibration", {
+                conf: screen.calibration.meanConfidence.toFixed(1),
+                hits: `${Math.round(screen.calibration.accuracy * screen.calibration.n)}/${screen.calibration.n}`,
+                brier: screen.calibration.brier.toFixed(2),
+              })}
+            </p>
+          ) : (
+            <p className="node-calibration muted">{props.t("graph.node.calibration.none")}</p>
+          )}
           {screen.links.length === 0 && <p className="muted">{props.t("graph.node.lonely")}</p>}
           <ul className="node-links">
             {screen.links.map((link, index) => (

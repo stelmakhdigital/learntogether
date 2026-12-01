@@ -1,7 +1,8 @@
 import Fastify from "fastify";
 import fastifyStatic from "@fastify/static";
 import type { FastifyInstance } from "fastify";
-import { appendEvent, dueCardCount, dueCards, ensureLesson, freshSession, getLesson, listEvents, migrate, nodeNeighbors, openDb, searchNodes, tailSeq, type Db } from "@lth/data";
+import { appendEvent, dueCardCount, dueCards, ensureLesson, freshSession, getLesson, listEvents, migrate, nodeNeighbors, nodeObservations, openDb, searchNodes, tailSeq, type Db } from "@lth/data";
+import { summarizeCalibration } from "@lth/domain";
 import { capField, type Clock } from "@lth/domain";
 import type { ChatRequest, Message, Transport } from "@lth/models";
 import { answerCheck, readGraph, runTurn, teacherBriefing, transcriptMessages } from "./teach.ts";
@@ -119,7 +120,9 @@ export function startServer(options: ServerOptions): RunningServer {
 
   app.get<{ Params: { id: string } }>("/v1/nodes/:id", (request, reply) => {
     const screen = nodeNeighbors(db, request.params.id);
-    return screen === null ? reply.code(404).send({ error: "no_such_node" }) : screen;
+    if (screen === null) return reply.code(404).send({ error: "no_such_node" });
+    const calibration = summarizeCalibration(nodeObservations(db, request.params.id));
+    return { ...screen, calibration };
   });
 
   app.get("/v1/reviews/queue", () => ({ cards: dueCards(db, options.now) }));

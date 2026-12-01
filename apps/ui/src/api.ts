@@ -92,4 +92,5 @@ export type SearchResult = { id: string; kind: string; title: string };
 export type NodeScreen = {
   node: { id: string; kind: string; title: string; summary: string; rating: number; due_at: string | null };
   links: { kind: string; direction: "out" | "in"; node: { id: string; kind: string; title: string } }[];
+  calibration: { n: number; meanConfidence: number; accuracy: number; brier: number } | null;
 };

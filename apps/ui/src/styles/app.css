@@ -569,3 +569,8 @@ button:disabled {
   padding: 0 6px;
   font-size: 0.75rem;
 }
+
+.node-calibration {
+  color: var(--ink-dim);
+  font-size: 0.85rem;
+}
