@@ -310,6 +310,7 @@ export async function answerCheck(
   /** number: option index; string: free text or the pass/unknown escapes. */
   answer: string | number,
   evaluator?: Transport,
+  meta?: { reasoning?: string; confidence?: number },
 ): Promise<{ ok: true; status: 200; verdict: string } | { ok: false; status: 400 | 409 | 503; error: string }> {
   const open = openCheckOf(db, sessionId);
   if (open === undefined || open.id !== checkId) {
@@ -360,11 +361,23 @@ export async function answerCheck(
   } catch (error) {
     return { ok: false, status: 400, error: errMessage(error) };
   }
+  // Confidence and reasoning are the learner's own words about the answer —
+  // they feed wave 4 calibration, so they belong in the transcript as is.
+  const learnerSay =
+    meta?.reasoning !== undefined && meta.reasoning !== ""
+      ? appendEvent(db, { sessionId, type: "say", actor: "learner", payload: { text: meta.reasoning } }).seq - 1
+      : null;
   appendEvent(db, {
     sessionId,
     type: "verdict",
     actor: "server",
-    payload: { check_id: checkId, verdict: graded.verdict, ...(why === "" ? {} : { why }) },
+    payload: {
+      check_id: checkId,
+      verdict: graded.verdict,
+      ...(why === "" ? {} : { why }),
+      ...(meta?.confidence === undefined ? {} : { confidence: meta.confidence }),
+      ...(meta?.reasoning === undefined || meta.reasoning === "" ? {} : { reasoning_of: learnerSay }),
+    },
   });
   // M-08 minimal: a correct answer births a knowledge node, tied to the lesson.
   if (graded.verdict === "correct") {
