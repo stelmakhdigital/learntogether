@@ -30,6 +30,8 @@
 
     pnpm verify          # lint + слои + типы + тесты
     pnpm desktop:smoke   # окно под xvfb: сервер поднят, интерфейс отдан, запрос проходит
+    pnpm --filter @lth/desktop dist:linux   # пакет: бандл сервера + AppImage в apps/desktop/release/
+                                          # (после сборки sqlite возвращается под системный node)
 
 ## Документы
 
