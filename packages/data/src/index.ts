@@ -12,6 +12,7 @@ export {
   gradeFreeCheck,
   openCheckOf,
   setAim,
+  setModel,
   setPhase,
   type CheckRow,
   type LessonRow,

@@ -31,7 +31,7 @@ async function request<T>(method: string, path: string, body?: unknown, signal?:
 }
 
 export type SessionRow = { id: string; title: string; created_at: string; phase: string; waiting: 0 | 1 };
-export type LessonRow = { session_id: string; phase: string; aim: string | null; ready_when: string | null };
+export type LessonRow = { session_id: string; phase: string; aim: string | null; ready_when: string | null; model: string | null; thinking: "off" | "low" | "medium" | "high" | null };
 export type EventRow = {
   id: string;
   seq: number;
@@ -77,6 +77,9 @@ export const api = {
     request("GET", "/v1/settings/provider"),
   saveProvider: (base: string, model: string, apiKey: string): Promise<{ provider: { base: string; model: string; hasKey: boolean } }> =>
     request("PUT", "/v1/settings/provider", { base, model, apiKey }),
+  models: (): Promise<{ models: string[] }> => request("GET", "/v1/settings/models"),
+  setModel: (id: string, model: string | null, thinking: string | null): Promise<{ model: string | null; thinking: string | null }> =>
+    request("POST", `/v1/sessions/${id}/model`, { model, thinking }),
   testProvider: (): Promise<{ ok: true; stop: string }> => request("POST", "/v1/settings/provider/test"),
   reviewQueue: (): Promise<{ cards: ReviewCard[] }> => request("GET", "/v1/reviews/queue"),
   reviewAnswer: (cardId: string, answer: string, meta?: { confidence?: number }): Promise<{ verdict: string }> =>

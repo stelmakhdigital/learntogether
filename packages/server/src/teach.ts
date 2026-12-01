@@ -279,14 +279,21 @@ export async function runTurn(
 ): Promise<TurnResult> {
   ensureLesson(db, sessionId);
   const usage = { input: 0, output: 0 };
-  const messages: Message[] = [...baseRequest(sessionId).messages];
+  const base = baseRequest(sessionId);
+  const messages: Message[] = [...base.messages];
+  const thinking = base.thinking;
   let calls = 0;
   let stop = "stop";
   let limitHit = false;
 
   for (let round = 0; round <= MAX_TOOL_CALLS_PER_TURN; round += 1) {
     const phase = getLesson(db, sessionId).phase;
-    const reply = await transport.chat({ messages, tools: schemasFor(phase), ...(signal === undefined ? {} : { signal }) });
+    const reply = await transport.chat({
+      messages,
+      tools: schemasFor(phase),
+      ...(thinking === undefined ? {} : { thinking }),
+      ...(signal === undefined ? {} : { signal }),
+    });
     usage.input += reply.usage?.input ?? 0;
     usage.output += reply.usage?.output ?? 0;
     stop = reply.stop;

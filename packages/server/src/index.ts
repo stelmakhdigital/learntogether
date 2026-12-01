@@ -1,7 +1,7 @@
 import Fastify from "fastify";
 import fastifyStatic from "@fastify/static";
 import type { FastifyInstance } from "fastify";
-import { appendEvent, dueCardCount, dueCards, ensureLesson, freshSession, getLesson, getProvider, listEvents, migrate, nodeNeighbors, nodeObservations, openDb, searchNodes, setProvider, tailSeq, type Db, type ProviderConfig } from "@lth/data";
+import { appendEvent, dueCardCount, dueCards, ensureLesson, freshSession, getLesson, getProvider, listEvents, migrate, nodeNeighbors, nodeObservations, openDb, searchNodes, setModel, setProvider, tailSeq, type Db, type ProviderConfig } from "@lth/data";
 import { summarizeCalibration } from "@lth/domain";
 import { capField, type Clock } from "@lth/domain";
 import { openaiCompatible, type ChatRequest, type Message, type Transport } from "@lth/models";
@@ -47,11 +47,12 @@ export function startServer(options: ServerOptions): RunningServer {
 
   // The teacher is either wired at start (tests, dev) or built from the saved
   // provider setting; the setting wins nothing — an explicit transport does.
-  function resolveTransport(): Transport | undefined {
+  function resolveTransport(modelOverride?: string): Transport | undefined {
     if (options.transport !== undefined) return options.transport;
     const provider = getProvider(db);
     if (provider === null) return undefined;
-    return (options.makeTransport ?? ((c) => openaiCompatible({ baseUrl: c.base, model: c.model, ...(c.apiKey === "" ? {} : { apiKey: c.apiKey }) })))(provider);
+    const effective = modelOverride === undefined || modelOverride === "" ? provider : { ...provider, model: modelOverride };
+    return (options.makeTransport ?? ((c) => openaiCompatible({ baseUrl: c.base, model: c.model, ...(c.apiKey === "" ? {} : { apiKey: c.apiKey }) })))(effective);
   }
   app.addHook("onRequest", async (request, reply) => {
     if (!request.url.startsWith("/v1/")) return;
@@ -193,6 +194,38 @@ export function startServer(options: ServerOptions): RunningServer {
     }
   });
 
+  app.post<{ Params: { id: string }; Body: { model?: unknown; thinking?: unknown } }>(
+    "/v1/sessions/:id/model",
+    (request, reply) => {
+      const model = typeof request.body?.model === "string" && request.body.model.trim() !== "" ? request.body.model.trim() : null;
+      const thinking = typeof request.body?.thinking === "string" ? request.body.thinking : null;
+      try {
+        ensureLesson(db, request.params.id);
+        const lesson = setModel(db, request.params.id, model, thinking);
+        return { model: lesson.model, thinking: lesson.thinking };
+      } catch (error) {
+        return reply.code(400).send({ error: String(error instanceof Error ? error.message : error) });
+      }
+    },
+  );
+
+  app.get("/v1/settings/models", async (_request, reply) => {
+    const provider = getProvider(db);
+    if (provider === null) return reply.code(503).send({ error: "провайдер не настроен" });
+    try {
+      const response = await fetch(`${provider.base}/models`, {
+        ...(provider.apiKey === "" ? {} : { headers: { authorization: `Bearer ${provider.apiKey}` } }),
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!response.ok) return reply.code(502).send({ error: `эндпоинт ответил ${response.status}` });
+      const body = (await response.json()) as { data?: { id?: unknown }[] };
+      const models = (body.data ?? []).map((m) => (typeof m.id === "string" ? m.id : "")).filter((m) => m !== "");
+      return { models };
+    } catch (error) {
+      return reply.code(502).send({ error: String(error instanceof Error ? error.message : error) });
+    }
+  });
+
   app.get("/v1/reviews/queue", () => ({ cards: dueCards(db, options.now) }));
 
   app.post<{ Body: { card_id?: unknown; answer?: unknown; confidence?: unknown } }>(
@@ -232,13 +265,15 @@ export function startServer(options: ServerOptions): RunningServer {
   const inFlight = new Set<string>();
 
   app.post<{ Params: { id: string } }>("/v1/sessions/:id/turn", async (request, reply) => {
-    const transport = resolveTransport();
-    if (transport === undefined) {
-      return await reply.code(503).send({ error: "модель не настроена" });
-    }
     const sessionId = request.params.id;
     const known = db.prepare("select id from session where id = ?").get(sessionId);
     if (!known) return await reply.code(404).send({ error: "сессии нет" });
+    ensureLesson(db, sessionId);
+    const lesson = getLesson(db, sessionId);
+    const transport = resolveTransport(lesson.model ?? undefined);
+    if (transport === undefined) {
+      return await reply.code(503).send({ error: "модель не настроена" });
+    }
     if (inFlight.has(sessionId)) {
       return await reply.code(409).send({ error: "ход уже идёт" });
     }
@@ -304,7 +339,8 @@ export function startServer(options: ServerOptions): RunningServer {
           | undefined;
         messages.push({ role: "user", content: `Начни урок по теме: ${session?.title ?? "?"}` });
       }
-      return { messages };
+      const thinking = getLesson(db, sessionId).thinking;
+      return { messages, ...(thinking === null ? {} : { thinking }) };
     };
   }
 
