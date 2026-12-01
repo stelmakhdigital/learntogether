@@ -1,7 +1,9 @@
 import Fastify from "fastify";
+import fastifyStatic from "@fastify/static";
 import type { FastifyInstance } from "fastify";
 import { appendEvent, freshSession, listEvents, migrate, openDb, tailSeq, type Db } from "@lth/data";
 import { fileURLToPath } from "node:url";
+import { resolve as pathResolve } from "node:path";
 import { randomBytes } from "node:crypto";
 
 export type ServerOptions = {
@@ -39,6 +41,18 @@ export function startServer(options: ServerOptions): RunningServer {
   });
 
   app.get("/health", () => ({ ok: true }));
+
+  if (options.uiDist !== undefined) {
+    // Fastify defers plugin registration until listen: sync call, async effect.
+    app.register(fastifyStatic, { root: pathResolve(options.uiDist) });
+    app.setNotFoundHandler((request, reply) => {
+      if (request.url.startsWith("/v1/")) {
+        void reply.code(404).send({ error: "нет такого маршрута" });
+        return;
+      }
+      void reply.sendFile("index.html");
+    });
+  }
 
   app.post("/v1/sessions", async (request, reply) => {
     const body = request.body as { title?: unknown } | null;
