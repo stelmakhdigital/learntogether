@@ -92,3 +92,26 @@ test("the node screen answers what holds the node without downloading the graph"
   assert.equal(missing.statusCode, 404, "несуществующий узел не выдаёт пустой экран");
   await s.close();
 });
+
+test("node search finds by title prefix and refuses an empty query", async () => {
+  const s = server([
+    call_("phase_set", { phase: "probing" }),
+    call_("check_ask", { prompt: "Что такое энтропия", options: ["мера состояний", "мера тепла"], correct_index: 0 }),
+  ]);
+  const id = await s.newSession();
+  await s.call("POST", `/v1/sessions/${id}/turn`);
+  const feed = (await s.call("GET", `/v1/sessions/${id}/events`)).json<{
+    events: { type: string; payload: Record<string, unknown> }[];
+  }>();
+  const checkId = feed.events.find((e) => e.type === "check")!.payload["check_id"] as string;
+  await s.call("POST", `/v1/sessions/${id}/answer`, { body: { check_id: checkId, answer: 0 } });
+
+  const found = (await s.call("GET", "/v1/search?q=энтроп*")).json<{ results: { title: string }[] }>();
+  assert.equal(found.results.length, 1, "поиск по началу слова видит узел");
+  const quoted = (await s.call("GET", '/v1/search?q="энтропия"')).json<{ results: unknown[] }>();
+  assert.ok(quoted.results.length >= 1, "кавычки не ломают запрос");
+  const empty = await s.call("GET", "/v1/search?q=%20");
+  assert.equal(empty.statusCode, 200);
+  assert.deepEqual(empty.json<{ results?: unknown; error?: string }>().error, "empty_query");
+  await s.close();
+});
