@@ -2,6 +2,7 @@ import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { api, readTokenFromUrl, type SessionRow } from "./api.ts";
 import { LANG_OPTIONS, translate, type Lang } from "./i18n.ts";
+import { Lesson } from "./Lesson.tsx";
 import "./styles/tokens.css";
 import "./styles/app.css";
 
@@ -29,6 +30,10 @@ function App(): React.ReactElement {
   const [theme, setTheme] = useTheme();
   const [screen, setScreen] = useState<Screen>({ kind: "loading" });
   const [reload, setReload] = useState(0);
+  const [opened, setOpened] = useState<string | null>(() =>
+    location.hash.startsWith("#ses_") ? location.hash.slice(1) : null,
+  );
+  const [draft, setDraft] = useState("");
   const t = (key: string): string => translate(lang, key);
 
   useEffect(() => {
@@ -42,6 +47,28 @@ function App(): React.ReactElement {
       alive = false;
     };
   }, [reload]);
+
+  const create = async (): Promise<void> => {
+    const title = draft.trim();
+    if (title === "") return;
+    setDraft("");
+    const { id } = await api.createSession(title);
+    setOpened(id);
+  };
+
+  if (opened !== null) {
+    return (
+      <Lesson
+        sessionId={opened}
+        lang={lang}
+        onBack={() => {
+          setOpened(null);
+          location.hash = "";
+          setReload((n) => n + 1);
+        }}
+      />
+    );
+  }
 
   return (
     <div className="shell">
@@ -70,6 +97,17 @@ function App(): React.ReactElement {
         </div>
       </header>
       <main>
+        <div className="new-session">
+          <input
+            value={draft}
+            placeholder={t("sessions.placeholder")}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => event.key === "Enter" && void create()}
+          />
+          <button disabled={draft.trim() === ""} onClick={() => void create()}>
+            {t("sessions.add")}
+          </button>
+        </div>
         {screen.kind === "loading" && <p className="state">{t("sessions.loading")}</p>}
         {screen.kind === "error" && (
           <p className="state state-error">
@@ -81,7 +119,11 @@ function App(): React.ReactElement {
         {screen.kind === "ready" && screen.sessions.length > 0 && (
           <ul className="sessions">
             {screen.sessions.map((session) => (
-              <li key={session.id}>{session.title}</li>
+              <li key={session.id}>
+                <button className="session-link" onClick={() => setOpened(session.id)}>
+                  {session.title}
+                </button>
+              </li>
             ))}
           </ul>
         )}

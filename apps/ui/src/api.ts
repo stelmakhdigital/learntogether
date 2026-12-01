@@ -30,8 +30,31 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 }
 
 export type SessionRow = { id: string; title: string; created_at: string };
+export type LessonRow = { session_id: string; phase: string; aim: string | null; ready_when: string | null };
+export type EventRow = {
+  id: string;
+  seq: number;
+  type: string;
+  actor: string;
+  payload: Record<string, unknown>;
+  created_at: string;
+};
+export type TurnResult = {
+  tail: number;
+  usage: { input: number; output: number };
+  stop: string;
+  limitHit: boolean;
+  source: string;
+};
 
 export const api = {
   sessions: (): Promise<SessionRow[]> => request("GET", "/v1/sessions"),
   createSession: (title: string): Promise<{ id: string }> => request("POST", "/v1/sessions", { title }),
+  session: (id: string): Promise<{ session: SessionRow; lesson: LessonRow }> => request("GET", `/v1/sessions/${id}`),
+  events: (id: string, afterSeq = 0): Promise<{ events: EventRow[]; tail: number }> =>
+    request("GET", `/v1/sessions/${id}/events?afterSeq=${afterSeq}`),
+  say: (id: string, text: string): Promise<{ seq: number }> => request("POST", `/v1/sessions/${id}/say`, { text }),
+  turn: (id: string): Promise<TurnResult> => request("POST", `/v1/sessions/${id}/turn`),
+  answer: (id: string, checkId: string, answer: number | "pass" | "unknown"): Promise<{ verdict: string }> =>
+    request("POST", `/v1/sessions/${id}/answer`, { check_id: checkId, answer }),
 };

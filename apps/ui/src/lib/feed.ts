@@ -1,0 +1,70 @@
+import type { EventRow } from "../api.ts";
+
+/** Feed items are a pure map over server events — the component renders these,
+ * never raw payloads, so the states and the text rules are testable without DOM. */
+export type FeedItem =
+  | { kind: "say"; actor: "teacher" | "learner"; text: string; seq: number }
+  | { kind: "check"; checkId: string; prompt: string; options: string[]; seq: number }
+  | { kind: "verdict"; verdict: string; checkId: string; seq: number }
+  | { kind: "refused"; reason: "tool_failed" | "tool_denied" | "limit_hit"; text: string; seq: number };
+
+function refusalText(event: EventRow): string {
+  if (event.type === "limit_hit") return "бюджет хода";
+  const why = event.payload["why"];
+  const tool = event.payload["tool"];
+  const toolName = typeof tool === "string" ? tool : "";
+  const reason = typeof why === "string" && why !== "" ? why : toolName;
+  return reason || event.type;
+}
+
+export function toFeed(events: readonly EventRow[]): FeedItem[] {
+  const items: FeedItem[] = [];
+  const asText = (value: unknown): string =>
+    typeof value === "string" ? value : value === undefined ? "" : JSON.stringify(value) ?? "";
+  for (const event of events) {
+    if (event.type === "say" && (event.actor === "teacher" || event.actor === "learner")) {
+      items.push({ kind: "say", actor: event.actor, text: asText(event.payload["text"]), seq: event.seq });
+    } else if (event.type === "check") {
+      const rawOptions = Array.isArray(event.payload["options"]) ? event.payload["options"] : [];
+      items.push({
+        kind: "check",
+        checkId: asText(event.payload["check_id"]),
+        prompt: asText(event.payload["prompt"]),
+        options: rawOptions.map(asText),
+        seq: event.seq,
+      });
+    } else if (event.type === "verdict") {
+      items.push({
+        kind: "verdict",
+        verdict: asText(event.payload["verdict"]),
+        checkId: asText(event.payload["check_id"]),
+        seq: event.seq,
+      });
+    } else if (event.type === "tool_failed" || event.type === "tool_denied" || event.type === "limit_hit") {
+      items.push({ kind: "refused", reason: event.type, text: refusalText(event), seq: event.seq });
+    } else {
+      items.push({ kind: "say", actor: "teacher", text: `[${event.type}]`, seq: event.seq });
+    }
+  }
+  // Identical refusals in a row are one line with a count: eight clones of the
+  // same mistake are noise that hides the lesson.
+  const collapsed: FeedItem[] = [];
+  for (const item of items) {
+    const last = collapsed[collapsed.length - 1];
+    if (item.kind === "refused" && last?.kind === "refused" && last.reason === item.reason && last.text === item.text) {
+      continue;
+    }
+    collapsed.push(item);
+  }
+  return collapsed;
+}
+
+/** Only the newest unanswered check takes input — older cards are history. */
+export function openCheckId(feed: readonly FeedItem[]): string | null {
+  const answered = new Set(feed.flatMap((item) => (item.kind === "verdict" ? [item.checkId] : [])));
+  for (let i = feed.length - 1; i >= 0; i -= 1) {
+    const item = feed[i]!;
+    if (item.kind === "check" && !answered.has(item.checkId)) return item.checkId;
+  }
+  return null;
+}
