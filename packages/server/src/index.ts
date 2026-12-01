@@ -2,6 +2,8 @@ import Fastify from "fastify";
 import fastifyStatic from "@fastify/static";
 import type { FastifyInstance } from "fastify";
 import { appendEvent, freshSession, listEvents, migrate, openDb, tailSeq, type Db } from "@lth/data";
+import type { ChatRequest, Transport } from "@lth/models";
+import { answerCheck, runTurn } from "./teach.ts";
 import { fileURLToPath } from "node:url";
 import { resolve as pathResolve } from "node:path";
 import { randomBytes } from "node:crypto";
@@ -13,6 +15,8 @@ export type ServerOptions = {
   uiDist?: string;
   /** Access token required on every /v1 call; generated when omitted. */
   token?: string;
+  /** The teacher transport; absent means /turn answers 503 until configured. */
+  transport?: Transport;
   log?: boolean;
 };
 
@@ -92,6 +96,63 @@ export function startServer(options: ServerOptions): RunningServer {
     });
     return await reply.code(201).send({ seq: event.seq });
   });
+
+  // One turn per lesson at a time (M-09): the server is the single writer, so
+  // an in-process set is the whole lock.
+  const inFlight = new Set<string>();
+
+  app.post<{ Params: { id: string } }>("/v1/sessions/:id/turn", async (request, reply) => {
+    if (options.transport === undefined) {
+      return await reply.code(503).send({ error: "модель не настроена" });
+    }
+    const sessionId = request.params.id;
+    const known = db.prepare("select id from session where id = ?").get(sessionId);
+    if (!known) return await reply.code(404).send({ error: "сессии нет" });
+    if (inFlight.has(sessionId)) {
+      return await reply.code(409).send({ error: "ход уже идёт" });
+    }
+    inFlight.add(sessionId);
+    try {
+      const result = await runTurn(db, options.transport, sessionId, transcriptRequest(sessionId));
+      return await reply.send(result);
+    } finally {
+      inFlight.delete(sessionId);
+    }
+  });
+
+  app.post<{ Params: { id: string } }>("/v1/sessions/:id/answer", async (request, reply) => {
+    const sessionId = request.params.id;
+    const body = request.body as { check_id?: unknown; answer?: unknown } | null;
+    const checkId = typeof body?.check_id === "string" ? body.check_id : "";
+    const raw = body?.answer;
+    const answer = raw === "pass" || raw === "unknown" ? raw : Number.isInteger(raw) ? (raw as number) : null;
+    if (checkId === "" || answer === null) {
+      return await reply.code(400).send({ error: "нужны check_id и answer (число, pass или unknown)" });
+    }
+    const verdict = answerCheck(db, sessionId, checkId, answer);
+    if (!verdict.ok) return await reply.code(verdict.status).send({ error: verdict.error });
+    return await reply.send({ verdict: verdict.verdict });
+  });
+
+  // The transcript is rebuilt from events each turn — the model sees exactly
+  // what the lesson remembers, nothing more.
+  function transcriptRequest(sessionId: string): (id: string) => ChatRequest {
+    return () => ({
+      messages: [
+        { role: "system", content: "Ты учитель. Работай инструментами; право на них даёт фаза." },
+        ...listEvents(db, sessionId, { limit: 500 }).map((event) => {
+          const payload = event.payload as { text?: string; prompt?: string; verdict?: string; phase?: string };
+          if (event.type === "say" && event.actor === "learner") {
+            return { role: "user" as const, content: payload.text ?? "" };
+          }
+          if (event.type === "say" && event.actor === "teacher") {
+            return { role: "assistant" as const, content: payload.text ?? "" };
+          }
+          return { role: "system" as const, content: `событие ${event.type}: ${JSON.stringify(event.payload)}` };
+        }),
+      ],
+    });
+  }
 
   return {
     app,
