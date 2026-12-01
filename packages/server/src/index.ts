@@ -1,7 +1,7 @@
 import Fastify from "fastify";
 import fastifyStatic from "@fastify/static";
 import type { FastifyInstance } from "fastify";
-import { appendEvent, dueCardCount, dueCards, ensureLesson, freshSession, getLesson, getProvider, listEvents, migrate, nodeNeighbors, nodeObservations, openDb, searchNodes, setModel, setProvider, tailSeq, type Db, type ProviderConfig } from "@lth/data";
+import { appendEvent, createDeck, dueCardCount, dueCards, ensureLesson, freshSession, getLesson, getProvider, listDecks, listEvents, migrate, nodeNeighbors, nodeObservations, openDb, searchNodes, setModel, setProvider, tailSeq, type Db, type ProviderConfig } from "@lth/data";
 import { summarizeCalibration } from "@lth/domain";
 import { capField, type Clock } from "@lth/domain";
 import { openaiCompatible, type ChatRequest, type Message, type Transport } from "@lth/models";
@@ -228,7 +228,15 @@ export function startServer(options: ServerOptions): RunningServer {
     }
   });
 
-  app.get("/v1/reviews/queue", () => ({ cards: dueCards(db, options.now) }));
+  app.get<{ Querystring: { deck?: string } }>("/v1/reviews/queue", (request) => ({
+    cards: dueCards(db, options.now, 20, request.query.deck === undefined ? undefined : request.query.deck),
+  }));
+  app.get("/v1/decks", () => ({ decks: listDecks(db, options.now) }));
+  app.post<{ Body: { title?: unknown } }>("/v1/decks", (request, reply) => {
+    const title = typeof request.body?.["title"] === "string" ? request.body["title"] : "";
+    if (title.trim() === "") return reply.code(400).send({ error: "нужно название колоды" });
+    return { deck: createDeck(db, capField(title, 200)) };
+  });
 
   app.post<{ Body: { card_id?: unknown; answer?: unknown; confidence?: unknown } }>(
     "/v1/reviews/answer",

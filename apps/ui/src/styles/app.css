@@ -1128,3 +1128,41 @@ main.lesson-main {
     display: none;
   }
 }
+
+.decks {
+  inline-size: min(72ch, 100%);
+  margin-inline: auto;
+  padding: var(--space-6) var(--space-4);
+}
+
+.deck-create {
+  display: flex;
+  gap: var(--space-2);
+  margin-block-end: var(--space-4);
+}
+
+.deck-create input {
+  flex: 1;
+}
+
+.deck-table {
+  inline-size: 100%;
+  border-collapse: collapse;
+}
+
+.deck-table th,
+.deck-table td {
+  padding: var(--space-2);
+  text-align: start;
+  border-block-end: 1px solid var(--line);
+  font-weight: inherit;
+}
+
+.deck-table thead th {
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+
+.deck-table td {
+  font-variant-numeric: tabular-nums;
+}

@@ -6,6 +6,7 @@ import { filterSessions, formatWhen, REVIEWS_TITLE, type SideFilter } from "./li
 import { Lesson } from "./Lesson.tsx";
 import { Graph } from "./Graph.tsx";
 import { Reviews } from "./Reviews.tsx";
+import { Decks } from "./Decks.tsx";
 import { Boundary } from "./Boundary.tsx";
 import { StateScreen } from "./State.tsx";
 import "katex/dist/katex.min.css";
@@ -42,9 +43,16 @@ function App(): React.ReactElement {
   const [opened, setOpened] = useState<string | null>(() =>
     location.hash.startsWith("#ses_") ? location.hash.slice(1) : null,
   );
-  const [view, setView] = useState<"lessons" | "graph" | "reviews">(() =>
-    location.hash === "#graph" ? "graph" : location.hash === "#reviews" ? "reviews" : "lessons",
+  const [view, setView] = useState<"lessons" | "graph" | "reviews" | "decks">(() =>
+    location.hash === "#graph"
+      ? "graph"
+      : location.hash === "#reviews"
+        ? "reviews"
+        : location.hash === "#decks"
+          ? "decks"
+          : "lessons",
   );
+  const [reviewDeck, setReviewDeck] = useState<{ id: string; title: string } | null>(null);
   const [dueReviews, setDueReviews] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
@@ -154,7 +162,13 @@ function App(): React.ReactElement {
           <button className={view === "graph" ? "tab tab-on" : "tab"} onClick={() => (setView("graph"), (location.hash = "graph"))}>
             {t("nav.graph")}
           </button>
-          <button className={view === "reviews" ? "tab tab-on" : "tab"} onClick={() => (setView("reviews"), (location.hash = "reviews"))}>
+          <button className={view === "decks" ? "tab tab-on" : "tab"} onClick={() => (setView("decks"), (location.hash = "decks"))}>
+            {t("nav.decks")}
+          </button>
+          <button
+            className={view === "reviews" ? "tab tab-on" : "tab"}
+            onClick={() => (setReviewDeck(null), setView("reviews"), (location.hash = "reviews"))}
+          >
             {t("nav.reviews")}
             {dueReviews > 0 && <span className="tab-badge">{dueReviews}</span>}
           </button>
@@ -183,9 +197,27 @@ function App(): React.ReactElement {
         </div>
       </header>
       {settingsOpen && <SettingsPanel t={t} onClose={() => setSettingsOpen(false)} />}
-      {view === "reviews" ? (
+      {view === "decks" ? (
         <div className="reviews-wrap">
-          <Reviews t={t} onCount={setDueReviews} />
+          <Decks
+            t={t}
+            onReview={(id, title) => {
+              setReviewDeck({ id, title });
+              setView("reviews");
+              location.hash = "reviews";
+            }}
+          />
+        </div>
+      ) : view === "reviews" ? (
+        <div className="reviews-wrap">
+          {/* a deck-filtered queue must not masquerade as the global badge count */}
+          <Reviews
+            t={t}
+            onCount={(n) => {
+              if (reviewDeck === null) setDueReviews(n);
+            }}
+            {...(reviewDeck === null ? {} : { deckId: reviewDeck.id, deckTitle: reviewDeck.title })}
+          />
         </div>
       ) : view === "graph" ? (
         <Boundary fallback={<p className="state state-error" style={{ padding: "var(--space-6)" }}>{t("graph.error")}</p>}>

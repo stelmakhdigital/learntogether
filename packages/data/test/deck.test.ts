@@ -1,0 +1,66 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
+import { createCard, dueCards, DEFAULT_DECK_ID, listDecks } from "../src/index.ts";
+import { createDeck } from "../src/repos/deck.ts";
+import { reviewNode, upsertNode } from "../src/repos/graph.ts";
+import { migrate, openDb } from "../src/index.ts";
+
+const MIGRATIONS = fileURLToPath(new URL("../migrations", import.meta.url));
+
+function freshDb() {
+  const db = openDb(":memory:");
+  migrate(db, MIGRATIONS, ":memory:");
+  return db;
+}
+
+test("a deck is born with a trimmed name, a repeated name finds the old deck", () => {
+  const db = freshDb();
+  const physics = createDeck(db, "  Физика  ");
+  assert.equal(physics.title, "Физика");
+  assert.throws(() => createDeck(db, "   "));
+  const again = createDeck(db, "физика");
+  assert.equal(again.id, physics.id, "тот же титул — та же колода");
+});
+
+test("deck numbers read the node: unseen is new, past-due is due", () => {
+  const db = freshDb();
+  let nowMs = Date.parse("2026-06-01T10:00:00Z");
+  const clock = () => new Date(nowMs);
+  const decks = listDecks(db, clock);
+  assert.equal(decks.length, 1, "стоячая колода «Уроки» есть всегда");
+  assert.deepEqual(
+    { cards: decks[0]!.cards, due: decks[0]!.due, news: decks[0]!.news },
+    { cards: 0, due: 0, news: 0 },
+  );
+
+  const node = upsertNode(db, { title: "Энтропия" }, clock);
+  createCard(db, { nodeId: node.id, cue: "Что это", points: ["мера состояний"] }, clock);
+  const unseen = listDecks(db, clock)[0]!;
+  assert.deepEqual({ cards: unseen.cards, due: unseen.due, news: unseen.news }, { cards: 1, due: 0, news: 1 });
+
+  reviewNode(db, node.id, "correct", undefined, clock); // обучение: срок +1 минута
+  const learning = listDecks(db, clock)[0]!;
+  assert.deepEqual({ cards: learning.cards, due: learning.due, news: learning.news }, { cards: 1, due: 0, news: 0 });
+
+  nowMs += 61_000;
+  const due = listDecks(db, clock)[0]!;
+  assert.equal(due.due, 1, "срок наступил — колода это видит");
+});
+
+test("the queue filter answers only the asked deck", () => {
+  const db = freshDb();
+  const nowMs = Date.parse("2026-06-01T12:00:00Z");
+  const clock = () => new Date(nowMs);
+  const deck = createDeck(db, "Математика", clock);
+  const node = upsertNode(db, { title: "Дробь" }, clock);
+  const card = createCard(db, { nodeId: node.id, cue: "Что это", points: ["часть целого"], deckId: deck.id }, clock);
+  // срок ставим руками: фильтр проверяет выборку, не планировщик
+  db.prepare("update node set fsrs_state = 'review', due_at = ? where id = ?").run(
+    new Date(nowMs - 1000).toISOString(),
+    node.id,
+  );
+  assert.deepEqual(dueCards(db, clock, 20, deck.id).map((c) => c.id), [card.id]);
+  assert.deepEqual(dueCards(db, clock, 20, DEFAULT_DECK_ID), [], "чужая колода не видит карточку");
+  assert.equal(dueCards(db, clock).length, 1, "без фильтра видно всё");
+});
