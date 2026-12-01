@@ -86,6 +86,22 @@ export function gradeChoice(check: ChoiceCheck, answer: "pass" | "unknown" | num
   return answer === check.correctIndex ? "correct" : "incorrect";
 }
 
+/** Free-text verdicts come from an evaluator model, but only through this
+ * parser: the server grades from strict JSON, never from free prose. A reply
+ * we cannot parse leaves the check open — silence is not a verdict. */
+export function parseEvaluatorVerdict(raw: string): { verdict: Verdict; why: string } | undefined {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw.trim());
+  } catch {
+    return undefined;
+  }
+  if (typeof parsed !== "object" || parsed === null) return undefined;
+  const obj = parsed as Record<string, unknown>;
+  if (typeof obj.ok !== "boolean" || typeof obj.why !== "string") return undefined;
+  return { verdict: obj.ok ? "correct" : "incorrect", why: obj.why.trim() };
+}
+
 /** Repetition rating moves only as a consequence of a server verdict (M-13). */
 export function nextRating(rating: number, verdict: Verdict): number {
   switch (verdict) {

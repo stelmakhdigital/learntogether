@@ -12,6 +12,7 @@ export function Lesson(props: { sessionId: string; lang: Lang; onBack: () => voi
   const t = useCallback((key: string) => translate(props.lang, key), [props.lang]);
   const [screen, setScreen] = useState<Screen>({ kind: "loading" });
   const [busy, setBusy] = useState(false);
+  const [answerError, setAnswerError] = useState("");
   const [draft, setDraft] = useState("");
   const [lastTurn, setLastTurn] = useState<TurnResult | null>(null);
   const alive = useRef(true);
@@ -59,9 +60,16 @@ export function Lesson(props: { sessionId: string; lang: Lang; onBack: () => voi
     });
   };
 
-  const onAnswer = (checkId: string, answer: number | "pass" | "unknown") =>
+  const onAnswer = (checkId: string, answer: number | string) =>
     void run(async () => {
-      await api.answer(props.sessionId, checkId, answer);
+      setAnswerError("");
+      try {
+        await api.answer(props.sessionId, checkId, answer);
+      } catch (error) {
+        // The check may stay open (an evaluator that babbles): say why, keep the input.
+        setAnswerError(error instanceof Error ? error.message : String(error));
+        return;
+      }
       setLastTurn(await api.turn(props.sessionId));
     });
 
@@ -109,6 +117,7 @@ export function Lesson(props: { sessionId: string; lang: Lang; onBack: () => voi
           {t("lesson.send")}
         </button>
         <div className="usage" aria-live="polite">
+          {answerError !== "" && <span className="state-error">{answerError}</span>}
           {lastTurn !== null
             ? `${t("lesson.usage")}: ${lastTurn.usage.input}/${lastTurn.usage.output} · ${lastTurn.stop} · ${lastTurn.source}`
             : ""}
@@ -120,7 +129,7 @@ export function Lesson(props: { sessionId: string; lang: Lang; onBack: () => voi
 
 function Feed(props: {
   feed: FeedItem[];
-  onAnswer: ((checkId: string, answer: number | "pass" | "unknown") => void) | null;
+  onAnswer: ((checkId: string, answer: number | string) => void) | null;
   t: (key: string) => string;
 }): React.ReactElement {
   const open = openCheckId(props.feed);
@@ -139,15 +148,25 @@ function Feed(props: {
           return (
             <li key={item.seq} className="check">
               <p className="check-prompt">{item.prompt}</p>
-              {item.options.map((option, index) => (
-                <button
-                  key={index}
+              {item.free ? (
+                <FreeAnswer
                   disabled={!isOpen || props.onAnswer === null}
-                  onClick={() => props.onAnswer?.(item.checkId, index)}
-                >
-                  {option}
-                </button>
-              ))}
+                  t={props.t}
+                  onSubmit={(text) => props.onAnswer?.(item.checkId, text)}
+                />
+              ) : (
+                <>
+                  {item.options.map((option, index) => (
+                    <button
+                      key={index}
+                      disabled={!isOpen || props.onAnswer === null}
+                      onClick={() => props.onAnswer?.(item.checkId, index)}
+                    >
+                      {option}
+                    </button>
+                  ))}
+                </>
+              )}
               <div className="check-escape">
                 <button disabled={!isOpen || props.onAnswer === null} onClick={() => props.onAnswer?.(item.checkId, "unknown")}>
                   {props.t("lesson.answer.unknown")}
@@ -163,6 +182,7 @@ function Feed(props: {
           return (
             <li key={item.seq} className={`verdict verdict-${item.verdict}`}>
               {props.t(`verdict.${item.verdict}`)}
+              {item.why !== "" && <span className="verdict-why">{item.why}</span>}
             </li>
           );
         }
@@ -173,5 +193,27 @@ function Feed(props: {
         );
       })}
     </ol>
+  );
+}
+
+function FreeAnswer(props: {
+  disabled: boolean;
+  t: (key: string) => string;
+  onSubmit: (text: string) => void;
+}): React.ReactElement {
+  const [text, setText] = useState("");
+  return (
+    <div className="free-answer">
+      <textarea
+        value={text}
+        rows={3}
+        disabled={props.disabled}
+        placeholder={props.t("lesson.answer.free")}
+        onChange={(event) => setText(event.target.value)}
+      />
+      <button disabled={props.disabled || text.trim() === ""} onClick={() => props.onSubmit(text.trim())}>
+        {props.t("lesson.answer.send")}
+      </button>
+    </div>
   );
 }

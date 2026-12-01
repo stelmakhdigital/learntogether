@@ -7,6 +7,7 @@ export {
   getLesson,
   gradedCheckCount,
   gradeCheck,
+  gradeFreeCheck,
   openCheckOf,
   setAim,
   setPhase,

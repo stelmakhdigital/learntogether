@@ -41,3 +41,15 @@ test("rating follows verdicts, honest ignorance is its own grade", () => {
   assert.equal(nextRating(2, "unknown_admitted"), 1);
   assert.equal(nextRating(2, "no_answer"), 2);
 });
+
+test("an evaluator verdict is strict JSON or nothing", async () => {
+  const { parseEvaluatorVerdict } = await import("../src/index.ts");
+  assert.deepEqual(parseEvaluatorVerdict('{"ok": true, "why": "пункты покрыты"}'), {
+    verdict: "correct",
+    why: "пункты покрыты",
+  });
+  assert.equal(parseEvaluatorVerdict('{"ok": false, "why": "нет второго пункта"}')?.verdict, "incorrect");
+  assert.equal(parseEvaluatorVerdict("по-моему, хорошо"), undefined);
+  assert.equal(parseEvaluatorVerdict('{"ok": "да"}'), undefined);
+  assert.equal(parseEvaluatorVerdict('{"ok": true}'), undefined);
+});

@@ -59,7 +59,7 @@ export const api = {
     request("GET", `/v1/sessions/${id}/events?afterSeq=${afterSeq}`),
   say: (id: string, text: string): Promise<{ seq: number }> => request("POST", `/v1/sessions/${id}/say`, { text }),
   turn: (id: string): Promise<TurnResult> => request("POST", `/v1/sessions/${id}/turn`),
-  answer: (id: string, checkId: string, answer: number | "pass" | "unknown"): Promise<{ verdict: string }> =>
+  answer: (id: string, checkId: string, answer: number | string): Promise<{ verdict: string }> =>
     request("POST", `/v1/sessions/${id}/answer`, { check_id: checkId, answer }),
   graph: (): Promise<GraphData> => request("GET", "/v1/graph"),
 };

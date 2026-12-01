@@ -5,6 +5,7 @@ import {
   getLesson,
   gradeCheck,
   gradedCheckCount,
+  gradeFreeCheck,
   graphWindow,
   linkNodes,
   openCheckOf,
@@ -21,9 +22,11 @@ import {
   computeLayout,
   MODEL_FIELD_LIMITS,
   canUse,
+  parseEvaluatorVerdict,
   shownOrder,
   type Capability,
   type Phase,
+  type Verdict,
 } from "@lth/domain";
 import type { ChatRequest, Message, Transport } from "@lth/models";
 
@@ -124,25 +127,43 @@ export const TOOLS: Record<string, Tool> = {
   },
   check_ask: {
     capability: "check.ask",
-    description: "Задать проверку выбора: вопрос, 2-4 варианта, индекс правильного ответа.",
+    description: "Задать проверку. kind=choice: вопрос, 2-4 варианта, индекс правильного. kind=free: вопрос и points — пункты, без которых ответ не зачёт.",
     parameters: {
       type: "object",
       properties: {
         prompt: { type: "string", description: "вопрос проверки" },
-        options: { type: "array", items: { type: "string" }, description: "2-4 варианта ответа" },
-        correct_index: { type: "integer", description: "индекс правильного варианта (0-based)" },
+        kind: { type: "string", enum: ["choice", "free"], description: "тип проверки, по умолчанию choice" },
+        options: { type: "array", items: { type: "string" }, description: "2-4 варианта ответа (choice)" },
+        correct_index: { type: "integer", description: "индекс правильного варианта, 0-based (choice)" },
+        points: { type: "array", items: { type: "string" }, description: "обязательные пункты ответа (free)" },
       },
-      required: ["prompt", "options", "correct_index"],
+      required: ["prompt"],
     },
     run: (db, sessionId, args) => {
       try {
-        const options = asStringArray(args.options);
-        const check = createCheck(db, {
-          sessionId,
-          prompt: capField(str(args.prompt), MODEL_FIELD_LIMITS.stem),
-          options: options.map((o) => capField(o, MODEL_FIELD_LIMITS.option)),
-          correctIndex: Number(args.correct_index) | 0,
-        });
+        const prompt = capField(str(args.prompt), MODEL_FIELD_LIMITS.stem);
+        const check = args.kind === "free"
+          ? createCheck(db, {
+              sessionId,
+              prompt,
+              kind: "free",
+              points: asStringArray(args.points).map((p) => capField(p, MODEL_FIELD_LIMITS.option)),
+            })
+          : createCheck(db, {
+              sessionId,
+              prompt,
+              options: asStringArray(args.options).map((o) => capField(o, MODEL_FIELD_LIMITS.option)),
+              correctIndex: Number(args.correct_index) | 0,
+            });
+        if (check.kind === "free") {
+          appendEvent(db, {
+            sessionId,
+            type: "check",
+            actor: "teacher",
+            payload: { check_id: check.id, prompt: check.prompt, options: [], free: true },
+          });
+          return { ok: true, message: `проверка ${check.id} задана (свободный ответ)` };
+        }
         // What goes on the wire: order is seeded by the id, the key stays in the base.
         const shown = shownOrder(check.id, check.options.length).map((i) => check.options[i]);
         appendEvent(db, {
@@ -271,44 +292,88 @@ export async function runTurn(
   return { tail: tailSeq(db, sessionId), usage, stop, limitHit, source: transport.label };
 }
 
-/** The learner answers an open check; the verdict is computed here (M-02). */
-export function answerCheck(
+/** The learner answers an open check; the verdict is computed here (M-02).
+ * Free text goes through an evaluator model, and its prose is parsed into
+ * strict JSON before it may touch the database. */
+export async function answerCheck(
   db: Db,
   sessionId: string,
   checkId: string,
-  answer: "pass" | "unknown" | number,
-): { ok: true; status: 200; verdict: string } | { ok: false; status: 400 | 409; error: string } {
+  /** number: option index; string: free text or the pass/unknown escapes. */
+  answer: string | number,
+  evaluator?: Transport,
+): Promise<{ ok: true; status: 200; verdict: string } | { ok: false; status: 400 | 409 | 503; error: string }> {
   const open = openCheckOf(db, sessionId);
   if (open === undefined || open.id !== checkId) {
     return { ok: false, status: 409, error: "эта проверка не открыта" };
   }
+  let graded: { verdict: Verdict };
+  let why = "";
   try {
-    const graded = gradeCheck(db, checkId, answer);
-    appendEvent(db, {
-      sessionId,
-      type: "verdict",
-      actor: "server",
-      payload: { check_id: checkId, verdict: graded.verdict },
-    });
-    // M-08 minimal: a correct answer births a knowledge node, tied to the lesson.
-    if (graded.verdict === "correct") {
-      const node = upsertNode(db, { title: graded.prompt, sessionId });
-      const lesson = getLesson(db, sessionId);
-      if (lesson.aim !== null) {
-        const aim = upsertNode(db, { title: lesson.aim, kind: "aim", sessionId });
-        linkNodes(db, { from: node.id, to: aim.id, kind: "supports" });
+    if (open.kind === "free") {
+      if (typeof answer !== "string" || answer.trim() === "") {
+        return { ok: false, status: 400, error: "для свободной проверки нужен текст ответа" };
       }
-      appendEvent(db, {
-        sessionId,
-        type: "node",
-        actor: "server",
-        payload: { node_id: node.id, title: node.title, from: "verdict" },
+      if (evaluator === undefined) {
+        return { ok: false, status: 503, error: "оценщик не настроен" };
+      }
+      const reply = await evaluator.chat({
+        messages: [
+          {
+            role: "system",
+            content:
+              'Ты оценщик ответа ученика. Сопоставь ответ с пунктами. Ответь строго JSON вида {"ok": true|false, "why": "одно предложение"} — ок только если покрыты все пункты.',
+          },
+          {
+            role: "user",
+            content: `Вопрос: ${open.prompt}\nПункты: ${open.options.join("; ")}\nОтвет ученика: ${answer}`,
+          },
+        ],
       });
+      const parsed = parseEvaluatorVerdict(reply.text);
+      if (parsed === undefined) {
+        // An unparsable verdict leaves the check open: silence is not a grade.
+        appendEvent(db, {
+          sessionId,
+          type: "tool_failed",
+          actor: "server",
+          payload: { tool: "evaluator", why: "оценщик ответил не-JSON" },
+        });
+        return { ok: false, status: 503, error: "оценщик ответил непонятно, проверка осталась открытой" };
+      }
+      why = parsed.why;
+      graded = gradeFreeCheck(db, checkId, parsed.verdict);
+    } else {
+      if (typeof answer === "string" && answer !== "pass" && answer !== "unknown") {
+        return { ok: false, status: 400, error: "для проверки выбора нужен индекс, pass или unknown" };
+      }
+      graded = gradeCheck(db, checkId, answer);
     }
-    return { ok: true, status: 200, verdict: graded.verdict };
   } catch (error) {
     return { ok: false, status: 400, error: errMessage(error) };
   }
+  appendEvent(db, {
+    sessionId,
+    type: "verdict",
+    actor: "server",
+    payload: { check_id: checkId, verdict: graded.verdict, ...(why === "" ? {} : { why }) },
+  });
+  // M-08 minimal: a correct answer births a knowledge node, tied to the lesson.
+  if (graded.verdict === "correct") {
+    const node = upsertNode(db, { title: open.prompt, sessionId });
+    const lesson = getLesson(db, sessionId);
+    if (lesson.aim !== null) {
+      const aim = upsertNode(db, { title: lesson.aim, kind: "aim", sessionId });
+      linkNodes(db, { from: node.id, to: aim.id, kind: "supports" });
+    }
+    appendEvent(db, {
+      sessionId,
+      type: "node",
+      actor: "server",
+      payload: { node_id: node.id, title: node.title, from: "verdict" },
+    });
+  }
+  return { ok: true, status: 200, verdict: graded.verdict };
 }
 
 /**
