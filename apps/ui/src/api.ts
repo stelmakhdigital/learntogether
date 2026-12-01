@@ -73,6 +73,11 @@ export const api = {
     request("POST", `/v1/sessions/${id}/sidechat`, { quote, question }),
   carrySidechat: (id: string, seq: number): Promise<{ ok: true }> =>
     request("POST", `/v1/sessions/${id}/sidechat/carry`, { seq }),
+  provider: (): Promise<{ provider: { base: string; model: string; hasKey: boolean } | null }> =>
+    request("GET", "/v1/settings/provider"),
+  saveProvider: (base: string, model: string, apiKey: string): Promise<{ provider: { base: string; model: string; hasKey: boolean } }> =>
+    request("PUT", "/v1/settings/provider", { base, model, apiKey }),
+  testProvider: (): Promise<{ ok: true; stop: string }> => request("POST", "/v1/settings/provider/test"),
   reviewQueue: (): Promise<{ cards: ReviewCard[] }> => request("GET", "/v1/reviews/queue"),
   reviewAnswer: (cardId: string, answer: string, meta?: { confidence?: number }): Promise<{ verdict: string }> =>
     request("POST", "/v1/reviews/answer", { card_id: cardId, answer, ...meta }),

@@ -1,10 +1,10 @@
 import Fastify from "fastify";
 import fastifyStatic from "@fastify/static";
 import type { FastifyInstance } from "fastify";
-import { appendEvent, dueCardCount, dueCards, ensureLesson, freshSession, getLesson, listEvents, migrate, nodeNeighbors, nodeObservations, openDb, searchNodes, tailSeq, type Db } from "@lth/data";
+import { appendEvent, dueCardCount, dueCards, ensureLesson, freshSession, getLesson, getProvider, listEvents, migrate, nodeNeighbors, nodeObservations, openDb, searchNodes, setProvider, tailSeq, type Db, type ProviderConfig } from "@lth/data";
 import { summarizeCalibration } from "@lth/domain";
 import { capField, type Clock } from "@lth/domain";
-import type { ChatRequest, Message, Transport } from "@lth/models";
+import { openaiCompatible, type ChatRequest, type Message, type Transport } from "@lth/models";
 import { answerCheck, carrySideChat, readGraph, runTurn, sideChat, teacherBriefing, transcriptMessages } from "./teach.ts";
 import { answerReview } from "./teach/review.ts";
 import { fileURLToPath } from "node:url";
@@ -22,6 +22,8 @@ export type ServerOptions = {
   transport?: Transport;
   /** Clock behind due dates — tests stand time forward without waiting. */
   now?: Clock;
+  /** How a saved provider setting becomes a transport; tests stand a fake here. */
+  makeTransport?: (config: ProviderConfig) => Transport;
   log?: boolean;
 };
 
@@ -42,6 +44,15 @@ export function startServer(options: ServerOptions): RunningServer {
   const token = options.token ?? randomBytes(24).toString("base64url");
 
   const app = Fastify({ logger: options.log ?? false });
+
+  // The teacher is either wired at start (tests, dev) or built from the saved
+  // provider setting; the setting wins nothing — an explicit transport does.
+  function resolveTransport(): Transport | undefined {
+    if (options.transport !== undefined) return options.transport;
+    const provider = getProvider(db);
+    if (provider === null) return undefined;
+    return (options.makeTransport ?? ((c) => openaiCompatible({ baseUrl: c.base, model: c.model, ...(c.apiKey === "" ? {} : { apiKey: c.apiKey }) })))(provider);
+  }
   app.addHook("onRequest", async (request, reply) => {
     if (!request.url.startsWith("/v1/")) return;
     if (request.headers.authorization !== `Bearer ${token}`) {
@@ -128,12 +139,13 @@ export function startServer(options: ServerOptions): RunningServer {
   app.post<{ Params: { id: string }; Body: { quote?: unknown; question?: unknown } }>(
     "/v1/sessions/:id/sidechat",
     async (request, reply) => {
-      if (options.transport === undefined) return reply.code(503).send({ error: "модель не настроена" });
+      const transport = resolveTransport();
+      if (transport === undefined) return reply.code(503).send({ error: "модель не настроена" });
       const quote = typeof request.body?.quote === "string" ? request.body.quote.trim() : "";
       const question = typeof request.body?.question === "string" ? request.body.question.trim() : "";
       if (quote === "" || question === "") return reply.code(400).send({ error: "нужны фрагмент и вопрос" });
       try {
-        return await sideChat(db, options.transport, request.params.id, quote, question);
+        return await sideChat(db, transport, request.params.id, quote, question);
       } catch (error) {
         return reply.code(502).send({ error: String(error instanceof Error ? error.message : error) });
       }
@@ -148,12 +160,46 @@ export function startServer(options: ServerOptions): RunningServer {
     },
   );
 
+  app.get("/v1/settings/provider", () => {
+    const provider = getProvider(db);
+    if (provider === null) return { provider: null };
+    // The key never rides the wire; presence is all a screen may show.
+    return { provider: { base: provider.base, model: provider.model, hasKey: provider.apiKey !== "" } };
+  });
+
+  app.put<{ Body: { base?: unknown; model?: unknown; apiKey?: unknown } }>(
+    "/v1/settings/provider",
+    (request, reply) => {
+      const base = typeof request.body?.base === "string" ? request.body.base.trim() : "";
+      const model = typeof request.body?.model === "string" ? request.body.model.trim() : "";
+      const apiKey = typeof request.body?.apiKey === "string" ? request.body.apiKey.trim() : "";
+      if (base === "" || model === "") return reply.code(400).send({ error: "нужны адрес и модель" });
+      if (!/^https?:\/\//.test(base)) return reply.code(400).send({ error: "адрес должен быть http(s)" });
+      const previous = getProvider(db);
+      const saved: ProviderConfig = { base, model, apiKey: apiKey === "" && previous !== null ? previous.apiKey : apiKey };
+      setProvider(db, saved);
+      return { provider: { base, model, hasKey: saved.apiKey !== "" } };
+    },
+  );
+
+  app.post("/v1/settings/provider/test", async (_request, reply) => {
+    const transport = resolveTransport();
+    if (transport === undefined) return reply.code(503).send({ error: "провайдер не настроен" });
+    try {
+      const reply_ = await transport.chat({ messages: [{ role: "user", content: "ping" }], tools: [] });
+      return { ok: true, stop: reply_.stop };
+    } catch (error) {
+      return reply.code(502).send({ ok: false, error: String(error instanceof Error ? error.message : error) });
+    }
+  });
+
   app.get("/v1/reviews/queue", () => ({ cards: dueCards(db, options.now) }));
 
   app.post<{ Body: { card_id?: unknown; answer?: unknown; confidence?: unknown } }>(
     "/v1/reviews/answer",
     async (request, reply) => {
-      if (options.transport === undefined) return reply.code(503).send({ error: "модель не настроена" });
+      const transport = resolveTransport();
+      if (transport === undefined) return reply.code(503).send({ error: "модель не настроена" });
       const cardId = typeof request.body?.card_id === "string" ? request.body.card_id : "";
       const answer = typeof request.body?.answer === "string" ? request.body.answer : "";
       const confidence =
@@ -161,7 +207,7 @@ export function startServer(options: ServerOptions): RunningServer {
           ? (request.body?.confidence as number)
           : undefined;
       if (cardId === "") return reply.code(400).send({ error: "нужен card_id" });
-      const outcome = await answerReview(db, cardId, answer, options.transport, {
+      const outcome = await answerReview(db, cardId, answer, resolveTransport()!, {
         ...(confidence === undefined ? {} : { confidence }),
       });
       return outcome.ok ? outcome : reply.code(outcome.status).send({ error: outcome.error });
@@ -186,7 +232,8 @@ export function startServer(options: ServerOptions): RunningServer {
   const inFlight = new Set<string>();
 
   app.post<{ Params: { id: string } }>("/v1/sessions/:id/turn", async (request, reply) => {
-    if (options.transport === undefined) {
+    const transport = resolveTransport();
+    if (transport === undefined) {
       return await reply.code(503).send({ error: "модель не настроена" });
     }
     const sessionId = request.params.id;
@@ -203,7 +250,7 @@ export function startServer(options: ServerOptions): RunningServer {
       if (!reply.sent) turn.abort(new Error("ход остановлен на клиенте"));
     });
     try {
-      const result = await runTurn(db, options.transport, sessionId, transcriptRequest(sessionId), turn.signal);
+      const result = await runTurn(db, transport, sessionId, transcriptRequest(sessionId), turn.signal);
       return await reply.send(result);
     } finally {
       inFlight.delete(sessionId);
@@ -227,7 +274,7 @@ export function startServer(options: ServerOptions): RunningServer {
     const confidence = Number.isInteger(body?.confidence) && (body?.confidence as number) >= 1 && (body?.confidence as number) <= 5
       ? (body?.confidence as number)
       : undefined;
-    const verdict = await answerCheck(db, sessionId, checkId, answer, options.transport, {
+    const verdict = await answerCheck(db, sessionId, checkId, answer, resolveTransport(), {
       ...(reasoning === undefined ? {} : { reasoning }),
       ...(confidence === undefined ? {} : { confidence }),
     });
