@@ -2,6 +2,7 @@ import Fastify from "fastify";
 import fastifyStatic from "@fastify/static";
 import type { FastifyInstance } from "fastify";
 import { appendEvent, ensureLesson, freshSession, getLesson, listEvents, migrate, openDb, tailSeq, type Db } from "@lth/data";
+import { capField } from "@lth/domain";
 import type { ChatRequest, Message, Transport } from "@lth/models";
 import { answerCheck, readGraph, runTurn, teacherBriefing, transcriptMessages } from "./teach.ts";
 import { fileURLToPath } from "node:url";
@@ -149,7 +150,7 @@ export function startServer(options: ServerOptions): RunningServer {
 
   app.post<{ Params: { id: string } }>("/v1/sessions/:id/answer", async (request, reply) => {
     const sessionId = request.params.id;
-    const body = request.body as { check_id?: unknown; answer?: unknown } | null;
+    const body = request.body as { check_id?: unknown; answer?: unknown; reasoning?: unknown; confidence?: unknown } | null;
     const checkId = typeof body?.check_id === "string" ? body.check_id : "";
     const raw = body?.answer;
     const answer =
@@ -160,7 +161,14 @@ export function startServer(options: ServerOptions): RunningServer {
     if (checkId === "" || answer === null) {
       return await reply.code(400).send({ error: "нужны check_id и answer (число, текст, pass или unknown)" });
     }
-    const verdict = await answerCheck(db, sessionId, checkId, answer, options.transport);
+    const reasoning = typeof body?.reasoning === "string" && body.reasoning.trim() !== "" ? capField(body.reasoning.trim(), 2000) : undefined;
+    const confidence = Number.isInteger(body?.confidence) && (body?.confidence as number) >= 1 && (body?.confidence as number) <= 5
+      ? (body?.confidence as number)
+      : undefined;
+    const verdict = await answerCheck(db, sessionId, checkId, answer, options.transport, {
+      ...(reasoning === undefined ? {} : { reasoning }),
+      ...(confidence === undefined ? {} : { confidence }),
+    });
     if (!verdict.ok) return await reply.code(verdict.status).send({ error: verdict.error });
     return await reply.send({ verdict: verdict.verdict });
   });

@@ -69,11 +69,11 @@ export function Lesson(props: { sessionId: string; lang: Lang; onBack: () => voi
     });
   };
 
-  const onAnswer = (checkId: string, answer: number | string) =>
+  const onAnswer = (checkId: string, answer: number | string, meta?: { reasoning?: string; confidence?: number }) =>
     void run(async () => {
       setAnswerError("");
       try {
-        await api.answer(props.sessionId, checkId, answer);
+        await api.answer(props.sessionId, checkId, answer, meta);
       } catch (error) {
         // The check may stay open (an evaluator that babbles): say why, keep the input.
         setAnswerError(error instanceof Error ? error.message : String(error));
@@ -141,7 +141,7 @@ export function Lesson(props: { sessionId: string; lang: Lang; onBack: () => voi
 
 function Feed(props: {
   feed: FeedItem[];
-  onAnswer: ((checkId: string, answer: number | string) => void) | null;
+  onAnswer: ((checkId: string, answer: number | string, meta?: { reasoning?: string; confidence?: number }) => void) | null;
   t: (key: string) => string;
 }): React.ReactElement {
   const open = openCheckId(props.feed);
@@ -156,44 +156,21 @@ function Feed(props: {
           );
         }
         if (item.kind === "check") {
-          const isOpen = item.checkId === open;
           return (
-            <li key={item.seq} className="check">
-              <p className="check-prompt">{item.prompt}</p>
-              {item.free ? (
-                <FreeAnswer
-                  disabled={!isOpen || props.onAnswer === null}
-                  t={props.t}
-                  onSubmit={(text) => props.onAnswer?.(item.checkId, text)}
-                />
-              ) : (
-                <>
-                  {item.options.map((option, index) => (
-                    <button
-                      key={index}
-                      disabled={!isOpen || props.onAnswer === null}
-                      onClick={() => props.onAnswer?.(item.checkId, index)}
-                    >
-                      {option}
-                    </button>
-                  ))}
-                </>
-              )}
-              <div className="check-escape">
-                <button disabled={!isOpen || props.onAnswer === null} onClick={() => props.onAnswer?.(item.checkId, "unknown")}>
-                  {props.t("lesson.answer.unknown")}
-                </button>
-                <button disabled={!isOpen || props.onAnswer === null} onClick={() => props.onAnswer?.(item.checkId, "pass")}>
-                  {props.t("lesson.answer.pass")}
-                </button>
-              </div>
-            </li>
+            <CheckCard
+              key={item.seq}
+              item={item}
+              disabled={item.checkId !== open || props.onAnswer === null}
+              t={props.t}
+              onSubmit={(answer, meta) => props.onAnswer?.(item.checkId, answer, meta)}
+            />
           );
         }
         if (item.kind === "verdict") {
           return (
             <li key={item.seq} className={`verdict verdict-${item.verdict}`}>
               {props.t(`verdict.${item.verdict}`)}
+              {item.confidence > 0 && <span className="verdict-confidence">{props.t("lesson.confidence")} {item.confidence}/5</span>}
               {item.why !== "" && <span className="verdict-why">{item.why}</span>}
             </li>
           );
@@ -208,24 +185,88 @@ function Feed(props: {
   );
 }
 
-function FreeAnswer(props: {
+/** The answer is more than the verdict: the learner says how sure they were
+ * and how they reasoned — the raw material of wave 4 calibration. */
+function CheckCard(props: {
+  item: Extract<FeedItem, { kind: "check" }>;
   disabled: boolean;
   t: (key: string) => string;
-  onSubmit: (text: string) => void;
+  onSubmit: (answer: number | string, meta?: { reasoning?: string; confidence?: number }) => void;
 }): React.ReactElement {
+  const [picked, setPicked] = useState<number | null>(null);
   const [text, setText] = useState("");
+  const [confidence, setConfidence] = useState(0);
+  const [reasoning, setReasoning] = useState("");
+  const meta = () => ({
+    ...(confidence > 0 ? { confidence } : {}),
+    ...(reasoning.trim() !== "" ? { reasoning: reasoning.trim() } : {}),
+  });
+  const sendReady = (props.item.free ? text.trim() !== "" : picked !== null) && !props.disabled;
   return (
-    <div className="free-answer">
-      <textarea
-        value={text}
-        rows={3}
-        disabled={props.disabled}
-        placeholder={props.t("lesson.answer.free")}
-        onChange={(event) => setText(event.target.value)}
-      />
-      <button disabled={props.disabled || text.trim() === ""} onClick={() => props.onSubmit(text.trim())}>
-        {props.t("lesson.answer.send")}
-      </button>
-    </div>
+    <li className="check">
+      <p className="check-prompt">{props.item.prompt}</p>
+      {props.item.free ? (
+        <textarea
+          value={text}
+          rows={4}
+          disabled={props.disabled}
+          placeholder={props.t("lesson.answer.free")}
+          onChange={(event) => setText(event.target.value)}
+        />
+      ) : (
+        <div className="options" role="group" aria-label={props.item.prompt}>
+          {props.item.options.map((option, index) => (
+            <button
+              key={index}
+              className={picked === index ? "option option-on" : "option"}
+              disabled={props.disabled}
+              onClick={() => setPicked(index)}
+            >
+              {option}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="answer-meta">
+        <div className="confidence" role="group" aria-label={props.t("lesson.confidence")}>
+          <span>{props.t("lesson.confidence")}</span>
+          {[1, 2, 3, 4, 5].map((level) => (
+            <button
+              key={level}
+              className={confidence === level ? "conf conf-on" : "conf"}
+              disabled={props.disabled}
+              onClick={() => setConfidence(level)}
+            >
+              {level}
+            </button>
+          ))}
+        </div>
+        <input
+          value={reasoning}
+          disabled={props.disabled}
+          placeholder={props.t("lesson.reasoning")}
+          onChange={(event) => setReasoning(event.target.value)}
+        />
+      </div>
+      <div className="check-actions">
+        <button
+          disabled={!sendReady}
+          onClick={() => {
+            const answer = props.item.free ? text.trim() : picked;
+            if (answer === null) return;
+            const m = meta();
+            props.onSubmit(answer, Object.keys(m).length > 0 ? m : undefined);
+          }}
+        >
+          {props.t("lesson.answer.send")}
+        </button>
+        <button disabled={props.disabled} onClick={() => props.onSubmit("unknown")}>
+          {props.t("lesson.answer.unknown")}
+        </button>
+        <button disabled={props.disabled} onClick={() => props.onSubmit("pass")}>
+          {props.t("lesson.answer.pass")}
+        </button>
+      </div>
+    </li>
   );
 }
