@@ -24,6 +24,8 @@ export type ServerOptions = {
   uiDist?: string;
   /** Access token required on every /v1 call; generated when omitted. */
   token?: string;
+  /** Migrations folder; default is the one shipped next to the sources. */
+  migrations?: string;
   /** The teacher transport; absent means /turn answers 503 until configured. */
   transport?: Transport;
   /** Clock behind due dates — tests stand time forward without waiting. */
@@ -48,7 +50,7 @@ const MIGRATIONS = fileURLToPath(new URL("../../data/migrations", import.meta.ur
 
 export function startServer(options: ServerOptions): RunningServer {
   const db = openDb(options.dbFile);
-  migrate(db, MIGRATIONS, options.dbFile);
+  migrate(db, options.migrations ?? MIGRATIONS, options.dbFile);
   const token = options.token ?? randomBytes(24).toString("base64url");
 
   const app = Fastify({ logger: options.log ?? false });

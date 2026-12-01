@@ -18,3 +18,7 @@ ui-review/**/*.png
 
 # reference screenshots (private, never commit)
 docs/references/
+
+# packaged desktop builds
+apps/desktop/release/
+apps/desktop/dist/

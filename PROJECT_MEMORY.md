@@ -119,7 +119,7 @@
   координатах (placeLabels), не в мировых. Причина: пока подписи расходятся с картинкой или
   наезжают — граф не читается, а middot-мета — признак сгенерированного интерфейса.
 
-## Состояние (2026-12, 41 коммит, verify 113/113)
+## Состояние (2026-12, 42 коммита, verify 113/113)
 - FSRS-7 в проде (fsrs.ts, миграция 010); экран урока: слайдер вероятности,
   пунктирное «не знаю», thinking-блоки (не возвращаются в контекст), ошибка
   хода — retry-строка в ленте; стоимость «–» до прайса моделей.
@@ -140,6 +140,12 @@
   Панель в настройках.
 - Стоимость хода: priceIn/priceOut в конфиге провайдера, costFor в domain,
   «–» без цены. Модалка настроек скроллится (выросла с секциями).
+- Упаковка Linux (D-028): esbuild-бандл server.mjs (esm, better-sqlite3 через
+  runtime createRequire + LTH_NODE_MODULES), electron-builder (asar, asarUnpack
+  better-sqlite3+bindings, executableName learntogether), в пакете сервер — тот же
+  Electron с ELECTRON_RUN_AS_NODE; режим определяется наличием resources/server/server.mjs
+  (app.isPackaged врёт при запуске с флагами). Упакованное окно проверено xvfb+CDP.
+  Две ABI: после dist:linux бинарь sqlite возвращается под node (scripts/sqlite-node-abi.mjs).
 
 Волны 1–2 закрыты, волна 3 — кроме туманностей групп, drag поддерева и WebGL-пика; волна 4 —
 кроме практики «задача→эталон» и мульти-cue карточек; из волны 5 — side-chat; из волны 6 —
