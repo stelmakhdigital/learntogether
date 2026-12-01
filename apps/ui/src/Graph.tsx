@@ -5,6 +5,7 @@ import {
   hitTest,
   labelCandidates,
   miniToWorld,
+  placeLabels,
   visibleBounds,
   worldToMini,
   type Camera,
@@ -76,8 +77,16 @@ export function Graph({ lang, theme }: Props): React.ReactElement {
   }, []);
 
   const labels = useMemo(() => {
-    if (data === null) return [];
-    return labelCandidates(data.nodes, visibleBounds(camera, size.w, size.h), 24);
+    if (data === null || size.w === 0) return [];
+    const candidates = labelCandidates(data.nodes, visibleBounds(camera, size.w, size.h), 40).map((node) => ({
+      id: node.id,
+      title: node.title,
+      rating: node.rating,
+      sx: (node.x - camera.x) * camera.zoom + size.w / 2,
+      sy: size.h / 2 - (node.y - camera.y) * camera.zoom,
+    }));
+    // Overlap is resolved where it happens — in screen space.
+    return placeLabels(candidates, size.w, size.h);
   }, [data, camera, size]);
 
   // One paint pass draws the whole picture in css pixels; the label layer uses
@@ -189,7 +198,7 @@ export function Graph({ lang, theme }: Props): React.ReactElement {
           }}
         />
         {results !== null && (
-          <ul className="search-results" role="listbox" aria-label={translate(lang, "graph.search")}>
+          <ul className="search-results graph-overlay-box" role="listbox" aria-label={translate(lang, "graph.search")}>
             {results.length === 0 && <li className="muted">{translate(lang, "graph.search.none")}</li>}
             {results.map((hit) => (
               <li key={hit.id}>
@@ -255,14 +264,27 @@ export function Graph({ lang, theme }: Props): React.ReactElement {
           }}
         />
       )}
+      {data !== null && data.nodes.length > 0 && (
+        <div className="graph-legend graph-overlay-box" aria-hidden="true">
+          <span className="chip">{translate(lang, "node.kind.concept")}</span>
+          <span className="chip" style={{ ["--chip-color"]: "var(--graph-aim)" } as React.CSSProperties}>{translate(lang, "node.kind.aim")}</span>
+          <span className="chip" style={{ ["--chip-color"]: "var(--graph-source)" } as React.CSSProperties}>{translate(lang, "node.kind.source")}</span>
+          <span className="chip" style={{ ["--chip-color"]: "var(--graph-question)" } as React.CSSProperties}>{translate(lang, "node.kind.question")}</span>
+        </div>
+      )}
+      {data !== null && data.nodes.length > 0 && (
+        <div className="graph-hint graph-overlay-box" aria-hidden="true">
+          {translate(lang, "graph.hint")}
+        </div>
+      )}
       {selected !== null && <NodePanel id={selected} t={(k, vars) => translate(lang, k, vars)} onClose={() => setSelected(null)} />}
       <div className="graph-labels" aria-hidden="true">
         {labels.map((node) => (
           <span
             key={node.id}
             style={{
-              left: (node.x - camera.x) * camera.zoom + size.w / 2,
-              top: size.h / 2 - (node.y - camera.y) * camera.zoom,
+              left: node.sx,
+              top: node.sy,
             }}
           >
             {node.title}
@@ -300,8 +322,15 @@ function NodePanel(props: { id: string; t: (key: string, vars?: Record<string, s
         <>
           {screen.node.summary !== "" && <p>{screen.node.summary}</p>}
           <p className="node-meta">
-            {props.t(`node.kind.${screen.node.kind}`)} · {props.t("graph.node.rating")} {screen.node.rating}/5
-            {screen.node.due_at !== null && ` · ${props.t("graph.node.due")} ${screen.node.due_at.slice(0, 10)}`}
+            <span>{props.t(`node.kind.${screen.node.kind}`)}</span>
+            <span>
+              {props.t("graph.node.rating")} {screen.node.rating}/5
+            </span>
+            {screen.node.due_at !== null && (
+              <span>
+                {props.t("graph.node.due")} {screen.node.due_at.slice(0, 10)}
+              </span>
+            )}
           </p>
           {/* Confidence against reality — the number the learner argued with. */}
           {screen.calibration !== null ? (
@@ -319,7 +348,8 @@ function NodePanel(props: { id: string; t: (key: string, vars?: Record<string, s
           <ul className="node-links">
             {screen.links.map((link, index) => (
               <li key={index} className={`node-link node-link-${link.kind}`}>
-                <span className="node-link-kind">{props.t(`link.${link.kind}.${link.direction}`)}</span> {link.node.title}
+                <span className="node-link-kind">{props.t(`link.${link.kind}.${link.direction}`)}</span>
+                <span>{link.node.title}</span>
               </li>
             ))}
           </ul>

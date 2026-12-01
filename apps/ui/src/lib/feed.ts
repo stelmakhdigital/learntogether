@@ -4,6 +4,8 @@ import type { EventRow } from "../api.ts";
  * never raw payloads, so the states and the text rules are testable without DOM. */
 export type FeedItem =
   | { kind: "say"; actor: "teacher" | "learner"; text: string; seq: number }
+  | { kind: "aim"; aim: string; ready: string; seq: number }
+  | { kind: "node"; title: string; seq: number }
   | { kind: "check"; checkId: string; prompt: string; options: string[]; free: boolean; seq: number }
   | { kind: "sidechat"; quote: string; question: string; answer: string; seq: number }
   | { kind: "verdict"; verdict: string; checkId: string; why: string; confidence: number; reference: string; seq: number }
@@ -54,9 +56,15 @@ export function toFeed(events: readonly EventRow[]): FeedItem[] {
         seq: event.seq,
       });
     } else if (event.type === "aim") {
-      const aim = asText(event.payload["aim"]);
-      const ready = asText(event.payload["ready_when"]);
-      items.push({ kind: "say", actor: "teacher", text: `Цель: ${aim}. Готовность: ${ready}.`, seq: event.seq });
+      items.push({
+        kind: "aim",
+        aim: asText(event.payload["aim"]),
+        ready: asText(event.payload["ready_when"]),
+        seq: event.seq,
+      });
+    } else if (event.type === "node") {
+      // A born node must read as a fact of the lesson, not as a raw event name.
+      items.push({ kind: "node", title: asText(event.payload["title"]), seq: event.seq });
     } else if (event.type === "phase") {
       // The phase rides in the lesson header forever; in the feed it is noise.
       continue;

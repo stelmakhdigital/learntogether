@@ -2,12 +2,13 @@
 
 :root,
 [data-theme="dark-ink"] {
+  color-scheme: dark;
   --bg: #17181c;
   --bg-raised: #1f2126;
   --bg-sunken: #101114;
   --ink: #e8e6e1;
   --ink-muted: #a3a19c;
-  --ink-faint: #6e6c68;
+  --ink-faint: #8a8883;
   --line: #2c2e34;
   --line-strong: #3d4046;
   --accent: #7aa2ff;
@@ -22,19 +23,28 @@
   --graph-edge: #3a3d44;
   --graph-fog: #1b1d21;
   --focus-ring: #9db8ff;
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 45%);
+  --shadow-2: 0 10px 28px rgb(0 0 0 / 55%);
+  --overlay: rgb(8 9 12 / 62%);
   --font-display: Georgia, "Times New Roman", serif;
   --font-body: system-ui, "Segoe UI", sans-serif;
   --font-mono: ui-monospace, "Cascadia Mono", monospace;
   --r-sm: 4px;
   --r-md: 8px;
+  --r-lg: 12px;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
   --space-4: 16px;
   --space-6: 24px;
+  --space-8: 32px;
+  --motion-fast: 120ms;
+  --motion: 200ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
 }
 
 [data-theme="light-paper"] {
+  color-scheme: light;
   --bg: #f6f4ef;
   --bg-raised: #fffdf8;
   --bg-sunken: #ece9e2;
@@ -55,9 +65,13 @@
   --graph-edge: #cfcabd;
   --graph-fog: #eeebe3;
   --focus-ring: #2f5fd0;
+  --shadow-1: 0 1px 2px rgb(60 50 30 / 12%);
+  --shadow-2: 0 10px 30px rgb(60 50 30 / 20%);
+  --overlay: rgb(40 35 25 / 35%);
 }
 
 [data-theme="high-contrast"] {
+  color-scheme: dark;
   --bg: #000000;
   --bg-raised: #0a0a0a;
   --bg-sunken: #000000;
@@ -78,9 +92,13 @@
   --graph-edge: #737373;
   --graph-fog: #111111;
   --focus-ring: #ffd400;
+  --shadow-1: none;
+  --shadow-2: none;
+  --overlay: rgb(0 0 0 / 85%);
 }
 
 [data-theme="sepia"] {
+  color-scheme: light;
   --bg: #efe5d0;
   --bg-raised: #f8efdb;
   --bg-sunken: #e4d8bf;
@@ -101,6 +119,9 @@
   --graph-edge: #cdbb95;
   --graph-fog: #e6dbc2;
   --focus-ring: #8a5a1e;
+  --shadow-1: 0 1px 2px rgb(90 70 40 / 14%);
+  --shadow-2: 0 10px 30px rgb(90 70 40 / 22%);
+  --overlay: rgb(58 47 29 / 38%);
 }
 
 * {
@@ -123,5 +144,18 @@ body {
   * {
     animation: none !important;
     transition: none !important;
+  }
+}
+
+/* Stronger lines and fully opaque overlays when the OS asks for it. */
+@media (prefers-contrast: more) {
+  :root {
+    --line: var(--line-strong);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --overlay: var(--bg-sunken);
   }
 }

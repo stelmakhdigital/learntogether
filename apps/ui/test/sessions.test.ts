@@ -1,11 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { filterSessions } from "../src/lib/sessions.ts";
+import { filterSessions, formatWhen } from "../src/lib/sessions.ts";
 import type { SessionRow } from "../src/api.ts";
 
 const row = (id: string, title: string, waiting: 0 | 1): SessionRow => ({
   id,
   title,
+  updated_at: "2026-12-01T00:00:00Z",
   created_at: "2026-01-01T00:00:00Z",
   phase: "teaching",
   waiting,
@@ -36,4 +37,13 @@ test("the reviews ledger never shows as a lesson in the sidebar", () => {
     filterSessions(rows, "", "all").map((s) => s.id),
     ["b"],
   );
+});
+
+test("last-activity label: minutes, then hours, then days", () => {
+  const now = Date.parse("2026-12-10T12:00:00Z");
+  const at = (iso: string) => formatWhen(iso, now);
+  assert.equal(at("2026-12-10T11:55:00Z"), "5m");
+  assert.equal(at("2026-12-10T09:00:00Z"), "3h");
+  assert.equal(at("2026-12-06T12:00:00Z"), "4d");
+  assert.equal(at("2026-12-10T12:30:00Z"), "0m");
 });

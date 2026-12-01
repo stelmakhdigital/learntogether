@@ -37,7 +37,7 @@ test("only the newest unanswered check is open", () => {
   assert.equal(openCheckId(feed), "chk_b");
 });
 
-test("aim becomes a line, phase lives in the header not the feed", async () => {
+test("aim becomes a contract card, phase lives in the header not the feed", async () => {
   const { toFeed } = await import("../src/lib/feed.ts");
   const feed = toFeed([
     event(1, "aim", "teacher", { aim: "разобрать энтропию", ready_when: "объясню сам" }),
@@ -45,6 +45,12 @@ test("aim becomes a line, phase lives in the header not the feed", async () => {
   ]);
   assert.equal(feed.length, 1);
   const first = feed[0]!;
-  assert.equal(first.kind, "say");
-  assert.ok(first.kind === "say" && /Цель: разобрать энтропию/.test(first.text));
+  assert.ok(first.kind === "aim" && first.aim === "разобрать энтропию" && first.ready === "объясню сам");
+});
+
+test("a born node is a named fact, never a raw event name", async () => {
+  const { toFeed } = await import("../src/lib/feed.ts");
+  const feed = toFeed([event(1, "node", "server", { node_id: "nd_1", title: "Энтропия", from: "verdict" })]);
+  assert.equal(feed.length, 1);
+  assert.ok(feed[0]!.kind === "node" && feed[0]!.title === "Энтропия");
 });

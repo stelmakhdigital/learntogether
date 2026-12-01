@@ -86,3 +86,33 @@ export const miniToWorld = (x: number, y: number, m: MiniMap): { x: number; y: n
   x: (x - m.ox) / m.scale,
   y: -(y - m.oy) / m.scale,
 });
+
+/** Projected label candidates for placeLabels: sx/sy are css pixels on screen. */
+export type LabelCandidate = { id: string; title: string; sx: number; sy: number; rating: number };
+
+const LABEL_CHAR_PX = 6.6;
+const LABEL_MAX_W = 240;
+const LABEL_H = 16;
+
+function labelRect(c: LabelCandidate): { x: number; y: number; w: number; h: number } {
+  const w = Math.min(LABEL_MAX_W, c.title.length * LABEL_CHAR_PX + 12);
+  // The pill sits right of the dot, its left edge past the widest plausible node.
+  return { x: c.sx + 14, y: c.sy - LABEL_H / 2, w, h: LABEL_H };
+}
+
+/**
+ * Greedy label placement: strongest first, a label is kept only if its pill
+ * touches no kept pill. Overlapping mush at default zoom is unreadable; the
+ * weaker label returns when zoom or pan separates them.
+ */
+export function placeLabels(candidates: readonly LabelCandidate[], width: number, height: number): LabelCandidate[] {
+  const ordered = [...candidates].sort((a, b) => b.rating - a.rating || a.title.localeCompare(b.title));
+  const kept: { c: LabelCandidate; r: { x: number; y: number; w: number; h: number } }[] = [];
+  for (const c of ordered) {
+    const r = labelRect(c);
+    if (r.x > width || r.y < 0 || r.y + r.h > height) continue;
+    const hits = kept.some((k) => r.x < k.r.x + k.r.w + 4 && r.x + r.w + 4 > k.r.x && r.y < k.r.y + k.r.h + 2 && r.y + r.h + 2 > k.r.y);
+    if (!hits) kept.push({ c, r });
+  }
+  return kept.map((k) => k.c);
+}

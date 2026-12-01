@@ -36,7 +36,9 @@ export function Reviews(props: { t: (key: string) => string; onCount: (n: number
     return (
       <div className="reviews">
         <p className="state">{props.t("reviews.empty")}</p>
-        <button onClick={load}>{props.t("reviews.refresh")}</button>
+        <div>
+          <button onClick={load}>{props.t("reviews.refresh")}</button>
+        </div>
       </div>
     );
   }
@@ -61,43 +63,57 @@ export function Reviews(props: { t: (key: string) => string; onCount: (n: number
 
   return (
     <div className="reviews">
-      <p className="review-reason">{props.t(`reviews.reason.${card.reason}`)} · {card.node_title}</p>
-      <p className="check-prompt">{card.cue}</p>
-      {result === null ? (
-        <>
-          <textarea
-            value={answer}
-            rows={5}
-            disabled={busy}
-            placeholder={props.t("reviews.answer")}
-            onChange={(event) => setAnswer(event.target.value)}
-          />
-          <div className="confidence" role="group" aria-label={props.t("lesson.confidence")}>
-            <span>{props.t("lesson.confidence")}</span>
-            {[1, 2, 3, 4, 5].map((level) => (
-              <button
-                key={level}
-                className={confidence === level ? "conf conf-on" : "conf"}
-                disabled={busy}
-                onClick={() => setConfidence(level)}
-              >
-                {level}
+      <p className="reviews-summary">
+        {props.t("reviews.left")} {cards.length}
+      </p>
+      <div className="review-card">
+        <p className="review-node">{props.t(`reviews.reason.${card.reason}`)} — {card.node_title}</p>
+        <p className="review-cue">{card.cue}</p>
+        {result === null ? (
+          <>
+            <textarea
+              aria-label={props.t("reviews.answer")}
+              value={answer}
+              rows={5}
+              disabled={busy}
+              placeholder={props.t("reviews.answer")}
+              onChange={(event) => setAnswer(event.target.value)}
+            />
+            <div className="confidence" role="group" aria-label={props.t("lesson.confidence")}>
+              <span>{props.t("lesson.confidence")}</span>
+              <span className="segmented">
+                {[1, 2, 3, 4, 5].map((level) => (
+                  <button
+                    key={level}
+                    className={confidence === level ? "conf conf-on" : "conf"}
+                    disabled={busy}
+                    onClick={() => setConfidence(level)}
+                  >
+                    {level}
+                  </button>
+                ))}
+              </span>
+            </div>
+            <div className="check-actions">
+              <button className="btn-primary" disabled={busy || answer.trim() === ""} onClick={send}>
+                {props.t("lesson.answer.send")}
               </button>
-            ))}
-          </div>
-          <div className="check-actions">
-            <button disabled={busy || answer.trim() === ""} onClick={send}>
-              {props.t("lesson.answer.send")}
-            </button>
-          </div>
-          {failed !== "" && <p className="state state-error">{failed}</p>}
-        </>
-      ) : (
-        <>
-          <p className={`verdict verdict-${result.verdict}`}>{props.t(`verdict.${result.verdict}`)}</p>
-          <button onClick={next}>{props.t("reviews.next")}</button>
-        </>
-      )}
+            </div>
+            {failed !== "" && <p className="state state-error">{failed}</p>}
+          </>
+        ) : (
+          <>
+            <p className={`verdict verdict-${result.verdict}`}>
+              <span className="verdict-chip">{props.t(`verdict.${result.verdict}`)}</span>
+            </p>
+            <div className="check-actions">
+              <button className="btn-primary" onClick={next}>
+                {props.t("reviews.next")}
+              </button>
+            </div>
+          </>
+        )}
+      </div>
     </div>
   );
 }
