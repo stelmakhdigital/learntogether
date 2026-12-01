@@ -198,3 +198,31 @@ test("cards wait for the node due date and the review answer moves the schedule"
   assert.equal(node.rating, 2, "повтор — вердикт: рейтинг вырос ещё на ступень");
   await s.close();
 });
+
+test("the node screen tells confidence against reality, or says there is no data", async () => {
+  const s = server([
+    call_("phase_set", { phase: "probing" }),
+    call_("check_ask", { prompt: "Что такое энтропия", options: ["мера состояний", "мера тепла"], correct_index: 0 }),
+  ]);
+  const id = await s.newSession();
+  await s.call("POST", `/v1/sessions/${id}/turn`);
+  const feed = (await s.call("GET", `/v1/sessions/${id}/events`)).json<{
+    events: { type: string; payload: Record<string, unknown> }[];
+  }>();
+  const checkId = feed.events.find((e) => e.type === "check")!.payload["check_id"] as string;
+
+  const before = (await s.call("GET", "/v1/graph")).json<{ nodes: { id: string; kind: string }[] }>();
+  const concept = before.nodes.find((n) => n.kind === "concept");
+  assert.equal(concept, undefined, "до верного ответа узла нет");
+
+  await s.call("POST", `/v1/sessions/${id}/answer`, { body: { check_id: checkId, answer: 0, confidence: 5 } });
+  const graph = (await s.call("GET", "/v1/graph")).json<{ nodes: { id: string; kind: string }[] }>();
+  const node = graph.nodes.find((n) => n.kind === "concept")!;
+  const screen = (await s.call("GET", `/v1/nodes/${node.id}`)).json<{
+    calibration: { n: number; brier: number } | null;
+  }>();
+  assert.ok(screen.calibration !== null, "уверенность из вердикта дошла до экрана узла");
+  assert.equal(screen.calibration.n, 1);
+  assert.equal(screen.calibration.brier, 0, "уверен на 5 и прав — ноль, честность без штрафа");
+  await s.close();
+});

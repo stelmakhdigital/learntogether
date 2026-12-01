@@ -152,3 +152,30 @@ export function getNodeByTitle(db: Db, title: string): NodeRow | undefined {
     | undefined;
   return row === undefined ? undefined : getNode(db, row.id);
 }
+
+/** Every graded answer with a stated confidence is one observation for the
+ * node: lesson checks match by the node title, review verdicts carry the id. */
+export function nodeObservations(db: Db, nodeId: string): { confidence: number; correct: boolean }[] {
+  const node = getNode(db, nodeId);
+  if (node === undefined) return [];
+  const rows = db
+    .prepare(
+      `select e.payload as payload
+       from event e
+       where e.type = 'verdict'
+         and (
+           json_extract(e.payload, '$.node_id') = ?
+           or exists (
+             select 1 from check_item c
+             where c.id = json_extract(e.payload, '$.check_id')
+               and lower(c.prompt) = lower(?)
+           )
+         )
+         and json_extract(e.payload, '$.confidence') is not null`,
+    )
+    .all(nodeId, node.title) as { payload: string }[];
+  return rows.map((row) => {
+    const p = JSON.parse(row.payload) as { confidence?: unknown; verdict?: unknown };
+    return { confidence: Number(p.confidence), correct: p.verdict === "correct" };
+  });
+}

@@ -17,6 +17,8 @@ export {
 } from "./method.ts";
 export { computeLayout, type LayoutEdge, type LayoutNode, type Point } from "./layout.ts";
 
+export { brierScore, summarizeCalibration, type Observation } from "./calibration.ts";
+
 export {
   BASE_DAYS,
   GROWTH,

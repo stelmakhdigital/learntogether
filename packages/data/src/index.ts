@@ -32,6 +32,7 @@ export {
   graphWindow,
   linkNodes,
   nodeNeighbors,
+  nodeObservations,
   reviewNode,
   savePositions,
   searchNodes,
