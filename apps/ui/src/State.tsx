@@ -2,7 +2,7 @@ import type { ReactElement } from "react";
 
 /** The states every data screen must distinguish. An error never hides under
  * an empty screen, and «no server» never pretends to be «no data». */
-export type ScreenState = "loading" | "empty" | "error" | "offline";
+export type ScreenState = "loading" | "empty" | "error" | "offline" | "auth";
 
 export function StateScreen(props: {
   state: Exclude<ScreenState, "empty">;
