@@ -74,3 +74,146 @@ main {
   border-radius: var(--r-md);
   padding: var(--space-3) var(--space-4);
 }
+
+.new-session {
+  display: flex;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+.new-session input,
+.composer input {
+  flex: 1;
+  background: var(--bg-sunken);
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  padding: var(--space-2);
+  font: inherit;
+}
+
+button {
+  background: var(--bg-raised);
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  padding: var(--space-2) var(--space-3);
+  font: inherit;
+  cursor: pointer;
+}
+
+button:disabled {
+  color: var(--ink-faint);
+  cursor: default;
+}
+
+.session-link {
+  background: none;
+  border: none;
+  text-align: left;
+  width: 100%;
+  padding: 0;
+  color: var(--ink);
+}
+
+.lesson {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+.phase {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  padding: 2px var(--space-2);
+  color: var(--ink-muted);
+}
+
+.aim {
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+
+.feed {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-3);
+}
+
+.say-teacher {
+  font-family: var(--font-display);
+  font-size: 17px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+
+.say-learner {
+  color: var(--ink-muted);
+  border-left: 2px solid var(--line-strong);
+  padding-left: var(--space-3);
+}
+
+.check {
+  background: var(--bg-raised);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  padding: var(--space-4);
+  display: grid;
+  gap: var(--space-2);
+}
+
+.check-prompt {
+  font-family: var(--font-display);
+  margin: 0 0 var(--space-2);
+}
+
+.check-escape {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.verdict {
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+
+.verdict-correct {
+  color: var(--ok);
+}
+
+.verdict-incorrect {
+  color: var(--bad);
+}
+
+.system-note {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-faint);
+}
+
+.composer {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-6);
+  background: var(--bg-raised);
+  border-top: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+
+.usage {
+  width: 100%;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-faint);
+}
+
+.lesson main {
+  max-width: 72ch;
+}

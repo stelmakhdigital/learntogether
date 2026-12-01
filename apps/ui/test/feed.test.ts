@@ -1,0 +1,38 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { openCheckId, toFeed } from "../src/lib/feed.ts";
+import type { EventRow } from "../src/api.ts";
+
+function event(seq: number, type: string, actor: string, payload: Record<string, unknown>): EventRow {
+  return { id: `evt_${seq}`, seq, type, actor, payload, created_at: "now" };
+}
+
+test("the feed renders speech, checks, verdicts and refusals", () => {
+  const feed = toFeed([
+    event(1, "say", "teacher", { text: "расскажи, что знаешь" }),
+    event(2, "say", "learner", { text: "энтропия растёт" }),
+    event(3, "check", "teacher", { check_id: "chk_a", prompt: "вопрос", options: ["а", "б"] }),
+    event(4, "verdict", "server", { check_id: "chk_a", verdict: "correct" }),
+    event(5, "tool_failed", "server", { why: "нужны два варианта" }),
+  ]);
+  assert.deepEqual(feed.map((item) => item.kind), ["say", "say", "check", "verdict", "refused"]);
+  assert.equal(openCheckId(feed), null, "отвеченная проверка не жмёт кнопку");
+});
+
+test("a row of identical refusals collapses into one line", () => {
+  const spam = [1, 2, 3, 4, 5].map((n) => event(n, "tool_failed", "server", { why: "нужны два варианта" }));
+  const feed = toFeed([...spam, event(6, "tool_failed", "server", { why: "ключ вне списка" })]);
+  assert.deepEqual(
+    feed.flatMap((item) => (item.kind === "refused" ? [item.text] : [])),
+    ["нужны два варианта", "ключ вне списка"],
+  );
+});
+
+test("only the newest unanswered check is open", () => {
+  const feed = toFeed([
+    event(1, "check", "teacher", { check_id: "chk_a", prompt: "p", options: ["а"] }),
+    event(2, "verdict", "server", { check_id: "chk_a", verdict: "no_answer" }),
+    event(3, "check", "teacher", { check_id: "chk_b", prompt: "p", options: ["а"] }),
+  ]);
+  assert.equal(openCheckId(feed), "chk_b");
+});
