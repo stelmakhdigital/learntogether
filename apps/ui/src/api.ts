@@ -87,6 +87,10 @@ export const api = {
   setModel: (id: string, model: string | null, thinking: string | null): Promise<{ model: string | null; thinking: string | null }> =>
     request("POST", `/v1/sessions/${id}/model`, { model, thinking }),
   testProvider: (): Promise<{ ok: true; stop: string }> => request("POST", "/v1/settings/provider/test"),
+  plugins: (): Promise<{ plugins: PluginView[] }> => request("GET", "/v1/plugins"),
+  installPlugin: (url: string): Promise<{ plugin: { name: string; commit: string | null } }> =>
+    request("POST", "/v1/plugins/install", { url }),
+  removePlugin: (name: string): Promise<{ ok: true }> => request("DELETE", `/v1/plugins/${encodeURIComponent(name)}`),
   reviewQueue: (deckId?: string): Promise<{ cards: ReviewCard[] }> =>
     request("GET", `/v1/reviews/queue${deckId === undefined ? "" : `?deck=${encodeURIComponent(deckId)}`}`),
   decks: (): Promise<{ decks: DeckSummary[] }> => request("GET", "/v1/decks"),
@@ -111,6 +115,15 @@ export type ReviewCard = {
 };
 
 export type DeckSummary = { id: string; title: string; cards: number; due: number; news: number };
+
+export type PluginView = {
+  name: string;
+  version: string;
+  description: { ru?: string; en?: string };
+  tool: string;
+  requires: string[];
+  commit: string | null;
+};
 
 export type ProviderView = { base: string; model: string; cheap: string; hasKey: boolean };
 

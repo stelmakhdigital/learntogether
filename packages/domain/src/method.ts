@@ -17,16 +17,19 @@ export type Capability =
   | "check.ask"
   | "check.grade"
   | "card.create"
-  | "say";
+  | "say"
+  // Plugin tools run sandboxed and are trusted only for what their manifest
+  // declares; the phase grants the right to be offered at all.
+  | "plugin";
 
 const PHASE_CAPABILITIES: Record<Phase, readonly Capability[]> = {
   // phase.move is granted everywhere: the phase machine itself (canMove)
   // decides whether a named transition exists — the tool never widens it.
-  start: ["say", "graph.read", "lesson.read", "aim.set", "phase.move"],
-  probing: ["say", "graph.read", "lesson.read", "aim.set", "check.ask", "check.grade", "phase.move"],
-  planned: ["say", "graph.read", "lesson.read", "plan.write", "phase.move"],
-  teaching: ["say", "graph.read", "lesson.read", "step.open", "check.ask", "check.grade", "graph.write", "card.create", "phase.move"],
-  held: ["say", "graph.read", "lesson.read", "card.create", "phase.move"],
+  start: ["say", "graph.read", "lesson.read", "aim.set", "phase.move", "plugin"],
+  probing: ["say", "graph.read", "lesson.read", "aim.set", "check.ask", "check.grade", "phase.move", "plugin"],
+  planned: ["say", "graph.read", "lesson.read", "plan.write", "phase.move", "plugin"],
+  teaching: ["say", "graph.read", "lesson.read", "step.open", "check.ask", "check.grade", "graph.write", "card.create", "phase.move", "plugin"],
+  held: ["say", "graph.read", "lesson.read", "card.create", "phase.move", "plugin"],
 };
 
 export function capabilities(phase: Phase): readonly Capability[] {
