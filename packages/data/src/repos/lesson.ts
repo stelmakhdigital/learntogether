@@ -1,0 +1,117 @@
+import { newId, systemClock, canMove, gradeChoice, type Phase, type Verdict } from "@lth/domain";
+import type { Db } from "../migrate.ts";
+
+export type LessonRow = {
+  session_id: string;
+  phase: Phase;
+  aim: string | null;
+  ready_when: string | null;
+};
+
+export function ensureLesson(db: Db, sessionId: string, now = systemClock): LessonRow {
+  const existing = db.prepare("select * from lesson where session_id = ?").get(sessionId) as LessonRow | undefined;
+  if (existing !== undefined) return existing;
+  db.prepare("insert into lesson (session_id, phase, updated_at) values (?, 'start', ?)").run(
+    sessionId,
+    now().toISOString(),
+  );
+  return getLesson(db, sessionId);
+}
+
+export function getLesson(db: Db, sessionId: string): LessonRow {
+  const row = db.prepare("select * from lesson where session_id = ?").get(sessionId) as LessonRow | undefined;
+  if (row === undefined) throw new Error(`урока нет у сессии ${sessionId}`);
+  return row;
+}
+
+export function setPhase(db: Db, sessionId: string, to: Phase, now = systemClock): LessonRow {
+  const lesson = getLesson(db, sessionId);
+  if (lesson.phase === to) return lesson;
+  if (!canMove(lesson.phase, to)) {
+    throw new Error(`ход ${lesson.phase} -> ${to} запрещён методом`);
+  }
+  db.prepare("update lesson set phase = ?, updated_at = ? where session_id = ?").run(
+    to,
+    now().toISOString(),
+    sessionId,
+  );
+  return getLesson(db, sessionId);
+}
+
+/** M-07: an aim without a readiness criterion is not accepted. */
+export function setAim(db: Db, sessionId: string, aim: string, readyWhen: string, now = systemClock): LessonRow {
+  if (aim.trim() === "" || readyWhen.trim() === "") {
+    throw new Error("цель без критерия готовности не принимается");
+  }
+  db.prepare("update lesson set aim = ?, ready_when = ?, updated_at = ? where session_id = ?").run(
+    aim.trim(),
+    readyWhen.trim(),
+    now().toISOString(),
+    sessionId,
+  );
+  return getLesson(db, sessionId);
+}
+
+export type CheckRow = {
+  id: string;
+  session_id: string;
+  prompt: string;
+  options: string[];
+  verdict: Verdict | null;
+};
+
+export type OpenCheck = CheckRow & { correctIndex: number };
+
+/** The key stays in the base; callers get the row without it. */
+export function createCheck(
+  db: Db,
+  input: { sessionId: string; prompt: string; options: string[]; correctIndex: number },
+  now = systemClock,
+): CheckRow {
+  if (input.options.length < 2) throw new Error("проверка выбора требует двух вариантов");
+  if (input.correctIndex < 0 || input.correctIndex >= input.options.length) {
+    throw new Error("ключ проверки вне списка вариантов");
+  }
+  const id = newId("chk");
+  db.prepare(
+    "insert into check_item (id, session_id, prompt, options, correct_index, created_at) values (?, ?, ?, ?, ?, ?)",
+  ).run(id, input.sessionId, input.prompt, JSON.stringify(input.options), input.correctIndex, now().toISOString());
+  return getCheck(db, id) as CheckRow;
+}
+
+export function getCheck(db: Db, id: string, withKey = false): CheckRow | OpenCheck | undefined {
+  const row = db.prepare("select * from check_item where id = ?").get(id) as
+    | { id: string; session_id: string; prompt: string; options: string; correct_index: number; verdict: Verdict | null }
+    | undefined;
+  if (row === undefined) return undefined;
+  const base: CheckRow = {
+    id: row.id,
+    session_id: row.session_id,
+    prompt: row.prompt,
+    options: JSON.parse(row.options) as string[],
+    verdict: row.verdict,
+  };
+  return withKey ? { ...base, correctIndex: row.correct_index } : base;
+}
+
+export function openCheckOf(db: Db, sessionId: string): OpenCheck | undefined {
+  const row = db
+    .prepare("select id from check_item where session_id = ? and verdict is null order by created_at limit 1")
+    .get(sessionId) as { id: string } | undefined;
+  return row === undefined ? undefined : (getCheck(db, row.id, true) as OpenCheck);
+}
+
+/** M-02: the verdict is computed from the stored key, never accepted from the wire. */
+export function gradeCheck(
+  db: Db,
+  checkId: string,
+  answer: "pass" | "unknown" | number,
+  now = systemClock,
+): CheckRow & { verdict: Verdict } {
+  const open = getCheck(db, checkId, true) as OpenCheck | undefined;
+  if (open === undefined) throw new Error(`проверки ${checkId} нет`);
+  if (open.verdict !== null) throw new Error("проверка уже оценена");
+  const verdict = gradeChoice({ correctIndex: open.correctIndex, options: open.options }, answer);
+  db.prepare("update check_item set verdict = ?, graded_at = ? where id = ?").run(verdict, now().toISOString(), checkId);
+  return getCheck(db, checkId) as CheckRow & { verdict: Verdict };
+}

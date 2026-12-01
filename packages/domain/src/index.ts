@@ -1,6 +1,20 @@
 // Pure rules of the method live here: no database, no network, no HTTP.
 // Anything this package needs from the world arrives as an argument.
 
+export {
+  canMove,
+  canUse,
+  capabilities,
+  gradeChoice,
+  nextRating,
+  shownOrder,
+  PHASES,
+  type Capability,
+  type ChoiceCheck,
+  type Phase,
+  type Verdict,
+} from "./method.ts";
+
 /** A clock is injectable so a test can pin every timestamp. */
 export type Clock = () => Date;
 export const systemClock: Clock = () => new Date();

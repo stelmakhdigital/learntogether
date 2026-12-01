@@ -1,0 +1,101 @@
+// The lesson method as pure rules: the server enforces these, the model never
+// negotiates them. Rule ids follow docs/method.md (M-nn).
+
+export type Phase = "start" | "probing" | "planned" | "teaching" | "held";
+
+export const PHASES: readonly Phase[] = ["start", "probing", "planned", "teaching", "held"];
+
+/** A capability names what a tool may touch; phases grant capabilities (M: права по фазе). */
+export type Capability =
+  | "graph.read"
+  | "graph.write"
+  | "lesson.read"
+  | "aim.set"
+  | "plan.write"
+  | "phase.move"
+  | "step.open"
+  | "check.ask"
+  | "check.grade"
+  | "say";
+
+const PHASE_CAPABILITIES: Record<Phase, readonly Capability[]> = {
+  // phase.move is granted everywhere: the phase machine itself (canMove)
+  // decides whether a named transition exists — the tool never widens it.
+  start: ["say", "graph.read", "lesson.read", "aim.set", "phase.move"],
+  probing: ["say", "graph.read", "lesson.read", "aim.set", "check.ask", "check.grade", "phase.move"],
+  planned: ["say", "graph.read", "lesson.read", "plan.write", "phase.move"],
+  teaching: ["say", "graph.read", "lesson.read", "step.open", "check.ask", "check.grade", "graph.write", "phase.move"],
+  held: ["say", "graph.read", "lesson.read", "phase.move"],
+};
+
+export function capabilities(phase: Phase): readonly Capability[] {
+  return PHASE_CAPABILITIES[phase];
+}
+
+export function canUse(phase: Phase, capability: Capability): boolean {
+  return PHASE_CAPABILITIES[phase].includes(capability);
+}
+
+/** Legal moves between phases; anything else is a refusal, not a silent jump. */
+const NEXT_PHASES: Record<Phase, readonly Phase[]> = {
+  start: ["probing"],
+  probing: ["planned", "start"],
+  planned: ["teaching", "probing"],
+  teaching: ["held", "probing", "planned"],
+  held: ["teaching", "probing"],
+};
+
+export function canMove(from: Phase, to: Phase): boolean {
+  return NEXT_PHASES[from].includes(to);
+}
+
+/**
+ * Server-side verdict for a choice check (M-03): the key never leaves the
+ * server, options are shuffled by a seed, and correctness is computed here —
+ * never accepted from the caller.
+ */
+export type ChoiceCheck = {
+  /** Index into options where the right one lives, chosen at ask time. */
+  correctIndex: number;
+  options: readonly string[];
+};
+
+export type Verdict = "correct" | "incorrect" | "unknown_admitted" | "no_answer";
+
+/** Deterministic option order shown to the learner: seeded by the check id,
+ * so the same check always shows the same order but nobody can guess the
+ * right one by position. */
+export function shownOrder(checkId: string, count: number): number[] {
+  let state = 2166136261;
+  for (const ch of checkId) {
+    state ^= ch.charCodeAt(0);
+    state = Math.imul(state, 16777619);
+  }
+  const order = [...Array(count).keys()];
+  for (let i = order.length - 1; i > 0; i -= 1) {
+    state = Math.imul(state ^ (state >>> 15), 2246822507);
+    const j = Math.abs(state) % (i + 1);
+    [order[i], order[j]] = [order[j]!, order[i]!];
+  }
+  return order;
+}
+
+export function gradeChoice(check: ChoiceCheck, answer: "pass" | "unknown" | number): Verdict {
+  if (answer === "unknown") return "unknown_admitted";
+  if (answer === "pass") return "no_answer";
+  return answer === check.correctIndex ? "correct" : "incorrect";
+}
+
+/** Repetition rating moves only as a consequence of a server verdict (M-13). */
+export function nextRating(rating: number, verdict: Verdict): number {
+  switch (verdict) {
+    case "correct":
+      return Math.min(rating + 1, 5);
+    case "incorrect":
+      return Math.max(rating - 2, 0);
+    case "unknown_admitted":
+      return Math.max(rating - 1, 0);
+    case "no_answer":
+      return rating;
+  }
+}
