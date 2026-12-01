@@ -13,6 +13,7 @@ export function Lesson(props: { sessionId: string; lang: Lang; onBack: () => voi
   const t = useCallback((key: string) => translate(props.lang, key), [props.lang]);
   const [screen, setScreen] = useState<Screen>({ kind: "loading" });
   const [busy, setBusy] = useState(false);
+  const [askQuote, setAskQuote] = useState<string | null>(null);
   const turnAbort = useRef<AbortController | null>(null);
   const [answerError, setAnswerError] = useState("");
   const [draft, setDraft] = useState("");
@@ -109,7 +110,29 @@ export function Lesson(props: { sessionId: string; lang: Lang; onBack: () => voi
             </button>
           </>
         )}
-        {screen.kind === "ready" && <Feed feed={toFeed(screen.events)} onAnswer={busy ? null : onAnswer} t={t} />}
+        {screen.kind === "ready" && (
+          <div
+            className="feed-selectable"
+            onMouseUp={() => {
+              const text = window.getSelection()?.toString() ?? "";
+              if (text.trim().length > 2) setAskQuote(text.trim());
+            }}
+          >
+            <Feed feed={toFeed(screen.events)} onAnswer={busy ? null : onAnswer} t={t} />
+          </div>
+        )}
+        {screen.kind === "ready" && askQuote !== null && (
+          <SideChat
+            sessionId={props.sessionId}
+            quote={askQuote}
+            t={t}
+            onClose={() => setAskQuote(null)}
+            onCarried={() => {
+              setAskQuote(null);
+              void refresh().catch(() => {});
+            }}
+          />
+        )}
       </main>
       <footer className="composer">
         {screen.kind === "ready" && screen.events.length > 0 && !busy && (
@@ -165,6 +188,15 @@ function Feed(props: {
               t={props.t}
               onSubmit={(answer, meta) => props.onAnswer?.(item.checkId, answer, meta)}
             />
+          );
+        }
+        if (item.kind === "sidechat") {
+          return (
+            <li key={item.seq} className="sidechat-note">
+              <q>{item.quote}</q>
+              <p>{item.question}</p>
+              <p className="sidechat-answer">{item.answer}</p>
+            </li>
           );
         }
         if (item.kind === "verdict") {
@@ -276,5 +308,71 @@ function CheckCard(props: {
         </button>
       </div>
     </li>
+  );
+}
+
+/** Side-chat panel: the fragment is fixed, the question is one line, the
+ * answer may be carried into the lesson line — or dropped without a trace. */
+function SideChat(props: {
+  sessionId: string;
+  quote: string;
+  t: (key: string) => string;
+  onClose: () => void;
+  onCarried: () => void;
+}): React.ReactElement {
+  const [question, setQuestion] = useState("");
+  const [answer, setAnswer] = useState<{ seq: number; text: string } | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const ask = (): void => {
+    if (question.trim() === "" || busy) return;
+    setBusy(true);
+    setError("");
+    api
+      .sidechat(props.sessionId, props.quote, question.trim())
+      .then((r) => setAnswer({ seq: r.seq, text: r.answer }))
+      .catch((error: unknown) => setError(String(error instanceof Error ? error.message : error)))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <aside className="sidechat-panel" aria-label={props.t("sidechat.title")}>
+      <p className="sidechat-quote">{props.quote}</p>
+      <input
+        value={question}
+        placeholder={props.t("sidechat.question")}
+        disabled={busy || answer !== null}
+        onChange={(event) => setQuestion(event.target.value)}
+        onKeyDown={(event) => event.key === "Enter" && ask()}
+      />
+      {error !== "" && <p className="state-error">{error}</p>}
+      {answer !== null ? (
+        <>
+          <p className="sidechat-answer">{answer.text}</p>
+          <div className="check-actions">
+            <button
+              disabled={busy}
+              onClick={() => {
+                setBusy(true);
+                api
+                  .carrySidechat(props.sessionId, answer.seq)
+                  .then(props.onCarried)
+                  .catch((error: unknown) => setError(String(error instanceof Error ? error.message : error)))
+                  .finally(() => setBusy(false));
+              }}
+            >
+              {props.t("sidechat.carry")}
+            </button>
+            <button onClick={props.onClose}>{props.t("sidechat.close")}</button>
+          </div>
+        </>
+      ) : (
+        <div className="check-actions">
+          <button disabled={busy || question.trim() === ""} onClick={ask}>
+            {props.t("sidechat.ask")}
+          </button>
+          <button onClick={props.onClose}>{props.t("sidechat.close")}</button>
+        </div>
+      )}
+    </aside>
   );
 }
