@@ -16,6 +16,7 @@ export type Capability =
   | "step.open"
   | "check.ask"
   | "check.grade"
+  | "card.create"
   | "say";
 
 const PHASE_CAPABILITIES: Record<Phase, readonly Capability[]> = {
@@ -24,8 +25,8 @@ const PHASE_CAPABILITIES: Record<Phase, readonly Capability[]> = {
   start: ["say", "graph.read", "lesson.read", "aim.set", "phase.move"],
   probing: ["say", "graph.read", "lesson.read", "aim.set", "check.ask", "check.grade", "phase.move"],
   planned: ["say", "graph.read", "lesson.read", "plan.write", "phase.move"],
-  teaching: ["say", "graph.read", "lesson.read", "step.open", "check.ask", "check.grade", "graph.write", "phase.move"],
-  held: ["say", "graph.read", "lesson.read", "phase.move"],
+  teaching: ["say", "graph.read", "lesson.read", "step.open", "check.ask", "check.grade", "graph.write", "card.create", "phase.move"],
+  held: ["say", "graph.read", "lesson.read", "card.create", "phase.move"],
 };
 
 export function capabilities(phase: Phase): readonly Capability[] {

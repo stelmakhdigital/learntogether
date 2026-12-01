@@ -7,6 +7,7 @@ import {
   gradedCheckCount,
   gradeFreeCheck,
   graphWindow,
+  createCard,
   getNodeByTitle,
   linkNodes,
   openCheckOf,
@@ -123,6 +124,39 @@ export const TOOLS: Record<string, Tool> = {
         const lesson = setPhase(db, sessionId, to);
         appendEvent(db, { sessionId, type: "phase", actor: "server", payload: { phase: lesson.phase } });
         return { ok: true, message: `фаза ${lesson.phase}` };
+      } catch (error) {
+        return { ok: false, message: errMessage(error) };
+      }
+    },
+  },
+  card_create: {
+    capability: "card.create",
+    description: "Завести карточку повторения для узла знания: реплика-вопрос (cue) и пункты, которые ответ обязан покрыть. Узел должен существовать — карточка привязана к узлу, срок берёт у него.",
+    parameters: {
+      type: "object",
+      properties: {
+        title: { type: "string", description: "название узла знания" },
+        cue: { type: "string", description: "вопрос-реплика карточки" },
+        points: { type: "array", items: { type: "string" }, description: "пункты, без которых ответ не зачёт" },
+      },
+      required: ["title", "cue", "points"],
+    },
+    run: (db, sessionId, args) => {
+      try {
+        const node = getNodeByTitle(db, str(args.title));
+        if (node === undefined) return { ok: false, message: "карточки рождаются из узлов урока — такого узла ещё нет" };
+        const points = asStringArray(args.points)
+          .map((p) => capField(p, MODEL_FIELD_LIMITS.why))
+          .filter((p) => p !== "");
+        if (points.length === 0) return { ok: false, message: "пустые пункты не принимаются" };
+        const card = createCard(db, { nodeId: node.id, cue: capField(str(args.cue), MODEL_FIELD_LIMITS.stem), points });
+        appendEvent(db, {
+          sessionId,
+          type: "card",
+          actor: "server",
+          payload: { card_id: card.id, node_id: node.id, cue: card.cue, points: card.points },
+        });
+        return { ok: true, message: "карточка заведена" };
       } catch (error) {
         return { ok: false, message: errMessage(error) };
       }

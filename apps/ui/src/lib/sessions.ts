@@ -1,3 +1,5 @@
+export const REVIEWS_TITLE = "повторения";
+
 import type { SessionRow } from "../api.ts";
 
 /** Sidebar filters are pure: search by title (case-insensitive), waiting
@@ -10,8 +12,9 @@ export function filterSessions(
   filter: SideFilter,
 ): SessionRow[] {
   const q = query.trim().toLowerCase();
+  // The reviews log is a ledger, not a lesson: its home is the reviews tab.
   const kept = sessions.filter(
-    (s) => (filter === "all" || s.waiting === 1) && (q === "" || s.title.toLowerCase().includes(q)),
+    (s) => s.title !== REVIEWS_TITLE && (filter === "all" || s.waiting === 1) && (q === "" || s.title.toLowerCase().includes(q)),
   );
   return kept.sort((a, b) => b.waiting - a.waiting);
 }
