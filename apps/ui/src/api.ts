@@ -29,7 +29,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   return (await response.json()) as T;
 }
 
-export type SessionRow = { id: string; title: string; created_at: string };
+export type SessionRow = { id: string; title: string; created_at: string; phase: string; waiting: 0 | 1 };
 export type LessonRow = { session_id: string; phase: string; aim: string | null; ready_when: string | null };
 export type EventRow = {
   id: string;

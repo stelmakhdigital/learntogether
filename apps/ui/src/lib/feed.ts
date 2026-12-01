@@ -42,6 +42,13 @@ export function toFeed(events: readonly EventRow[]): FeedItem[] {
         why: asText(event.payload["why"]),
         seq: event.seq,
       });
+    } else if (event.type === "aim") {
+      const aim = asText(event.payload["aim"]);
+      const ready = asText(event.payload["ready_when"]);
+      items.push({ kind: "say", actor: "teacher", text: `Цель: ${aim}. Готовность: ${ready}.`, seq: event.seq });
+    } else if (event.type === "phase") {
+      // The phase rides in the lesson header forever; in the feed it is noise.
+      continue;
     } else if (event.type === "tool_failed" || event.type === "tool_denied" || event.type === "limit_hit") {
       items.push({ kind: "refused", reason: event.type, text: refusalText(event), seq: event.seq });
     } else {

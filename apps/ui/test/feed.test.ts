@@ -36,3 +36,15 @@ test("only the newest unanswered check is open", () => {
   ]);
   assert.equal(openCheckId(feed), "chk_b");
 });
+
+test("aim becomes a line, phase lives in the header not the feed", async () => {
+  const { toFeed } = await import("../src/lib/feed.ts");
+  const feed = toFeed([
+    event(1, "aim", "teacher", { aim: "разобрать энтропию", ready_when: "объясню сам" }),
+    event(2, "phase", "server", { phase: "probing" }),
+  ]);
+  assert.equal(feed.length, 1);
+  const first = feed[0]!;
+  assert.equal(first.kind, "say");
+  assert.ok(first.kind === "say" && /Цель: разобрать энтропию/.test(first.text));
+});

@@ -1,7 +1,8 @@
-import { StrictMode, useEffect, useState } from "react";
+import { StrictMode, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { api, readTokenFromUrl, type SessionRow } from "./api.ts";
 import { LANG_OPTIONS, translate, type Lang } from "./i18n.ts";
+import { filterSessions, type SideFilter } from "./lib/sessions.ts";
 import { Lesson } from "./Lesson.tsx";
 import { Graph } from "./Graph.tsx";
 import { Boundary } from "./Boundary.tsx";
@@ -37,6 +38,8 @@ function App(): React.ReactElement {
   );
   const [view, setView] = useState<"lessons" | "graph">(() => (location.hash === "#graph" ? "graph" : "lessons"));
   const [draft, setDraft] = useState("");
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<SideFilter>("all");
   const t = (key: string): string => translate(lang, key);
 
   useEffect(() => {
@@ -51,25 +54,58 @@ function App(): React.ReactElement {
     };
   }, [reload]);
 
+  // A lesson's phase and the waiting flag change while the learner works in
+  // it; the badge must not lie, so the list refreshes on a slow tick too.
+  useEffect(() => {
+    if (view !== "lessons") return;
+    const timer = setInterval(() => setReload((n) => n + 1), 8000);
+    return () => clearInterval(timer);
+  }, [view]);
+
   const create = async (): Promise<void> => {
     const title = draft.trim();
     if (title === "") return;
     setDraft("");
     const { id } = await api.createSession(title);
     setOpened(id);
+    location.hash = id;
   };
+
+  const open = (id: string | null): void => {
+    setOpened(id);
+    location.hash = id ?? "";
+    setReload((n) => n + 1);
+  };
+
+  const visible = useMemo(
+    () => (screen.kind === "ready" ? filterSessions(screen.sessions, query, filter) : []),
+    [screen, query, filter],
+  );
 
   if (opened !== null) {
     return (
-      <Lesson
-        sessionId={opened}
-        lang={lang}
-        onBack={() => {
-          setOpened(null);
-          location.hash = "";
-          setReload((n) => n + 1);
-        }}
-      />
+      <div className="shell">
+        <header className="topbar">
+          <h1 className="brand">{t("app.title")}</h1>
+        </header>
+        <div className="layout">
+          <Sidebar
+            t={t}
+            draft={draft}
+            setDraft={setDraft}
+            create={create}
+            query={query}
+            setQuery={setQuery}
+            filter={filter}
+            setFilter={setFilter}
+            screen={screen}
+            visible={visible}
+            opened={opened}
+            open={open}
+          />
+          <Lesson sessionId={opened} lang={lang} onBack={() => open(null)} />
+        </div>
+      </div>
     );
   }
 
@@ -112,40 +148,96 @@ function App(): React.ReactElement {
           <Graph lang={lang} theme={theme} />
         </Boundary>
       ) : (
-      <main>
-        <div className="new-session">
-          <input
-            value={draft}
-            placeholder={t("sessions.placeholder")}
-            onChange={(event) => setDraft(event.target.value)}
-            onKeyDown={(event) => event.key === "Enter" && void create()}
+        <div className="layout">
+          <Sidebar
+            t={t}
+            draft={draft}
+            setDraft={setDraft}
+            create={create}
+            query={query}
+            setQuery={setQuery}
+            filter={filter}
+            setFilter={setFilter}
+            screen={screen}
+            visible={visible}
+            opened={opened}
+            open={open}
           />
-          <button disabled={draft.trim() === ""} onClick={() => void create()}>
-            {t("sessions.add")}
-          </button>
+          <main>
+            {screen.kind === "loading" && <p className="state">{t("sessions.loading")}</p>}
+            {screen.kind === "error" && (
+              <p className="state state-error">
+                {t("sessions.error")}{" "}
+                <button onClick={() => setReload((n) => n + 1)}>{t("sessions.retry")}</button>
+              </p>
+            )}
+            {screen.kind === "ready" && screen.sessions.length === 0 && <p className="state">{t("sessions.empty")}</p>}
+            {screen.kind === "ready" && screen.sessions.length > 0 && <p className="state">{t("sessions.pick")}</p>}
+          </main>
         </div>
-        {screen.kind === "loading" && <p className="state">{t("sessions.loading")}</p>}
-        {screen.kind === "error" && (
-          <p className="state state-error">
-            {t("sessions.error")}{" "}
-            <button onClick={() => setReload((n) => n + 1)}>{t("sessions.retry")}</button>
-          </p>
-        )}
-        {screen.kind === "ready" && screen.sessions.length === 0 && <p className="state">{t("sessions.empty")}</p>}
-        {screen.kind === "ready" && screen.sessions.length > 0 && (
-          <ul className="sessions">
-            {screen.sessions.map((session) => (
-              <li key={session.id}>
-                <button className="session-link" onClick={() => setOpened(session.id)}>
-                  {session.title}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </main>
       )}
     </div>
+  );
+}
+
+type SidebarProps = {
+  t: (key: string) => string;
+  draft: string;
+  setDraft: (value: string) => void;
+  create: () => Promise<void>;
+  query: string;
+  setQuery: (value: string) => void;
+  filter: SideFilter;
+  setFilter: (value: SideFilter) => void;
+  screen: Screen;
+  visible: SessionRow[];
+  opened: string | null;
+  open: (id: string | null) => void;
+};
+
+function Sidebar(props: SidebarProps): React.ReactElement {
+  return (
+    <aside className="sidebar">
+      <div className="new-session">
+        <input
+          value={props.draft}
+          placeholder={props.t("sessions.placeholder")}
+          onChange={(event) => props.setDraft(event.target.value)}
+          onKeyDown={(event) => event.key === "Enter" && void props.create()}
+        />
+        <button disabled={props.draft.trim() === ""} onClick={() => void props.create()}>
+          {props.t("sessions.add")}
+        </button>
+      </div>
+      <input
+        className="search"
+        value={props.query}
+        placeholder={props.t("sessions.search")}
+        onChange={(event) => props.setQuery(event.target.value)}
+      />
+      <div className="filters" role="group" aria-label={props.t("sessions.search")}>
+        <button className={props.filter === "all" ? "tab tab-on" : "tab"} onClick={() => props.setFilter("all")}>
+          {props.t("sessions.filter.all")}
+        </button>
+        <button className={props.filter === "waiting" ? "tab tab-on" : "tab"} onClick={() => props.setFilter("waiting")}>
+          {props.t("sessions.filter.waiting")}
+        </button>
+      </div>
+      {props.screen.kind === "ready" && props.visible.length === 0 && <p className="state">{props.t("sessions.empty")}</p>}
+      <ul className="sessions">
+        {props.visible.map((session) => (
+          <li key={session.id}>
+            <button
+              className={session.id === props.opened ? "session-link session-link-on" : "session-link"}
+              onClick={() => props.open(session.id)}
+            >
+              <span className="session-title">{session.title}</span>
+              {session.waiting === 1 && <span className="waiting-dot" title={props.t("sessions.filter.waiting")} />}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </aside>
   );
 }
 
