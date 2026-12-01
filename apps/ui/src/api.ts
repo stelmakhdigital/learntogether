@@ -69,7 +69,11 @@ export const api = {
     request("POST", `/v1/sessions/${id}/answer`, { check_id: checkId, answer, ...meta }),
   graph: (): Promise<GraphData> => request("GET", "/v1/graph"),
   node: (id: string): Promise<NodeScreen> => request("GET", `/v1/nodes/${encodeURIComponent(id)}`),
+  search: (q: string): Promise<{ results?: SearchResult[]; error?: string }> =>
+    request("GET", `/v1/search?q=${encodeURIComponent(q)}`),
 };
+
+export type SearchResult = { id: string; kind: string; title: string };
 
 export type NodeScreen = {
   node: { id: string; kind: string; title: string; summary: string; rating: number; due_at: string | null };

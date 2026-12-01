@@ -111,3 +111,26 @@ export function nodeNeighbors(db: Db, id: string, limit = 40): { node: NodeRow; 
   }));
   return { node, links };
 }
+
+/** Search is prefix-per-token over the FTS index; fts5 syntax characters are
+ * dropped, so a stray quote searches instead of throwing. */
+export function searchNodes(
+  db: Db,
+  query: string,
+  limit = 20,
+): { id: string; kind: NodeRow["kind"]; title: string }[] {
+  const q = query
+    .replace(/["()*:^-]/g, " ")
+    .split(/\s+/)
+    .filter((token) => token !== "")
+    .map((token) => `"${token}"*`)
+    .join(" ");
+  if (q === "") return [];
+  return db
+    .prepare(
+      `select n.id, n.kind, n.title
+       from node_search s join node n on n.id = s.node_id
+       where node_search match ? order by rank limit ?`,
+    )
+    .all(q, Math.max(1, Math.min(limit, 100))) as { id: string; kind: NodeRow["kind"]; title: string }[];
+}

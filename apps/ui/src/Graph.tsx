@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, type GraphData, type NodeScreen } from "./api.ts";
+import { api, type GraphData, type NodeScreen, type SearchResult } from "./api.ts";
 import {
   fitMiniMap,
   hitTest,
@@ -160,8 +160,47 @@ export function Graph({ lang, theme }: Props): React.ReactElement {
     );
   }, [data, camera, size, map, theme]);
 
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<SearchResult[] | null>(null);
+  const jumpTo = (id: string): void => {
+    const node = data?.nodes.find((n) => n.id === id);
+    if (node !== undefined) {
+      userMoved.current = true;
+      setCamera((c) => ({ ...c, x: node.x, y: node.y }));
+    }
+    setSelected(id);
+    setResults(null);
+    setQuery("");
+  };
+
   return (
     <div className="graph-wrap">
+      <div className="graph-search">
+        <input
+          type="search"
+          value={query}
+          placeholder={translate(lang, "graph.search")}
+          aria-label={translate(lang, "graph.search")}
+          onChange={(event) => {
+            const q = event.target.value;
+            setQuery(q);
+            if (q.trim() === "") setResults(null);
+            else void api.search(q).then((r) => setResults(r.results ?? [])).catch(() => setResults([]));
+          }}
+        />
+        {results !== null && (
+          <ul className="search-results" role="listbox" aria-label={translate(lang, "graph.search")}>
+            {results.length === 0 && <li className="muted">{translate(lang, "graph.search.none")}</li>}
+            {results.map((hit) => (
+              <li key={hit.id}>
+                <button onClick={() => jumpTo(hit.id)}>
+                  <span className="node-link-kind">{translate(lang, `node.kind.${hit.kind}`)}</span> {hit.title}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
       <canvas
         ref={canvas}
         className="graph-canvas"

@@ -1,7 +1,7 @@
 import Fastify from "fastify";
 import fastifyStatic from "@fastify/static";
 import type { FastifyInstance } from "fastify";
-import { appendEvent, ensureLesson, freshSession, getLesson, listEvents, migrate, nodeNeighbors, openDb, tailSeq, type Db } from "@lth/data";
+import { appendEvent, ensureLesson, freshSession, getLesson, listEvents, migrate, nodeNeighbors, openDb, searchNodes, tailSeq, type Db } from "@lth/data";
 import { capField } from "@lth/domain";
 import type { ChatRequest, Message, Transport } from "@lth/models";
 import { answerCheck, readGraph, runTurn, teacherBriefing, transcriptMessages } from "./teach.ts";
@@ -117,6 +117,12 @@ export function startServer(options: ServerOptions): RunningServer {
   app.get<{ Params: { id: string } }>("/v1/nodes/:id", (request, reply) => {
     const screen = nodeNeighbors(db, request.params.id);
     return screen === null ? reply.code(404).send({ error: "no_such_node" }) : screen;
+  });
+
+  app.get<{ Querystring: { q?: string } }>("/v1/search", (request) => {
+    const q = typeof request.query.q === "string" ? request.query.q.trim() : "";
+    if (q === "") return { error: "empty_query" as const };
+    return { results: searchNodes(db, q) };
   });
 
   app.get<{ Querystring: { limit?: string } }>("/v1/graph", (request) => {

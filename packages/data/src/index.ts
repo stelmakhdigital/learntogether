@@ -21,6 +21,7 @@ export {
   linkNodes,
   nodeNeighbors,
   savePositions,
+  searchNodes,
   unpositionedNodeIds,
   upsertNode,
   GRAPH_WINDOW_LIMIT,

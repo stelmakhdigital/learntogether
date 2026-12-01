@@ -492,3 +492,41 @@ button:disabled {
   border-radius: 6px;
   cursor: crosshair;
 }
+
+.graph-search {
+  position: absolute;
+  top: var(--space-4);
+  left: var(--space-4);
+  width: 260px;
+  z-index: 2;
+}
+
+.graph-search input {
+  width: 100%;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0.4rem 0.5rem;
+  font: inherit;
+}
+
+.search-results {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  max-height: 260px;
+  overflow: auto;
+}
+
+.search-results button {
+  width: 100%;
+  text-align: left;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
