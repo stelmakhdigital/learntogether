@@ -11,6 +11,10 @@ import { fileURLToPath } from "node:url";
 import { resolve as pathResolve } from "node:path";
 import { randomBytes } from "node:crypto";
 
+/** Which job asks for a model. The evaluator grades against the reference and
+ * needs no strength; the teacher carries the lesson and the user picks it. */
+export type ModelRole = "teacher" | "cheap";
+
 export type ServerOptions = {
   /** Where the base lives; ":memory:" for tests. */
   dbFile: string;
@@ -47,11 +51,12 @@ export function startServer(options: ServerOptions): RunningServer {
 
   // The teacher is either wired at start (tests, dev) or built from the saved
   // provider setting; the setting wins nothing — an explicit transport does.
-  function resolveTransport(modelOverride?: string): Transport | undefined {
+  function resolveTransport(role: ModelRole = "teacher", modelOverride?: string): Transport | undefined {
     if (options.transport !== undefined) return options.transport;
     const provider = getProvider(db);
     if (provider === null) return undefined;
-    const effective = modelOverride === undefined || modelOverride === "" ? provider : { ...provider, model: modelOverride };
+    let effective = role === "cheap" && provider.cheap !== "" ? { ...provider, model: provider.cheap } : provider;
+    if (role === "teacher" && modelOverride !== undefined && modelOverride !== "") effective = { ...effective, model: modelOverride };
     return (options.makeTransport ?? ((c) => openaiCompatible({ baseUrl: c.base, model: c.model, ...(c.apiKey === "" ? {} : { apiKey: c.apiKey }) })))(effective);
   }
   app.addHook("onRequest", async (request, reply) => {
@@ -170,10 +175,10 @@ export function startServer(options: ServerOptions): RunningServer {
     const provider = getProvider(db);
     if (provider === null) return { provider: null };
     // The key never rides the wire; presence is all a screen may show.
-    return { provider: { base: provider.base, model: provider.model, hasKey: provider.apiKey !== "" } };
+    return { provider: { base: provider.base, model: provider.model, cheap: provider.cheap, hasKey: provider.apiKey !== "" } };
   });
 
-  app.put<{ Body: { base?: unknown; model?: unknown; apiKey?: unknown } }>(
+  app.put<{ Body: { base?: unknown; model?: unknown; apiKey?: unknown; cheap?: unknown } }>(
     "/v1/settings/provider",
     (request, reply) => {
       const base = typeof request.body?.base === "string" ? request.body.base.trim() : "";
@@ -182,9 +187,15 @@ export function startServer(options: ServerOptions): RunningServer {
       if (base === "" || model === "") return reply.code(400).send({ error: "нужны адрес и модель" });
       if (!/^https?:\/\//.test(base)) return reply.code(400).send({ error: "адрес должен быть http(s)" });
       const previous = getProvider(db);
-      const saved: ProviderConfig = { base, model, apiKey: apiKey === "" && previous !== null ? previous.apiKey : apiKey };
+      const cheap = typeof request.body?.cheap === "string" ? request.body.cheap.trim() : "";
+      const saved: ProviderConfig = {
+        base,
+        model,
+        apiKey: apiKey === "" && previous !== null ? previous.apiKey : apiKey,
+        cheap: cheap === "" && previous !== null ? previous.cheap : cheap,
+      };
       setProvider(db, saved);
-      return { provider: { base, model, hasKey: saved.apiKey !== "" } };
+      return { provider: { base, model, cheap: saved.cheap, hasKey: saved.apiKey !== "" } };
     },
   );
 
@@ -253,7 +264,7 @@ export function startServer(options: ServerOptions): RunningServer {
           ? (request.body?.confidence as number)
           : undefined;
       if (cardId === "") return reply.code(400).send({ error: "нужен card_id" });
-      const outcome = await answerReview(db, cardId, answer, resolveTransport()!, {
+      const outcome = await answerReview(db, cardId, answer, resolveTransport("cheap")!, {
         ...(confidence === undefined ? {} : { confidence }),
         ...(options.now === undefined ? {} : { now: options.now }),
       });
@@ -284,7 +295,7 @@ export function startServer(options: ServerOptions): RunningServer {
     if (!known) return await reply.code(404).send({ error: "сессии нет" });
     ensureLesson(db, sessionId);
     const lesson = getLesson(db, sessionId);
-    const transport = resolveTransport(lesson.model ?? undefined);
+    const transport = resolveTransport("teacher", lesson.model ?? undefined);
     if (transport === undefined) {
       return await reply.code(503).send({ error: "модель не настроена" });
     }
@@ -323,7 +334,7 @@ export function startServer(options: ServerOptions): RunningServer {
     const confidence = Number.isInteger(body?.confidence) && (body?.confidence as number) >= 1 && (body?.confidence as number) <= 5
       ? (body?.confidence as number)
       : undefined;
-    const verdict = await answerCheck(db, sessionId, checkId, answer, resolveTransport(), {
+    const verdict = await answerCheck(db, sessionId, checkId, answer, resolveTransport("cheap"), {
       ...(reasoning === undefined ? {} : { reasoning }),
       ...(confidence === undefined ? {} : { confidence }),
     });
