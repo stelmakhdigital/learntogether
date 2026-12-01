@@ -110,6 +110,8 @@ export const api = {
   reviewQueue: (deckId?: string): Promise<{ cards: ReviewCard[] }> =>
     request("GET", `/v1/reviews/queue${deckId === undefined ? "" : `?deck=${encodeURIComponent(deckId)}`}`),
   decks: (): Promise<{ decks: DeckSummary[] }> => request("GET", "/v1/decks"),
+  importCards: (deckId: string, text: string): Promise<{ created: number; skipped: number }> =>
+    request("POST", `/v1/decks/${encodeURIComponent(deckId)}/cards/import`, { text }),
   createDeck: (title: string): Promise<{ deck: { id: string; title: string } }> =>
     request("POST", "/v1/decks", { title }),
   reviewAnswer: (cardId: string, answer: string, meta?: { confidence?: number }): Promise<{ verdict: string }> =>

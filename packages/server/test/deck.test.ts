@@ -33,3 +33,24 @@ test("the deck screen lists the standing deck and accepts a new one", async () =
   assert.equal(bad.statusCode, 400);
   await s.close();
 });
+
+test("a dictionary file becomes cards, a graph, and an honest count", async () => {
+  const s = server();
+  const deck = (await s.call("POST", "/v1/decks", { body: { title: "словарь" } })).json<{
+    deck: { id: string };
+  }>().deck;
+  const imported = await s.call("POST", `/v1/decks/${deck.id}/cards/import`, {
+    body: { text: "энтропия — мера микросостояний\nбез разделителя\nвектор\tвеличина с направлением" },
+  });
+  assert.deepEqual(imported.json<{ created: number; skipped: number }>(), { created: 2, skipped: 1 });
+  const decks = (await s.call("GET", "/v1/decks")).json<{
+    decks: { id: string; cards: number; news: number }[];
+  }>().decks;
+  const mine = decks.find((d) => d.id === deck.id)!;
+  assert.deepEqual({ cards: mine.cards, news: mine.news }, { cards: 2, news: 2 }, "карточки не тронуты учеником — новые");
+  const graph = (await s.call("GET", "/v1/graph")).json<{ nodes: { title: string }[] }>();
+  assert.ok(graph.nodes.some((n) => n.title === "энтропия"), "граф знает, чему учит колода");
+  const missing = await s.call("POST", "/v1/decks/dk_net/cards/import", { body: { text: "a\tb" } });
+  assert.equal(missing.statusCode, 404);
+  await s.close();
+});

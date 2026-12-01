@@ -16,6 +16,7 @@ export {
   type Phase,
   type Verdict,
 } from "./method.ts";
+export { parseCardPairs, CARD_FILE_LIMIT, type ParsedPair } from "./cardsfile.ts";
 export { computeLayout, type LayoutEdge, type LayoutNode, type Point } from "./layout.ts";
 
 export { brierScore, summarizeCalibration, type Observation } from "./calibration.ts";
