@@ -7,6 +7,7 @@ import { newId, systemClock, type Clock } from "@lth/domain";
 export type Db = Sqlite.Database;
 
 export function openDb(file: string): Db {
+  if (file !== ":memory:") mkdirSync(dirname(file), { recursive: true });
   const db = Sqlite(file);
   // journal_mode is set where it belongs: outside any migration transaction.
   if (file !== ":memory:") db.pragma("journal_mode = WAL");
