@@ -10,7 +10,8 @@ export type FeedItem =
   | { kind: "sidechat"; quote: string; question: string; answer: string; seq: number }
   | { kind: "verdict"; verdict: string; checkId: string; why: string; confidence: number; reference: string; seq: number }
   | { kind: "refused"; reason: "tool_failed" | "tool_denied" | "limit_hit"; text: string; seq: number }
-  | { kind: "thinking"; text: string; seq: number };
+  | { kind: "thinking"; text: string; seq: number }
+  | { kind: "material"; name: string; chars: number; preview: string; seq: number };
 
 function refusalText(event: EventRow): string {
   if (event.type === "limit_hit") return "бюджет хода";
@@ -61,6 +62,15 @@ export function toFeed(events: readonly EventRow[]): FeedItem[] {
         kind: "aim",
         aim: asText(event.payload["aim"]),
         ready: asText(event.payload["ready_when"]),
+        seq: event.seq,
+      });
+    } else if (event.type === "material") {
+      const text = asText(event.payload["text"]);
+      items.push({
+        kind: "material",
+        name: asText(event.payload["name"]),
+        chars: text.length,
+        preview: text.slice(0, 200),
         seq: event.seq,
       });
     } else if (event.type === "thinking") {
