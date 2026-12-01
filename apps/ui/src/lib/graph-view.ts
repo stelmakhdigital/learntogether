@@ -63,3 +63,26 @@ export function hitTest<T extends { id: string; x: number; y: number; rating: nu
   }
   return best;
 }
+
+/** Minimap mapping: the whole world fits into a small box with a margin;
+ * the same scale serves both directions, so dot and viewport never drift. */
+export type MiniMap = { ox: number; oy: number; scale: number };
+
+export function fitMiniMap(world: { minX: number; maxX: number; minY: number; maxY: number }, box: { w: number; h: number }): MiniMap {
+  const spanX = Math.max(1, world.maxX - world.minX);
+  const spanY = Math.max(1, world.maxY - world.minY);
+  const scale = 0.9 * Math.min(box.w / spanX, box.h / spanY);
+  const cx = (world.minX + world.maxX) / 2;
+  const cy = (world.minY + world.maxY) / 2;
+  return { ox: box.w / 2 - cx * scale, oy: box.h / 2 + cy * scale, scale };
+}
+
+export const worldToMini = (x: number, y: number, m: MiniMap): { x: number; y: number } => ({
+  x: x * m.scale + m.ox,
+  y: -y * m.scale + m.oy,
+});
+
+export const miniToWorld = (x: number, y: number, m: MiniMap): { x: number; y: number } => ({
+  x: (x - m.ox) / m.scale,
+  y: -(y - m.oy) / m.scale,
+});

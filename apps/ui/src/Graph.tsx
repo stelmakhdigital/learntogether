@@ -1,6 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type GraphData, type NodeScreen } from "./api.ts";
-import { hitTest, labelCandidates, visibleBounds, type Camera } from "./lib/graph-view.ts";
+import {
+  fitMiniMap,
+  hitTest,
+  labelCandidates,
+  miniToWorld,
+  visibleBounds,
+  worldToMini,
+  type Camera,
+} from "./lib/graph-view.ts";
 import { translate } from "./i18n.ts";
 import type { Lang } from "./i18n.ts";
 
@@ -24,6 +32,7 @@ export function Graph({ lang, theme }: Props): React.ReactElement {
   const drag = useRef<{ px: number; py: number } | null>(null);
   const press = useRef<{ px: number; py: number } | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const mini = useRef<HTMLCanvasElement | null>(null);
   // Fit owns the camera until the user touches it; resizes after that are the
   // user's business.
   const userMoved = useRef(false);
@@ -102,14 +111,54 @@ export function Graph({ lang, theme }: Props): React.ReactElement {
     }
 
     ctx.globalAlpha = 1;
-    ctx.fillStyle = cssVar(el, "--graph-node");
+    // Color carries meaning: kind is a fact about the node, an id hash is noise.
+    const colors: Record<string, string> = {
+      concept: cssVar(el, "--graph-node"),
+      aim: cssVar(el, "--graph-aim"),
+      source: cssVar(el, "--graph-source"),
+      question: cssVar(el, "--graph-question"),
+    };
     for (const node of data.nodes) {
+      ctx.fillStyle = colors[node.kind] ?? colors["concept"]!;
       const r = (5 + node.rating) * Math.min(Math.max(camera.zoom, 0.5), 2);
       ctx.beginPath();
       ctx.arc(sx(node.x), sy(node.y), r, 0, Math.PI * 2);
       ctx.fill();
     }
   }, [data, camera, size, theme]);
+
+  // Minimap: the whole graph in a corner box, the viewport as a rectangle.
+  // A click there moves the camera — jumping around a big graph stays cheap.
+  const map = useMemo(() => {
+    if (data === null || data.nodes.length === 0) return null;
+    const xs = data.nodes.map((n) => n.x);
+    const ys = data.nodes.map((n) => n.y);
+    return fitMiniMap({ minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) }, { w: 160, h: 120 });
+  }, [data]);
+
+  useEffect(() => {
+    const el = mini.current;
+    if (el === null || data === null || map === null) return;
+    const ctx = el.getContext("2d");
+    if (ctx === null) return;
+    const dpr = window.devicePixelRatio || 1;
+    el.width = 160 * dpr;
+    el.height = 120 * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, 160, 120);
+    ctx.fillStyle = cssVar(el, "--graph-node");
+    for (const node of data.nodes) {
+      const p = worldToMini(node.x, node.y, map);
+      ctx.fillRect(p.x - 0.5, p.y - 0.5, 1.5, 1.5);
+    }
+    ctx.strokeStyle = cssVar(el, "--accent");
+    ctx.strokeRect(
+      worldToMini(camera.x - size.w / 2 / camera.zoom, camera.y + size.h / 2 / camera.zoom, map).x,
+      worldToMini(camera.x - size.w / 2 / camera.zoom, camera.y + size.h / 2 / camera.zoom, map).y,
+      (size.w / camera.zoom) * map.scale,
+      (size.h / camera.zoom) * map.scale,
+    );
+  }, [data, camera, size, map, theme]);
 
   return (
     <div className="graph-wrap">
@@ -151,6 +200,21 @@ export function Graph({ lang, theme }: Props): React.ReactElement {
       {error && <p className="state state-error">{translate(lang, "graph.error")}</p>}
       {!error && data !== null && data.nodes.length === 0 && (
         <p className="state">{translate(lang, "graph.empty")}</p>
+      )}
+      {data !== null && data.nodes.length > 0 && (
+        <canvas
+          ref={mini}
+          className="graph-minimap"
+          width={160}
+          height={120}
+          onPointerDown={(event) => {
+            if (map === null) return;
+            const rect = event.currentTarget.getBoundingClientRect();
+            const world = miniToWorld(event.clientX - rect.left, event.clientY - rect.top, map);
+            userMoved.current = true;
+            setCamera((c) => ({ ...c, x: world.x, y: world.y }));
+          }}
+        />
       )}
       {selected !== null && <NodePanel id={selected} t={(k) => translate(lang, k)} onClose={() => setSelected(null)} />}
       <div className="graph-labels" aria-hidden="true">

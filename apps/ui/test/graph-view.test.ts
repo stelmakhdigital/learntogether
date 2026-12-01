@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { fitMiniMap, miniToWorld, worldToMini } from "../src/lib/graph-view.ts";
 import { hitTest, inBounds, labelCandidates, nodeRadius, screenToWorld, visibleBounds, type GraphNode } from "../src/lib/graph-view.ts";
 
 const node = (id: string, x: number, y: number, rating = 0): GraphNode => ({ id, title: id, x, y, rating });
@@ -34,4 +35,16 @@ test("a click picks the node under the pointer, empty space picks nothing", () =
   assert.equal(hitTest(nodes, { x: 100, y: 50 }, camera, size)?.id, "a");
   assert.equal(hitTest(nodes, { x: 100 + nodeRadius(3, 2) + 3, y: 50 }, camera, size)?.id, "a", "зазор в 4px прощает неточный тычок");
   assert.equal(hitTest(nodes, { x: 5, y: 95 }, camera, size), null);
+});
+
+test("minimap round-trips world through the tiny box", () => {
+  const box = { w: 160, h: 120 };
+  const world = { minX: -100, maxX: 300, minY: -50, maxY: 150 };
+  const m = fitMiniMap(world, box);
+  const center = worldToMini(100, 50, m);
+  assert.ok(Math.abs(center.x - box.w / 2) < 0.001 && Math.abs(center.y - box.h / 2) < 0.001, "центр мира — центр миниатюры");
+  const back = miniToWorld(center.x, center.y, m);
+  assert.ok(Math.abs(back.x - 100) < 0.001 && Math.abs(back.y - 50) < 0.001);
+  // World y grows up, minimap y grows down: the top of the world stays on top.
+  assert.ok(worldToMini(0, 150, m).y < worldToMini(0, -50, m).y);
 });
