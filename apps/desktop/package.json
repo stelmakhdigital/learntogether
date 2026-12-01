@@ -1,0 +1,14 @@
+{
+  "name": "@lth/desktop",
+  "version": "0.0.0",
+  "type": "module",
+  "private": true,
+  "main": "src/main.mjs",
+  "scripts": {
+    "start": "electron .",
+    "smoke": "node ../../scripts/smoke-desktop.mjs"
+  },
+  "devDependencies": {
+    "electron": "^38.2.0"
+  }
+}
