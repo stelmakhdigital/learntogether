@@ -672,3 +672,7 @@ button:disabled {
   padding: 2px 4px;
   font: inherit;
 }
+
+.state-auth {
+  color: var(--danger);
+}

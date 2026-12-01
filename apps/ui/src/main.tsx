@@ -1,6 +1,6 @@
 import { StrictMode, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { api, readTokenFromUrl, type SessionRow } from "./api.ts";
+import { ApiError, api, readTokenFromUrl, type SessionRow } from "./api.ts";
 import { LANG_OPTIONS, translate, type Lang } from "./i18n.ts";
 import { filterSessions, type SideFilter } from "./lib/sessions.ts";
 import { Lesson } from "./Lesson.tsx";
@@ -12,7 +12,10 @@ import "katex/dist/katex.min.css";
 import "./styles/tokens.css";
 import "./styles/app.css";
 
-type Screen = { kind: "loading" } | { kind: "error" } | { kind: "ready"; sessions: SessionRow[] };
+type Screen =
+  | { kind: "loading" }
+  | { kind: "error"; reason: "offline" | "auth" }
+  | { kind: "ready"; sessions: SessionRow[] };
 
 function useLang(): [Lang, (lang: Lang) => void] {
   const [lang, setLang] = useState<Lang>((localStorage.getItem("lth.lang") as Lang) ?? "ru");
@@ -55,7 +58,12 @@ function App(): React.ReactElement {
     api
       .sessions()
       .then((sessions) => alive && setScreen({ kind: "ready", sessions }))
-      .catch(() => alive && setScreen({ kind: "error" }));
+      .catch((error: unknown) => {
+        if (!alive) return;
+        // A wall that answers 401 is not a wall that is silent: the fix differs.
+        const auth = error instanceof ApiError && error.status === 401;
+        setScreen({ kind: "error", reason: auth ? "auth" : "offline" });
+      });
     return () => {
       alive = false;
     };
@@ -183,7 +191,7 @@ function App(): React.ReactElement {
           <main>
             {screen.kind === "loading" && <StateScreen state="loading" t={t} />}
             {screen.kind === "error" && (
-              <StateScreen state="offline" t={t} onRetry={() => setReload((n) => n + 1)} />
+              <StateScreen state={screen.reason} t={t} onRetry={() => setReload((n) => n + 1)} />
             )}
             {screen.kind === "ready" && screen.sessions.length === 0 && <p className="state">{t("sessions.empty")}</p>}
             {screen.kind === "ready" && screen.sessions.length > 0 && <p className="state">{t("sessions.pick")}</p>}
