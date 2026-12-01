@@ -111,6 +111,8 @@ export const api = {
   removePlugin: (name: string): Promise<{ ok: true }> => request("DELETE", `/v1/plugins/${encodeURIComponent(name)}`),
   /** Whole database as one file. The token cannot ride a download link, so the
    * header request reads the body and hands it over as a real file. */
+  importDump: (dump: unknown): Promise<{ report: { table: string; inserted: number; skipped: number }[] }> =>
+    request("POST", "/v1/import", dump),
   async downloadExport(): Promise<void> {
     const token = sessionStorage.getItem(TOKEN_KEY) ?? "";
     const response = await fetch("/v1/export", { headers: { authorization: `Bearer ${token}` } });

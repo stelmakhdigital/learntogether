@@ -1,7 +1,7 @@
 import Fastify from "fastify";
 import fastifyStatic from "@fastify/static";
 import type { FastifyInstance } from "fastify";
-import { abandonRunningJobs, appendEvent, claimQueuedJob, createCard, createDeck, dueCardCount, dueCards, ensureLesson, enqueueJob, finishJob, freshSession, getDeck, getLesson, getProvider, listJobs, getSetting, deleteSession, listDecks, listEvents, migrate, renameSession, nodeNeighbors, nodeObservations, openDb, searchNodes, setModel, setProvider, setSetting, tailSeq, upsertNode, type Db, type ProviderConfig } from "@lth/data";
+import { abandonRunningJobs, appendEvent, claimQueuedJob, createCard, createDeck, dueCardCount, dueCards, ensureLesson, enqueueJob, finishJob, freshSession, getDeck, getLesson, getProvider, importDump, listJobs, getSetting, deleteSession, listDecks, listEvents, migrate, renameSession, nodeNeighbors, nodeObservations, openDb, searchNodes, setModel, setProvider, setSetting, tailSeq, upsertNode, type Db, type ProviderConfig } from "@lth/data";
 import { summarizeCalibration } from "@lth/domain";
 import { capField, costFor, parseCardPairs, parseThemePresetList, type Clock } from "@lth/domain";
 import { openaiCompatible, type ChatRequest, type Message, type Transport } from "@lth/models";
@@ -207,7 +207,7 @@ export function startServer(options: ServerOptions): RunningServer {
   // provider secrets are not in the tables — the setting table rides, but the
   // provider value is stripped: an export must never carry a key home.
   app.get("/v1/export", (_request, reply) => {
-    const tables = ["session", "event", "node", "edge", "lesson", "check_item", "card", "deck", "layout", "setting"];
+    const tables = ["session", "event", "node", "edge", "lesson", "check_item", "card", "deck", "layout", "job", "setting"];
     const dump: Record<string, unknown> = { exported_at: new Date().toISOString() };
     for (const table of tables) {
       const rows = db.prepare(`select * from ${table}`).all() as Record<string, unknown>[];
@@ -218,6 +218,15 @@ export function startServer(options: ServerOptions): RunningServer {
     }
     reply.type("application/json");
     return dump;
+  });
+
+  app.post("/v1/import", async (request, reply) => {
+    try {
+      const report = importDump(db, request.body);
+      return await reply.send({ report });
+    } catch (error) {
+      return await reply.code(400).send({ error: error instanceof Error ? error.message : String(error) });
+    }
   });
 
   app.get("/v1/plugins", () => ({

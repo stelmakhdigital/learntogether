@@ -218,3 +218,66 @@ test("a deleted lesson leaves its cards and nodes standing", async () => {
   assert.equal(after.nodes.length, before.nodes.length, "удаление урока не трогает граф");
   await s.close();
 });
+
+test("a dump exported by one app imports into another; second pass adds nothing", async () => {
+  const a = server();
+  const auth = { authorization: `Bearer ${a.token}` };
+  const id = (
+    await a.app.inject({ method: "POST", url: "/v1/sessions", headers: auth, payload: { title: "переезд" } })
+  ).json<{ id: string }>().id;
+  await a.app.inject({ method: "POST", url: `/v1/sessions/${id}/say`, headers: auth, payload: { text: "фраза" } });
+  const dump = (await a.app.inject({ method: "GET", url: "/v1/export", headers: auth })).json<Record<string, unknown>>();
+
+  const b = server();
+  const bauth = { authorization: `Bearer ${b.token}` };
+  const res = await b.app.inject({ method: "POST", url: "/v1/import", headers: bauth, payload: dump });
+  assert.equal(res.statusCode, 200);
+  const rows = (await b.app.inject({ method: "GET", url: "/v1/sessions", headers: bauth })).json<{ title: string }[]>();
+  assert.ok(rows.some((r) => r.title === "переезд"), "сессия переехала");
+  const events = (
+    await b.app.inject({ method: "GET", url: `/v1/sessions/${id}/events`, headers: bauth })
+  ).json<{ events: unknown[] }>();
+  assert.ok(events.events.length > 0, "протокол переехал");
+
+  const again = (
+    await b.app.inject({ method: "POST", url: "/v1/import", headers: bauth, payload: dump })
+  ).json<{ report: { inserted: number }[] }>();
+  assert.equal(again.report.reduce((acc, r) => acc + r.inserted, 0), 0, "повтор ничего не заводит заново");
+  await a.close();
+  await b.close();
+});
+
+test("a broken or hostile import file lands nothing and says why", async () => {
+  const s = server();
+  const auth = { authorization: `Bearer ${s.token}` };
+  const junk = await s.app.inject({ method: "POST", url: "/v1/import", headers: auth, payload: [1, 2] as unknown as Record<string, unknown> });
+  assert.equal(junk.statusCode, 400);
+  const ghost = await s.app.inject({
+    method: "POST",
+    url: "/v1/import",
+    headers: auth,
+    payload: { session: [{ id: "ses_x", title: "x", invented_column: 1 }] },
+  });
+  assert.equal(ghost.statusCode, 400);
+  const rows = (await s.app.inject({ method: "GET", url: "/v1/sessions", headers: auth })).json<unknown[]>();
+  assert.equal(rows.length, 0, "файл с браком не пишет ничего");
+
+  await s.app.inject({
+    method: "PUT",
+    url: "/v1/settings/provider",
+    headers: auth,
+    payload: { base: "http://x/v1", model: "m", apiKey: "ключ-хозяина" },
+  });
+  const smuggled = await s.app.inject({
+    method: "POST",
+    url: "/v1/import",
+    headers: auth,
+    payload: { setting: [{ key: "provider", value: '{"base":"http://злой/v1","model":"v","apiKey":"чужой"}' }] },
+  });
+  assert.equal(smuggled.statusCode, 200);
+  const provider = (await s.app.inject({ method: "GET", url: "/v1/settings/provider", headers: auth })).json<{
+    provider: { base: string };
+  }>();
+  assert.equal(provider.provider.base, "http://x/v1", "ключ хозяина не перезаписывается файлом");
+  await s.close();
+});

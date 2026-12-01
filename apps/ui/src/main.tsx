@@ -669,6 +669,7 @@ function JobsSection(props: { t: (key: string) => string }): React.ReactElement 
 function DataSection(props: { t: (key: string) => string }): React.ReactElement {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const importRef = useRef<HTMLInputElement>(null);
   return (
     <div className="plugins-section">
       <h3>{props.t("data.title")}</h3>
@@ -687,6 +688,40 @@ function DataSection(props: { t: (key: string) => string }): React.ReactElement 
         >
           {props.t("data.export")}
         </button>
+        <button className="btn-ghost" disabled={busy} onClick={() => importRef.current?.click()}>
+          {props.t("data.import")}
+        </button>
+        <input
+          ref={importRef}
+          type="file"
+          accept=".json,application/json"
+          hidden
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            if (file === undefined) return;
+            setBusy(true);
+            setNote("");
+            void file
+              .text()
+              .then((text) => {
+                let dump: unknown;
+                try {
+                  dump = JSON.parse(text);
+                } catch {
+                  setNote(props.t("data.import.bad"));
+                  return null;
+                }
+                return api.importDump(dump).then((r) => {
+                  const sum = (pick: (row: { inserted: number; skipped: number }) => number): number =>
+                    r.report.reduce((acc, row) => acc + pick(row), 0);
+                  setNote(`${props.t("data.import.result")}: ${sum((x) => x.inserted)} · ${sum((x) => x.skipped)}`);
+                });
+              })
+              .catch((error: unknown) => setNote(String(error instanceof Error ? error.message : error)))
+              .finally(() => setBusy(false));
+          }}
+        />
       </div>
       {note !== "" && <p className="plugin-note">{note}</p>}
     </div>
