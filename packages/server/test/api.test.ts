@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { InjectOptions, LightMyRequestResponse } from "fastify";
+import { scriptedTransport } from "@lth/models";
 import { startServer } from "../src/index.ts";
 
 function server() {
@@ -109,5 +110,35 @@ test("theme presets are stored only when they pass the token gate", async () => 
     presets: { name: string }[];
   }>();
   assert.deepEqual(kept.presets.map((p) => p.name), ["nord"], "плохой PUT не затер хороший");
+  await s.close();
+});
+
+test("a priced model puts a number on the line, an unpriced one keeps the dash", async () => {
+  const s = startServer({
+    dbFile: ":memory:",
+    token: "t",
+    transport: scriptedTransport([
+      { text: "ок", toolCalls: [], usage: { input: 1234, output: 567 }, stop: "stop" },
+      { text: "ок", toolCalls: [], usage: { input: 1234, output: 567 }, stop: "stop" },
+    ]),
+  });
+  const auth = { authorization: `Bearer ${s.token}` };
+  const id = (
+    await s.app.inject({ method: "POST", url: "/v1/sessions", headers: auth, payload: { title: "урок" } })
+  ).json<{ id: string }>().id;
+  const free = (
+    await s.app.inject({ method: "POST", url: `/v1/sessions/${id}/turn`, headers: auth })
+  ).json<{ cost: unknown }>();
+  assert.equal(free.cost, null, "без цены — прочерк, не ноль");
+  await s.app.inject({
+    method: "PUT",
+    url: "/v1/settings/provider",
+    headers: auth,
+    payload: { base: "http://example.test/v1", model: "m", priceIn: 1.5, priceOut: 3 },
+  });
+  const priced = (
+    await s.app.inject({ method: "POST", url: `/v1/sessions/${id}/turn`, headers: auth })
+  ).json<{ cost: { in: number; out: number } | null }>();
+  assert.deepEqual(priced.cost, { in: 0.001851, out: 0.001701 });
   await s.close();
 });

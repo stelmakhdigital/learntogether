@@ -19,3 +19,12 @@ test("a capped field keeps its head and shows the cut", () => {
   assert.ok(cut.endsWith("…"), "срез обозначен знаком, а не молча проглочен");
   assert.equal(capField("коротко", MODEL_FIELD_LIMITS.stem), "коротко");
 });
+
+test("cost names itself or stays a dash: no price, no number", async () => {
+  const { costFor } = await import("../src/index.ts");
+  assert.equal(costFor({ input: 1000, output: 500 }, 0, 0), null);
+  const cost = costFor({ input: 1_000_000, output: 500_000 }, 2, 4);
+  assert.deepEqual(cost, { in: 2, out: 2 });
+  const tiny = costFor({ input: 3, output: 7 }, 0.5, 1);
+  assert.ok(tiny !== null && tiny.in > 0 && tiny.in < 1e-5 + 1e-9);
+});

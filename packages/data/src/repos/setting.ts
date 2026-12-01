@@ -20,6 +20,10 @@ export type ProviderConfig = {
    * Empty means the teaching model grades too. */
   cheap: string;
   apiKey: string;
+  /** Price per million tokens, whatever currency the learner writes. Numbers
+   * on screen must name their source; this is where the cost line's comes from. */
+  priceIn: number;
+  priceOut: number;
 };
 
 /** The provider lives under one key; an empty string means «unset». */
@@ -34,6 +38,8 @@ export function getProvider(db: Db): ProviderConfig | null {
       model: p.model,
       cheap: typeof p.cheap === "string" ? p.cheap : "",
       apiKey: typeof p.apiKey === "string" ? p.apiKey : "",
+      priceIn: typeof p.priceIn === "number" && p.priceIn >= 0 ? p.priceIn : 0,
+      priceOut: typeof p.priceOut === "number" && p.priceOut >= 0 ? p.priceOut : 0,
     };
   } catch {
     return null;

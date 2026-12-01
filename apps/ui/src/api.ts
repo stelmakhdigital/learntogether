@@ -46,6 +46,7 @@ export type TurnResult = {
   stop: string;
   limitHit: boolean;
   source: string;
+  cost: { in: number; out: number } | null;
 };
 export type GraphData = {
   nodes: { id: string; kind: string; title: string; summary: string; rating: number; due_at: string | null; x: number; y: number }[];
@@ -82,7 +83,10 @@ export const api = {
     model: string,
     apiKey: string,
     cheap: string,
-  ): Promise<{ provider: ProviderView }> => request("PUT", "/v1/settings/provider", { base, model, apiKey, cheap }),
+    priceIn: number,
+    priceOut: number,
+  ): Promise<{ provider: ProviderView }> =>
+    request("PUT", "/v1/settings/provider", { base, model, apiKey, cheap, priceIn, priceOut }),
   models: (): Promise<{ models: string[] }> => request("GET", "/v1/settings/models"),
   setModel: (id: string, model: string | null, thinking: string | null): Promise<{ model: string | null; thinking: string | null }> =>
     request("POST", `/v1/sessions/${id}/model`, { model, thinking }),
@@ -160,7 +164,14 @@ export type PluginView = {
   commit: string | null;
 };
 
-export type ProviderView = { base: string; model: string; cheap: string; hasKey: boolean };
+export type ProviderView = {
+  base: string;
+  model: string;
+  cheap: string;
+  priceIn: number;
+  priceOut: number;
+  hasKey: boolean;
+};
 
 export type SearchResult = { id: string; kind: string; title: string };
 

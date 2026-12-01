@@ -247,10 +247,16 @@ export function Lesson(props: { sessionId: string; lang: Lang; onBack: () => voi
               <span>
                 {t("lesson.usage")}: {lastTurn.usage.input}/{lastTurn.usage.output}
               </span>
-              {/* shortcut: no model price table yet — cost stays an honest dash. */}
-              <span title={t("lesson.cost.unknown")}>
-                {t("lesson.cost")}: –
-              </span>
+              {lastTurn.cost === null ? (
+                <span title={t("lesson.cost.unknown")}>
+                  {t("lesson.cost")}: –
+                </span>
+              ) : (
+                <span title={t("lesson.cost.source")}>
+                  {t("lesson.cost")}: ≈
+                  {(lastTurn.cost.in + lastTurn.cost.out).toLocaleString(undefined, { maximumFractionDigits: 4 })}
+                </span>
+              )}
               <span>{lastTurn.stop}</span>
               <span>{lastTurn.source}</span>
             </span>
