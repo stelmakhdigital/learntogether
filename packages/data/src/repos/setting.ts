@@ -12,7 +12,15 @@ export function setSetting(db: Db, key: string, value: string): void {
   ).run(key, value, systemClock().toISOString());
 }
 
-export type ProviderConfig = { base: string; model: string; apiKey: string };
+export type ProviderConfig = {
+  base: string;
+  /** The teaching model: carries the lesson, is what the per-session picker picks. */
+  model: string;
+  /** The grading model: verdicts ride on it, so it is usually the cheaper one.
+   * Empty means the teaching model grades too. */
+  cheap: string;
+  apiKey: string;
+};
 
 /** The provider lives under one key; an empty string means «unset». */
 export function getProvider(db: Db): ProviderConfig | null {
@@ -21,7 +29,12 @@ export function getProvider(db: Db): ProviderConfig | null {
   try {
     const p = JSON.parse(raw) as Partial<ProviderConfig>;
     if (typeof p.base !== "string" || typeof p.model !== "string" || p.base === "" || p.model === "") return null;
-    return { base: p.base, model: p.model, apiKey: typeof p.apiKey === "string" ? p.apiKey : "" };
+    return {
+      base: p.base,
+      model: p.model,
+      cheap: typeof p.cheap === "string" ? p.cheap : "",
+      apiKey: typeof p.apiKey === "string" ? p.apiKey : "",
+    };
   } catch {
     return null;
   }

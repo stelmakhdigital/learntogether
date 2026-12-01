@@ -432,6 +432,7 @@ createRoot(root).render(
 function SettingsPanel(props: { t: (key: string) => string; onClose: () => void }): React.ReactElement {
   const [base, setBase] = useState("");
   const [model, setModel] = useState("");
+  const [cheap, setCheap] = useState("");
   const [key, setKey] = useState("");
   const [hasKey, setHasKey] = useState(false);
   const [note, setNote] = useState("");
@@ -444,6 +445,7 @@ function SettingsPanel(props: { t: (key: string) => string; onClose: () => void 
         if (r.provider !== null) {
           setBase(r.provider.base);
           setModel(r.provider.model);
+          setCheap(r.provider.cheap);
           setHasKey(r.provider.hasKey);
         }
       })
@@ -453,7 +455,7 @@ function SettingsPanel(props: { t: (key: string) => string; onClose: () => void 
     setBusy(true);
     setError("");
     api
-      .saveProvider(base.trim(), model.trim(), key.trim())
+      .saveProvider(base.trim(), model.trim(), key.trim(), cheap.trim())
       .then(() => {
         setHasKey(key.trim() !== "" || hasKey);
         setKey("");
@@ -489,6 +491,14 @@ function SettingsPanel(props: { t: (key: string) => string; onClose: () => void 
         <label>
           {props.t("settings.model")}
           <input value={model} onChange={(event) => setModel(event.target.value)} />
+        </label>
+        <label>
+          {props.t("settings.cheap")}
+          <input
+            value={cheap}
+            placeholder={props.t("settings.cheap.placeholder")}
+            onChange={(event) => setCheap(event.target.value)}
+          />
         </label>
         <label>
           {props.t("settings.key")}

@@ -74,10 +74,13 @@ export const api = {
     request("POST", `/v1/sessions/${id}/sidechat`, { quote, question }),
   carrySidechat: (id: string, seq: number): Promise<{ ok: true }> =>
     request("POST", `/v1/sessions/${id}/sidechat/carry`, { seq }),
-  provider: (): Promise<{ provider: { base: string; model: string; hasKey: boolean } | null }> =>
-    request("GET", "/v1/settings/provider"),
-  saveProvider: (base: string, model: string, apiKey: string): Promise<{ provider: { base: string; model: string; hasKey: boolean } }> =>
-    request("PUT", "/v1/settings/provider", { base, model, apiKey }),
+  provider: (): Promise<{ provider: ProviderView | null }> => request("GET", "/v1/settings/provider"),
+  saveProvider: (
+    base: string,
+    model: string,
+    apiKey: string,
+    cheap: string,
+  ): Promise<{ provider: ProviderView }> => request("PUT", "/v1/settings/provider", { base, model, apiKey, cheap }),
   models: (): Promise<{ models: string[] }> => request("GET", "/v1/settings/models"),
   setModel: (id: string, model: string | null, thinking: string | null): Promise<{ model: string | null; thinking: string | null }> =>
     request("POST", `/v1/sessions/${id}/model`, { model, thinking }),
@@ -106,6 +109,8 @@ export type ReviewCard = {
 };
 
 export type DeckSummary = { id: string; title: string; cards: number; due: number; news: number };
+
+export type ProviderView = { base: string; model: string; cheap: string; hasKey: boolean };
 
 export type SearchResult = { id: string; kind: string; title: string };
 
