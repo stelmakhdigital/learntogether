@@ -2,7 +2,7 @@ import tseslint from "typescript-eslint";
 import globals from "globals";
 
 export default tseslint.config(
-  { ignores: ["**/node_modules/**", "**/dist/**", ".tmp/**", "apps/*/vite.config.ts"] },
+  { ignores: ["**/node_modules/**", "**/dist/**", "**/release/**", ".tmp/**", "apps/*/vite.config.ts"] },
   ...tseslint.configs.recommendedTypeChecked,
   {
     languageOptions: {

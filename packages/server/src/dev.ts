@@ -8,6 +8,7 @@ const modelBase = process.env.LTH_MODEL_BASE;
 const modelName = process.env.LTH_MODEL;
 const server = startServer({
   dbFile: process.env.LTH_DB ?? "data/app.db",
+  ...(process.env.LTH_MIGRATIONS === undefined ? {} : { migrations: process.env.LTH_MIGRATIONS }),
   ...(process.env.LTH_UI_DIST === undefined ? {} : { uiDist: process.env.LTH_UI_DIST }),
   token: process.env.LTH_TOKEN ?? "dev-token",
   // Real teacher for the dev run: local OpenAI-compatible endpoint by env.

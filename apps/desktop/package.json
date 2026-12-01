@@ -6,9 +6,58 @@
   "main": "src/main.mjs",
   "scripts": {
     "start": "electron .",
-    "smoke": "node ../../scripts/smoke-desktop.mjs"
+    "smoke": "node ../../scripts/smoke-desktop.mjs",
+    "bundle": "node scripts/bundle-server.mjs",
+    "dist:linux": "pnpm run bundle && electron-builder --linux && node ../../scripts/sqlite-node-abi.mjs"
   },
   "devDependencies": {
-    "electron": "^38.2.0"
+    "electron": "^38.2.0",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2"
+  },
+  "description": "LearnTogether — учитель-агент, граф знаний и повторения",
+  "author": "learntogether",
+  "homepage": "https://github.com/amosblomqvist/learntogether",
+  "dependencies": {
+    "better-sqlite3": "^12.11.1",
+    "bindings": "^1.5.0"
+  },
+  "build": {
+    "appId": "dev.learntogether.app",
+    "productName": "LearnTogether",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "src/main.mjs",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "**/better-sqlite3/**",
+      "**/bindings/**",
+      "**/file-uri-to-path/**"
+    ],
+    "extraResources": [
+      {
+        "from": "dist/server.mjs",
+        "to": "server/server.mjs"
+      },
+      {
+        "from": "../../packages/data/migrations",
+        "to": "migrations"
+      },
+      {
+        "from": "../../apps/ui/dist",
+        "to": "ui"
+      }
+    ],
+    "linux": {
+      "target": [
+        "AppImage",
+        "dir"
+      ],
+      "category": "Education"
+    },
+    "executableName": "learntogether"
   }
 }
