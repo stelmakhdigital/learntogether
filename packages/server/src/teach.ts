@@ -5,14 +5,20 @@ import {
   getLesson,
   gradeCheck,
   gradedCheckCount,
+  graphWindow,
+  linkNodes,
   openCheckOf,
+  savePositions,
   setAim,
   setPhase,
   tailSeq,
+  unpositionedNodeIds,
+  upsertNode,
   type Db,
 } from "@lth/data";
 import {
   capField,
+  computeLayout,
   MODEL_FIELD_LIMITS,
   canUse,
   shownOrder,
@@ -284,8 +290,43 @@ export function answerCheck(
       actor: "server",
       payload: { check_id: checkId, verdict: graded.verdict },
     });
+    // M-08 minimal: a correct answer births a knowledge node, tied to the lesson.
+    if (graded.verdict === "correct") {
+      const node = upsertNode(db, { title: graded.prompt, sessionId });
+      const lesson = getLesson(db, sessionId);
+      if (lesson.aim !== null) {
+        const aim = upsertNode(db, { title: lesson.aim, kind: "aim", sessionId });
+        linkNodes(db, { from: node.id, to: aim.id, kind: "supports" });
+      }
+      appendEvent(db, {
+        sessionId,
+        type: "node",
+        actor: "server",
+        payload: { node_id: node.id, title: node.title, from: "verdict" },
+      });
+    }
     return { ok: true, status: 200, verdict: graded.verdict };
   } catch (error) {
     return { ok: false, status: 400, error: errMessage(error) };
   }
+}
+
+/**
+ * The graph read model: stored positions, and a one-time deterministic layout
+ * for anything new. The client renders this picture; it never simulates its own.
+ */
+export function readGraph(db: Db, limit?: number) {
+  if (unpositionedNodeIds(db).length > 0) {
+    const { nodes, edges } = graphWindow(db, limit ?? 20_000);
+    const fresh = computeLayout(
+      nodes.filter((node) => node.x === 0 && node.y === 0),
+      edges.map((edge) => ({ from: edge.from_node, to: edge.to_node })),
+      { seedText: nodes.map((node) => node.id).join("|") },
+    );
+    savePositions(
+      db,
+      fresh.map((point) => ({ id: point.id, x: point.x, y: point.y })),
+    );
+  }
+  return graphWindow(db, limit);
 }

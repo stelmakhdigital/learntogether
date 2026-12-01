@@ -14,3 +14,14 @@ export {
   type LessonRow,
   type OpenCheck,
 } from "./repos/lesson.ts";
+export {
+  getNode,
+  graphWindow,
+  linkNodes,
+  savePositions,
+  unpositionedNodeIds,
+  upsertNode,
+  GRAPH_WINDOW_LIMIT,
+  type EdgeRow,
+  type NodeRow,
+} from "./repos/graph.ts";
