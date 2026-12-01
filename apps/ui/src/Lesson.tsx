@@ -94,6 +94,16 @@ export function Lesson(props: { sessionId: string; lang: Lang; onBack: () => voi
           </span>
           {screen.kind === "ready" && screen.lesson.aim !== null && <span className="aim">{screen.lesson.aim}</span>}
         </div>
+        {screen.kind === "ready" && (
+          <ModelPicker
+            sessionId={props.sessionId}
+            lesson={screen.lesson}
+            t={t}
+            onDone={() => {
+              void refresh().catch(() => {});
+            }}
+          />
+        )}
       </header>
       <main>
         {screen.kind === "loading" && <p className="state">{t("lesson.loading")}</p>}
@@ -374,5 +384,66 @@ function SideChat(props: {
         </div>
       )}
     </aside>
+  );
+}
+
+/** Per-lesson model and thinking level. The model list is the provider's;
+ * if it cannot be read, the picker says so instead of pretending empty. */
+function ModelPicker(props: {
+  sessionId: string;
+  lesson: { model: string | null; thinking: "off" | "low" | "medium" | "high" | null };
+  t: (key: string) => string;
+  onDone: () => void;
+}): React.ReactElement {
+  const [models, setModels] = useState<string[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    api.models().then((r) => setModels(r.models)).catch(() => setFailed(true));
+  }, []);
+  const save = (model: string | null, thinking: string | null): void => {
+    setBusy(true);
+    void api
+      .setModel(props.sessionId, model, thinking)
+      .then(props.onDone)
+      .catch(() => {})
+      .finally(() => setBusy(false));
+  };
+  return (
+    <div className="model-picker">
+      <label>
+        {props.t("lesson.model")}{" "}
+        {failed ? (
+          <span className="muted">{props.t("lesson.model.unavailable")}</span>
+        ) : (
+          <select
+            value={props.lesson.model ?? ""}
+            disabled={busy}
+            onChange={(event) => save(event.target.value === "" ? null : event.target.value, props.lesson.thinking)}
+          >
+            <option value="">{props.t("lesson.model.default")}</option>
+            {(models ?? (props.lesson.model === null ? [] : [props.lesson.model])).map((m) => (
+              <option key={m} value={m}>
+                {m}
+              </option>
+            ))}
+          </select>
+        )}
+      </label>
+      <label>
+        {props.t("lesson.thinking")}{" "}
+        <select
+          value={props.lesson.thinking ?? ""}
+          disabled={busy}
+          onChange={(event) => save(props.lesson.model, event.target.value === "" ? null : event.target.value)}
+        >
+          <option value="">{props.t("lesson.thinking.default")}</option>
+          <option value="off">off</option>
+          <option value="low">low</option>
+          <option value="medium">medium</option>
+          <option value="high">high</option>
+        </select>
+      </label>
+    </div>
   );
 }

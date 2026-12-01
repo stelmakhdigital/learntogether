@@ -6,6 +6,9 @@ export type LessonRow = {
   phase: Phase;
   aim: string | null;
   ready_when: string | null;
+  /** Per-lesson model and thinking; null means the provider default. */
+  model: string | null;
+  thinking: "off" | "low" | "medium" | "high" | null;
 };
 
 export function ensureLesson(db: Db, sessionId: string, now = systemClock): LessonRow {
@@ -148,4 +151,24 @@ export function gradeFreeCheck(
   if (open.kind !== "free") throw new Error("только свободные ответы оценщик оценивает");
   db.prepare("update check_item set verdict = ?, graded_at = ? where id = ?").run(verdict, now().toISOString(), checkId);
   return getCheck(db, checkId) as CheckRow & { verdict: Verdict };
+}
+
+const THINKING = new Set(["off", "low", "medium", "high"]);
+
+export function setModel(
+  db: Db,
+  sessionId: string,
+  model: string | null,
+  thinking: string | null,
+  now = systemClock,
+): LessonRow {
+  if (thinking !== null && !THINKING.has(thinking)) throw new Error("уровень думать: off/low/medium/high");
+  getLesson(db, sessionId);
+  db.prepare("update lesson set model = ?, thinking = ?, updated_at = ? where session_id = ?").run(
+    model,
+    thinking,
+    now().toISOString(),
+    sessionId,
+  );
+  return getLesson(db, sessionId);
 }

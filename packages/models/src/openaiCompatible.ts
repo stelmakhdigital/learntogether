@@ -43,6 +43,11 @@ export function openaiCompatible(config: EndpointConfig): Transport {
             model: config.model,
             messages: request.messages.map(toWire),
             ...(request.tools && request.tools.length > 0 ? { tools: request.tools } : {}),
+            // vLLM switches Qwen reasoning with a template kwarg. Levels beyond
+            // on/off are not wired into budgets yet — thinking any-but-off means on.
+            ...(request.thinking === undefined
+              ? {}
+              : { chat_template_kwargs: { enable_thinking: request.thinking !== "off" } }),
             // no stream_options: in a non-stream reply usage rides along, and
             // vLLM rejects the option unless stream=true.
           }),

@@ -656,3 +656,19 @@ button:disabled {
   margin: 0;
   font-size: 1.1rem;
 }
+
+.model-picker {
+  display: flex;
+  gap: var(--space-3);
+  color: var(--ink-dim);
+  font-size: 0.85rem;
+}
+
+.model-picker select {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 2px 4px;
+  font: inherit;
+}

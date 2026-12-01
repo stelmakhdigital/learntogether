@@ -21,7 +21,7 @@ test("the provider setting saves without its key on the wire and drives the turn
   ): Promise<LightMyRequestResponse> => {
     const opts: InjectOptions = { method, url, headers: { authorization: "Bearer t" } };
     if (body !== undefined) opts.payload = body;
-    return await s.app.inject(opts);
+    const response = await s.app.inject(opts); return response;
   };
 
   const empty = await call("GET", "/v1/settings/provider");
@@ -48,5 +48,44 @@ test("the provider setting saves without its key on the wire and drives the turn
   const turn = await call("POST", `/v1/sessions/${sessionId}/turn`);
   assert.equal(turn.statusCode, 200, "ход строится по сохранённому провайдеру");
   assert.ok(seen.some((line) => line.startsWith("http://127.0.0.1:9/v1|другая|секрет")));
+  await s.close();
+});
+
+test("a lesson remembers its model and thinking level and the turn uses them", async () => {
+  const configs: string[] = [];
+  const thinking: (string | undefined)[] = [];
+  const s = startServer({
+    dbFile: ":memory:",
+    token: "t",
+    makeTransport: (config) => {
+      configs.push(config.model);
+      return {
+        label: "fake",
+        describe: () => ({ endpoint: config.base, model: config.model, keyPresent: false }),
+        chat: (request) => {
+          thinking.push(request.thinking);
+          return Promise.resolve({ text: "сказано", toolCalls: [], stop: "stop", model: config.model, usage: { input: 1, output: 1 } });
+        },
+      };
+    },
+  });
+  const call = async (method: "GET" | "POST" | "PUT", url: string, body?: Record<string, unknown>) => {
+    const opts: InjectOptions = { method, url, headers: { authorization: "Bearer t" } };
+    if (body !== undefined) opts.payload = body;
+    const response = await s.app.inject(opts); return response;
+  };
+  await call("PUT", "/v1/settings/provider", { base: "http://127.0.0.1:9/v1", model: "базовая" });
+  const sessionId = (await call("POST", "/v1/sessions", { title: "урок" })).json<{ id: string }>().id;
+
+  const set = await call("POST", `/v1/sessions/${sessionId}/model`, { model: "выбранная", thinking: "off" });
+  assert.deepEqual(set.json<{ model: string; thinking: string }>(), { model: "выбранная", thinking: "off" });
+
+  const wrong = await call("POST", `/v1/sessions/${sessionId}/model`, { thinking: "как-то-так" });
+  assert.equal(wrong.statusCode, 400, "неизвестный уровень думать не принимается");
+
+  const turn = await call("POST", `/v1/sessions/${sessionId}/turn`);
+  assert.equal(turn.statusCode, 200);
+  assert.equal(configs.at(-1), "выбранная", "урок учится выбранной моделью, не базовой");
+  assert.equal(thinking.at(-1), "off", "уровень думать доехает до транспорта");
   await s.close();
 });
