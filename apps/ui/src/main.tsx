@@ -2,7 +2,7 @@ import { StrictMode, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ApiError, api, readTokenFromUrl, type SessionRow } from "./api.ts";
 import { LANG_OPTIONS, translate, type Lang } from "./i18n.ts";
-import { filterSessions, type SideFilter } from "./lib/sessions.ts";
+import { filterSessions, formatWhen, REVIEWS_TITLE, type SideFilter } from "./lib/sessions.ts";
 import { Lesson } from "./Lesson.tsx";
 import { Graph } from "./Graph.tsx";
 import { Reviews } from "./Reviews.tsx";
@@ -47,6 +47,7 @@ function App(): React.ReactElement {
   );
   const [dueReviews, setDueReviews] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [navOpen, setNavOpen] = useState(false);
   const [draft, setDraft] = useState("");
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<SideFilter>("all");
@@ -88,6 +89,7 @@ function App(): React.ReactElement {
 
   const open = (id: string | null): void => {
     setOpened(id);
+    setNavOpen(false);
     location.hash = id ?? "";
     setReload((n) => n + 1);
   };
@@ -101,10 +103,19 @@ function App(): React.ReactElement {
     return (
       <div className="shell">
         <header className="topbar">
+          <button
+            className="sidebar-toggle btn-ghost"
+            aria-label={t("nav.menu")}
+            aria-expanded={navOpen}
+            onClick={() => setNavOpen((v) => !v)}
+          >
+            {t("nav.menu")}
+          </button>
           <h1 className="brand">{t("app.title")}</h1>
         </header>
         <div className="layout">
           <Sidebar
+            drawerOpen={navOpen}
             t={t}
             draft={draft}
             setDraft={setDraft}
@@ -127,8 +138,16 @@ function App(): React.ReactElement {
   return (
     <div className="shell">
       <header className="topbar">
+        <button
+          className="sidebar-toggle btn-ghost"
+          aria-label={t("nav.menu")}
+          aria-expanded={navOpen}
+          onClick={() => setNavOpen((v) => !v)}
+        >
+          {t("nav.menu")}
+        </button>
         <h1 className="brand">{t("app.title")}</h1>
-        <nav className="picker" aria-label={t("app.title")}>
+        <nav className="tabs" aria-label={t("app.title")}>
           <button className={view === "lessons" ? "tab tab-on" : "tab"} onClick={() => setView("lessons")}>
             {t("nav.lessons")}
           </button>
@@ -140,10 +159,10 @@ function App(): React.ReactElement {
             {dueReviews > 0 && <span className="tab-badge">{dueReviews}</span>}
           </button>
         </nav>
-        <div className="picker">
-          <label>
-            {t("lang.label")}{" "}
-            <select value={lang} onChange={(event) => setLang(event.target.value as Lang)}>
+        <div className="tools">
+          <label className="tool-label">
+            {t("lang.label")}
+            <select className="tool-select" aria-label={t("lang.label")} value={lang} onChange={(event) => setLang(event.target.value as Lang)}>
               {LANG_OPTIONS.map((option) => (
                 <option key={option.code} value={option.code}>
                   {option.label}
@@ -151,16 +170,16 @@ function App(): React.ReactElement {
               ))}
             </select>
           </label>
-          <button onClick={() => setSettingsOpen(true)}>{t("settings.title")}</button>
-          <label>
-            {t("theme.label")}{" "}
-            <select value={theme} onChange={(event) => setTheme(event.target.value)}>
+          <label className="tool-label">
+            {t("theme.label")}
+            <select className="tool-select" aria-label={t("theme.label")} value={theme} onChange={(event) => setTheme(event.target.value)}>
               <option value="dark-ink">dark-ink</option>
               <option value="light-paper">light-paper</option>
               <option value="high-contrast">high-contrast</option>
               <option value="sepia">sepia</option>
             </select>
           </label>
+          <button onClick={() => setSettingsOpen(true)}>{t("settings.title")}</button>
         </div>
       </header>
       {settingsOpen && <SettingsPanel t={t} onClose={() => setSettingsOpen(false)} />}
@@ -175,6 +194,7 @@ function App(): React.ReactElement {
       ) : (
         <div className="layout">
           <Sidebar
+            drawerOpen={navOpen}
             t={t}
             draft={draft}
             setDraft={setDraft}
@@ -193,8 +213,16 @@ function App(): React.ReactElement {
             {screen.kind === "error" && (
               <StateScreen state={screen.reason} t={t} onRetry={() => setReload((n) => n + 1)} />
             )}
-            {screen.kind === "ready" && screen.sessions.length === 0 && <p className="state">{t("sessions.empty")}</p>}
-            {screen.kind === "ready" && screen.sessions.length > 0 && <p className="state">{t("sessions.pick")}</p>}
+            {screen.kind === "ready" && (
+              <LessonEmpty
+                t={t}
+                draft={draft}
+                setDraft={setDraft}
+                create={create}
+                waiting={screen.sessions.filter((s) => s.waiting === 1 && s.title !== REVIEWS_TITLE).slice(0, 5)}
+                open={open}
+              />
+            )}
           </main>
         </div>
       )}
@@ -203,6 +231,7 @@ function App(): React.ReactElement {
 }
 
 type SidebarProps = {
+  drawerOpen: boolean;
   t: (key: string) => string;
   draft: string;
   setDraft: (value: string) => void;
@@ -218,21 +247,24 @@ type SidebarProps = {
 };
 
 function Sidebar(props: SidebarProps): React.ReactElement {
+  const now = Date.now();
   return (
-    <aside className="sidebar">
+    <aside className={props.drawerOpen ? "sidebar sidebar-open" : "sidebar"}>
       <div className="new-session">
         <input
+          aria-label={props.t("sessions.placeholder")}
           value={props.draft}
           placeholder={props.t("sessions.placeholder")}
           onChange={(event) => props.setDraft(event.target.value)}
           onKeyDown={(event) => event.key === "Enter" && void props.create()}
         />
-        <button disabled={props.draft.trim() === ""} onClick={() => void props.create()}>
+        <button className="btn-primary" disabled={props.draft.trim() === ""} onClick={() => void props.create()}>
           {props.t("sessions.add")}
         </button>
       </div>
       <input
         className="search"
+        aria-label={props.t("sessions.search")}
         value={props.query}
         placeholder={props.t("sessions.search")}
         onChange={(event) => props.setQuery(event.target.value)}
@@ -254,12 +286,59 @@ function Sidebar(props: SidebarProps): React.ReactElement {
               onClick={() => props.open(session.id)}
             >
               <span className="session-title">{session.title}</span>
-              {session.waiting === 1 && <span className="waiting-dot" title={props.t("sessions.filter.waiting")} />}
+              <span className="session-meta">
+                <span>{props.t(`phase.${session.phase}`)}</span>
+                <span>{formatWhen(session.updated_at, now)}</span>
+                {session.waiting === 1 && <span className="session-waiting">{props.t("sessions.waiting")}</span>}
+              </span>
             </button>
           </li>
         ))}
       </ul>
     </aside>
+  );
+}
+
+/** The empty right pane is a desk, not a poster: it offers the act of starting
+ * and what already waits for an answer. */
+function LessonEmpty(props: {
+  t: (key: string) => string;
+  draft: string;
+  setDraft: (value: string) => void;
+  create: () => Promise<void>;
+  waiting: SessionRow[];
+  open: (id: string) => void;
+}): React.ReactElement {
+  return (
+    <div className="lesson-empty">
+      <h2>{props.t("empty.heading")}</h2>
+      <div className="new-session">
+        <input
+          autoFocus
+          aria-label={props.t("sessions.placeholder")}
+          value={props.draft}
+          placeholder={props.t("sessions.placeholder")}
+          onChange={(event) => props.setDraft(event.target.value)}
+          onKeyDown={(event) => event.key === "Enter" && void props.create()}
+        />
+        <button className="btn-primary" disabled={props.draft.trim() === ""} onClick={() => void props.create()}>
+          {props.t("sessions.add")}
+        </button>
+      </div>
+      <p className="hint">{props.t("empty.hint")}</p>
+      {props.waiting.length > 0 && (
+        <>
+          <p className="hint">{props.t("empty.waiting")}</p>
+          <div className="waiting-list">
+            {props.waiting.map((session) => (
+              <button key={session.id} className="session-link" onClick={() => props.open(session.id)}>
+                <span className="session-title">{session.title}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -316,13 +395,20 @@ function SettingsPanel(props: { t: (key: string) => string; onClose: () => void 
     setError("");
     api
       .testProvider()
-      .then((r) => setNote(`${props.t("settings.test.ok")} · ${r.stop}`))
+      .then((r) => setNote(`${props.t("settings.test.ok")}: ${r.stop}`))
       .catch((error: unknown) => setError(`${props.t("settings.test.fail")}: ${String(error instanceof Error ? error.message : error)}`))
       .finally(() => setBusy(false));
   };
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === "Escape") props.onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [props]);
   return (
-    <div className="modal-backdrop" role="dialog" aria-label={props.t("settings.title")}>
-      <div className="modal">
+    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label={props.t("settings.title")} onClick={props.onClose}>
+      <div className="modal" onClick={(event) => event.stopPropagation()}>
         <h2>{props.t("settings.title")}</h2>
         <label>
           {props.t("settings.base")}
@@ -341,16 +427,19 @@ function SettingsPanel(props: { t: (key: string) => string; onClose: () => void 
             onChange={(event) => setKey(event.target.value)}
           />
         </label>
-        {error !== "" && <p className="state-error">{error}</p>}
-        {note !== "" && <p className="muted">{note}</p>}
-        <div className="check-actions">
-          <button disabled={busy || base.trim() === "" || model.trim() === ""} onClick={save}>
-            {props.t("settings.save")}
+        <p className={`modal-status ${error !== "" ? "bad" : note !== "" ? "ok" : ""}`} role="status" aria-live="polite">
+          {error !== "" ? error : note}
+        </p>
+        <div className="modal-actions">
+          <button className="btn-ghost" onClick={props.onClose}>
+            {props.t("sidechat.close")}
           </button>
           <button disabled={busy} onClick={test}>
             {props.t("settings.test")}
           </button>
-          <button onClick={props.onClose}>{props.t("sidechat.close")}</button>
+          <button className="btn-primary" disabled={busy || base.trim() === "" || model.trim() === ""} onClick={save}>
+            {props.t("settings.save")}
+          </button>
         </div>
       </div>
     </div>

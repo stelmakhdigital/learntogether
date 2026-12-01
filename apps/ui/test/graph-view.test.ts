@@ -48,3 +48,18 @@ test("minimap round-trips world through the tiny box", () => {
   // World y grows up, minimap y grows down: the top of the world stays on top.
   assert.ok(worldToMini(0, 150, m).y < worldToMini(0, -50, m).y);
 });
+
+test("labels that collide yield to the stronger node", async () => {
+  const { placeLabels } = await import("../src/lib/graph-view.ts");
+  const a = { id: "a", title: "сильный узел", sx: 100, sy: 100, rating: 4 };
+  const b = { id: "b", title: "слабый узел", sx: 104, sy: 101, rating: 1 };
+  const far = { id: "c", title: "далёкий узел", sx: 700, sy: 500, rating: 1 };
+  const kept = placeLabels([b, a, far], 1200, 800).map((c) => c.id);
+  assert.deepEqual(kept, ["a", "c"]);
+});
+
+test("a label pushed off the viewport is not placed", async () => {
+  const { placeLabels } = await import("../src/lib/graph-view.ts");
+  const off = { id: "x", title: "за краем", sx: 1195, sy: 50, rating: 5 };
+  assert.deepEqual(placeLabels([off], 1200, 800), []);
+});

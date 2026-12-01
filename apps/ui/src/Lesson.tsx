@@ -86,14 +86,12 @@ export function Lesson(props: { sessionId: string; lang: Lang; onBack: () => voi
 
   return (
     <div className="lesson">
-      <header className="topbar">
-        <div className="picker">
-          <button onClick={props.onBack}>{t("lesson.back")}</button>
-          <span className={`phase phase-${screen.kind === "ready" ? screen.lesson.phase : "start"}`}>
-            {screen.kind === "ready" ? screen.lesson.phase : ""}
-          </span>
-          {screen.kind === "ready" && screen.lesson.aim !== null && <span className="aim">{screen.lesson.aim}</span>}
-        </div>
+      <header className="lesson-head">
+        <button className="btn-ghost" onClick={props.onBack}>
+          {t("lesson.back")}
+        </button>
+        <span className="phase">{screen.kind === "ready" ? t(`phase.${screen.lesson.phase}`) : ""}</span>
+        {screen.kind === "ready" && screen.lesson.aim !== null && <span className="aim">{screen.lesson.aim}</span>}
         {screen.kind === "ready" && (
           <ModelPicker
             sessionId={props.sessionId}
@@ -105,7 +103,7 @@ export function Lesson(props: { sessionId: string; lang: Lang; onBack: () => voi
           />
         )}
       </header>
-      <main>
+      <main className="lesson-main">
         {screen.kind === "loading" && <p className="state">{t("lesson.loading")}</p>}
         {screen.kind === "error" && (
           <p className="state state-error">
@@ -146,27 +144,36 @@ export function Lesson(props: { sessionId: string; lang: Lang; onBack: () => voi
       </main>
       <footer className="composer">
         {screen.kind === "ready" && screen.events.length > 0 && !busy && (
-          <button onClick={onTurn}>{t("lesson.turn")}</button>
+          <button className="btn-ghost" onClick={onTurn}>
+            {t("lesson.turn")}
+          </button>
         )}
         {busy && (
-          <button className="stop" onClick={onStop}>
+          <button className="btn-primary" onClick={onStop}>
             {t("lesson.stop")}
           </button>
         )}
         <input
+          aria-label={t("lesson.placeholder")}
           value={draft}
           placeholder={t("lesson.placeholder")}
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => event.key === "Enter" && onSay()}
         />
-        <button disabled={busy || draft.trim() === ""} onClick={onSay}>
+        <button className="btn-primary" disabled={busy || draft.trim() === ""} onClick={onSay}>
           {t("lesson.send")}
         </button>
         <div className="usage" aria-live="polite">
           {answerError !== "" && <span className="state-error">{answerError}</span>}
-          {lastTurn !== null
-            ? `${t("lesson.usage")}: ${lastTurn.usage.input}/${lastTurn.usage.output} · ${lastTurn.stop} · ${lastTurn.source}`
-            : ""}
+          {lastTurn !== null && (
+            <span className="usage-line">
+              <span>
+                {t("lesson.usage")}: {lastTurn.usage.input}/{lastTurn.usage.output}
+              </span>
+              <span>{lastTurn.stop}</span>
+              <span>{lastTurn.source}</span>
+            </span>
+          )}
         </div>
       </footer>
     </div>
@@ -189,6 +196,25 @@ function Feed(props: {
             </li>
           );
         }
+        if (item.kind === "aim") {
+          return (
+            <li key={item.seq} className="aim-card">
+              <span>
+                <b>{props.t("feed.aim")}</b>: {item.aim}
+              </span>
+              <span>
+                {props.t("feed.ready")}: <MathText text={item.ready} />
+              </span>
+            </li>
+          );
+        }
+        if (item.kind === "node") {
+          return (
+            <li key={item.seq} className="node-note">
+              {props.t("feed.node.born")}: {item.title}
+            </li>
+          );
+        }
         if (item.kind === "check") {
           return (
             <CheckCard
@@ -203,8 +229,9 @@ function Feed(props: {
         if (item.kind === "sidechat") {
           return (
             <li key={item.seq} className="sidechat-note">
-              <q>{item.quote}</q>
-              <p>{item.question}</p>
+              <span className="tag">{props.t("sidechat.title")}</span>
+              <q className="sidechat-quote">{item.quote}</q>
+              <p className="sidechat-question">{item.question}</p>
               <p className="sidechat-answer">{item.answer}</p>
             </li>
           );
@@ -212,7 +239,7 @@ function Feed(props: {
         if (item.kind === "verdict") {
           return (
             <li key={item.seq} className={`verdict verdict-${item.verdict}`}>
-              {props.t(`verdict.${item.verdict}`)}
+              <span className="verdict-chip">{props.t(`verdict.${item.verdict}`)}</span>
               {item.confidence > 0 && <span className="verdict-confidence">{props.t("lesson.confidence")} {item.confidence}/5</span>}
               {item.why !== "" && <span className="verdict-why">{item.why}</span>}
               {/* The reference was written before the question; it shows only now. */}
@@ -280,16 +307,18 @@ function CheckCard(props: {
       <div className="answer-meta">
         <div className="confidence" role="group" aria-label={props.t("lesson.confidence")}>
           <span>{props.t("lesson.confidence")}</span>
-          {[1, 2, 3, 4, 5].map((level) => (
-            <button
-              key={level}
-              className={confidence === level ? "conf conf-on" : "conf"}
-              disabled={props.disabled}
-              onClick={() => setConfidence(level)}
-            >
-              {level}
-            </button>
-          ))}
+          <span className="segmented">
+            {[1, 2, 3, 4, 5].map((level) => (
+              <button
+                key={level}
+                className={confidence === level ? "conf conf-on" : "conf"}
+                disabled={props.disabled}
+                onClick={() => setConfidence(level)}
+              >
+                {level}
+              </button>
+            ))}
+          </span>
         </div>
         <input
           value={reasoning}
@@ -300,6 +329,7 @@ function CheckCard(props: {
       </div>
       <div className="check-actions">
         <button
+          className="btn-primary"
           disabled={!sendReady}
           onClick={() => {
             const answer = props.item.free ? text.trim() : picked;
@@ -310,10 +340,10 @@ function CheckCard(props: {
         >
           {props.t("lesson.answer.send")}
         </button>
-        <button disabled={props.disabled} onClick={() => props.onSubmit("unknown")}>
+        <button className="btn-ghost" disabled={props.disabled} onClick={() => props.onSubmit("unknown")}>
           {props.t("lesson.answer.unknown")}
         </button>
-        <button disabled={props.disabled} onClick={() => props.onSubmit("pass")}>
+        <button className="btn-ghost" disabled={props.disabled} onClick={() => props.onSubmit("pass")}>
           {props.t("lesson.answer.pass")}
         </button>
       </div>
@@ -398,9 +428,11 @@ function ModelPicker(props: {
   const [models, setModels] = useState<string[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
+  const load = (): void => {
+    setFailed(false);
     api.models().then((r) => setModels(r.models)).catch(() => setFailed(true));
-  }, []);
+  };
+  useEffect(load, []);
   const save = (model: string | null, thinking: string | null): void => {
     setBusy(true);
     void api
@@ -414,7 +446,10 @@ function ModelPicker(props: {
       <label>
         {props.t("lesson.model")}{" "}
         {failed ? (
-          <span className="muted">{props.t("lesson.model.unavailable")}</span>
+          /* An unreachable model list is an error with a retry, not a caption. */
+          <button type="button" className="model-error" onClick={load}>
+            {props.t("lesson.model.unavailable")}
+          </button>
         ) : (
           <select
             value={props.lesson.model ?? ""}

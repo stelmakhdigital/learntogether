@@ -18,3 +18,13 @@ export function filterSessions(
   );
   return kept.sort((a, b) => b.waiting - a.waiting);
 }
+
+/** Compact "last activity" label: 5m / 3h / 4d — units are latin on purpose,
+ * they read the same in both UI languages and keep the i18n gate clean. */
+export function formatWhen(iso: string, nowMs: number): string {
+  const minutes = Math.max(0, Math.floor((nowMs - Date.parse(iso)) / 60_000));
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h`;
+  return `${Math.floor(hours / 24)}d`;
+}

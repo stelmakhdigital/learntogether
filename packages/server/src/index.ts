@@ -85,15 +85,17 @@ export function startServer(options: ServerOptions): RunningServer {
     return await reply.code(201).send(session);
   });
 
-  // The list carries what the sidebar needs: phase and whether a check waits
-  // for an answer — the client must not fetch every transcript to know that.
+  // The list carries what the sidebar needs: phase, whether a check waits
+  // for an answer, and last activity — the client must not fetch every
+  // transcript to know any of that. Most-recently-active first.
   app.get("/v1/sessions", () =>
     db.prepare(`
       select s.id, s.title, s.created_at,
         coalesce(l.phase, 'start') as phase,
+        coalesce((select max(e.created_at) from event e where e.session_id = s.id), s.created_at) as updated_at,
         exists (select 1 from check_item c where c.session_id = s.id and c.verdict is null) as waiting
       from session s left join lesson l on l.session_id = s.id
-      order by s.created_at desc
+      order by updated_at desc
     `).all(),
   );
 
