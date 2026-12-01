@@ -522,6 +522,10 @@ export function transcriptMessages(
   const convert = (event: (typeof events)[number]): Message => {
     const payload = event.payload as { text?: string };
     if (event.type === "say" && event.actor === "learner") return { role: "user", content: payload.text ?? "" };
+    if (event.type === "job") {
+      const p = event.payload as { instruction?: string };
+      return { role: "user", content: `[сервер] фоновая работа: ${p.instruction ?? ""}` };
+    }
     if (event.type === "material") {
       // Material rides whole-ish, but the context budget outranks the file:
       // the head of the document is where its identity lives.

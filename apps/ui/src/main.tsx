@@ -7,7 +7,7 @@ import { Lesson } from "./Lesson.tsx";
 import { Graph } from "./Graph.tsx";
 import { Reviews } from "./Reviews.tsx";
 import { Decks } from "./Decks.tsx";
-import type { PluginView, ThemePreset } from "./api.ts";
+import type { JobView, PluginView, ThemePreset } from "./api.ts";
 import { presetCss } from "./lib/theme.ts";
 import { keyAction } from "./lib/keys.ts";
 import { Boundary } from "./Boundary.tsx";
@@ -587,6 +587,46 @@ function ThemesSection(props: {
   );
 }
 
+/** What the server does without the screen asking: background turns, with
+ * their honest state — waiting, running, done, or the named reason they failed. */
+function JobsSection(props: { t: (key: string) => string }): React.ReactElement {
+  const [jobs, setJobs] = useState<JobView[] | null>(null);
+  const load = (): void => {
+    api
+      .jobs()
+      .then((r) => setJobs(r.jobs))
+      .catch(() => setJobs([]));
+  };
+  useEffect(load, []);
+  return (
+    <div className="plugins-section">
+      <h3>{props.t("jobs.title")}</h3>
+      {jobs === null ? (
+        <p className="state">{props.t("settings.loading")}</p>
+      ) : jobs.length === 0 ? (
+        <p className="state">{props.t("jobs.empty")}</p>
+      ) : (
+        <ul className="plugin-list">
+          {jobs.map((job) => (
+            <li key={job.id}>
+              <span className="plugin-name">{job.instruction}</span>
+              <span className="plugin-meta">
+                {props.t(`jobs.${job.status}`)}
+                {job.detail !== "" && ` — ${job.detail}`}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="deck-create">
+        <button className="btn-ghost" onClick={load}>
+          {props.t("reviews.refresh")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function DataSection(props: { t: (key: string) => string }): React.ReactElement {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -818,6 +858,7 @@ function SettingsPanel(props: {
           />
         </label>
         <ThemesSection t={props.t} presets={props.presets} setPresets={props.setPresets} />
+        <JobsSection t={props.t} />
         <PluginsSection t={props.t} />
         <DataSection t={props.t} />
         <p className={`modal-status ${error !== "" ? "bad" : note !== "" ? "ok" : ""}`} role="status" aria-live="polite">

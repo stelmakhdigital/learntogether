@@ -11,7 +11,8 @@ export type FeedItem =
   | { kind: "verdict"; verdict: string; checkId: string; why: string; confidence: number; reference: string; seq: number }
   | { kind: "refused"; reason: "tool_failed" | "tool_denied" | "limit_hit"; text: string; seq: number }
   | { kind: "thinking"; text: string; seq: number }
-  | { kind: "material"; name: string; chars: number; preview: string; seq: number };
+  | { kind: "material"; name: string; chars: number; preview: string; seq: number }
+  | { kind: "job"; instruction: string; seq: number };
 
 function refusalText(event: EventRow): string {
   if (event.type === "limit_hit") return "бюджет хода";
@@ -64,6 +65,8 @@ export function toFeed(events: readonly EventRow[]): FeedItem[] {
         ready: asText(event.payload["ready_when"]),
         seq: event.seq,
       });
+    } else if (event.type === "job") {
+      items.push({ kind: "job", instruction: asText(event.payload["instruction"]), seq: event.seq });
     } else if (event.type === "material") {
       const text = asText(event.payload["text"]);
       items.push({
