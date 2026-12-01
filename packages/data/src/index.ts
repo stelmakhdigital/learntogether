@@ -1,4 +1,6 @@
 export { migrate, openDb, freshSession, type Db } from "./migrate.ts";
+
+export { getProvider, getSetting, setProvider, setSetting, type ProviderConfig } from "./repos/setting.ts";
 export { appendEvent, listEvents, tailSeq, type EventRow } from "./events.ts";
 export {
   createCheck,

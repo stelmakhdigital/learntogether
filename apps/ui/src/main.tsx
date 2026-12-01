@@ -43,6 +43,7 @@ function App(): React.ReactElement {
     location.hash === "#graph" ? "graph" : location.hash === "#reviews" ? "reviews" : "lessons",
   );
   const [dueReviews, setDueReviews] = useState(0);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [draft, setDraft] = useState("");
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<SideFilter>("all");
@@ -142,6 +143,7 @@ function App(): React.ReactElement {
               ))}
             </select>
           </label>
+          <button onClick={() => setSettingsOpen(true)}>{t("settings.title")}</button>
           <label>
             {t("theme.label")}{" "}
             <select value={theme} onChange={(event) => setTheme(event.target.value)}>
@@ -153,6 +155,7 @@ function App(): React.ReactElement {
           </label>
         </div>
       </header>
+      {settingsOpen && <SettingsPanel t={t} onClose={() => setSettingsOpen(false)} />}
       {view === "reviews" ? (
         <div className="reviews-wrap">
           <Reviews t={t} onCount={setDueReviews} />
@@ -264,3 +267,84 @@ createRoot(root).render(
     <App />
   </StrictMode>,
 );
+
+/** Provider screen: base, model, key. The key reads back as presence only —
+ * the server never sends it out, so the field stays empty by design. */
+function SettingsPanel(props: { t: (key: string) => string; onClose: () => void }): React.ReactElement {
+  const [base, setBase] = useState("");
+  const [model, setModel] = useState("");
+  const [key, setKey] = useState("");
+  const [hasKey, setHasKey] = useState(false);
+  const [note, setNote] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    api
+      .provider()
+      .then((r) => {
+        if (r.provider !== null) {
+          setBase(r.provider.base);
+          setModel(r.provider.model);
+          setHasKey(r.provider.hasKey);
+        }
+      })
+      .catch(() => setError(props.t("settings.load.error")));
+  }, [props]);
+  const save = (): void => {
+    setBusy(true);
+    setError("");
+    api
+      .saveProvider(base.trim(), model.trim(), key.trim())
+      .then(() => {
+        setHasKey(key.trim() !== "" || hasKey);
+        setKey("");
+        setNote(props.t("settings.saved"));
+      })
+      .catch((error: unknown) => setError(String(error instanceof Error ? error.message : error)))
+      .finally(() => setBusy(false));
+  };
+  const test = (): void => {
+    setBusy(true);
+    setError("");
+    api
+      .testProvider()
+      .then((r) => setNote(`${props.t("settings.test.ok")} · ${r.stop}`))
+      .catch((error: unknown) => setError(`${props.t("settings.test.fail")}: ${String(error instanceof Error ? error.message : error)}`))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <div className="modal-backdrop" role="dialog" aria-label={props.t("settings.title")}>
+      <div className="modal">
+        <h2>{props.t("settings.title")}</h2>
+        <label>
+          {props.t("settings.base")}
+          <input value={base} onChange={(event) => setBase(event.target.value)} placeholder="http://127.0.0.1:8000/v1" />
+        </label>
+        <label>
+          {props.t("settings.model")}
+          <input value={model} onChange={(event) => setModel(event.target.value)} />
+        </label>
+        <label>
+          {props.t("settings.key")}
+          <input
+            type="password"
+            value={key}
+            placeholder={hasKey ? props.t("settings.key.set") : props.t("settings.key.unset")}
+            onChange={(event) => setKey(event.target.value)}
+          />
+        </label>
+        {error !== "" && <p className="state-error">{error}</p>}
+        {note !== "" && <p className="muted">{note}</p>}
+        <div className="check-actions">
+          <button disabled={busy || base.trim() === "" || model.trim() === ""} onClick={save}>
+            {props.t("settings.save")}
+          </button>
+          <button disabled={busy} onClick={test}>
+            {props.t("settings.test")}
+          </button>
+          <button onClick={props.onClose}>{props.t("sidechat.close")}</button>
+        </div>
+      </div>
+    </div>
+  );
+}

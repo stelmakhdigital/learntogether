@@ -1,0 +1,32 @@
+import { systemClock } from "@lth/domain";
+import type { Db } from "../migrate.ts";
+
+export function getSetting(db: Db, key: string): string | null {
+  const row = db.prepare("select value from setting where key = ?").get(key) as { value: string } | undefined;
+  return row?.value ?? null;
+}
+
+export function setSetting(db: Db, key: string, value: string): void {
+  db.prepare(
+    "insert into setting (key, value, updated_at) values (?, ?, ?) on conflict (key) do update set value = excluded.value, updated_at = excluded.updated_at",
+  ).run(key, value, systemClock().toISOString());
+}
+
+export type ProviderConfig = { base: string; model: string; apiKey: string };
+
+/** The provider lives under one key; an empty string means «unset». */
+export function getProvider(db: Db): ProviderConfig | null {
+  const raw = getSetting(db, "provider");
+  if (raw === null) return null;
+  try {
+    const p = JSON.parse(raw) as Partial<ProviderConfig>;
+    if (typeof p.base !== "string" || typeof p.model !== "string" || p.base === "" || p.model === "") return null;
+    return { base: p.base, model: p.model, apiKey: typeof p.apiKey === "string" ? p.apiKey : "" };
+  } catch {
+    return null;
+  }
+}
+
+export function setProvider(db: Db, config: ProviderConfig): void {
+  setSetting(db, "provider", JSON.stringify(config));
+}
