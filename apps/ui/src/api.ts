@@ -13,8 +13,11 @@ export function readTokenFromUrl(): void {
 }
 
 export class ApiError extends Error {
-  constructor(readonly status: number) {
+  readonly status: number;
+
+  constructor(status: number) {
     super(`сервер ответил ${status}`);
+    this.status = status;
   }
 }
 
@@ -22,7 +25,11 @@ async function request<T>(method: string, path: string, body?: unknown, signal?:
   const token = sessionStorage.getItem(TOKEN_KEY) ?? "";
   const response = await fetch(path, {
     method,
-    headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+    headers: {
+      // content-type lies about a bodyless DELETE: Fastify answers 400 to it.
+      ...(body === undefined ? {} : { "content-type": "application/json" }),
+      authorization: `Bearer ${token}`,
+    },
     ...(signal === undefined ? {} : { signal }),
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
@@ -55,6 +62,9 @@ export type GraphData = {
 
 export const api = {
   sessions: (): Promise<SessionRow[]> => request("GET", "/v1/sessions"),
+  renameSession: (id: string, title: string): Promise<{ ok: boolean }> =>
+    request("PATCH", `/v1/sessions/${id}`, { title }),
+  deleteSession: (id: string): Promise<{ ok: boolean }> => request("DELETE", `/v1/sessions/${id}`),
   createSession: (title: string, kind?: "teach" | "practice"): Promise<{ id: string }> =>
     request("POST", "/v1/sessions", kind === undefined ? { title } : { title, kind }),
   session: (id: string): Promise<{ session: SessionRow; lesson: LessonRow }> => request("GET", `/v1/sessions/${id}`),

@@ -14,7 +14,7 @@ export {
   openCheckOf,
   setAim,
   setModel,
-  setPhase,
+  setPhase, renameSession, deleteSession,
   type CheckRow,
   type LessonRow,
   type OpenCheck,

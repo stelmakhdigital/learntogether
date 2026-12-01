@@ -1,7 +1,7 @@
 import Fastify from "fastify";
 import fastifyStatic from "@fastify/static";
 import type { FastifyInstance } from "fastify";
-import { abandonRunningJobs, appendEvent, claimQueuedJob, createCard, createDeck, dueCardCount, dueCards, ensureLesson, enqueueJob, finishJob, freshSession, getDeck, getLesson, getProvider, listJobs, getSetting, listDecks, listEvents, migrate, nodeNeighbors, nodeObservations, openDb, searchNodes, setModel, setProvider, setSetting, tailSeq, upsertNode, type Db, type ProviderConfig } from "@lth/data";
+import { abandonRunningJobs, appendEvent, claimQueuedJob, createCard, createDeck, dueCardCount, dueCards, ensureLesson, enqueueJob, finishJob, freshSession, getDeck, getLesson, getProvider, listJobs, getSetting, deleteSession, listDecks, listEvents, migrate, renameSession, nodeNeighbors, nodeObservations, openDb, searchNodes, setModel, setProvider, setSetting, tailSeq, upsertNode, type Db, type ProviderConfig } from "@lth/data";
 import { summarizeCalibration } from "@lth/domain";
 import { capField, costFor, parseCardPairs, parseThemePresetList, type Clock } from "@lth/domain";
 import { openaiCompatible, type ChatRequest, type Message, type Transport } from "@lth/models";
@@ -155,6 +155,27 @@ export function startServer(options: ServerOptions): RunningServer {
       | undefined;
     if (!session) return await reply.code(404).send({ error: "сессии нет" });
     return { session, lesson: ensureLesson(db, request.params.id) };
+  });
+
+  app.patch<{ Params: { id: string }; Body: { title?: unknown } }>("/v1/sessions/:id", async (request, reply) => {
+    const title = typeof request.body?.title === "string" ? capField(request.body.title.trim(), 200) : "";
+    if (title === "") return await reply.code(400).send({ error: "имя не может быть пустым" });
+    if (db.prepare("select 1 from session where id = ?").get(request.params.id) === undefined) {
+      return await reply.code(404).send({ error: "сессии нет" });
+    }
+    renameSession(db, request.params.id, title);
+    return await reply.send({ ok: true });
+  });
+
+  app.delete<{ Params: { id: string } }>("/v1/sessions/:id", async (request, reply) => {
+    if (inFlight.has(request.params.id)) {
+      return await reply.code(409).send({ error: "урок идёт — дождитесь остановки" });
+    }
+    if (db.prepare("select 1 from session where id = ?").get(request.params.id) === undefined) {
+      return await reply.code(404).send({ error: "сессии нет" });
+    }
+    deleteSession(db, request.params.id);
+    return await reply.send({ ok: true });
   });
 
   app.get<{ Params: { id: string }; Querystring: { afterSeq?: string } }>(

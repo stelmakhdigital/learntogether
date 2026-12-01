@@ -176,3 +176,37 @@ export function setModel(
   );
   return getLesson(db, sessionId);
 }
+
+/** Rename is a title swap only: the transcript and the phase stay untouched. */
+function requireSession(db: Db, sessionId: string): void {
+  if (db.prepare("select 1 from session where id = ?").get(sessionId) === undefined) {
+    throw new Error(`сессии нет: ${sessionId}`);
+  }
+}
+
+export function renameSession(db: Db, sessionId: string, title: string): void {
+  requireSession(db, sessionId);
+  db.prepare("update session set title = ? where id = ?").run(title, sessionId);
+}
+
+/**
+ * Deleting a session removes the lesson and its transcript, never the
+ * knowledge the lesson produced: nodes, cards and reviews outlive a lesson.
+ * Surviving nodes lose the pointer to a session that no longer exists.
+ */
+export function deleteSession(db: Db, sessionId: string): void {
+  requireSession(db, sessionId);
+  const wipe = db.transaction(() => {
+    db.prepare("update node set source_session = null where source_session = ?").run(sessionId);
+    for (const sql of [
+      "delete from job where session_id = ?",
+      "delete from check_item where session_id = ?",
+      "delete from event where session_id = ?",
+      "delete from lesson where session_id = ?",
+      "delete from session where id = ?",
+    ]) {
+      db.prepare(sql).run(sessionId);
+    }
+  });
+  wipe();
+}

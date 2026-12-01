@@ -38,6 +38,10 @@ function useTheme(): [string, (theme: string) => void] {
   return [theme, (next: string) => (localStorage.setItem("lth.theme", next), setTheme(next))];
 }
 
+function describeError(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 function App(): React.ReactElement {
   const [lang, setLang] = useLang();
   const [theme, setTheme] = useTheme();
@@ -135,6 +139,26 @@ function App(): React.ReactElement {
     location.hash = id;
   };
 
+  const rename = (id: string, current: string): void => {
+    const title = window.prompt(t("session.rename.ask"), current);
+    if (title === null || title.trim() === "" || title.trim() === current) return;
+    api
+      .renameSession(id, title.trim())
+      .then(() => setReload((n) => n + 1))
+      .catch((error: unknown) => window.alert(describeError(error)));
+  };
+
+  const remove = (id: string, title: string): void => {
+    if (!window.confirm(`${t("session.delete.ask")} ${title}?`)) return;
+    api
+      .deleteSession(id)
+      .then(() => {
+        if (opened === id) open(null);
+        setReload((n) => n + 1);
+      })
+      .catch((error: unknown) => window.alert(describeError(error)));
+  };
+
   const open = (id: string | null): void => {
     setOpened(id);
     setNavOpen(false);
@@ -170,6 +194,8 @@ function App(): React.ReactElement {
             setKind={setNewKind}
             setDraft={setDraft}
             create={create}
+            rename={rename}
+            remove={remove}
             query={query}
             setQuery={setQuery}
             filter={filter}
@@ -288,6 +314,8 @@ function App(): React.ReactElement {
             setKind={setNewKind}
             setDraft={setDraft}
             create={create}
+            rename={rename}
+            remove={remove}
             query={query}
             setQuery={setQuery}
             filter={filter}
@@ -329,6 +357,8 @@ type SidebarProps = {
   setKind: (kind: "teach" | "practice") => void;
   setDraft: (value: string) => void;
   create: () => Promise<void>;
+  rename: (id: string, current: string) => void;
+  remove: (id: string, title: string) => void;
   query: string;
   setQuery: (value: string) => void;
   filter: SideFilter;
@@ -341,6 +371,7 @@ type SidebarProps = {
 
 function Sidebar(props: SidebarProps): React.ReactElement {
   const now = Date.now();
+  const t = props.t;
   return (
     <aside className={props.drawerOpen ? "sidebar sidebar-open" : "sidebar"}>
       <div className="new-session">
@@ -389,6 +420,14 @@ function Sidebar(props: SidebarProps): React.ReactElement {
                 {session.waiting === 1 && <span className="session-waiting">{props.t("sessions.waiting")}</span>}
               </span>
             </button>
+            <span className="session-actions">
+              <button className="icon-btn" aria-label={props.t("session.rename")} onClick={() => props.rename(session.id, session.title)}>
+                {t("session.rename.glyph")}
+              </button>
+              <button className="icon-btn" aria-label={props.t("session.delete")} onClick={() => props.remove(session.id, session.title)}>
+                {t("session.delete.glyph")}
+              </button>
+            </span>
           </li>
         ))}
       </ul>
