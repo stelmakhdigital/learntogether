@@ -402,3 +402,58 @@ test("practice nodes reach the teacher's eyes, not just the screen", async () =>
   assert.deepEqual(removed.json<{ nodes: unknown[] }>().nodes, []);
   await s.close();
 });
+
+test("dictation: audio in, text out; off is called off, silence is called silence", async () => {
+  const http = await importNodeHttp();
+  const recognizer = http.createServer((req, res) => {
+    if (req.url === "/v1/audio/transcriptions") {
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify({ text: "проверка распознавания" }));
+      return;
+    }
+    res.statusCode = 404;
+    res.end("{}");
+  });
+  await new Promise<void>((resolve) => recognizer.listen(0, "127.0.0.1", resolve));
+  const port = (recognizer.address() as { port: number }).port;
+
+  const s = server();
+  const silent = await s.app.inject({
+    method: "POST",
+    url: "/v1/dictate",
+    headers: { authorization: `Bearer ${s.token}`, "content-type": "audio/webm" },
+    payload: Buffer.from([1, 2, 3]),
+  });
+  assert.equal(silent.statusCode, 503);
+  assert.equal(silent.json<{ code?: string }>().code, "dictation_off");
+
+  const configured = await s.call("POST", "/v1/settings/dictation", { body: { base: `http://127.0.0.1:${port}/v1`, model: "whisper.cpp" } });
+  assert.equal(configured.statusCode, 200);
+
+  const heard = await s.app.inject({
+    method: "POST",
+    url: "/v1/dictate",
+    headers: { authorization: `Bearer ${s.token}`, "content-type": "audio/webm" },
+    payload: Buffer.from("x".repeat(64)),
+  });
+  assert.equal(heard.statusCode, 200);
+  assert.equal(heard.json<{ text: string }>().text, "проверка распознавания");
+
+  const shown = (await s.call("GET", "/v1/settings/dictation")).json<{ dictation: { base: string; hasKey: boolean } }>();
+  assert.equal(shown.dictation.hasKey, false, "ключ не показывается обратно");
+
+  await s.call("POST", "/v1/settings/dictation", { body: { base: "", model: "", apiKey: "" } });
+  const gone = await s.app.inject({
+    method: "POST",
+    url: "/v1/dictate",
+    headers: { authorization: `Bearer ${s.token}`, "content-type": "audio/webm" },
+    payload: Buffer.from("x"),
+  });
+  assert.equal(gone.statusCode, 503, "пустыми полями настройка снимается");
+  await new Promise<void>((resolve) => recognizer.close(() => resolve()));
+  await s.close();
+});
+
+async function importNodeHttp(): Promise<typeof import("node:http")> {
+  return await import("node:http");
+}

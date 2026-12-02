@@ -265,6 +265,7 @@ export function startServer(options: ServerOptions): RunningServer {
   // A PDF arrives as bytes: text is what the lesson can teach over, a scan
   // without a text layer names itself a scan instead of posing as material.
   app.addContentTypeParser("application/pdf", { parseAs: "buffer" }, (_req, body, done) => done(null, body));
+  app.addContentTypeParser(/\baudio\//, { parseAs: "buffer" }, (_req, body, done) => done(null, body));
   app.post<{ Params: { id: string }; Querystring: { name?: string } }>(
     "/v1/sessions/:id/material/pdf",
     async (request, reply) => {
@@ -533,6 +534,75 @@ export function startServer(options: ServerOptions): RunningServer {
 
   app.get("/v1/reviews/count", () => ({ due: dueCardCount(db, options.now) }));
   app.get("/v1/reviews/stats", () => reviewStats(db, options.now));
+
+  // Dictation: audio in, text out, through an OpenAI-compatible
+  // /audio/transcriptions endpoint — which is exactly what a local whisper.cpp
+  // serves. The key rides only on this request; the screen never reads it back.
+  app.get("/v1/settings/dictation", () => {
+    const raw = getSetting(db, "dictation");
+    if (raw === null || raw === "") return { dictation: null };
+    try {
+      const d = JSON.parse(raw) as { base?: string; model?: string; apiKey?: string };
+      return { dictation: { base: d.base ?? "", model: d.model ?? "", hasKey: (d.apiKey ?? "") !== "" } };
+    } catch {
+      return { dictation: null };
+    }
+  });
+  app.post<{ Body: Record<string, unknown> }>("/v1/settings/dictation", (request, reply) => {
+    const base = typeof request.body?.base === "string" ? request.body.base.trim() : "";
+    const model = typeof request.body?.model === "string" ? request.body.model.trim() : "";
+    const apiKey = typeof request.body?.apiKey === "string" ? request.body.apiKey.trim() : "";
+    if (base === "" && model === "" && apiKey === "") {
+      setSetting(db, "dictation", "");
+      return { dictation: null };
+    }
+    if (base === "" || !/^https?:\/\//.test(base)) return reply.code(400).send({ error: "нужен http(s) адрес распознавателя", code: "dictation_args" });
+    const previous = getSetting(db, "dictation");
+    let oldKey = "";
+    try {
+      oldKey = previous && previous !== "" ? String((JSON.parse(previous) as { apiKey?: string }).apiKey ?? "") : "";
+    } catch {
+      oldKey = "";
+    }
+    setSetting(db, "dictation", JSON.stringify({ base, model: model === "" ? "whisper-1" : model, apiKey: apiKey === "" ? oldKey : apiKey }));
+    return { dictation: { base, model: model === "" ? "whisper-1" : model, hasKey: (apiKey === "" ? oldKey : apiKey) !== "" } };
+  });
+  app.post("/v1/dictate", async (request, reply) => {
+    const raw = getSetting(db, "dictation");
+    let d: { base?: string; model?: string; apiKey?: string } = {};
+    try {
+      d = raw && raw !== "" ? (JSON.parse(raw) as typeof d) : {};
+    } catch {
+      d = {};
+    }
+    if (!d.base) return reply.code(503).send({ error: "распознаватель не настроен", code: "dictation_off" });
+    const audio: unknown = request.body;
+    if (!(audio instanceof Uint8Array) || audio.byteLength === 0) {
+      return reply.code(400).send({ error: "нужны байты аудио", code: "dictation_args" });
+    }
+    if (audio.byteLength > 5_000_000) {
+      return reply.code(413).send({ error: "аудио больше 5 МБ", code: "dictation_too_large" });
+    }
+    const mime = String(request.headers["content-type"] ?? "audio/webm");
+    const ext = mime.includes("mp4") ? "mp4" : mime.includes("ogg") ? "ogg" : mime.includes("wav") ? "wav" : "webm";
+    const form = new FormData();
+    form.append("file", new Blob([new Uint8Array(audio)], { type: mime }), `voice.${ext}`);
+    form.append("model", d.model ?? "whisper-1");
+    try {
+      const response = await fetch(`${d.base.replace(/\/+$/, "")}/audio/transcriptions`, {
+        method: "POST",
+        body: form,
+        ...(d.apiKey ? { headers: { authorization: `Bearer ${d.apiKey}` } } : {}),
+        signal: AbortSignal.timeout(60_000),
+      });
+      if (!response.ok) return reply.code(502).send({ error: `распознаватель ответил ${response.status}`, code: "dictation_answered" });
+      const body = (await response.json()) as { text?: unknown };
+      if (typeof body.text !== "string") return reply.code(502).send({ error: "распознаватель не вернул текста", code: "dictation_answered" });
+      return { text: body.text.slice(0, 4_000) };
+    } catch (error) {
+      return reply.code(502).send({ error: String(error instanceof Error ? error.message : error), code: "dictation_unreachable" });
+    }
+  });
 
   // Prompt overrides: one text per model role. The screen shows both the
   // default and what is in use, so an override never hides behind silence.
