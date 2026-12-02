@@ -12,7 +12,8 @@ export type FeedItem =
   | { kind: "refused"; reason: "tool_failed" | "tool_denied" | "limit_hit"; text: string; seq: number }
   | { kind: "thinking"; text: string; seq: number }
   | { kind: "material"; name: string; chars: number; preview: string; seq: number }
-  | { kind: "job"; instruction: string; seq: number };
+  | { kind: "job"; instruction: string; seq: number }
+  | { kind: "cards_added"; created: number; skipped: number; seq: number };
 
 function refusalText(event: EventRow): string {
   if (event.type === "limit_hit") return "бюджет хода";
@@ -67,6 +68,13 @@ export function toFeed(events: readonly EventRow[]): FeedItem[] {
       });
     } else if (event.type === "job") {
       items.push({ kind: "job", instruction: asText(event.payload["instruction"]), seq: event.seq });
+    } else if (event.type === "cards_added") {
+      items.push({
+        kind: "cards_added",
+        created: Number(event.payload["created"]) || 0,
+        skipped: Number(event.payload["skipped"]) || 0,
+        seq: event.seq,
+      });
     } else if (event.type === "material") {
       const text = asText(event.payload["text"]);
       items.push({
