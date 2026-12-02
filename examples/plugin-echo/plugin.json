@@ -1,0 +1,16 @@
+{
+  "name": "local.echo",
+  "version": "0.1.0",
+  "description": { "ru": "повторяет переданный текст", "en": "echoes the given text" },
+  "entry": "worker.js",
+  "tool": {
+    "name": "echo_back",
+    "description": { "ru": "повторить текст ученика", "en": "echo the learner's text" },
+    "parameters": {
+      "type": "object",
+      "properties": { "text": { "type": "string" } },
+      "required": ["text"]
+    }
+  },
+  "requires": ["lesson.read"]
+}
