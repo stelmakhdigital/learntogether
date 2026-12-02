@@ -533,3 +533,24 @@ test("extraction turns material into cards in the background, and the lesson hea
   assert.ok(feed.events.some((event) => event.type === "cards_added"), "урок видит, что ему добавили карточки");
   await s.close();
 });
+
+test("hand-placed positions survive the round trip; junk positions do not land", async () => {
+  const { upsertNode } = await import("@lth/data");
+  const s = server();
+  const a = upsertNode(s.db, { title: "слева" });
+  const b = upsertNode(s.db, { title: "справа" });
+  const moved = await s.call("POST", "/v1/graph/positions", {
+    body: { positions: [{ id: a.id, x: -321.5, y: 12 }, { id: b.id, x: 400, y: -80 }] },
+  });
+  assert.equal(moved.statusCode, 200);
+  const graph = (await s.call("GET", "/v1/graph")).json<{ nodes: { id: string; x: number; y: number }[] }>();
+  const placed = graph.nodes.find((n) => n.id === a.id);
+  assert.equal(placed?.x, -321.5);
+  assert.equal(placed?.y, 12);
+  const junk = await s.call("POST", "/v1/graph/positions", { body: { positions: [{ id: a.id, x: "left", y: 1 }] } });
+  assert.equal(junk.statusCode, 400);
+  const ghost = await s.call("POST", "/v1/graph/positions", { body: { positions: [{ id: "nd_нет", x: 1, y: 1 }] } });
+  assert.equal(ghost.statusCode, 200);
+  assert.equal(ghost.json<{ moved: number }>().moved, 1, "узла нет — позиция не заводится");
+  await s.close();
+});

@@ -95,6 +95,8 @@ export const api = {
   material: (id: string, name: string, text: string): Promise<{ seq: number }> =>
     request("POST", `/v1/sessions/${id}/material`, { name, text }),
   graph: (): Promise<GraphData> => request("GET", "/v1/graph"),
+  graphPositions: (positions: { id: string; x: number; y: number }[]): Promise<{ ok: boolean }> =>
+    request("POST", "/v1/graph/positions", { positions }),
   node: (id: string): Promise<NodeScreen> => request("GET", `/v1/nodes/${encodeURIComponent(id)}`),
   sidechat: (id: string, quote: string, question: string): Promise<{ answer: string; seq: number }> =>
     request("POST", `/v1/sessions/${id}/sidechat`, { quote, question }),
