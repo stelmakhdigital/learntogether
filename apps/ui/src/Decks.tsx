@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, type DeckSummary } from "./api.ts";
+import { api, type DeckSummary, type ReviewStats } from "./api.ts";
 import { StateScreen } from "./State.tsx";
 
 /** Deck table: the four numbers a learner decides with — what exists, how much
@@ -126,6 +126,51 @@ export function Decks(props: {
           </tbody>
         </table>
       )}
+      <StatsPanel t={props.t} />
+    </section>
+  );
+}
+
+const STATE_KEYS = ["new", "learning", "review", "relearning"] as const;
+
+/** FSRS speaking with numbers: what the memory holds in each state and where
+ * the next eight days of due dates fall. Overdue folds into «today» — the
+ * debt belongs to today, and the panel says so with one bar, not a lie. */
+function StatsPanel(props: { t: (key: string) => string }): React.ReactElement {
+  const [stats, setStats] = useState<ReviewStats | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    api
+      .reviewStats()
+      .then(setStats)
+      .catch(() => setFailed(true));
+  }, []);
+  if (failed) return <p className="state">{props.t("reviews.offline")}</p>;
+  if (stats === null) return <p className="state">{props.t("settings.loading")}</p>;
+  const max = Math.max(1, ...stats.forecast.map((d) => d.count));
+  return (
+    <section className="stats-panel" aria-label={props.t("stats.title")}>
+      <h3>{props.t("stats.title")}</h3>
+      <ul className="stats-states">
+        {STATE_KEYS.map((key) => (
+          <li key={key} className={`stat-chip stat-${key}`}>
+            <b>{stats.states[key]}</b> {props.t(`stats.state.${key}`)}
+          </li>
+        ))}
+      </ul>
+      <div className="stats-forecast" role="img" aria-label={`${props.t("stats.dueToday")}: ${stats.dueToday}`}>
+        {stats.forecast.map((day) => (
+          <div
+            key={day.day}
+            className="stats-bar"
+            title={`${day.day === 0 ? props.t("stats.today") : `+${day.day}`}: ${day.count}`}
+            style={{ height: `${Math.round((day.count / max) * 100)}%` }}
+          />
+        ))}
+      </div>
+      <p className="state">
+        {props.t("stats.dueToday")}: {stats.dueToday}
+      </p>
     </section>
   );
 }
