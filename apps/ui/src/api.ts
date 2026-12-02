@@ -126,6 +126,31 @@ export const api = {
    * header request reads the body and hands it over as a real file. */
   importDump: (dump: unknown): Promise<{ report: { table: string; inserted: number; skipped: number }[] }> =>
     request("POST", "/v1/import", dump),
+  dictation: (): Promise<{ dictation: { base: string; model: string; hasKey: boolean } | null }> =>
+    request("GET", "/v1/settings/dictation"),
+  setDictation: (
+    base: string,
+    model: string,
+    apiKey: string,
+  ): Promise<{ dictation: { base: string; model: string; hasKey: boolean } | null }> =>
+    request("POST", "/v1/settings/dictation", { base, model, apiKey }),
+  async dictate(bytes: ArrayBuffer, mime: string): Promise<{ text: string }> {
+    const tok = sessionStorage.getItem(TOKEN_KEY) ?? "";
+    const response = await fetch("/v1/dictate", {
+      method: "POST",
+      headers: { "content-type": mime, authorization: `Bearer ${tok}` },
+      body: bytes,
+    });
+    if (!response.ok) {
+      const body = (await response.json().catch(() => null)) as { error?: unknown; code?: unknown } | null;
+      throw new ApiError(
+        response.status,
+        typeof body?.error === "string" ? body.error : response.statusText,
+        typeof body?.code === "string" ? body.code : undefined,
+      );
+    }
+    return (await response.json()) as { text: string };
+  },
   async attachPdf(id: string, name: string, bytes: ArrayBuffer): Promise<{ seq: number; truncated: boolean }> {
     const token = sessionStorage.getItem(TOKEN_KEY) ?? "";
     const response = await fetch(`/v1/sessions/${id}/material/pdf?name=${encodeURIComponent(name)}`, {

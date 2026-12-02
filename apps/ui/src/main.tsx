@@ -1054,7 +1054,69 @@ function ShortcutsOverlay(props: { t: (key: string) => string; onClose: () => vo
 /** Settings: a full-screen modal with side navigation, one pane per subject.
  * The panes are the same components the flat list used; the nav exists so the
  * screen can grow without becoming a scroll of everything. */
-const SETTINGS_PANES = ["provider", "appearance", "prompts", "repetitions", "plugins", "jobs", "privacy", "data"] as const;
+/** Speech-to-text endpoint (local whisper.cpp or an explicit cloud). Same
+ * rules as the model provider: the key is written but never read back. */
+function DictationSection(props: { t: (key: string) => string }): React.ReactElement {
+  const [base, setBase] = useState("");
+  const [model, setModel] = useState("");
+  const [apiKey, setApiKey] = useState("");
+  const [status, setStatus] = useState<string | null | undefined>(undefined);
+  const [note, setNote] = useState("");
+  useEffect(() => {
+    api
+      .dictation()
+      .then((r) => {
+        setStatus(r.dictation === null ? null : r.dictation.base);
+        setBase(r.dictation?.base ?? "");
+        setModel(r.dictation?.model ?? "");
+      })
+      .catch(() => setStatus(null));
+  }, []);
+  const save = (): void => {
+    api
+      .setDictation(base.trim(), model.trim(), apiKey.trim())
+      .then((r) => {
+        setNote(props.t(r.dictation === null ? "dictation.removed" : "dictation.saved"));
+        setStatus(r.dictation?.base ?? null);
+        setApiKey("");
+      })
+      .catch((error: unknown) => setNote(error instanceof Error ? error.message : String(error)));
+  };
+  return (
+    <div className="plugins-section">
+      <h3>{props.t("dictation.title")}</h3>
+      <label>
+        {props.t("dictation.base")}
+        <input value={base} onChange={(event) => setBase(event.target.value)} placeholder="http://127.0.0.1:8080/v1" />
+      </label>
+      <label>
+        {props.t("dictation.model")}
+        <input value={model} onChange={(event) => setModel(event.target.value)} placeholder="whisper-1" />
+      </label>
+      <label>
+        {props.t("settings.key")}
+        <input
+          type="password"
+          value={apiKey}
+          placeholder={status === null || status === undefined ? props.t("settings.key.unset") : props.t("settings.key.set")}
+          onChange={(event) => setApiKey(event.target.value)}
+        />
+      </label>
+      <div className="deck-create">
+        <button className="btn-ghost" disabled={status === null} onClick={save}>
+          {props.t("fsrs.save")}
+        </button>
+      </div>
+      {note !== "" && (
+        <p className="plugin-note" aria-live="polite">
+          {note}
+        </p>
+      )}
+    </div>
+  );
+}
+
+const SETTINGS_PANES = ["provider", "appearance", "prompts", "dictation", "repetitions", "plugins", "jobs", "privacy", "data"] as const;
 type SettingsPane = (typeof SETTINGS_PANES)[number];
 
 function SettingsPanel(props: {
@@ -1214,6 +1276,7 @@ function SettingsPanel(props: {
               </>
             )}
             {pane === "prompts" && <PromptsSection t={props.t} />}
+            {pane === "dictation" && <DictationSection t={props.t} />}
             {pane === "repetitions" && <FsrsSection t={props.t} />}
             {pane === "plugins" && <PluginsSection t={props.t} />}
             {pane === "jobs" && <JobsSection t={props.t} />}

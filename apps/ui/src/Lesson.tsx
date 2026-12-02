@@ -252,6 +252,10 @@ export function Lesson(props: { sessionId: string; lang: Lang; onBack: () => voi
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => event.key === "Enter" && !event.ctrlKey && !event.metaKey && onSay()}
         />
+        <DictateButton
+          t={t}
+          onText={(heard) => setDraft((current) => (current === "" ? heard : `${current} ${heard}`))}
+        />
         <button className="btn-primary" disabled={busy || draft.trim() === ""} onClick={onSay}>
           {t("lesson.send")}
         </button>
@@ -737,5 +741,81 @@ function NodePicker(props: { t: (key: string) => string; onClose: () => void; on
         )}
       </div>
     </div>
+  );
+}
+
+/** Microphone to text, through whatever OpenAI-compatible recognizer the
+ * person configured (a local whisper.cpp serves exactly this). The button
+ * only exists when a recognizer is configured — a dead mic button is a lie.
+ * Denied permission and failed recognition both stay on screen. */
+function DictateButton(props: { t: (key: string) => string; onText: (text: string) => void }): React.ReactElement | null {
+  const [configured, setConfigured] = useState<boolean | null>(null);
+  const [state, setState] = useState<"idle" | "recording" | "recognizing">("idle");
+  const [note, setNote] = useState("");
+  const recorderRef = useRef<{ rec: MediaRecorder; chunks: Blob[] } | null>(null);
+  useEffect(() => {
+    api
+      .dictation()
+      .then((r) => setConfigured(r.dictation !== null))
+      .catch(() => setConfigured(false));
+  }, []);
+  if (configured !== true) return null;
+  const stop = (): void => {
+    const active = recorderRef.current;
+    if (active === null) return;
+    active.rec.stop();
+    setState("recognizing");
+  };
+  const start = (): void => {
+    setNote("");
+    const media = navigator.mediaDevices;
+    if (media === undefined) {
+      setNote(props.t("dictate.denied"));
+      return;
+    }
+    void media
+      .getUserMedia({ audio: true })
+      .then((stream) => {
+        const rec = new MediaRecorder(stream);
+        const chunks: Blob[] = [];
+        rec.ondataavailable = (event) => chunks.push(event.data);
+        rec.onstop = () => {
+          for (const track of stream.getTracks()) track.stop();
+          const blob = new Blob(chunks, { type: rec.mimeType || "audio/webm" });
+          recorderRef.current = null;
+          void blob
+            .arrayBuffer()
+            .then((bytes) => api.dictate(bytes, blob.type))
+            .then((r) => {
+              props.onText(r.text);
+              setState("idle");
+            })
+            .catch((error: unknown) => {
+              setState("idle");
+              setNote(error instanceof Error ? error.message : String(error));
+            });
+        };
+        recorderRef.current = { rec, chunks };
+        rec.start();
+        setState("recording");
+      })
+      .catch(() => setNote(props.t("dictate.denied")));
+  };
+  return (
+    <span className="dictate">
+      <button
+        className={state === "recording" ? "btn-primary" : "btn-ghost"}
+        aria-pressed={state === "recording"}
+        disabled={state === "recognizing"}
+        onClick={state === "recording" ? stop : start}
+      >
+        {state === "recognizing" ? props.t("dictate.recognizing") : state === "recording" ? props.t("dictate.stop") : props.t("dictate.start")}
+      </button>
+      {note !== "" && (
+        <span className="plugin-meta" aria-live="polite">
+          {note}
+        </span>
+      )}
+    </span>
   );
 }
