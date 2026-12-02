@@ -258,6 +258,46 @@ export function startServer(options: ServerOptions): RunningServer {
     return { ok: true };
   });
 
+  // A PDF arrives as bytes: text is what the lesson can teach over, a scan
+  // without a text layer names itself a scan instead of posing as material.
+  app.addContentTypeParser("application/pdf", { parseAs: "buffer" }, (_req, body, done) => done(null, body));
+  app.post<{ Params: { id: string }; Querystring: { name?: string } }>(
+    "/v1/sessions/:id/material/pdf",
+    async (request, reply) => {
+      const body: unknown = request.body;
+      if (!Buffer.isBuffer(body) || body.length === 0) {
+        return await reply.code(400).send({ error: "нужно тело PDF", code: "pdf_needed" });
+      }
+      if (body.length > 20_000_000) return await reply.code(413).send({ error: "PDF больше 20 МБ", code: "pdf_too_large" });
+      let pages: string[];
+      try {
+        const { PDFParse } = await import("pdf-parse");
+        const parser = new PDFParse({ data: new Uint8Array(body) });
+        const read = await parser.getText();
+        await parser.destroy();
+        pages = read.pages.map((page: { text: string }) => page.text);
+      } catch (error) {
+        const why = error instanceof Error ? error.message : String(error);
+        return await reply.code(422).send({ error: `PDF не читается: ${why.slice(0, 160)}`, code: "pdf_unreadable" });
+      }
+      let text = pages.join("\n\n").replace(/\u0000/g, "").trim();
+      if (text === "") {
+        return await reply.code(422).send({ error: "в PDF нет текста — похоже на скан", code: "pdf_no_text" });
+      }
+      const truncated = text.length > MATERIAL_LIMIT;
+      if (truncated) text = text.slice(0, MATERIAL_LIMIT);
+      const rawName = typeof request.query.name === "string" ? request.query.name.trim() : "";
+      const name = (rawName === "" ? "документ.pdf" : rawName).slice(0, 200);
+      const seq = appendEvent(db, {
+        sessionId: request.params.id,
+        type: "material",
+        actor: "learner",
+        payload: { name, text, ...(truncated ? { truncated: true } : {}) },
+      }).seq;
+      return await reply.send({ seq, truncated });
+    },
+  );
+
   // A learner's file becomes lesson material: kept whole in the transcript,
   // shown to the model by its head. Verdicts never come from material (M-02).
   app.post<{ Params: { id: string }; Body: { name?: unknown; text?: unknown } }>(

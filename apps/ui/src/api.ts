@@ -126,6 +126,23 @@ export const api = {
    * header request reads the body and hands it over as a real file. */
   importDump: (dump: unknown): Promise<{ report: { table: string; inserted: number; skipped: number }[] }> =>
     request("POST", "/v1/import", dump),
+  async attachPdf(id: string, name: string, bytes: ArrayBuffer): Promise<{ seq: number; truncated: boolean }> {
+    const token = sessionStorage.getItem(TOKEN_KEY) ?? "";
+    const response = await fetch(`/v1/sessions/${id}/material/pdf?name=${encodeURIComponent(name)}`, {
+      method: "POST",
+      headers: { "content-type": "application/pdf", authorization: `Bearer ${token}` },
+      body: bytes,
+    });
+    if (!response.ok) {
+      const body = (await response.json().catch(() => null)) as { error?: unknown; code?: unknown } | null;
+      throw new ApiError(
+        response.status,
+        typeof body?.error === "string" ? body.error : null,
+        typeof body?.code === "string" ? body.code : null,
+      );
+    }
+    return (await response.json()) as { seq: number; truncated: boolean };
+  },
   async downloadExport(): Promise<void> {
     const token = sessionStorage.getItem(TOKEN_KEY) ?? "";
     const response = await fetch("/v1/export", { headers: { authorization: `Bearer ${token}` } });

@@ -8,7 +8,7 @@
     "start": "electron .",
     "smoke": "node ../../scripts/smoke-desktop.mjs",
     "bundle": "node scripts/bundle-server.mjs",
-    "dist:linux": "pnpm run bundle && electron-builder --linux && node ../../scripts/sqlite-node-abi.mjs"
+    "dist:linux": "pnpm run bundle && node ../../scripts/sqlite-abi.mjs electron && electron-builder --linux && node ../../scripts/sqlite-abi.mjs node"
   },
   "devDependencies": {
     "electron": "^38.2.0",
@@ -20,7 +20,8 @@
   "homepage": "https://github.com/amosblomqvist/learntogether",
   "dependencies": {
     "better-sqlite3": "^12.11.1",
-    "bindings": "^1.5.0"
+    "bindings": "^1.5.0",
+    "pdf-parse": "^2.4.5"
   },
   "build": {
     "appId": "dev.learntogether.app",
@@ -35,7 +36,10 @@
     "asarUnpack": [
       "**/better-sqlite3/**",
       "**/bindings/**",
-      "**/file-uri-to-path/**"
+      "**/file-uri-to-path/**",
+      "**/pdf-parse/**",
+      "**/pdfjs-dist/**",
+      "**/@napi-rs/**"
     ],
     "extraResources": [
       {
