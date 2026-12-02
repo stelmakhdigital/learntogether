@@ -1264,3 +1264,11 @@ main.lesson-main {
 .icon-btn:hover {
   color: var(--ink);
 }
+
+.privacy-list {
+  margin: 0.25rem 0 0.5rem;
+  padding-left: 1.15rem;
+  display: grid;
+  gap: 0.2rem;
+  color: var(--ink-dim);
+}
