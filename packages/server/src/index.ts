@@ -1,7 +1,7 @@
 import Fastify from "fastify";
 import fastifyStatic from "@fastify/static";
 import type { FastifyInstance } from "fastify";
-import { abandonRunningJobs, appendEvent, getFsrsSettings, claimQueuedJob, createCard, createDeck, dueCardCount, dueCards, ensureLesson, enqueueJob, finishJob, freshSession, getDeck, getLesson, getProvider, importDump, listJobs, reviewStats, getSetting, deleteSession, listDecks, listEvents, migrate, renameSession, nodeNeighbors, nodeObservations, openDb, searchNodes, setModel, setProvider, setSetting, tailSeq, upsertNode, type Db, type ProviderConfig } from "@lth/data";
+import { abandonRunningJobs, addPracticeNode, appendEvent, getFsrsSettings, listPracticeNodes, removePracticeNode, claimQueuedJob, createCard, createDeck, dueCardCount, dueCards, ensureLesson, enqueueJob, finishJob, freshSession, getDeck, getLesson, getProvider, importDump, listJobs, reviewStats, getSetting, deleteSession, listDecks, listEvents, migrate, renameSession, nodeNeighbors, nodeObservations, openDb, searchNodes, setModel, setProvider, setSetting, tailSeq, upsertNode, type Db, type ProviderConfig } from "@lth/data";
 import { summarizeCalibration } from "@lth/domain";
 import { capField, costFor, parseCardPairs, parseFsrsSettings, parseThemePresetList, type Clock } from "@lth/domain";
 import { openaiCompatible, type ChatRequest, type Message, type Transport } from "@lth/models";
@@ -531,6 +531,38 @@ export function startServer(options: ServerOptions): RunningServer {
     return await reply.send({ role, text: value, isOverride: value !== DEFAULT_PROMPTS[role] });
   });
 
+  function sessionExists(id: string): boolean {
+    return db.prepare("select 1 from session where id = ?").get(id) !== undefined;
+  }
+
+  // Practice focus: nodes the learner pins to a practice session. The teacher
+  // sees the list every turn; the list itself is not a schedule (D-012 stands).
+  app.get<{ Params: { id: string } }>("/v1/sessions/:id/practice/nodes", (request, reply) => {
+    if (!sessionExists(request.params.id)) return reply.code(404).send({ error: "сессии нет", code: "no_session" });
+    return { nodes: listPracticeNodes(db, request.params.id) };
+  });
+  app.post<{ Params: { id: string }; Body: Record<string, unknown> }>(
+    "/v1/sessions/:id/practice/nodes",
+    (request, reply) => {
+      if (!sessionExists(request.params.id)) return reply.code(404).send({ error: "сессии нет", code: "no_session" });
+      const nodeId = typeof request.body?.nodeId === "string" ? request.body.nodeId : "";
+      try {
+        addPracticeNode(db, request.params.id, nodeId);
+      } catch {
+        return reply.code(422).send({ error: "узла нет в графе", code: "no_node" });
+      }
+      return { nodes: listPracticeNodes(db, request.params.id) };
+    },
+  );
+  app.delete<{ Params: { id: string; nodeId: string } }>(
+    "/v1/sessions/:id/practice/nodes/:nodeId",
+    (request, reply) => {
+      if (!sessionExists(request.params.id)) return reply.code(404).send({ error: "сессии нет", code: "no_session" });
+      removePracticeNode(db, request.params.id, request.params.nodeId);
+      return { nodes: listPracticeNodes(db, request.params.id) };
+    },
+  );
+
   // FSRS wishes of the learner: retention, steps, day start. Invalid fields
   // fall back one by one at read time — a broken wish never reschedules the graph.
   app.get("/v1/settings/fsrs", () => ({ fsrs: getFsrsSettings(db) }));
@@ -633,7 +665,10 @@ export function startServer(options: ServerOptions): RunningServer {
       const messages: Message[] = [
         {
           role: "system",
-          content: `${promptFor(db, "teacher")} ${(() => { const lesson = getLesson(db, sessionId); return teacherBriefing(lesson.phase, lesson.kind); })()}`,
+          content: `${promptFor(db, "teacher")} ${(() => { const lesson = getLesson(db, sessionId); return teacherBriefing(lesson.phase, lesson.kind); })()} ${(() => {
+            const nodes = listPracticeNodes(db, sessionId);
+            return nodes.length === 0 ? "" : `Узлы практики: ${nodes.map((n) => n.title).join("; ")}.`;
+          })()}`,
         },
         ...transcriptMessages(events, getLesson(db, sessionId)),
       ];

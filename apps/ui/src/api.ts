@@ -162,6 +162,12 @@ export const api = {
   fsrs: (): Promise<{ fsrs: FsrsSettings }> => request<{ fsrs: FsrsSettings }>("GET", "/v1/settings/fsrs"),
   setFsrs: (body: FsrsSettings): Promise<{ fsrs: FsrsSettings }> =>
     request<{ fsrs: FsrsSettings }>("PUT", "/v1/settings/fsrs", body),
+  practiceNodes: (sessionId: string): Promise<{ nodes: { id: string; title: string }[] }> =>
+    request("GET", `/v1/sessions/${encodeURIComponent(sessionId)}/practice/nodes`),
+  addPracticeNode: (sessionId: string, nodeId: string): Promise<{ nodes: { id: string; title: string }[] }> =>
+    request("POST", `/v1/sessions/${encodeURIComponent(sessionId)}/practice/nodes`, { nodeId }),
+  removePracticeNode: (sessionId: string, nodeId: string): Promise<{ nodes: { id: string; title: string }[] }> =>
+    request("DELETE", `/v1/sessions/${encodeURIComponent(sessionId)}/practice/nodes/${encodeURIComponent(nodeId)}`),
   prompts: (): Promise<{ prompts: PromptView[] }> => request<{ prompts: PromptView[] }>("GET", "/v1/settings/prompts"),
   setPrompt: (role: string, text: string): Promise<{ role: string; text: string; isOverride: boolean }> =>
     request("PUT", `/v1/settings/prompts/${encodeURIComponent(role)}`, { text }),
