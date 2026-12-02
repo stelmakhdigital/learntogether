@@ -1,0 +1,378 @@
+/* Interface variants. `base` means "no file applies" — everything here is
+ * gated on html[data-look], so the app keeps one component tree and one set
+ * of tokens; a variant is a lens, not a fork. */
+
+/* ============================================================
+   ref — the reference rebuilt: one monospace family, uppercase
+   micro-labels, one control height, no serifs, monochrome accent.
+   ============================================================ */
+
+html[data-look="ref"],
+html[data-look="hybrid"] {
+  /* one grid, one ladder: the chrome stops guessing */
+  --look-label: 11px;
+  --look-control-h: 30px;
+}
+
+html[data-look="ref"] {
+  --font-display: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  --font-body: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+}
+
+/* ---- labels and meta: uppercase micro, always mono ---- */
+html[data-look="ref"] .rail-actions,
+html[data-look="ref"] .filters .tab,
+html[data-look="ref"] .tabs .tab,
+html[data-look="ref"] button,
+html[data-look="ref"] label,
+html[data-look="ref"] .phase,
+html[data-look="ref"] .session-meta,
+html[data-look="ref"] .plugin-meta,
+html[data-look="ref"] .settings-nav,
+html[data-look="ref"] .plugins-section h3,
+html[data-look="ref"] .modal h3,
+html[data-look="ref"] .graph-legend,
+html[data-look="ref"] .verdict-confidence,
+html[data-look="ref"] .usage-line,
+html[data-look="ref"] .graph-labels span,
+html[data-look="hybrid"] .rail-actions,
+html[data-look="hybrid"] .filters .tab,
+html[data-look="hybrid"] .tabs .tab,
+html[data-look="hybrid"] button,
+html[data-look="hybrid"] .phase,
+html[data-look="hybrid"] .session-meta,
+html[data-look="hybrid"] .plugin-meta,
+html[data-look="hybrid"] .settings-nav,
+html[data-look="hybrid"] .plugins-section h3,
+html[data-look="hybrid"] .modal h3,
+html[data-look="hybrid"] .graph-legend,
+html[data-look="hybrid"] .verdict-confidence,
+html[data-look="hybrid"] .usage-line,
+html[data-look="hybrid"] .graph-labels span {
+  font-family: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  font-size: var(--look-label);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* ---- one control height for the whole app ---- */
+html[data-look="ref"] button,
+html[data-look="hybrid"] button {
+  min-height: var(--look-control-h);
+  padding: 0 var(--space-2);
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+}
+
+html[data-look="ref"] input,
+html[data-look="ref"] textarea,
+html[data-look="ref"] select,
+html[data-look="hybrid"] input,
+html[data-look="hybrid"] textarea,
+html[data-look="hybrid"] select {
+  font-family: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  font-size: 13px;
+}
+
+/* ---- top bar: quiet, one line, mono ---- */
+html[data-look="ref"] .brand,
+html[data-look="hybrid"] .brand {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+html[data-look="ref"] .brand {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+html[data-look="ref"] .topbar,
+html[data-look="hybrid"] .topbar {
+  min-height: 46px;
+  padding-block: var(--space-2);
+}
+
+html[data-look="ref"] .tabs .tab,
+html[data-look="hybrid"] .tabs .tab {
+  border: none;
+  background: none;
+  color: var(--ink-muted);
+  text-transform: uppercase;
+}
+
+html[data-look="ref"] .tabs .tab-on,
+html[data-look="hybrid"] .tabs .tab-on {
+  color: var(--bg);
+  background: var(--ink);
+  border-radius: 999px;
+}
+
+html[data-look="ref"] .tabs .tab::after,
+html[data-look="hybrid"] .tabs .tab::after {
+  display: none;
+}
+
+html[data-look="ref"] .tool-select,
+html[data-look="hybrid"] .tool-select {
+  border-color: transparent;
+  background-color: transparent;
+  font-size: 11px;
+  text-transform: lowercase;
+}
+
+/* the model-list error: mono text, not a red balloon */
+html[data-look="ref"] .model-error,
+html[data-look="hybrid"] .model-error {
+  font-size: 11px;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+/* ---- rail ---- */
+html[data-look="ref"] .sidebar,
+html[data-look="hybrid"] .sidebar {
+  width: 264px;
+  gap: var(--space-2);
+  padding: var(--space-3);
+}
+
+html[data-look="ref"] .session-link,
+html[data-look="hybrid"] .session-link {
+  padding: var(--space-2) var(--space-2);
+  border-radius: 8px;
+}
+
+/* titles are content, not labels — the uppercase stays off them */
+html[data-look="ref"] .session-title,
+html[data-look="hybrid"] .session-title {
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+html[data-look="ref"] .session-title {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 13px;
+}
+
+html[data-look="hybrid"] .session-title {
+  font-size: 14px;
+}
+
+/* ---- primary: monochrome inversion (the reference has no color accent) ---- */
+html[data-look="ref"] .btn-primary {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--bg);
+}
+
+/* ---- composers: pill field, square send ---- */
+html[data-look="ref"] .desk,
+html[data-look="hybrid"] .desk,
+html[data-look="ref"] .composer,
+html[data-look="hybrid"] .composer {
+  border-radius: 12px;
+  padding: var(--space-2);
+}
+
+html[data-look="ref"] .desk .btn-send,
+html[data-look="hybrid"] .desk .btn-send {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+}
+
+html[data-look="ref"] .desk-row input,
+html[data-look="ref"] .desk-row textarea,
+html[data-look="hybrid"] .desk-row input,
+html[data-look="hybrid"] .desk-row textarea,
+html[data-look="ref"] .composer-row input,
+html[data-look="hybrid"] .composer-row input {
+  background: var(--bg-sunken);
+  border-color: transparent;
+  border-radius: 8px;
+  padding: var(--space-2);
+}
+
+/* ---- feed: ref reads mono; density fixed, measure kept ---- */
+html[data-look="ref"] .say-teacher,
+html[data-look="ref"] .say-learner,
+html[data-look="ref"] .check-prompt {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+html[data-look="ref"] .say-learner {
+  font-size: 14px;
+  font-style: normal;
+}
+
+html[data-look="hybrid"] .say-teacher,
+html[data-look="hybrid"] .say-learner {
+  font-size: 16px;
+}
+
+html[data-look="ref"] .empty-caption,
+html[data-look="hybrid"] .empty-caption {
+  font-size: 15px;
+}
+
+html[data-look="ref"] .empty-caption {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+/* ---- settings: near-fullscreen, uppercase mono nav, hairline sections ---- */
+html[data-look="ref"] .modal.modal-wide,
+html[data-look="hybrid"] .modal.modal-wide {
+  width: min(1020px, 96vw);
+  max-height: 94vh;
+  padding: var(--space-4) var(--space-6);
+}
+
+html[data-look="ref"] .modal h2,
+html[data-look="hybrid"] .modal h2 {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--ink-muted);
+}
+
+html[data-look="ref"] .settings-tab,
+html[data-look="hybrid"] .settings-tab {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  padding: var(--space-2);
+  border-radius: 6px;
+}
+
+html[data-look="ref"] .settings-pane label,
+html[data-look="hybrid"] .settings-pane label {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+}
+
+/* reviews card keeps the ladder it always wanted */
+html[data-look="ref"] .review-cue {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 16px;
+  font-weight: 500;
+}
+
+/* ============================================================
+   hybrid — reference skeleton, our serif voice where words
+   are the content: brand, teacher, quotes, card questions.
+   ============================================================ */
+
+html[data-look="hybrid"] .check-prompt {
+  font-size: 17px;
+}
+
+/* ============================================================
+   tight — the current world, disciplined: one scale, aligned
+   controls, no off-ladder type. No font change.
+   ============================================================ */
+
+html[data-look="tight"] {
+  --space-5: 14px;
+  --space-6: 18px;
+  --space-8: 26px;
+}
+
+html[data-look="tight"] button {
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+html[data-look="tight"] .btn-sm,
+html[data-look="tight"] .btn-ghost {
+  min-height: 28px;
+}
+
+html[data-look="tight"] .topbar {
+  min-height: 44px;
+  padding-block: var(--space-2);
+  gap: var(--space-3);
+}
+
+html[data-look="tight"] .brand {
+  font-size: 18px;
+}
+
+html[data-look="tight"] .sidebar {
+  width: 264px;
+  padding: var(--space-3);
+  gap: var(--space-2);
+}
+
+html[data-look="tight"] .lesson-empty {
+  margin-top: 12vh;
+}
+
+html[data-look="tight"] .modal {
+  padding: var(--space-5);
+}
+
+html[data-look="tight"] .modal.modal-wide {
+  width: min(920px, 94vw);
+}
+
+/* ============================================================
+   shared across real variants: lesson header learns to wrap,
+   so 375px stops being three ragged lines.
+   ============================================================ */
+
+html[data-look="ref"] .lesson-head,
+html[data-look="hybrid"] .lesson-head,
+html[data-look="tight"] .lesson-head {
+  flex-wrap: wrap;
+  row-gap: var(--space-2);
+}
+
+html[data-look="ref"] .lesson-head .aim,
+html[data-look="hybrid"] .lesson-head .aim {
+  flex: 1 0 100%;
+  order: 3;
+}
+
+/* ref/hybrid session rows: the reference row is a title and its age. The
+ * phase belongs to the lesson, not the list; waiting gets the left bar the
+ * design contract always promised, not a shouted label. */
+html[data-look="ref"] .session-meta > span:first-child,
+html[data-look="ref"] .session-waiting,
+html[data-look="hybrid"] .session-waiting {
+  display: none;
+}
+
+html[data-look="ref"] .sessions li:has(.session-waiting) .session-link,
+html[data-look="hybrid"] .sessions li:has(.session-waiting) .session-link {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+html[data-look="ref"] .waiting-list .session-link,
+html[data-look="hybrid"] .waiting-list .session-link,
+html[data-look="tight"] .waiting-list .session-link {
+  text-align: start;
+}
+
+/* list rows are text, not centered chips */
+html[data-look="ref"] .session-link,
+html[data-look="hybrid"] .session-link {
+  display: block;
+  justify-content: normal;
+}
+
+/* nav columns read left-to-right, not centered */
+html[data-look="ref"] .settings-nav button,
+html[data-look="hybrid"] .settings-nav button {
+  justify-content: flex-start;
+}

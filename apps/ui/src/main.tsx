@@ -16,6 +16,7 @@ import { StateScreen } from "./State.tsx";
 import "katex/dist/katex.min.css";
 import "./styles/tokens.css";
 import "./styles/app.css";
+import "./looks.css";
 
 type Screen =
   | { kind: "loading" }
@@ -39,6 +40,53 @@ function useTheme(): [string, (theme: string) => void] {
   return [theme, (next: string) => (localStorage.setItem("lth.theme", next), setTheme(next))];
 }
 
+const LOOKS = ["base", "ref", "hybrid", "tight"] as const;
+
+/** Interface variant: ?look= wins once, then the choice is local. A variant
+ * is a lens over one component tree — html[data-look], never a fork. */
+function useLook(): [string, (look: string) => void] {
+  const [look, setLookState] = useState<string>(() => {
+    const url = new URL(window.location.href);
+    const fromUrl = url.searchParams.get("look");
+    if (fromUrl !== null && (LOOKS as readonly string[]).includes(fromUrl)) {
+      localStorage.setItem("lth.look", fromUrl);
+      url.searchParams.delete("look");
+      window.history.replaceState(null, "", url);
+      return fromUrl;
+    }
+    const stored = localStorage.getItem("lth.look") ?? "base";
+    return (LOOKS as readonly string[]).includes(stored) ? stored : "base";
+  });
+  useEffect(() => {
+    if (look === "base") delete document.documentElement.dataset["look"];
+    else document.documentElement.dataset["look"] = look;
+  }, [look]);
+  return [look, (next: string) => (localStorage.setItem("lth.look", next), setLookState(next))];
+}
+
+/** The picker for variants — in Appearance, where looks live. Choosing is
+ * instant and reversible; nothing is saved server-side. */
+function LookSection(props: { t: (key: string) => string; look: string; setLook: (look: string) => void }): React.ReactElement {
+  return (
+    <div className="plugins-section">
+      <h3>{props.t("look.title")}</h3>
+      <div className="filters" role="group" aria-label={props.t("look.title")}>
+        {LOOKS.map((item) => (
+          <button
+            key={item}
+            className={props.look === item ? "tab tab-on" : "tab"}
+            aria-pressed={props.look === item}
+            onClick={() => props.setLook(item)}
+          >
+            {props.t(`look.${item}`)}
+          </button>
+        ))}
+      </div>
+      <p className="state">{props.t("look.hint")}</p>
+    </div>
+  );
+}
+
 function describeError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -57,6 +105,7 @@ function App(): React.ReactElement {
       .catch(() => setStringsLoaded(true));
   }, []);
   const [theme, setTheme] = useTheme();
+  const [look, setLook] = useLook();
   const [appearance, setAppearanceState] = useState<Appearance>(loadAppearance);
   useEffect(() => {
     // The look editor writes one style tag after the theme sheets: same
@@ -331,6 +380,8 @@ function App(): React.ReactElement {
           setTheme={setTheme}
           appearance={appearance}
           setAppearance={setAppearance}
+          look={look}
+          setLook={setLook}
         />
       )}
       {view === "decks" ? (
@@ -360,7 +411,7 @@ function App(): React.ReactElement {
           <Graph lang={lang} theme={theme} />
         </Boundary>
       ) : (
-        <div className={railHidden ? "layout rail-hidden" : "layout"}>
+        <div className={railHidden ? "layout rail-hidden view-in" : "layout view-in"} key="lessons">
           {railHidden ? (
             <button className="rail-open btn-ghost" aria-label={t("rail.expand")} onClick={toggleRail}>
               {"››"}
@@ -1232,6 +1283,8 @@ function SettingsPanel(props: {
   setTheme: (theme: string) => void;
   appearance: Appearance;
   setAppearance: (appearance: Appearance) => void;
+  look: string;
+  setLook: (look: string) => void;
 }): React.ReactElement {
   const [pane, setPane] = useState<SettingsPane>("provider");
   const [base, setBase] = useState("");
@@ -1373,6 +1426,7 @@ function SettingsPanel(props: {
             )}
             {pane === "appearance" && (
               <>
+                <LookSection t={props.t} look={props.look} setLook={props.setLook} />
                 <AppearanceSection
                   t={props.t}
                   theme={props.theme}
@@ -1543,7 +1597,7 @@ function AppearanceSection(props: {
       </label>
       <h3>{props.t("appearance.overrides")}</h3>
       <div className="appearance-row override-row">
-        <select value={token} onChange={(event) => setToken(event.target.value)} aria-label={props.t("appearance.override.token")}>
+        <select className="tool-select" value={token} onChange={(event) => setToken(event.target.value)} aria-label={props.t("appearance.override.token")}>
           {OVERRIDE_TOKENS.map((name) => (
             <option key={name} value={name}>
               {name}

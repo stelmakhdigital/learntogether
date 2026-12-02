@@ -1,62 +1,76 @@
-/* Themes change token values and nothing else. No hex outside this file. */
+/* Themes change token values and nothing else. No hex outside this file.
+ * Token roles and contrast budget: see DESIGN.md («Цвета»). */
 
 :root,
 [data-theme="dark-ink"] {
   color-scheme: dark;
-  --bg: #17181c;
-  --bg-raised: #1f2126;
-  --bg-sunken: #101114;
-  --ink: #e8e6e1;
-  --ink-muted: #a3a19c;
-  --ink-faint: #8a8883;
-  --line: #2c2e34;
-  --line-strong: #3d4046;
-  --accent: #7aa2ff;
-  --accent-ink: #10131c;
+  /* Layers: sunken < bg < raised. Surfaces stack with a hairline, not with heavy shadows. */
+  --bg: #0f1115;
+  --bg-raised: #171a20;
+  --bg-sunken: #0a0c0f;
+  --bg-hover: rgb(255 255 255 / 5%);
+  --bg-active: rgb(255 255 255 / 8%);
+  --ink: #eae8e3;
+  --ink-muted: #a8a6a0;
+  --ink-faint: #8a8882;
+  --line: #24272f;
+  --line-strong: #363b45;
+  --accent: #7d9dff;
+  --accent-ink: #0b0e1a;
   --ok: #6fbf73;
   --warn: #d9a441;
-  --bad: #d96b64;
+  --bad: #e0716b;
   --graph-node: #8b93a7;
   --graph-aim: #d9a441;
   --graph-source: #4fa3a5;
-  --graph-question: #c76a6a;
+  --graph-question: #d0706f;
   --graph-edge: #3a3d44;
-  --graph-fog: #1b1d21;
+  --graph-fog: #14161b;
   --focus-ring: #9db8ff;
-  --shadow-1: 0 1px 2px rgb(0 0 0 / 45%);
-  --shadow-2: 0 10px 28px rgb(0 0 0 / 55%);
-  --overlay: rgb(8 9 12 / 62%);
-  --font-display: Georgia, "Times New Roman", serif;
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 40%), 0 0 0 1px rgb(255 255 255 / 2%);
+  --shadow-2: 0 12px 32px rgb(0 0 0 / 55%), 0 2px 8px rgb(0 0 0 / 40%);
+  --overlay: rgb(6 7 10 / 68%);
+  --font-display: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, "Times New Roman", serif;
   --font-body: system-ui, "Segoe UI", sans-serif;
   --font-mono: ui-monospace, "Cascadia Mono", monospace;
-  --r-sm: 4px;
-  --r-md: 8px;
-  --r-lg: 12px;
+  --r-sm: 6px;
+  --r-md: 10px;
+  --r-lg: 14px;
+  --r-pill: 999px;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
   --space-4: 16px;
+  --space-5: 20px;
   --space-6: 24px;
   --space-8: 32px;
-  --motion-fast: 120ms;
-  --motion: 200ms;
-  --ease: cubic-bezier(0.2, 0, 0, 1);
+  /* One motion family: duration by role, not by element (DESIGN.md «Движение»). */
+  --motion-press: 100ms;
+  --motion-fast: 160ms;
+  --motion-base: 220ms;
+  --motion-slow: 300ms;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
 }
 
 [data-theme="light-paper"] {
   color-scheme: light;
-  --bg: #f6f4ef;
-  --bg-raised: #fffdf8;
-  --bg-sunken: #ece9e2;
-  --ink: #26251f;
-  --ink-muted: #5f5d55;
-  --ink-faint: #8b897f;
-  --line: #dcd8ce;
-  --line-strong: #b9b5aa;
-  --accent: #2f5fd0;
+  --bg: #f4f2ec;
+  --bg-raised: #fffefb;
+  --bg-sunken: #e9e6dd;
+  --bg-hover: rgb(35 33 25 / 5%);
+  --bg-active: rgb(35 33 25 / 8%);
+  --ink: #23231e;
+  --ink-muted: #5c5b53;
+  --ink-faint: #7c7a70;
+  --line: #ddd9cf;
+  --line-strong: #b5b1a6;
+  --accent: #2456c4;
   --accent-ink: #ffffff;
   --ok: #2e7d32;
-  --warn: #9a6b00;
+  --warn: #8f6400;
   --bad: #b3261e;
   --graph-node: #6b7280;
   --graph-aim: #a0700f;
@@ -64,10 +78,10 @@
   --graph-question: #a83232;
   --graph-edge: #cfcabd;
   --graph-fog: #eeebe3;
-  --focus-ring: #2f5fd0;
-  --shadow-1: 0 1px 2px rgb(60 50 30 / 12%);
-  --shadow-2: 0 10px 30px rgb(60 50 30 / 20%);
-  --overlay: rgb(40 35 25 / 35%);
+  --focus-ring: #2456c4;
+  --shadow-1: 0 1px 2px rgb(60 50 30 / 10%), 0 0 0 1px rgb(60 50 30 / 4%);
+  --shadow-2: 0 12px 32px rgb(60 50 30 / 18%), 0 2px 6px rgb(60 50 30 / 10%);
+  --overlay: rgb(35 32 24 / 42%);
 }
 
 [data-theme="high-contrast"] {
@@ -75,6 +89,8 @@
   --bg: #000000;
   --bg-raised: #0a0a0a;
   --bg-sunken: #000000;
+  --bg-hover: rgb(255 255 255 / 14%);
+  --bg-active: rgb(255 255 255 / 20%);
   --ink: #ffffff;
   --ink-muted: #d9d9d9;
   --ink-faint: #a6a6a6;
@@ -102,9 +118,11 @@
   --bg: #efe5d0;
   --bg-raised: #f8efdb;
   --bg-sunken: #e4d8bf;
+  --bg-hover: rgb(58 47 29 / 6%);
+  --bg-active: rgb(58 47 29 / 10%);
   --ink: #3a2f1d;
   --ink-muted: #6d5c40;
-  --ink-faint: #94825f;
+  --ink-faint: #7e6c4d;
   --line: #d6c7a6;
   --line-strong: #b09c74;
   --accent: #8a5a1e;
@@ -119,9 +137,9 @@
   --graph-edge: #cdbb95;
   --graph-fog: #e6dbc2;
   --focus-ring: #8a5a1e;
-  --shadow-1: 0 1px 2px rgb(90 70 40 / 14%);
-  --shadow-2: 0 10px 30px rgb(90 70 40 / 22%);
-  --overlay: rgb(58 47 29 / 38%);
+  --shadow-1: 0 1px 2px rgb(90 70 40 / 12%);
+  --shadow-2: 0 12px 32px rgb(90 70 40 / 22%);
+  --overlay: rgb(58 47 29 / 45%);
 }
 
 * {
@@ -133,6 +151,9 @@ body {
   background: var(--bg);
   color: var(--ink);
   font-family: var(--font-body);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
 :focus-visible {
@@ -140,10 +161,63 @@ body {
   outline-offset: 2px;
 }
 
+::selection {
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+  color: var(--ink);
+}
+
+input,
+textarea {
+  caret-color: var(--accent);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+a {
+  text-underline-offset: 0.18em;
+  text-decoration-thickness: from-font;
+}
+
+input[type="checkbox"],
+input[type="radio"],
+input[type="range"] {
+  accent-color: var(--accent);
+}
+
+input:-webkit-autofill,
+input:-webkit-autofill:focus {
+  box-shadow: 0 0 0 1000px var(--bg-sunken) inset;
+  -webkit-text-fill-color: var(--ink);
+}
+
+/* Reduced motion is «no movement», not «nothing happened»: color/opacity stay,
+ * travel and delays go. Content must never end up invisible. */
 @media (prefers-reduced-motion: reduce) {
-  * {
-    animation: none !important;
-    transition: none !important;
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+  }
+  .view-in,
+  .feed > li,
+  .modal,
+  .modal-backdrop,
+  .node-panel,
+  .sidebar-open {
+    transform: none !important;
+    opacity: 1 !important;
+  }
+  /* The busy spinner keeps spinning (it reports work), just slowly. */
+  .spinner {
+    animation-duration: 2s !important;
+    animation-iteration-count: infinite !important;
   }
 }
 
@@ -157,5 +231,9 @@ body {
 @media (prefers-reduced-transparency: reduce) {
   :root {
     --overlay: var(--bg-sunken);
+  }
+  .graph-overlay-box,
+  .modal-backdrop {
+    backdrop-filter: none !important;
   }
 }
