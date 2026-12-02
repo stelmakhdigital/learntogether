@@ -1440,3 +1440,32 @@ main.lesson-main {
   align-items: center;
   gap: 0.5rem;
 }
+
+.prompt-row {
+  border-top: 1px solid var(--line);
+  padding-top: 0.5rem;
+  display: grid;
+  gap: 0.35rem;
+}
+.prompt-head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+.prompt-row textarea {
+  width: 100%;
+  font: inherit;
+  background: var(--bg-sunken);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm, 4px);
+  padding: 0.4rem;
+}
+.prompt-default summary {
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+.prompt-default p {
+  color: var(--ink-dim, var(--ink-muted));
+  white-space: pre-wrap;
+}

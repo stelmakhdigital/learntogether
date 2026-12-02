@@ -7,7 +7,7 @@ import { Lesson } from "./Lesson.tsx";
 import { Graph } from "./Graph.tsx";
 import { Reviews } from "./Reviews.tsx";
 import { Decks } from "./Decks.tsx";
-import type { FsrsSettings, JobView, PluginView, ThemePreset } from "./api.ts";
+import type { FsrsSettings, JobView, PluginView, PromptView, ThemePreset } from "./api.ts";
 import { presetCss } from "./lib/theme.ts";
 import { appearanceCss, loadAppearance, OVERRIDE_TOKENS, saveAppearance, type Appearance } from "./lib/appearance.ts";
 import { keyAction } from "./lib/keys.ts";
@@ -982,7 +982,7 @@ function ShortcutsOverlay(props: { t: (key: string) => string; onClose: () => vo
 /** Settings: a full-screen modal with side navigation, one pane per subject.
  * The panes are the same components the flat list used; the nav exists so the
  * screen can grow without becoming a scroll of everything. */
-const SETTINGS_PANES = ["provider", "appearance", "repetitions", "plugins", "jobs", "privacy", "data"] as const;
+const SETTINGS_PANES = ["provider", "appearance", "prompts", "repetitions", "plugins", "jobs", "privacy", "data"] as const;
 type SettingsPane = (typeof SETTINGS_PANES)[number];
 
 function SettingsPanel(props: {
@@ -1141,6 +1141,7 @@ function SettingsPanel(props: {
                 <ThemesSection t={props.t} presets={props.presets} setPresets={props.setPresets} />
               </>
             )}
+            {pane === "prompts" && <PromptsSection t={props.t} />}
             {pane === "repetitions" && <FsrsSection t={props.t} />}
             {pane === "plugins" && <PluginsSection t={props.t} />}
             {pane === "jobs" && <JobsSection t={props.t} />}
@@ -1154,6 +1155,71 @@ function SettingsPanel(props: {
           </button>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Prompt roles: whose words are in front of the model, and whether the
+ * default or a stored override is what speaks. Editing here changes future
+ * turns only; the transcript stays as it was said. */
+function PromptsSection(props: { t: (key: string) => string }): React.ReactElement {
+  const [rows, setRows] = useState<PromptView[] | null>(null);
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [note, setNote] = useState("");
+  const load = (): void => {
+    api
+      .prompts()
+      .then((r) => {
+        setRows(r.prompts);
+        setDrafts(Object.fromEntries(r.prompts.map((p) => [p.role, p.text])));
+      })
+      .catch(() => setRows([]));
+  };
+  useEffect(load, []);
+  if (rows === null) return <p className="state">{props.t("settings.loading")}</p>;
+  return (
+    <div className="plugins-section">
+      <h3>{props.t("prompts.title")}</h3>
+      <p className="state">{props.t("prompts.hint")}</p>
+      {rows.map((row) => (
+        <div key={row.role} className="prompt-row">
+          <div className="prompt-head">
+            <b>{props.t(`prompt.role.${row.role}`)}</b>
+            <span className="plugin-meta">{row.isOverride ? props.t("prompts.inuse.override") : props.t("prompts.inuse.default")}</span>
+          </div>
+          <textarea
+            rows={3}
+            value={drafts[row.role] ?? ""}
+            maxLength={row.max}
+            onChange={(event) => setDrafts({ ...drafts, [row.role]: event.target.value })}
+          />
+          <details className="prompt-default">
+            <summary>{props.t("prompts.view.default")}</summary>
+            <p>{row.default}</p>
+          </details>
+          <div className="deck-create">
+            <button
+              onClick={() => {
+                api
+                  .setPrompt(row.role, drafts[row.role] ?? "")
+                  .then(() => {
+                    load();
+                    setNote(props.t("prompts.saved"));
+                  })
+                  .catch((error: unknown) => setNote(error instanceof Error ? error.message : String(error)));
+              }}
+            >
+              {props.t("prompts.save")}
+            </button>
+            {(drafts[row.role] ?? "").trim() !== "" && (
+              <button className="btn-ghost" onClick={() => setDrafts({ ...drafts, [row.role]: "" })}>
+                {props.t("prompts.clear")}
+              </button>
+            )}
+          </div>
+        </div>
+      ))}
+      {note !== "" && <p className="plugin-note" aria-live="polite">{note}</p>}
     </div>
   );
 }

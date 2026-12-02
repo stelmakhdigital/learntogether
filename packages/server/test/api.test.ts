@@ -333,3 +333,39 @@ test("model availability answers alive or by the failure, never by silence", asy
   await new Promise<void>((resolve) => alive.close(() => resolve()));
   await s.close();
 });
+
+test("prompt override: the stored word is what the model actually hears", async () => {
+  const fake = scriptedTransport(["ответ один", "ответ два"]);
+  const s = startServer({ dbFile: ":memory:", token: "t", transport: fake });
+  const call = (method: "GET" | "POST" | "PUT", url: string, body?: Record<string, unknown>) =>
+    s.app.inject({
+      method,
+      url,
+      headers: { authorization: "Bearer t", ...(body === undefined ? {} : { "content-type": "application/json" }) },
+      ...(body === undefined ? {} : { payload: body }),
+    });
+
+  const list = (await call("GET", "/v1/settings/prompts")).json<{
+    prompts: { role: string; isOverride: boolean }[];
+  }>();
+  assert.deepEqual(list.prompts.map((p) => p.role), ["teacher", "evaluator", "sidechat"]);
+  assert.ok(list.prompts.every((p) => !p.isOverride), "из коробки всё по умолчанию и это видно");
+
+  const ses = (await call("POST", "/v1/sessions", { title: "промты" })).json<{ id: string }>();
+  const set = await call("PUT", "/v1/settings/prompts/sidechat", { text: "ЗАГЛУШКА_СЛОВО" });
+  assert.equal(set.statusCode, 200);
+  assert.equal(set.json<{ isOverride: boolean }>().isOverride, true);
+
+  await call("POST", `/v1/sessions/${ses.id}/sidechat`, { quote: "кусок", question: "что" });
+  const first = fake.asked[0]?.messages.find((m) => m.role === "system");
+  assert.match(first?.content ?? "", /ЗАГЛУШКА_СЛОВО/, "модель слышит сохранённое, а не каталожное");
+
+  await call("PUT", "/v1/settings/prompts/sidechat", { text: "  " });
+  await call("POST", `/v1/sessions/${ses.id}/sidechat`, { quote: "кусок", question: "ещё" });
+  const second = fake.asked[1]?.messages.find((m) => m.role === "system");
+  assert.match(second?.content ?? "", /фрагмент урока/, "пустой текст снимает перезапись, молчание — нет");
+
+  const bad = await call("PUT", "/v1/settings/prompts/не-роль", { text: "x" });
+  assert.equal(bad.statusCode, 400);
+  await s.close();
+});

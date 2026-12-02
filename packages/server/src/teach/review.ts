@@ -16,6 +16,7 @@ import {
   type Verdict,
 } from "@lth/domain";
 import type { Transport } from "@lth/models";
+import { promptFor } from "./prompts.ts";
 
 /** One session carries every review verdict: the transcript of repetitions
  * is one narrative, not one per card. The title is data; the UI names it. */
@@ -53,8 +54,7 @@ export async function answerReview(
     messages: [
       {
         role: "system",
-        content:
-          'Ты оценщик ответа ученика. Сопоставь ответ с пунктами. Ответь строго JSON вида {"ok": true|false, "why": "одно предложение"} — ок только если покрыты все пункты.',
+        content: promptFor(db, "evaluator"),
       },
       {
         role: "user",
