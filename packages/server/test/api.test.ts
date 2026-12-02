@@ -1,3 +1,5 @@
+import http from "node:http";
+import net from "node:net";
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { InjectOptions, LightMyRequestResponse } from "fastify";
@@ -303,5 +305,31 @@ test("repetition settings: defaults out, sanitized wishes in, stored as read", a
   const junk = await s.call("PUT", "/v1/settings/fsrs", { body: { bad: 1 } });
   assert.equal(junk.statusCode, 400);
   assert.equal(junk.json<{ code?: string }>().code, "fsrs_args");
+  await s.close();
+});
+
+test("model availability answers alive or by the failure, never by silence", async () => {
+  const alive = http.createServer((_req, res) => {
+    res.setHeader("content-type", "application/json");
+    res.end(JSON.stringify({ data: [{ id: "m-один" }, { id: "m-два" }, { notId: 1 }] }));
+  });
+  await new Promise<void>((resolve) => alive.listen(0, "127.0.0.1", resolve));
+  const port = (alive.address() as net.AddressInfo).port;
+
+  const s = server();
+  const noProvider = await s.call("GET", "/v1/settings/models");
+  assert.equal(noProvider.statusCode, 503);
+
+  const setProvider = (base: string) => s.call("PUT", "/v1/settings/provider", { body: { base, apiKey: "", model: "m-один" } });
+
+  await setProvider(`http://127.0.0.1:${port}/v1`);
+  const ok = await s.call("GET", "/v1/settings/models");
+  assert.deepEqual(ok.json<{ models: string[] }>().models, ["m-один", "m-два"], "чужие элементы без id — не модели");
+
+  await setProvider("http://127.0.0.1:1/v1");
+  const dead = await s.call("GET", "/v1/settings/models");
+  assert.equal(dead.statusCode, 502);
+  assert.equal(dead.json<{ code?: string }>().code, "provider_unreachable", "молчание названо молчанием");
+  await new Promise<void>((resolve) => alive.close(() => resolve()));
   await s.close();
 });
