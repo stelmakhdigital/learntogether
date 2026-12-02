@@ -459,7 +459,7 @@ main.lesson-main {
   display: flex;
   flex-direction: column;
   /* the last card must be able to rise above the sticky composer */
-  padding: var(--space-4) var(--space-6) 9rem;
+  padding: var(--space-4) var(--space-4) 9rem;
 }
 
 .feed {
@@ -468,7 +468,8 @@ main.lesson-main {
   padding: 0 0 var(--space-4);
   display: grid;
   gap: var(--space-4);
-  width: min(72ch, 100%);
+  /* wide screens earn more measure; 72ch left ~200px dead gutters at 1700px */
+  width: min(90ch, 100%);
 }
 
 /* A new lesson event arrives with a short rise: state change, not decoration.
@@ -712,8 +713,14 @@ main.lesson-main {
   margin-block-start: var(--space-2);
   white-space: pre-wrap;
   color: var(--ink-muted);
-  font-size: 13px;
-  font-family: inherit;
+  font-size: 12.5px;
+  line-height: 1.55;
+  font-family: var(--font-mono);
+  /* the raw stream of thought is evidence, not an article: it scrolls inside
+   * its own window instead of stretching the feed for screens */
+  max-height: 240px;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
 }
 
 .answer-meta input {
@@ -811,7 +818,7 @@ main.lesson-main {
   display: grid;
   grid-template-rows: auto auto auto;
   gap: var(--space-2);
-  width: min(72ch, 100%);
+  width: min(90ch, 100%);
   margin: 0 auto;
   padding: var(--space-2) var(--space-3);
   background: var(--bg-raised);

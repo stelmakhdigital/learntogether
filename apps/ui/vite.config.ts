@@ -4,9 +4,11 @@ import react from "@vitejs/plugin-react";
 export default defineConfig({
   plugins: [react()],
   server: {
+    port: 4200,
+    // the api lives on the node server; the dev proxy must follow it there
     proxy: {
-      "/v1": "http://127.0.0.1:8787",
-      "/health": "http://127.0.0.1:8787",
+      "/v1": "http://127.0.0.1:8789",
+      "/health": "http://127.0.0.1:8789",
     },
   },
 });
