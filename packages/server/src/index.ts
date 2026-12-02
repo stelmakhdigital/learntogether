@@ -7,7 +7,7 @@ import { capField, costFor, parseCardPairs, parseFsrsSettings, parseThemePresetL
 import { openaiCompatible, type ChatRequest, type Message, type Transport } from "@lth/models";
 import { answerCheck, carrySideChat, MATERIAL_LIMIT, readGraph, runTurn, sideChat, teacherBriefing, transcriptMessages, TOOLS } from "./teach.ts";
 import { DEFAULT_PROMPTS, PROMPT_ROLES, promptFor, PROMPT_MAX, setPromptOverride, type PromptRole } from "./teach/prompts.ts";
-import { contextFor, installPlugin, removePlugin, runPluginTool, scanPlugins, type Plugin } from "./plugins.ts";
+import { contextFor, installPlugin, pluginContributions, removePlugin, runPluginTool, scanPlugins, type Plugin } from "./plugins.ts";
 import { answerReview } from "./teach/review.ts";
 import { fileURLToPath } from "node:url";
 import { resolve as pathResolve } from "node:path";
@@ -428,20 +428,42 @@ export function startServer(options: ServerOptions): RunningServer {
     },
   );
 
+  // Themes: the learner's own presets plus what installed plugins contribute
+  // (namespaced, recomputed on every read — a plugin file on disk is the truth).
+  function contributedPresets() {
+    return scanPlugins(pluginsDir).flatMap((plugin) => pluginContributions(plugin).presets);
+  }
   app.get("/v1/settings/themes", () => {
     const raw = getSetting(db, "themes");
-    if (raw === null) return { presets: [] };
-    try {
-      return { presets: parseThemePresetList(JSON.parse(raw)) ?? [] };
-    } catch {
-      return { presets: [] };
+    let core: ReturnType<typeof contributedPresets> = [];
+    if (raw !== null) {
+      try {
+        core = parseThemePresetList(JSON.parse(raw)) ?? [];
+      } catch {
+        core = [];
+      }
     }
+    return { presets: [...core, ...contributedPresets()] };
   });
   app.put<{ Body: unknown }>("/v1/settings/themes", (request, reply) => {
     const presets = parseThemePresetList((request.body as { presets?: unknown })?.presets);
     if (presets === null) return reply.code(400).send({ error: "пресеты не проходят проверку", code: "theme_rejected" });
-    setSetting(db, "themes", JSON.stringify(presets));
+    const contributed = new Set(contributedPresets().map((preset) => preset.name));
+    setSetting(db, "themes", JSON.stringify(presets.filter((preset) => !contributed.has(preset.name))));
     return { presets };
+  });
+
+  // Interface strings a plugin adds. Only `plugin.<name>.*` keys exist by
+  // construction (validated at read time), so a plugin can extend the
+  // interface but never rewrite a core screen's wording.
+  app.get("/v1/strings", () => {
+    const merged: { ru: Record<string, string>; en: Record<string, string> } = { ru: {}, en: {} };
+    for (const plugin of scanPlugins(pluginsDir)) {
+      const { strings } = pluginContributions(plugin);
+      Object.assign(merged.ru, strings.ru);
+      Object.assign(merged.en, strings.en);
+    }
+    return merged;
   });
 
   app.get("/v1/settings/models", async (_request, reply) => {

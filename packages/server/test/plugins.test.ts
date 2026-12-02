@@ -128,3 +128,37 @@ test("the teacher is offered the plugin tool and its answer returns to the model
 async function call(s: { app: { inject: (o: InjectOptions) => Promise<LightMyRequestResponse> }; token: string }, method: "GET" | "POST", url: string) {
   return await s.app.inject({ method, url, headers: { authorization: `Bearer ${s.token}` } });
 }
+
+test("a plugin may extend themes and strings, and may not rewrite the core", async () => {
+  const { startServer } = await import("../src/index.ts");
+  const root = mkdtempSync(join(tmpdir(), "lth-contrib-"));
+  const dir = join(root, "theme");
+  mkdirSync(join(dir, "strings"), { recursive: true });
+  writeFileSync(
+    join(dir, "plugin.json"),
+    JSON.stringify({
+      ...ECHO_MANIFEST,
+      name: "sunny.skin",
+      tool: { ...ECHO_MANIFEST.tool, name: "sunny_echo" },
+    }),
+  );
+  writeFileSync(join(dir, "worker.js"), ECHO_WORKER);
+  writeFileSync(
+    join(dir, "themes.json"),
+    JSON.stringify([{ name: "sunset", tokens: Object.fromEntries(
+      // a preset must pass the same token gate as a hand-made one; build the minimum full set
+      ["--bg","--bg-raised","--bg-sunken","--ink","--ink-muted","--ink-faint","--line","--line-strong","--accent","--accent-ink","--ok","--warn","--bad","--graph-node","--graph-aim","--graph-source","--graph-question","--graph-edge","--graph-fog","--focus-ring","--shadow-1","--shadow-2","--overlay","--font-display","--font-body","--font-mono","--r-sm","--r-md","--r-lg","--space-1","--space-2","--space-3","--space-4","--space-6","--space-8","--motion-fast","--motion","--ease"].map((k) => [k, k.startsWith("--space") ? "4px" : "#ff0000"]),
+    ) }]),
+  );
+  writeFileSync(join(dir, "strings", "ru.json"), JSON.stringify({ "plugin.sunny.skin.hello": "привет от плагина", "app.title": "ВЗЛОМ" }));
+  writeFileSync(join(dir, "strings", "en.json"), JSON.stringify({ "plugin.sunny.skin.hello": "hello from plugin" }));
+
+  const s = startServer({ dbFile: ":memory:", token: "t", pluginsDir: root });
+  const themes = (await s.app.inject({ method: "GET", url: "/v1/settings/themes", headers: { authorization: "Bearer t" } })).json<{ presets: { name: string }[] }>();
+  assert.ok(themes.presets.some((p) => p.name === "sunny.skin-sunset"), "пресет пришёл и он в чужом имени");
+
+  const strings = (await s.app.inject({ method: "GET", url: "/v1/strings", headers: { authorization: "Bearer t" } })).json<Record<string, Record<string, string>>>();
+  assert.equal(strings.ru?.["plugin.sunny.skin.hello"], "привет от плагина");
+  assert.equal(strings.ru?.["app.title"], undefined, "переписать чужую строку нельзя");
+  await s.close();
+});
