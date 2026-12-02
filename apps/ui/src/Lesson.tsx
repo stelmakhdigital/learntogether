@@ -160,6 +160,7 @@ export function Lesson(props: { sessionId: string; lang: Lang; onBack: () => voi
             }}
           />
         )}
+        {screen.kind === "ready" && screen.lesson.kind === "practice" && <PracticeBar sessionId={props.sessionId} t={t} />}
       </header>
       <main className="lesson-main">
         {screen.kind === "loading" && <p className="state">{t("lesson.loading")}</p>}
@@ -609,6 +610,132 @@ function ModelPicker(props: {
           <option value="high">high</option>
         </select>
       </label>
+    </div>
+  );
+}
+
+/** The focus of a practice session: pinned graph nodes. The list is shown to
+ * the teacher every turn, so a chip here is a promise about what the lesson
+ * will be about, not a decoration. */
+function PracticeBar(props: { sessionId: string; t: (key: string) => string }): React.ReactElement {
+  const [nodes, setNodes] = useState<{ id: string; title: string }[] | null>(null);
+  const [picking, setPicking] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const load = useCallback((): void => {
+    api
+      .practiceNodes(props.sessionId)
+      .then((r) => setNodes(r.nodes))
+      .catch(() => setFailed(true));
+  }, [props.sessionId]);
+  useEffect(() => {
+    setFailed(false);
+    load();
+  }, [load]);
+  if (failed) return <span className="practice-empty">{props.t("practice.load.failed")}</span>;
+  if (nodes === null) return <span className="practice-empty">{props.t("practice.load.waiting")}</span>;
+  return (
+    <span className="practice-bar">
+      {nodes.map((node) => (
+        <span key={node.id} className="practice-chip">
+          {node.title}
+          <button
+            className="chip-x"
+            aria-label={`${props.t("practice.remove")}: ${node.title}`}
+            onClick={() => {
+              void api
+                .removePracticeNode(props.sessionId, node.id)
+                .then((r) => setNodes(r.nodes))
+                .catch(() => setFailed(true));
+            }}
+          >
+            {"\u00d7"}
+          </button>
+        </span>
+      ))}
+      <button className="practice-pick" onClick={() => setPicking(true)}>
+        {props.t("practice.pick")}
+      </button>
+      {picking && (
+        <NodePicker
+          t={props.t}
+          onClose={() => setPicking(false)}
+          onPick={(nodeId) => {
+            void api
+              .addPracticeNode(props.sessionId, nodeId)
+              .then((r) => {
+                setNodes(r.nodes);
+                setPicking(false);
+              })
+              .catch(() => setFailed(true));
+          }}
+        />
+      )}
+    </span>
+  );
+}
+
+/** Search the graph and point at one node. Empty and error states are on
+ * screen — a picker that hides its failure steals the learner's click. */
+function NodePicker(props: { t: (key: string) => string; onClose: () => void; onPick: (nodeId: string) => void }): React.ReactElement {
+  const [query, setQuery] = useState("");
+  const [state, setState] = useState<"idle" | "loading" | "empty" | "error" | "ready">("idle");
+  const [results, setResults] = useState<{ id: string; kind: string; title: string }[]>([]);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === "Escape") props.onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [props]);
+  const search = (): void => {
+    const q = query.trim();
+    if (q === "") {
+      setState("idle");
+      return;
+    }
+    setState("loading");
+    api
+      .search(q)
+      .then((r) => {
+        if (r.results === undefined) {
+          setState("error");
+          return;
+        }
+        setResults(r.results);
+        setState(r.results.length === 0 ? "empty" : "ready");
+      })
+      .catch(() => setState("error"));
+  };
+  return (
+    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label={props.t("practice.pick")} onClick={props.onClose}>
+      <div className="modal" onClick={(event) => event.stopPropagation()}>
+        <h2>{props.t("practice.pick")}</h2>
+        <div className="deck-create">
+          <input
+            value={query}
+            placeholder={props.t("graph.search")}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") search();
+            }}
+          />
+          <button onClick={search}>{props.t("practice.search.go")}</button>
+        </div>
+        {state === "loading" && <p className="state">{props.t("practice.search.waiting")}</p>}
+        {state === "empty" && <p className="state">{props.t("graph.search.none")}</p>}
+        {state === "error" && <p className="state state-error">{props.t("practice.search.error")}</p>}
+        {state === "ready" && (
+          <ul className="node-pick-list">
+            {results.map((item) => (
+              <li key={item.id}>
+                <button onClick={() => props.onPick(item.id)}>
+                  <span className="plugin-name">{item.title}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </div>
   );
 }

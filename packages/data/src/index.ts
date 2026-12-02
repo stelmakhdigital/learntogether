@@ -27,6 +27,7 @@ export {
   type LessonRow,
   type OpenCheck,
 } from "./repos/lesson.ts";
+export { addPracticeNode, listPracticeNodes, removePracticeNode, PRACTICE_NODE_MAX } from "./repos/practice.ts";
 export { reviewStats } from "./repos/reviews.ts";
 
 export {

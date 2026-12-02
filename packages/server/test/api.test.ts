@@ -369,3 +369,36 @@ test("prompt override: the stored word is what the model actually hears", async 
   assert.equal(bad.statusCode, 400);
   await s.close();
 });
+
+test("practice nodes reach the teacher's eyes, not just the screen", async () => {
+  const fake = scriptedTransport(["открывающий ход"]);
+  const s = startServer({ dbFile: ":memory:", token: "t", transport: fake });
+  const call = (method: "GET" | "POST" | "PUT" | "DELETE", url: string, body?: Record<string, unknown>) =>
+    s.app.inject({
+      method,
+      url,
+      headers: { authorization: "Bearer t", ...(body === undefined ? {} : { "content-type": "application/json" }) },
+      ...(body === undefined ? {} : { payload: body }),
+    });
+
+  const ses = (await call("POST", "/v1/sessions", { title: "термодинамика", kind: "practice" })).json<{ id: string }>();
+  const nodeId = `nod_${"x".repeat(22)}`;
+  const bad = await call("POST", `/v1/sessions/${ses.id}/practice/nodes`, { nodeId });
+  assert.equal(bad.statusCode, 422, "узла нет — практика не притворяется");
+
+  const { upsertNode } = await import("@lth/data");
+  const made = upsertNode(s.db, { title: "Энтропия" });
+  const added = await call("POST", `/v1/sessions/${ses.id}/practice/nodes`, { nodeId: made.id });
+  assert.equal(added.statusCode, 200);
+  assert.deepEqual(added.json<{ nodes: { title: string }[] }>().nodes.map((n) => n.title), ["Энтропия"]);
+
+  await call("POST", `/v1/sessions/${ses.id}/say`, { text: "разбери первый пункт" });
+  const turn = await call("POST", `/v1/sessions/${ses.id}/turn`, {});
+  assert.equal(turn.statusCode, 200);
+  const system = fake.asked[0]?.messages.find((m) => m.role === "system");
+  assert.match(system?.content ?? "", /Энтропия/, "выбранный узел назван учителю, а не только экране");
+
+  const removed = await call("DELETE", `/v1/sessions/${ses.id}/practice/nodes/${made.id}`);
+  assert.deepEqual(removed.json<{ nodes: unknown[] }>().nodes, []);
+  await s.close();
+});
