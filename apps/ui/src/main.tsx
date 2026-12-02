@@ -1141,6 +1141,53 @@ function DictationSection(props: { t: (key: string) => string }): React.ReactEle
   );
 }
 
+/** Updates arrive only when the button is pressed, from a feed the person
+ * typed themselves. No vendor phone-home, no silent install: the check asks
+ * one URL and compares one number, and says which of the two it found. */
+function UpdatesSection(props: { t: (key: string) => string }): React.ReactElement {
+  const [url, setUrl] = useState(localStorage.getItem("lth.updateFeed") ?? "");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="plugins-section">
+      <h3>{props.t("updates.title")}</h3>
+      <label>
+        {props.t("updates.feed")}
+        <input value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://example.org/learntogether/latest.json" />
+      </label>
+      <div className="deck-create">
+        <button
+          className="btn-ghost"
+          disabled={busy || url.trim() === ""}
+          onClick={() => {
+            setBusy(true);
+            localStorage.setItem("lth.updateFeed", url.trim());
+            api
+              .updatesCheck(url.trim())
+              .then((r) =>
+                setNote(
+                  r.updateAvailable
+                    ? `${props.t("updates.found")} ${r.current} → ${r.available}`.replace("→", "→")
+                    : `${props.t("updates.current")} ${r.current}`,
+                ),
+              )
+              .catch((error: unknown) => setNote(error instanceof Error ? error.message : String(error)))
+              .finally(() => setBusy(false));
+          }}
+        >
+          {props.t("updates.check")}
+        </button>
+      </div>
+      {note !== "" && (
+        <p className="plugin-note" aria-live="polite">
+          {note}
+        </p>
+      )}
+      <p className="state">{props.t("updates.hint")}</p>
+    </div>
+  );
+}
+
 const SETTINGS_PANES = ["provider", "appearance", "prompts", "dictation", "repetitions", "plugins", "jobs", "privacy", "data"] as const;
 type SettingsPane = (typeof SETTINGS_PANES)[number];
 
@@ -1306,7 +1353,12 @@ function SettingsPanel(props: {
             {pane === "plugins" && <PluginsSection t={props.t} />}
             {pane === "jobs" && <JobsSection t={props.t} />}
             {pane === "privacy" && <PrivacySection t={props.t} />}
-            {pane === "data" && <DataSection t={props.t} />}
+            {pane === "data" && (
+              <>
+                <DataSection t={props.t} />
+                <UpdatesSection t={props.t} />
+              </>
+            )}
           </div>
         </div>
         <div className="modal-actions">
