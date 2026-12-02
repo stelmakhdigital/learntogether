@@ -102,7 +102,7 @@ const ru: Dictionary = {
   "lesson.thinking.default": "как в модели",
   "settings.title": "Настройки",
   "settings.tab.provider": "Модель",
-  "settings.tab.appearance": "Вид",
+  "settings.tab.appearance": "Внешний вид",
   "settings.tab.repetitions": "Повторения",
   "settings.tab.plugins": "Плагины",
   "settings.tab.jobs": "Фоновые работы",

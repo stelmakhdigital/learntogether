@@ -304,7 +304,7 @@ function App(): React.ReactElement {
               ))}
             </select>
           </label>
-          <label className="tool-label">
+          <label className="tool-label tool-theme">
             <select className="tool-select" aria-label={t("theme.label")} value={theme} onChange={(event) => setTheme(event.target.value)}>
               <option value="dark-ink">dark-ink</option>
               <option value="light-paper">light-paper</option>
@@ -1291,7 +1291,12 @@ function SettingsPanel(props: {
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label={props.t("settings.title")} onClick={props.onClose}>
       <div className="modal modal-wide" onClick={(event) => event.stopPropagation()}>
-        <h2>{props.t("settings.title")}</h2>
+        <div className="modal-head">
+          <h2>{props.t("settings.title")}</h2>
+          <button className="btn-ghost modal-close" aria-label={props.t("sidechat.close")} onClick={props.onClose}>
+            {"✕"}
+          </button>
+        </div>
         <div className="settings-body">
           <nav className="settings-nav" aria-label={props.t("settings.title")}>
             {SETTINGS_PANES.map((item) => (
@@ -1392,11 +1397,6 @@ function SettingsPanel(props: {
               </>
             )}
           </div>
-        </div>
-        <div className="modal-actions">
-          <button className="btn-ghost" onClick={props.onClose}>
-            {props.t("sidechat.close")}
-          </button>
         </div>
       </div>
     </div>
