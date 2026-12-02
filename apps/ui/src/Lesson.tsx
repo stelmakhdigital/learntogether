@@ -143,7 +143,7 @@ export function Lesson(props: { sessionId: string; lang: Lang; onBack: () => voi
     });
 
   return (
-    <div className="lesson">
+    <div className="lesson view-in">
       <header className="lesson-head">
         <button className="btn-ghost" onClick={props.onBack}>
           {t("lesson.back")}

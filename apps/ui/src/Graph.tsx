@@ -185,7 +185,7 @@ export function Graph({ lang, theme }: Props): React.ReactElement {
   };
 
   return (
-    <div className="graph-wrap">
+    <div className="graph-wrap view-in">
       <div className="graph-search">
         <input
           type="search"

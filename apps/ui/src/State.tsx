@@ -11,6 +11,7 @@ export function StateScreen(props: {
 }): ReactElement {
   return (
     <div className={`state state-${props.state}`} role={props.state === "loading" ? "status" : "alert"}>
+      {props.state === "loading" && <span className="spinner" aria-hidden="true"></span>}
       <p>{props.t(`state.${props.state}`)}</p>
       {props.onRetry && (
         <button onClick={props.onRetry}>{props.t("state.retry")}</button>

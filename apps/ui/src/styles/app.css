@@ -1,9 +1,22 @@
-/* Layout and components. Colors, radii, shadows, motion come from tokens.css only. */
+/* Layout and components. Colors, radii, shadows, motion come from tokens.css only.
+ * Motion roles and the no-move list: DESIGN.md «Движение». */
 
 .shell {
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
+}
+
+/* Screen bridge: one short rise per view swap, never a per-section show. */
+@keyframes view-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+.view-in {
+  animation: view-in var(--motion-base) var(--ease-out) both;
 }
 
 /* ---------- top bar: three aligned groups ---------- */
@@ -15,7 +28,7 @@
   flex-wrap: wrap;
   row-gap: var(--space-2);
   padding: var(--space-3) var(--space-6);
-  border-bottom: 1px solid var(--line);
+  border-block-end: 1px solid var(--line);
   background: var(--bg-raised);
 }
 
@@ -23,6 +36,7 @@
   font-family: var(--font-display);
   font-size: 20px;
   font-weight: 600;
+  letter-spacing: 0.01em;
   margin: 0;
   margin-inline-end: auto;
   white-space: nowrap;
@@ -30,7 +44,7 @@
 
 .tabs {
   display: flex;
-  gap: var(--space-2);
+  gap: var(--space-1);
   align-items: center;
 }
 
@@ -54,36 +68,48 @@
   border-radius: var(--r-md);
   color: var(--ink-muted);
   padding: var(--space-2) var(--space-3);
+  font-weight: 500;
   position: relative;
-  transition: color var(--motion-fast) var(--ease), background var(--motion-fast) var(--ease);
+  transition:
+    color var(--motion-fast) ease,
+    background-color var(--motion-fast) ease;
 }
 
 .tab:hover {
   color: var(--ink);
-  background: var(--bg-sunken);
+  background: var(--bg-hover);
 }
 
 .tab-on {
   color: var(--ink);
 }
 
-.tab-on::after {
+/* The indicator grows from the center when a tab becomes active instead of
+ * popping — the only movement allowed on this frequent control. */
+.tab::after {
   content: "";
   position: absolute;
   inset-inline: var(--space-3);
-  inset-block-end: 2px;
+  inset-block-end: 3px;
   height: 2px;
-  border-radius: 2px;
+  border-radius: var(--r-pill);
   background: var(--accent);
+  transform: scaleX(0);
+  transition: transform var(--motion-fast) var(--ease-out);
+}
+
+.tab-on::after {
+  transform: scaleX(1);
 }
 
 .tab-badge {
   margin-inline-start: 6px;
   background: var(--accent);
   color: var(--accent-ink);
-  border-radius: 999px;
-  padding: 0 6px;
+  border-radius: var(--r-pill);
+  padding: 1px 7px;
   font-size: 11px;
+  font-weight: 600;
 }
 
 /* ---------- shared controls ---------- */
@@ -95,20 +121,23 @@ button {
   border-radius: var(--r-md);
   padding: var(--space-2) var(--space-3);
   font: inherit;
+  font-weight: 500;
   cursor: pointer;
   transition:
-    border-color var(--motion-fast) var(--ease),
-    box-shadow var(--motion-fast) var(--ease),
-    transform var(--motion-fast) var(--ease);
+    background-color var(--motion-fast) ease,
+    border-color var(--motion-fast) ease,
+    color var(--motion-fast) ease,
+    box-shadow var(--motion-fast) ease,
+    transform var(--motion-press) var(--ease-out);
 }
 
 button:hover:not(:disabled) {
-  border-color: var(--ink-faint);
-  box-shadow: var(--shadow-1);
+  background: var(--bg-active);
 }
 
+/* Press is felt, not watched: a tight scale at press duration on everything. */
 button:active:not(:disabled) {
-  transform: translateY(1px);
+  transform: scale(0.97);
 }
 
 /* Disabled keeps its identity: the button dims as a whole, the label stays
@@ -121,12 +150,12 @@ button:disabled {
 
 .btn-primary {
   background: var(--accent);
-  border-color: var(--accent);
+  border-color: transparent;
   color: var(--accent-ink);
 }
 
 .btn-primary:hover:not(:disabled) {
-  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 86%, var(--ink));
 }
 
 .btn-ghost {
@@ -137,8 +166,7 @@ button:disabled {
 
 .btn-ghost:hover:not(:disabled) {
   color: var(--ink);
-  border-color: var(--line);
-  box-shadow: none;
+  background: var(--bg-hover);
 }
 
 .btn-sm {
@@ -155,8 +183,8 @@ select,
     linear-gradient(45deg, transparent 50%, currentColor 50%),
     linear-gradient(135deg, currentColor 50%, transparent 50%);
   background-position:
-    right 9px calc(50% + 1px),
-    right 5px calc(50% + 1px);
+    right 10px calc(50% + 1px),
+    right 6px calc(50% + 1px);
   background-size:
     4px 4px,
     4px 4px;
@@ -164,9 +192,18 @@ select,
   color: var(--ink);
   border: 1px solid var(--line-strong);
   border-radius: var(--r-md);
-  padding: var(--space-1) 24px var(--space-1) var(--space-2);
+  padding: var(--space-1) 26px var(--space-1) var(--space-2);
   font: inherit;
   font-size: 13px;
+  cursor: pointer;
+  transition:
+    border-color var(--motion-fast) ease,
+    background-color var(--motion-fast) ease;
+}
+
+select:hover,
+.tool-select:hover {
+  border-color: var(--ink-faint);
 }
 
 input,
@@ -175,14 +212,24 @@ textarea {
   color: var(--ink);
   border: 1px solid var(--line-strong);
   border-radius: var(--r-md);
-  padding: var(--space-2);
+  padding: var(--space-2) var(--space-3);
   font: inherit;
   min-width: 0;
+  transition:
+    border-color var(--motion-fast) ease,
+    box-shadow var(--motion-fast) ease;
 }
 
 input::placeholder,
 textarea::placeholder {
   color: var(--ink-faint);
+}
+
+input:focus-visible,
+textarea:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 24%, transparent);
 }
 
 /* ---------- main frame ---------- */
@@ -210,9 +257,6 @@ main {
   min-width: 0;
   padding: var(--space-6);
   overflow-y: auto;
-}
-
-main {
   scrollbar-gutter: stable;
 }
 
@@ -234,17 +278,21 @@ main {
   background: none;
   color: var(--ink-muted);
   font: inherit;
-  font-size: 13px;
-  letter-spacing: 0.04em;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
   padding: var(--space-1) var(--space-2);
   border-radius: var(--r-md);
   cursor: pointer;
+  transition:
+    color var(--motion-fast) ease,
+    background-color var(--motion-fast) ease;
 }
 
 .rail-action:hover {
   color: var(--ink);
-  background: var(--bg-raised);
+  background: var(--bg-hover);
 }
 
 .rail-settings {
@@ -259,6 +307,7 @@ main {
   width: 100%;
 }
 
+/* Segmented control: the group is the field, the active piece is raised. */
 .filters {
   display: flex;
   gap: 0;
@@ -272,6 +321,7 @@ main {
   flex: 1;
   font-size: 13px;
   padding: var(--space-1) var(--space-2);
+  border-radius: calc(var(--r-md) - 3px);
 }
 
 .filters .tab-on {
@@ -279,7 +329,7 @@ main {
   box-shadow: var(--shadow-1);
 }
 
-.filters .tab-on::after {
+.filters .tab::after {
   display: none;
 }
 
@@ -301,36 +351,36 @@ main {
   text-align: start;
   background: none;
   border: none;
-  border-inline-start: 2px solid transparent;
+  border-radius: var(--r-md);
   color: var(--ink);
-  padding: var(--space-2) var(--space-2) var(--space-2) calc(var(--space-2) - 2px);
-  border-radius: 0 var(--r-md) var(--r-md) 0;
+  padding: var(--space-2);
   cursor: pointer;
+  transition: background-color var(--motion-fast) ease;
 }
 
 .session-link:hover {
-  background: var(--bg-raised);
+  background: var(--bg-hover);
 }
 
 .session-link-on {
-  background: var(--bg-raised);
-  border-inline-start-color: var(--accent);
+  background: var(--bg-active);
+  box-shadow: inset 2px 0 0 var(--accent);
 }
 
 .session-title {
-  display: block;
-  line-height: 1.35;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  line-height: 1.35;
+  font-size: 13.5px;
 }
 
 .session-meta {
   display: flex;
   gap: var(--space-2);
   align-items: center;
-  margin-block-start: 2px;
+  margin-block-start: 3px;
   color: var(--ink-faint);
   font-size: 11px;
 }
@@ -338,6 +388,7 @@ main {
 .session-waiting {
   color: var(--warn);
   font-size: 11px;
+  font-weight: 500;
 }
 
 /* ---------- lesson ---------- */
@@ -354,6 +405,7 @@ main {
   align-items: center;
   gap: var(--space-3);
   flex-wrap: wrap;
+  row-gap: var(--space-2);
   padding-block-end: var(--space-3);
   border-block-end: 1px solid var(--line);
   margin-block-end: var(--space-4);
@@ -373,7 +425,7 @@ main {
   font-family: var(--font-mono);
   font-size: 11px;
   border: 1px solid var(--line-strong);
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   padding: 2px var(--space-2);
   color: var(--ink-muted);
   background: var(--bg-sunken);
@@ -393,9 +445,14 @@ main {
   font-size: 12px;
   background: color-mix(in srgb, var(--bad) 14%, transparent);
   border: 1px solid transparent;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   padding: 2px var(--space-2);
   cursor: pointer;
+  transition: background-color var(--motion-fast) ease;
+}
+
+.model-error:hover {
+  background: color-mix(in srgb, var(--bad) 22%, transparent);
 }
 
 main.lesson-main {
@@ -414,10 +471,23 @@ main.lesson-main {
   width: min(72ch, 100%);
 }
 
+/* A new lesson event arrives with a short rise: state change, not decoration.
+ * @starting-style keeps it CSS-only; the whole-feed mount reads as one screen
+ * entrance, which is the single allowed moment. No stagger on a long feed. */
+.feed > li {
+  transition:
+    opacity var(--motion-fast) var(--ease-out),
+    transform var(--motion-fast) var(--ease-out);
+  @starting-style {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
 .say-teacher {
   font-family: var(--font-display);
   font-size: 17px;
-  line-height: 1.6;
+  line-height: 1.65;
   white-space: pre-wrap;
   margin: 0;
 }
@@ -428,12 +498,13 @@ main.lesson-main {
   padding-inline-start: var(--space-3);
   margin: 0;
   font-family: var(--font-display);
+  font-style: italic;
 }
 
 .aim-card {
   background: var(--bg-raised);
   border: 1px solid var(--line);
-  border-radius: var(--r-md);
+  border-radius: var(--r-lg);
   box-shadow: var(--shadow-1);
   padding: var(--space-3) var(--space-4);
   color: var(--ink-muted);
@@ -470,8 +541,8 @@ main.lesson-main {
 .sidechat-note {
   background: var(--bg-sunken);
   border: 1px dashed var(--line-strong);
-  border-radius: var(--r-md);
-  padding: var(--space-3);
+  border-radius: var(--r-lg);
+  padding: var(--space-3) var(--space-4);
   display: grid;
   gap: var(--space-2);
   font-size: 14px;
@@ -489,6 +560,7 @@ main.lesson-main {
   padding-inline-start: var(--space-2);
   margin: 0;
   font-family: var(--font-display);
+  font-style: italic;
 }
 
 .sidechat-question {
@@ -511,9 +583,9 @@ main.lesson-main {
 .check {
   background: var(--bg-raised);
   border: 1px solid var(--line-strong);
-  border-radius: var(--r-md);
+  border-radius: var(--r-lg);
   box-shadow: var(--shadow-1);
-  padding: var(--space-4);
+  padding: var(--space-4) var(--space-5);
   display: grid;
   gap: var(--space-2);
 }
@@ -521,7 +593,7 @@ main.lesson-main {
 .check-prompt {
   font-family: var(--font-display);
   font-size: 17px;
-  line-height: 1.5;
+  line-height: 1.55;
   margin: 0;
 }
 
@@ -531,9 +603,21 @@ main.lesson-main {
   gap: var(--space-1);
 }
 
+.check .options button {
+  text-align: start;
+  background: var(--bg-sunken);
+  border-color: var(--line);
+}
+
+.check .options button:hover:not(:disabled) {
+  border-color: var(--line-strong);
+  background: var(--bg-active);
+}
+
 .option-on {
   box-shadow: inset 0 0 0 1px var(--accent);
   border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg-sunken));
 }
 
 .free-answer textarea {
@@ -554,10 +638,9 @@ main.lesson-main {
 .confidence {
   display: flex;
   align-items: center;
-  gap: 0;
+  gap: var(--space-2);
   color: var(--ink-muted);
   font-size: 13px;
-  gap: var(--space-2);
 }
 
 .confidence-slider {
@@ -580,7 +663,7 @@ main.lesson-main {
 
 /* "I don't know" is a first-class answer — dashed, not a ghost of a button. */
 .btn-unknown {
-  border: 1px dashed var(--line-strong, var(--line));
+  border: 1px dashed var(--line-strong);
   border-radius: var(--r-md);
   background: transparent;
   color: var(--ink-muted);
@@ -590,6 +673,7 @@ main.lesson-main {
 .btn-unknown:hover:not(:disabled) {
   color: var(--ink);
   border-color: var(--ink-muted);
+  background: transparent;
 }
 
 .feed-error {
@@ -599,9 +683,9 @@ main.lesson-main {
   gap: var(--space-3);
   margin-block: var(--space-3) 0;
   padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--bad);
+  border: 1px solid color-mix(in srgb, var(--bad) 55%, transparent);
   border-radius: var(--r-md);
-  background: var(--bg-raised);
+  background: color-mix(in srgb, var(--bad) 10%, var(--bg-raised));
   color: var(--bad);
   font-size: 13px;
 }
@@ -617,6 +701,11 @@ main.lesson-main {
   cursor: pointer;
   color: var(--ink-muted);
   font-size: 13px;
+  transition: color var(--motion-fast) ease;
+}
+
+.thinking summary:hover {
+  color: var(--ink);
 }
 
 .thinking-text {
@@ -650,7 +739,7 @@ main.lesson-main {
 .verdict-chip {
   font-size: 12px;
   font-weight: 600;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   padding: 2px var(--space-2);
   border: none;
   flex-shrink: 0;
@@ -658,19 +747,13 @@ main.lesson-main {
 
 /* The tint is the chip's, never the row's: a green paragraph is noise,
  * a green pill with a muted sentence is a verdict. */
-.verdict-correct {
-  color: var(--ok);
-}
-
-.verdict-incorrect {
-  color: var(--bad);
-}
-
 .verdict-correct .verdict-chip {
+  color: var(--ok);
   background: color-mix(in srgb, var(--ok) 16%, transparent);
 }
 
 .verdict-incorrect .verdict-chip {
+  color: var(--bad);
   background: color-mix(in srgb, var(--bad) 16%, transparent);
 }
 
@@ -698,6 +781,7 @@ main.lesson-main {
   list-style: none;
   display: inline-block;
   padding: 5px 0;
+  transition: color var(--motion-fast) ease;
 }
 
 .verdict-reference summary:hover {
@@ -716,6 +800,7 @@ main.lesson-main {
   margin-block-start: var(--space-1);
   border-inline-start: 2px solid var(--accent);
   padding-inline-start: var(--space-3);
+  color: var(--ink-muted);
 }
 
 /* ---------- composer ---------- */
@@ -733,6 +818,12 @@ main.lesson-main {
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
   box-shadow: var(--shadow-2);
+  transition: border-color var(--motion-fast) ease;
+}
+
+/* The card the learner is typing into answers with an accent edge. */
+.composer:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--line));
 }
 
 .composer-chips {
@@ -788,6 +879,10 @@ main.lesson-main {
   background: var(--bg-sunken);
 }
 
+.graph-canvas:active {
+  cursor: grabbing;
+}
+
 .graph-labels {
   position: absolute;
   inset: 0;
@@ -802,18 +897,21 @@ main.lesson-main {
   color: var(--ink);
   background: color-mix(in srgb, var(--bg) 82%, transparent);
   border-radius: var(--r-sm);
-  padding: 0 4px;
+  padding: 1px 5px;
   white-space: nowrap;
   max-width: 240px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+/* Floating panels over the canvas: translucent + blur, with a solid fallback
+ * under prefers-reduced-transparency (tokens.css). */
 .graph-overlay-box {
-  background: var(--bg-raised);
+  background: color-mix(in srgb, var(--bg-raised) 88%, transparent);
   border: 1px solid var(--line);
   border-radius: var(--r-md);
   box-shadow: var(--shadow-1);
+  backdrop-filter: blur(8px);
 }
 
 .graph-search {
@@ -852,7 +950,7 @@ main.lesson-main {
 }
 
 .search-results button:hover {
-  background: var(--bg-sunken);
+  background: var(--bg-hover);
   box-shadow: none;
 }
 
@@ -887,10 +985,11 @@ main.lesson-main {
   bottom: var(--space-4);
   width: 160px;
   height: 120px;
-  background: var(--bg-raised);
+  background: color-mix(in srgb, var(--bg-raised) 88%, transparent);
   border: 1px solid var(--line);
   border-radius: var(--r-md);
   box-shadow: var(--shadow-1);
+  backdrop-filter: blur(8px);
   cursor: crosshair;
 }
 
@@ -922,13 +1021,14 @@ main.lesson-main {
   width: 320px;
   max-height: calc(100% - var(--space-6) * 2);
   overflow: auto;
-  background: var(--bg-raised);
+  background: color-mix(in srgb, var(--bg-raised) 92%, transparent);
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
   box-shadow: var(--shadow-2);
+  backdrop-filter: blur(8px);
   padding: var(--space-4);
   color: var(--ink);
-  animation: panel-in var(--motion) var(--ease);
+  animation: panel-in var(--motion-base) var(--ease-out) both;
 }
 
 @keyframes panel-in {
@@ -984,24 +1084,21 @@ main.lesson-main {
   border-radius: 0;
   padding: 2px var(--space-2);
   text-align: start;
+  transition:
+    border-color var(--motion-fast) ease,
+    background-color var(--motion-fast) ease;
 }
 
 .node-links li:hover {
   border-inline-start-color: var(--accent);
+  background: var(--bg-hover);
   box-shadow: none;
-  background: var(--bg-sunken);
 }
 
 .node-link-kind {
   display: block;
   color: var(--ink-faint);
   font-size: 11px;
-}
-
-.usage-line {
-  display: flex;
-  gap: var(--space-3);
-  flex-wrap: wrap;
 }
 
 /* ---------- reviews ---------- */
@@ -1045,7 +1142,7 @@ main.lesson-main {
 .reviews .review-cue {
   font-family: var(--font-display);
   font-size: 21px;
-  line-height: 1.4;
+  line-height: 1.45;
   margin: 0;
 }
 
@@ -1059,7 +1156,7 @@ main.lesson-main {
   margin: 0;
 }
 
-/* ---------- empty lesson state ---------- */
+/* ---------- empty lesson state & desk ---------- */
 
 .lessons-main {
   display: flex;
@@ -1079,13 +1176,13 @@ main.lesson-main {
 
 .empty-caption {
   font-family: var(--font-display);
-  font-size: 18px;
+  font-size: 22px;
   margin: 0;
   color: var(--ink);
 }
 
-/* The composer: one field, one act. It lives at the foot of the page the way
- * the reference puts it — the eye rests mid-page, the hand reaches down. */
+/* The composer desk: one field, one act. It lives at the foot of the page the
+ * way the reference puts it — the eye rests mid-page, the hand reaches down. */
 .desk {
   margin: var(--space-6) auto 0;
   width: min(760px, 100%);
@@ -1096,6 +1193,11 @@ main.lesson-main {
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
   box-shadow: var(--shadow-1);
+  transition: border-color var(--motion-fast) ease;
+}
+
+.desk:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--line));
 }
 
 .desk-row {
@@ -1116,10 +1218,12 @@ main.lesson-main {
   min-height: 28px;
   max-height: 30vh;
   padding: var(--space-1) 0;
+  box-shadow: none;
 }
 
 .desk textarea:focus {
   outline: none;
+  box-shadow: none;
 }
 
 .desk textarea:focus-visible {
@@ -1136,6 +1240,12 @@ main.lesson-main {
   font-size: 16px;
 }
 
+@media (hover: hover) and (pointer: fine) {
+  .btn-send:hover:not(:disabled) {
+    transform: translateY(-1px);
+  }
+}
+
 .desk-chips {
   display: flex;
   gap: var(--space-2);
@@ -1147,9 +1257,16 @@ main.lesson-main {
   padding: 2px var(--space-2);
 }
 
+.kind-picker {
+  flex-basis: 100%;
+  display: flex;
+  gap: var(--space-1);
+}
+
 .lesson-empty .hint {
   color: var(--ink-muted);
   margin: 0;
+  line-height: 1.5;
 }
 
 .lesson-empty .waiting-list {
@@ -1158,7 +1275,7 @@ main.lesson-main {
   gap: var(--space-1);
 }
 
-/* ---------- states ---------- */
+/* ---------- states & spinner ---------- */
 
 .state {
   display: flex;
@@ -1166,6 +1283,23 @@ main.lesson-main {
   align-items: flex-start;
   gap: var(--space-2);
   color: var(--ink-muted);
+}
+
+/* The busy indicator reports work; under reduced motion it slows down
+ * instead of vanishing (tokens.css). */
+.spinner {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid var(--line-strong);
+  border-top-color: var(--accent);
+  animation: spin 900ms linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
 }
 
 .state-error,
@@ -1186,11 +1320,13 @@ main.lesson-main {
   position: fixed;
   inset: 0;
   background: var(--overlay);
+  backdrop-filter: blur(3px);
   display: flex;
   align-items: center;
   justify-content: center;
   z-index: 10;
-  animation: fade-in var(--motion) var(--ease);
+  padding: var(--space-4);
+  animation: fade-in var(--motion-base) var(--ease-out) both;
 }
 
 @keyframes fade-in {
@@ -1199,6 +1335,8 @@ main.lesson-main {
   }
 }
 
+/* The panel arrives from slightly below at slow duration — an interruption is
+ * worth noticing; its exit is instant by design. */
 .modal {
   position: relative;
   background: var(--bg-raised);
@@ -1216,13 +1354,13 @@ main.lesson-main {
   max-height: min(86dvh, 100%);
   overflow-y: auto;
   overscroll-behavior: contain;
-  animation: modal-in var(--motion) var(--ease);
+  animation: modal-in var(--motion-slow) var(--ease-out) both;
 }
 
 @keyframes modal-in {
   from {
     opacity: 0;
-    transform: scale(0.98) translateY(4px);
+    transform: scale(0.96) translateY(8px);
   }
 }
 
@@ -1260,6 +1398,28 @@ main.lesson-main {
   color: var(--bad);
 }
 
+.modal-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.modal-close {
+  border: none;
+  background: none;
+  color: var(--ink-faint);
+  font-size: 15px;
+  padding: var(--space-1);
+  border-radius: var(--r-sm);
+  min-width: 28px;
+  min-height: 28px;
+}
+
+.modal-close:hover {
+  color: var(--ink);
+}
+
 /* ---------- narrow windows: sidebar becomes a drawer ---------- */
 
 @media (max-width: 880px) {
@@ -1268,6 +1428,7 @@ main.lesson-main {
   .topbar {
     flex-wrap: wrap;
     row-gap: var(--space-2);
+    padding-inline: var(--space-4);
   }
 
   .tabs {
@@ -1285,7 +1446,9 @@ main.lesson-main {
     background: var(--bg);
     box-shadow: var(--shadow-2);
     transform: translateX(-100%);
-    transition: transform var(--motion) var(--ease), visibility var(--motion) var(--ease);
+    transition:
+      transform var(--motion-base) var(--ease-drawer),
+      visibility var(--motion-base) var(--ease-drawer);
     /* A drawer off-screen must not hold tab focus either. */
     visibility: hidden;
   }
@@ -1302,6 +1465,14 @@ main.lesson-main {
   main {
     padding: var(--space-4);
   }
+
+  main.lesson-main {
+    padding: var(--space-3) var(--space-4) 9rem;
+  }
+
+  .reviews-wrap {
+    padding: var(--space-5) var(--space-4);
+  }
 }
 
 @media (min-width: 881px) {
@@ -1309,6 +1480,8 @@ main.lesson-main {
     display: none;
   }
 }
+
+/* ---------- decks ---------- */
 
 .decks {
   inline-size: min(72ch, 100%);
@@ -1344,14 +1517,16 @@ main.lesson-main {
   font-size: 13px;
 }
 
-.deck-table td {
-  font-variant-numeric: tabular-nums;
+.deck-table tbody tr {
+  transition: background-color var(--motion-fast) ease;
 }
 
-.kind-picker {
-  flex-basis: 100%;
-  display: flex;
-  gap: var(--space-1);
+.deck-table tbody tr:hover {
+  background: var(--bg-hover);
+}
+
+.deck-table td {
+  font-variant-numeric: tabular-nums;
 }
 
 .material-note details {
@@ -1374,6 +1549,8 @@ main.lesson-main {
   overflow: hidden;
   clip-path: inset(50%);
 }
+
+/* ---------- settings panes ---------- */
 
 .plugins-section {
   border-block-start: 1px solid var(--line);
@@ -1413,6 +1590,12 @@ main.lesson-main {
   color: var(--ink-muted);
 }
 
+.plugin-trust {
+  color: var(--ink-muted);
+  border-inline-start: 2px solid var(--warn);
+  padding-inline-start: var(--space-2);
+}
+
 /* Row tools appear on approach and on focus — keyboard users must see them too. */
 .sessions li {
   position: relative;
@@ -1420,75 +1603,92 @@ main.lesson-main {
 
 .session-actions {
   position: absolute;
-  top: 0.35rem;
-  right: 0.4rem;
+  inset-block-start: 0.35rem;
+  inset-inline-end: 0.4rem;
   display: flex;
   gap: 0.15rem;
   opacity: 0;
+  transition: opacity var(--motion-fast) ease;
 }
+
 .sessions li:hover .session-actions,
 .sessions li:focus-within .session-actions {
   opacity: 1;
 }
+
+/* On touch there is no approach — keep the tools visible. */
+@media (hover: none) {
+  .session-actions {
+    opacity: 1;
+  }
+}
+
 .icon-btn {
   border: 1px solid var(--line);
   background: var(--bg-raised);
-  color: var(--ink-dim);
-  border-radius: var(--radius);
+  color: var(--ink-muted);
+  border-radius: var(--r-sm);
   min-width: 1.6rem;
   min-height: 24px;
   padding: 0.05rem 0.3rem;
   cursor: pointer;
   font: inherit;
 }
+
 .icon-btn:hover {
   color: var(--ink);
 }
 
 .privacy-list {
   margin: 0.25rem 0 0.5rem;
-  padding-left: 1.15rem;
+  padding-inline-start: 1.15rem;
   display: grid;
   gap: 0.2rem;
-  color: var(--ink-dim);
+  color: var(--ink-muted);
 }
 
 /* Repetition panel: states as chips, the week as eight bars. Height carries
- * the count; the title carries the number for those who want the exact word. */
+ * the count; the title carries the number for those who want the exact word.
+ * Data bars do not animate — they are read, not watched. */
 .stats-panel {
-  margin-top: 1.5rem;
-  border-top: 1px solid var(--line);
-  padding-top: 0.75rem;
+  margin-block-start: var(--space-5);
+  border-block-start: 1px solid var(--line);
+  padding-block-start: var(--space-3);
 }
+
 .stats-states {
   list-style: none;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.4rem;
+  gap: var(--space-1);
   padding: 0;
-  margin: 0.4rem 0 0.6rem;
+  margin: var(--space-1) 0 var(--space-2);
 }
+
 .stat-chip {
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   padding: 0.1rem 0.6rem;
-  color: var(--ink-dim);
-  font-size: var(--text-small);
+  color: var(--ink-muted);
+  font-size: 12px;
 }
+
 .stat-chip b {
   color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
+
 .stats-forecast {
   display: flex;
   align-items: flex-end;
   gap: 0.25rem;
   height: 3.2rem;
 }
+
 .stats-bar {
   flex: 1;
   min-height: 2px;
-  background: var(--accent, var(--ink-dim));
+  background: var(--accent);
   border-radius: 2px 2px 0 0;
   opacity: 0.75;
 }
@@ -1496,84 +1696,105 @@ main.lesson-main {
 /* Settings as a modal with side navigation: one subject per pane. */
 .modal-wide {
   width: min(860px, 94vw);
-  max-height: 90vh;
-  overflow: auto;
+  max-height: 90dvh;
 }
+
 .settings-body {
   display: flex;
-  gap: 1rem;
+  gap: var(--space-4);
   align-items: flex-start;
 }
+
 .settings-nav {
   display: grid;
   align-content: start;
   gap: 2px;
   min-width: 148px;
-  border-right: 1px solid var(--line);
-  padding-right: 0.5rem;
+  border-inline-end: 1px solid var(--line);
+  padding-inline-end: var(--space-2);
 }
+
 .settings-tab {
-  text-align: left;
+  text-align: start;
   background: none;
   border: none;
   color: var(--ink-muted);
-  padding: 0.35rem 0.55rem;
-  border-radius: var(--r-sm, 4px);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--r-md);
   cursor: pointer;
+  transition:
+    color var(--motion-fast) ease,
+    background-color var(--motion-fast) ease;
 }
+
 .settings-tab:hover {
   color: var(--ink);
-  background: var(--bg-raised);
+  background: var(--bg-hover);
 }
+
 .settings-tab.active {
   color: var(--ink);
-  background: var(--bg-raised);
+  background: var(--bg-active);
   box-shadow: inset 2px 0 0 var(--accent);
 }
+
 .settings-pane {
   flex: 1;
   min-width: 0;
   display: grid;
-  gap: 0.5rem;
+  gap: var(--space-2);
 }
+
 /* Theme cards: the swatch reads the live tokens through a data-theme on the
  * card itself, so the preview is the theme, not a picture of it. */
 .theme-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
-  gap: 0.5rem;
-  margin-top: 0.4rem;
+  gap: var(--space-2);
+  margin-block-start: var(--space-1);
 }
+
 .theme-card {
   display: grid;
-  gap: 0.35rem;
-  padding: 0.5rem;
+  gap: var(--space-1);
+  padding: var(--space-2);
   border: 1px solid var(--line);
-  border-radius: var(--r-md, 8px);
+  border-radius: var(--r-md);
   background: var(--bg-raised);
   color: var(--ink);
   cursor: pointer;
-  text-align: left;
+  text-align: start;
+  transition:
+    border-color var(--motion-fast) ease,
+    box-shadow var(--motion-fast) ease;
 }
+
+.theme-card:hover {
+  border-color: var(--line-strong);
+}
+
 .theme-card.active {
   border-color: var(--accent);
   box-shadow: inset 0 0 0 1px var(--accent);
 }
+
 .theme-preview {
   display: flex;
   align-items: center;
-  gap: 0.3rem;
+  gap: var(--space-1);
 }
+
 .tp-page {
-  font-family: var(--font-display, Georgia, serif);
+  font-family: var(--font-display);
   font-size: 16px;
   line-height: 1.4;
   padding: 0.1rem 0.5rem;
   background: var(--bg);
   color: var(--ink);
   border: 1px solid var(--line);
-  border-radius: var(--r-sm, 4px);
+  border-radius: var(--r-sm);
 }
+
 .tp-dot {
   width: 10px;
   height: 10px;
@@ -1581,86 +1802,95 @@ main.lesson-main {
   display: inline-block;
   flex: none;
 }
+
 .tp-accent {
   background: var(--accent);
 }
+
 .tp-ok {
   background: var(--ok);
 }
+
 .tp-bad {
   background: var(--bad);
 }
+
 .theme-name {
   color: var(--ink);
 }
+
 .theme-mode {
   color: var(--ink-faint);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.06em;
 }
+
 .appearance-row {
   display: flex;
   align-items: center;
-  gap: 0.6rem;
-  margin-top: 0.6rem;
-  color: var(--ink-dim, var(--ink-muted));
+  gap: var(--space-2);
+  margin-block-start: var(--space-2);
+  color: var(--ink-muted);
 }
+
 .override-row select {
   min-width: 10rem;
 }
+
 .override-list {
   list-style: none;
-  margin: 0.4rem 0 0;
+  margin: var(--space-1) 0 0;
   padding: 0;
   display: grid;
-  gap: 0.2rem;
+  gap: 2px;
 }
+
 .override-list li {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--space-2);
 }
 
 .prompt-row {
-  border-top: 1px solid var(--line);
-  padding-top: 0.5rem;
+  border-block-start: 1px solid var(--line);
+  padding-block-start: var(--space-2);
   display: grid;
-  gap: 0.35rem;
+  gap: var(--space-1);
 }
+
 .prompt-head {
   display: flex;
   align-items: baseline;
-  gap: 0.5rem;
+  gap: var(--space-2);
 }
+
 .prompt-row textarea {
   width: 100%;
   font: inherit;
-  background: var(--bg-sunken);
-  color: var(--ink);
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm, 4px);
-  padding: 0.4rem;
 }
+
 .prompt-default summary {
   color: var(--ink-muted);
   cursor: pointer;
 }
+
 .prompt-default p {
-  color: var(--ink-dim, var(--ink-muted));
+  color: var(--ink-muted);
   white-space: pre-wrap;
 }
 
 /* The agents panel sits at the foot of the rail; rows are quiet by design —
- * a working agent is visible, not loud. */
+ * a working agent is visible, not loud. No motion: rows come and go often. */
 .agents-panel {
-  margin-top: auto;
-  border-top: 1px solid var(--line);
-  padding-top: 0.5rem;
+  margin-block-start: auto;
+  border-block-start: 1px solid var(--line);
+  padding-block-start: var(--space-2);
 }
+
 .agents-head {
   display: flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: var(--space-1);
   width: 100%;
   justify-content: space-between;
   background: none;
@@ -1668,48 +1898,56 @@ main.lesson-main {
   color: var(--ink-muted);
   font: inherit;
   cursor: pointer;
-  padding: 0.15rem 0;
+  padding-block: var(--space-1);
+}
 
-  padding-block: 4px}
 .agents-head:hover {
   color: var(--ink);
 }
+
 .agents-list {
   list-style: none;
-  margin: 0.3rem 0 0;
+  margin: var(--space-1) 0 0;
   padding: 0;
   display: grid;
-  gap: 0.3rem;
+  gap: var(--space-1);
   max-height: 9rem;
   overflow: auto;
 }
+
 .agent-row {
   display: grid;
-  gap: 0.05rem;
+  gap: 1px;
 }
+
 .agent-running .plugin-name::before {
   content: "\25B8 ";
   color: var(--accent);
 }
+
 .agent-failed .plugin-name {
   color: var(--bad);
 }
 
+/* ---------- practice picks ---------- */
+
 .practice-bar {
   display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
+  gap: var(--space-1);
   flex-wrap: wrap;
 }
+
 .practice-chip {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
-  border: 1px dashed var(--line-strong, var(--line));
-  border-radius: 999px;
+  gap: var(--space-1);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r-pill);
   padding: 0.05rem 0.5rem;
-  color: var(--ink-dim, var(--ink-muted));
+  color: var(--ink-muted);
 }
+
 .chip-x {
   background: none;
   border: none;
@@ -1719,48 +1957,55 @@ main.lesson-main {
   font-size: 13px;
   line-height: 1;
 }
+
 .chip-x:hover {
   color: var(--bad);
+  background: none;
 }
+
 .practice-pick {
   border: 1px dashed var(--accent);
   background: none;
   color: var(--accent);
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   padding: 0.05rem 0.6rem;
   cursor: pointer;
 }
+
+.practice-pick:hover {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
 .practice-empty {
   color: var(--ink-faint);
 }
+
 .node-pick-list {
   list-style: none;
-  margin: 0.5rem 0 0;
+  margin: var(--space-2) 0 0;
   padding: 0;
   display: grid;
-  gap: 0.25rem;
+  gap: var(--space-1);
   max-height: 22rem;
   overflow: auto;
 }
+
 .node-pick-list button {
   width: 100%;
-  text-align: left;
+  text-align: start;
   background: none;
   border: 1px solid var(--line);
-  border-radius: var(--r-sm, 4px);
+  border-radius: var(--r-sm);
   color: var(--ink);
-  padding: 0.4rem 0.6rem;
+  padding: var(--space-2) var(--space-3);
   cursor: pointer;
 }
+
 .node-pick-list button:hover {
-  background: var(--bg-raised);
+  background: var(--bg-hover);
 }
 
-.plugin-trust {
-  color: var(--ink-muted);
-  border-left: 2px solid var(--warn);
-  padding-left: 0.5rem;
-}
+/* ---------- rail collapse ---------- */
 
 /* The rail folds away for people who navigate by search, not by list. */
 .rail-collapse {
@@ -1771,10 +2016,13 @@ main.lesson-main {
   color: var(--ink-faint);
   cursor: pointer;
   padding: 0 0.2rem;
+  transition: color var(--motion-fast) ease;
 }
+
 .rail-collapse:hover {
   color: var(--ink);
 }
+
 .rail-open {
   flex: none;
   width: 2.2rem;
@@ -1787,31 +2035,14 @@ main.lesson-main {
   padding: 0.4rem 0;
   writing-mode: vertical-lr;
   letter-spacing: 0.1em;
+  transition: color var(--motion-fast) ease;
 }
+
 .rail-open:hover {
   color: var(--ink);
 }
 
-/* ---------- modal header, usage, compact top bar ---------- */
-
-.modal-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-4);
-}
-
-.modal-close {
-  border: none;
-  background: none;
-  color: var(--ink-faint);
-  font-size: 15px;
-  padding: 0 var(--space-1);
-}
-
-.modal-close:hover {
-  color: var(--ink);
-}
+/* ---------- usage lines ---------- */
 
 .usage-line {
   font-family: var(--font-mono);
@@ -1823,21 +2054,6 @@ main.lesson-main {
 }
 
 /* ---------- surfaces the browser paints and the system must own ---------- */
-
-::selection {
-  background: color-mix(in srgb, var(--accent) 32%, transparent);
-  color: var(--ink);
-}
-
-input,
-textarea {
-  caret-color: var(--accent);
-}
-
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--line-strong) transparent;
-}
 
 html {
   color-scheme: dark;
@@ -1885,4 +2101,30 @@ html[data-theme="sepia"] {
 
 .thinking summary {
   padding-block: 4px;
+}
+
+/* The empty screen invites action: waiting lessons read as cards you can
+ * take, not as plain text floating mid-page. */
+.lesson-empty .empty-caption {
+  font-size: 26px;
+  line-height: 1.25;
+}
+
+.lesson-empty .waiting-list {
+  width: 100%;
+  margin-block-start: var(--space-2);
+}
+
+.lesson-empty .session-link {
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-1);
+  text-align: start;
+  transition:
+    border-color var(--motion-fast) ease,
+    background-color var(--motion-fast) ease;
+}
+
+.lesson-empty .session-link:hover {
+  border-color: var(--line-strong);
 }

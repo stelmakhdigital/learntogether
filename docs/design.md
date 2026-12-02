@@ -5,17 +5,22 @@
 
 ## Токены (единый словарь, из него красится и WebGL-граф)
 
-    --bg, --bg-raised, --bg-sunken
+    --bg, --bg-raised, --bg-sunken          слои поверхности
+    --bg-hover, --bg-active                 подложки контролов
     --ink, --ink-muted, --ink-faint          текст
     --line, --line-strong                     границы
     --accent, --accent-ink                    действие и фокус
     --ok, --warn, --bad                       вердикты и состояния
     --graph-node, --graph-edge, --graph-fog   граф
     --font-display (заголовки урока), --font-body, --font-mono (код, id, счётчики)
-    --r-sm/--r-md, --space-1..6, --focus-ring
+    --r-sm/--r-md/--r-lg/--r-pill, --space-1..8, --focus-ring
+    --motion-press/fast/base/slow, --ease-out/in-out/drawer/exit   одна семья движения
+
+Рабочие значения и бюджет контраста — в `DESIGN.md`; там же моменты движения и «чего не двигаем».
 
 Правила: контраст текста ≥ 4.5:1 в каждой теме; видимый фокус не убирается; reduced-motion
-гасит всё движимое; ни одной hex-константы вне токенов (проверка grep-гейтом).
+снимает перемещения и задержки, оставляя цвет и прозрачность (контент не прячется);
+ни одной hex-константы вне токенов (проверка grep-гейтом; исключение — inline-splash в index.html).
 
 ## Типографика урока
 
