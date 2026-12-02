@@ -1312,3 +1312,131 @@ main.lesson-main {
   border-radius: 2px 2px 0 0;
   opacity: 0.75;
 }
+
+/* Settings as a modal with side navigation: one subject per pane. */
+.modal-wide {
+  width: min(860px, 94vw);
+  max-height: 90vh;
+  overflow: auto;
+}
+.settings-body {
+  display: flex;
+  gap: 1rem;
+  align-items: flex-start;
+}
+.settings-nav {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  min-width: 148px;
+  border-right: 1px solid var(--line);
+  padding-right: 0.5rem;
+}
+.settings-tab {
+  text-align: left;
+  background: none;
+  border: none;
+  color: var(--ink-muted);
+  padding: 0.35rem 0.55rem;
+  border-radius: var(--r-sm, 4px);
+  cursor: pointer;
+}
+.settings-tab:hover {
+  color: var(--ink);
+  background: var(--bg-raised);
+}
+.settings-tab.active {
+  color: var(--ink);
+  background: var(--bg-raised);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.settings-pane {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+/* Theme cards: the swatch reads the live tokens through a data-theme on the
+ * card itself, so the preview is the theme, not a picture of it. */
+.theme-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 0.5rem;
+  margin-top: 0.4rem;
+}
+.theme-card {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md, 8px);
+  background: var(--bg-raised);
+  color: var(--ink);
+  cursor: pointer;
+  text-align: left;
+}
+.theme-card.active {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.theme-preview {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+.tp-page {
+  font-family: var(--font-display, Georgia, serif);
+  font-size: 16px;
+  line-height: 1.4;
+  padding: 0.1rem 0.5rem;
+  background: var(--bg);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm, 4px);
+}
+.tp-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: inline-block;
+  flex: none;
+}
+.tp-accent {
+  background: var(--accent);
+}
+.tp-ok {
+  background: var(--ok);
+}
+.tp-bad {
+  background: var(--bad);
+}
+.theme-name {
+  color: var(--ink);
+}
+.theme-mode {
+  color: var(--ink-faint);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+}
+.appearance-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.6rem;
+  color: var(--ink-dim, var(--ink-muted));
+}
+.override-row select {
+  min-width: 10rem;
+}
+.override-list {
+  list-style: none;
+  margin: 0.4rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.2rem;
+}
+.override-list li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}

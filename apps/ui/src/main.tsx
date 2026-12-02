@@ -9,6 +9,7 @@ import { Reviews } from "./Reviews.tsx";
 import { Decks } from "./Decks.tsx";
 import type { FsrsSettings, JobView, PluginView, ThemePreset } from "./api.ts";
 import { presetCss } from "./lib/theme.ts";
+import { appearanceCss, loadAppearance, OVERRIDE_TOKENS, saveAppearance, type Appearance } from "./lib/appearance.ts";
 import { keyAction } from "./lib/keys.ts";
 import { Boundary } from "./Boundary.tsx";
 import { StateScreen } from "./State.tsx";
@@ -45,6 +46,20 @@ function describeError(error: unknown): string {
 function App(): React.ReactElement {
   const [lang, setLang] = useLang();
   const [theme, setTheme] = useTheme();
+  const [appearance, setAppearanceState] = useState<Appearance>(loadAppearance);
+  useEffect(() => {
+    // The look editor writes one style tag after the theme sheets: same
+    // specificity plus later order is the whole override mechanism.
+    let el = document.getElementById("lth-appearance");
+    if (el === null) {
+      el = document.createElement("style");
+      el.id = "lth-appearance";
+      document.head.append(el);
+    }
+    el.textContent = appearanceCss(appearance);
+    saveAppearance(appearance);
+  }, [appearance]);
+  const setAppearance = (next: Appearance): void => setAppearanceState(next);
   const [presets, setPresets] = useState<ThemePreset[]>([]);
   useEffect(() => {
     api
@@ -276,6 +291,10 @@ function App(): React.ReactElement {
           onClose={() => setSettingsOpen(false)}
           presets={presets}
           setPresets={setPresets}
+          theme={theme}
+          setTheme={setTheme}
+          appearance={appearance}
+          setAppearance={setAppearance}
         />
       )}
       {view === "decks" ? (
@@ -960,12 +979,23 @@ function ShortcutsOverlay(props: { t: (key: string) => string; onClose: () => vo
   );
 }
 
+/** Settings: a full-screen modal with side navigation, one pane per subject.
+ * The panes are the same components the flat list used; the nav exists so the
+ * screen can grow without becoming a scroll of everything. */
+const SETTINGS_PANES = ["provider", "appearance", "repetitions", "plugins", "jobs", "privacy", "data"] as const;
+type SettingsPane = (typeof SETTINGS_PANES)[number];
+
 function SettingsPanel(props: {
   t: (key: string) => string;
   onClose: () => void;
   presets: ThemePreset[];
   setPresets: (presets: ThemePreset[]) => void;
+  theme: string;
+  setTheme: (theme: string) => void;
+  appearance: Appearance;
+  setAppearance: (appearance: Appearance) => void;
 }): React.ReactElement {
+  const [pane, setPane] = useState<SettingsPane>("provider");
   const [base, setBase] = useState("");
   const [model, setModel] = useState("");
   const [cheap, setCheap] = useState("");
@@ -1022,74 +1052,230 @@ function SettingsPanel(props: {
   }, [props]);
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label={props.t("settings.title")} onClick={props.onClose}>
-      <div className="modal" onClick={(event) => event.stopPropagation()}>
+      <div className="modal modal-wide" onClick={(event) => event.stopPropagation()}>
         <h2>{props.t("settings.title")}</h2>
-        <label>
-          {props.t("settings.base")}
-          <input value={base} onChange={(event) => setBase(event.target.value)} placeholder="http://127.0.0.1:8000/v1" />
-        </label>
-        <label>
-          {props.t("settings.model")}
-          <input value={model} onChange={(event) => setModel(event.target.value)} />
-        </label>
-        <label>
-          {props.t("settings.cheap")}
-          <input
-            value={cheap}
-            placeholder={props.t("settings.cheap.placeholder")}
-            onChange={(event) => setCheap(event.target.value)}
-          />
-        </label>
-        <label>
-          {props.t("settings.price.in")}
-          <input
-            type="number"
-            min={0}
-            step="0.01"
-            value={priceIn}
-            onChange={(event) => setPriceIn(Math.max(0, Number(event.target.value) || 0))}
-          />
-        </label>
-        <label>
-          {props.t("settings.price.out")}
-          <input
-            type="number"
-            min={0}
-            step="0.01"
-            value={priceOut}
-            onChange={(event) => setPriceOut(Math.max(0, Number(event.target.value) || 0))}
-          />
-        </label>
-        <label>
-          {props.t("settings.key")}
-          <input
-            type="password"
-            value={key}
-            placeholder={hasKey ? props.t("settings.key.set") : props.t("settings.key.unset")}
-            onChange={(event) => setKey(event.target.value)}
-          />
-        </label>
-        <ThemesSection t={props.t} presets={props.presets} setPresets={props.setPresets} />
-        <JobsSection t={props.t} />
-        <FsrsSection t={props.t} />
-        <PrivacySection t={props.t} />
-        <PluginsSection t={props.t} />
-        <DataSection t={props.t} />
-        <p className={`modal-status ${error !== "" ? "bad" : note !== "" ? "ok" : ""}`} role="status" aria-live="polite">
-          {error !== "" ? error : note}
-        </p>
+        <div className="settings-body">
+          <nav className="settings-nav" aria-label={props.t("settings.title")}>
+            {SETTINGS_PANES.map((item) => (
+              <button
+                key={item}
+                className={pane === item ? "settings-tab active" : "settings-tab"}
+                aria-current={pane === item ? "page" : undefined}
+                onClick={() => setPane(item)}
+              >
+                {props.t(`settings.tab.${item}`)}
+              </button>
+            ))}
+          </nav>
+          <div className="settings-pane">
+            {pane === "provider" && (
+              <>
+                <label>
+                  {props.t("settings.base")}
+                  <input value={base} onChange={(event) => setBase(event.target.value)} placeholder="http://127.0.0.1:8000/v1" />
+                </label>
+                <label>
+                  {props.t("settings.model")}
+                  <input value={model} onChange={(event) => setModel(event.target.value)} />
+                </label>
+                <label>
+                  {props.t("settings.cheap")}
+                  <input
+                    value={cheap}
+                    placeholder={props.t("settings.cheap.placeholder")}
+                    onChange={(event) => setCheap(event.target.value)}
+                  />
+                </label>
+                <label>
+                  {props.t("settings.price.in")}
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    value={priceIn}
+                    onChange={(event) => setPriceIn(Math.max(0, Number(event.target.value) || 0))}
+                  />
+                </label>
+                <label>
+                  {props.t("settings.price.out")}
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    value={priceOut}
+                    onChange={(event) => setPriceOut(Math.max(0, Number(event.target.value) || 0))}
+                  />
+                </label>
+                <label>
+                  {props.t("settings.key")}
+                  <input
+                    type="password"
+                    value={key}
+                    placeholder={hasKey ? props.t("settings.key.set") : props.t("settings.key.unset")}
+                    onChange={(event) => setKey(event.target.value)}
+                  />
+                </label>
+                <p className={`modal-status ${error !== "" ? "bad" : note !== "" ? "ok" : ""}`} role="status" aria-live="polite">
+                  {error !== "" ? error : note}
+                </p>
+                <div className="modal-actions">
+                  <button disabled={busy} onClick={test}>
+                    {props.t("settings.test")}
+                  </button>
+                  <button className="btn-primary" disabled={busy || base.trim() === "" || model.trim() === ""} onClick={save}>
+                    {props.t("settings.save")}
+                  </button>
+                </div>
+              </>
+            )}
+            {pane === "appearance" && (
+              <>
+                <AppearanceSection
+                  t={props.t}
+                  theme={props.theme}
+                  setTheme={props.setTheme}
+                  presets={props.presets}
+                  appearance={props.appearance}
+                  setAppearance={props.setAppearance}
+                />
+                <ThemesSection t={props.t} presets={props.presets} setPresets={props.setPresets} />
+              </>
+            )}
+            {pane === "repetitions" && <FsrsSection t={props.t} />}
+            {pane === "plugins" && <PluginsSection t={props.t} />}
+            {pane === "jobs" && <JobsSection t={props.t} />}
+            {pane === "privacy" && <PrivacySection t={props.t} />}
+            {pane === "data" && <DataSection t={props.t} />}
+          </div>
+        </div>
         <div className="modal-actions">
           <button className="btn-ghost" onClick={props.onClose}>
             {props.t("sidechat.close")}
           </button>
-          <button disabled={busy} onClick={test}>
-            {props.t("settings.test")}
-          </button>
-          <button className="btn-primary" disabled={busy || base.trim() === "" || model.trim() === ""} onClick={save}>
-            {props.t("settings.save")}
-          </button>
         </div>
       </div>
+    </div>
+  );
+}
+
+const BUILT_IN_THEMES: readonly { key: string; mode: string }[] = [
+  { key: "dark-ink", mode: "DARK" },
+  { key: "light-paper", mode: "LIGHT" },
+  { key: "high-contrast", mode: "CONTRAST" },
+  { key: "sepia", mode: "LIGHT" },
+];
+
+/** The look, on top of the theme: live cards (their swatches read the real
+ * tokens, not painted lies), interface zoom, and per-token color overrides.
+ * Overrides apply immediately and live only on this machine. */
+function AppearanceSection(props: {
+  t: (key: string) => string;
+  theme: string;
+  setTheme: (theme: string) => void;
+  presets: ThemePreset[];
+  appearance: Appearance;
+  setAppearance: (appearance: Appearance) => void;
+}): React.ReactElement {
+  const [token, setToken] = useState<string>(OVERRIDE_TOKENS[0] ?? "--bg");
+  const [color, setColor] = useState("#7aa2ff");
+  const a = props.appearance;
+  return (
+    <div className="plugins-section">
+      <h3>{props.t("appearance.themes")}</h3>
+      <div className="theme-grid" role="group" aria-label={props.t("appearance.themes")}>
+        {BUILT_IN_THEMES.map((item) => (
+          <button
+            key={item.key}
+            className={props.theme === item.key ? "theme-card active" : "theme-card"}
+            data-theme={item.key}
+            aria-pressed={props.theme === item.key}
+            onClick={() => props.setTheme(item.key)}
+          >
+            <span className="theme-preview">
+              <span className="tp-page">Aa</span>
+              <i className="tp-dot tp-accent" />
+              <i className="tp-dot tp-ok" />
+              <i className="tp-dot tp-bad" />
+            </span>
+            <span className="theme-name">{item.key}</span>
+            <span className="theme-mode">{item.mode}</span>
+          </button>
+        ))}
+        {props.presets.map((preset) => (
+          <button
+            key={preset.name}
+            className={props.theme === `custom:${preset.name}` ? "theme-card active" : "theme-card"}
+            data-theme={`custom:${preset.name}`}
+            aria-pressed={props.theme === `custom:${preset.name}`}
+            onClick={() => props.setTheme(`custom:${preset.name}`)}
+          >
+            <span className="theme-preview">
+              <span className="tp-page">Aa</span>
+              <i className="tp-dot tp-accent" />
+              <i className="tp-dot tp-ok" />
+              <i className="tp-dot tp-bad" />
+            </span>
+            <span className="theme-name">{preset.name}</span>
+            <span className="theme-mode">CUSTOM</span>
+          </button>
+        ))}
+      </div>
+      <label className="appearance-row">
+        {props.t("appearance.scale")} ({a.scale}%)
+        <input
+          type="range"
+          min={80}
+          max={160}
+          step={5}
+          value={a.scale}
+          onChange={(event) => props.setAppearance({ ...a, scale: Number(event.target.value) })}
+        />
+      </label>
+      <h3>{props.t("appearance.overrides")}</h3>
+      <div className="appearance-row override-row">
+        <select value={token} onChange={(event) => setToken(event.target.value)} aria-label={props.t("appearance.override.token")}>
+          {OVERRIDE_TOKENS.map((name) => (
+            <option key={name} value={name}>
+              {name}
+            </option>
+          ))}
+        </select>
+        <input type="color" value={color} onChange={(event) => setColor(event.target.value)} aria-label={props.t("appearance.override.color")} />
+        <button
+          className="btn-ghost"
+          onClick={() => props.setAppearance({ ...a, overrides: { ...a.overrides, [token]: color } })}
+        >
+          {props.t("appearance.override.add")}
+        </button>
+        {Object.keys(a.overrides).length > 0 && (
+          <button className="btn-ghost" onClick={() => props.setAppearance({ ...a, overrides: {} })}>
+            {props.t("appearance.override.reset")}
+          </button>
+        )}
+      </div>
+      {Object.keys(a.overrides).length > 0 && (
+        <ul className="override-list">
+          {Object.entries(a.overrides).map(([name, value]) => (
+            <li key={name}>
+              <i className="tp-dot" style={{ background: value }} />
+              <span className="plugin-name">{name}</span>
+              <span className="plugin-meta">{value}</span>
+              <button
+                className="btn-ghost"
+                aria-label={`${props.t("appearance.override.remove")} ${name}`}
+                onClick={() => {
+                  const next = { ...a.overrides };
+                  delete next[name];
+                  props.setAppearance({ ...a, overrides: next });
+                }}
+              >
+                {"\u00d7"}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="state">{props.t("appearance.hint")}</p>
     </div>
   );
 }
