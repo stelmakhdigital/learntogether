@@ -1,7 +1,7 @@
 import Fastify from "fastify";
 import fastifyStatic from "@fastify/static";
 import type { FastifyInstance } from "fastify";
-import { abandonRunningJobs, addPracticeNode, appendEvent, getFsrsSettings, listPracticeNodes, removePracticeNode, claimQueuedJob, createCard, createDeck, dueCardCount, dueCards, ensureLesson, enqueueJob, finishJob, freshSession, getDeck, getLesson, getProvider, importDump, listJobs, reviewStats, getSetting, deleteSession, listDecks, listEvents, migrate, renameSession, nodeNeighbors, nodeObservations, openDb, searchNodes, setModel, setProvider, setSetting, tailSeq, upsertNode, type Db, type ProviderConfig } from "@lth/data";
+import { abandonRunningJobs, addPracticeNode, appendEvent, getFsrsSettings, listPracticeNodes, removePracticeNode, claimQueuedJob, createCard, createDeck, dueCardCount, dueCards, ensureLesson, enqueueJob, finishJob, freshSession, getDeck, getLesson, getProvider, importDump, listJobs, reviewStats, getSetting, deleteSession, listDecks, listEvents, migrate, renameSession, nodeNeighbors, nodeObservations, openDb, savePositions, getNode, searchNodes, setModel, setProvider, setSetting, tailSeq, upsertNode, type Db, type ProviderConfig } from "@lth/data";
 import { summarizeCalibration } from "@lth/domain";
 import { capField, costFor, parseCardPairs, parseExtractedPairs, parseFsrsSettings, parseThemePresetList, type Clock } from "@lth/domain";
 import { openaiCompatible, type ChatRequest, type Message, type Transport } from "@lth/models";
@@ -724,6 +724,25 @@ export function startServer(options: ServerOptions): RunningServer {
   app.get<{ Querystring: { limit?: string } }>("/v1/graph", (request) => {
     const limit = Number(request.query.limit) || undefined;
     return readGraph(db, limit);
+  });
+
+  // Where a person put a group of nodes. Positions are the learner's, not the
+  // auto-layout's: once moved by hand, the graph keeps the human placement.
+  app.post<{ Body: Record<string, unknown> }>("/v1/graph/positions", (request, reply) => {
+    const raw = request.body?.positions;
+    if (!Array.isArray(raw) || raw.length === 0 || raw.length > 500) {
+      return reply.code(400).send({ error: "ожидается 1..500 позиций", code: "graph_pos" });
+    }
+    const clean: { id: string; x: number; y: number }[] = [];
+    for (const item of raw) {
+      const p = item as { id?: unknown; x?: unknown; y?: unknown };
+      if (typeof p.id !== "string" || typeof p.x !== "number" || typeof p.y !== "number" || !Number.isFinite(p.x) || !Number.isFinite(p.y)) {
+        return reply.code(400).send({ error: "позиция: id, x, y", code: "graph_pos" });
+      }
+      clean.push({ id: p.id, x: Math.max(-1e6, Math.min(1e6, p.x)), y: Math.max(-1e6, Math.min(1e6, p.y)) });
+    }
+    savePositions(db, clean.filter((p) => getNode(db, p.id) !== undefined));
+    return { ok: true, moved: clean.length };
   });
 
   async function extractCardsFromMaterial(db: Db, sessionId: string, deckId: string, cheap: Transport) {

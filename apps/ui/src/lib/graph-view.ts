@@ -116,3 +116,31 @@ export function placeLabels(candidates: readonly LabelCandidate[], width: number
   }
   return kept.map((k) => k.c);
 }
+
+/** Which nodes move together when a person drags one: the connected chunk
+ * around it. A chunk that is the whole graph is not a chunk — when the graph
+ * is one hairball, dragging moves the one node under the pointer, not the
+ * world. */
+export function chunkIds(
+  rootId: string,
+  edges: readonly { from_node: string; to_node: string }[],
+  nodeCount: number,
+): string[] {
+  const adjacency = new Map<string, string[]>();
+  for (const edge of edges) {
+    (adjacency.get(edge.from_node) ?? adjacency.set(edge.from_node, []).get(edge.from_node)!).push(edge.to_node);
+    (adjacency.get(edge.to_node) ?? adjacency.set(edge.to_node, []).get(edge.to_node)!).push(edge.from_node);
+  }
+  const seen = new Set<string>([rootId]);
+  const queue = [rootId];
+  while (queue.length > 0) {
+    for (const next of adjacency.get(queue.shift()!) ?? []) {
+      if (!seen.has(next)) {
+        seen.add(next);
+        queue.push(next);
+      }
+    }
+  }
+  if (seen.size >= nodeCount && nodeCount > 12) return [rootId];
+  return [...seen];
+}

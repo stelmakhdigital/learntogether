@@ -63,3 +63,17 @@ test("a label pushed off the viewport is not placed", async () => {
   const off = { id: "x", title: "за краем", sx: 1195, sy: 50, rating: 5 };
   assert.deepEqual(placeLabels([off], 1200, 800), []);
 });
+
+test("dragging a node moves its chunk; a whole hairball moves one node", async () => {
+  const { chunkIds } = await import("../src/lib/graph-view.ts");
+  const edges = [
+    { from_node: "a", to_node: "b" },
+    { from_node: "b", to_node: "c" },
+    { from_node: "x", to_node: "y" },
+  ];
+  assert.deepEqual(chunkIds("b", edges, 5).sort(), ["a", "b", "c"]);
+  assert.deepEqual(chunkIds("y", edges, 5).sort(), ["x", "y"]);
+  assert.deepEqual(chunkIds("b", edges, 3).sort(), ["a", "b", "c"], "число узлов меньше чанка — тащим чанк целиком");
+  const ring = Array.from({ length: 14 }, (_, i) => ({ from_node: `n${i}`, to_node: `n${(i + 1) % 14}` }));
+  assert.deepEqual(chunkIds("n3", ring, 14), ["n3"], "один волосок на 14 узлов — тащим один узел, не мир");
+});

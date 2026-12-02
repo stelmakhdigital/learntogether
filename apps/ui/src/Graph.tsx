@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type GraphData, type NodeScreen, type SearchResult } from "./api.ts";
 import {
   fitMiniMap,
+  chunkIds,
   hitTest,
   labelCandidates,
   miniToWorld,
@@ -31,6 +32,7 @@ export function Graph({ lang, theme }: Props): React.ReactElement {
   const [camera, setCamera] = useState<Camera>({ x: 0, y: 0, zoom: 1 });
   const [size, setSize] = useState({ w: 0, h: 0 });
   const drag = useRef<{ px: number; py: number } | null>(null);
+  const nodeDrag = useRef<{ ids: string[]; px: number; py: number; moved: boolean } | null>(null);
   const press = useRef<{ px: number; py: number } | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const mini = useRef<HTMLCanvasElement | null>(null);
@@ -221,10 +223,41 @@ export function Graph({ lang, theme }: Props): React.ReactElement {
         }}
         onPointerDown={(event) => {
           userMoved.current = true;
+          const rect = event.currentTarget.getBoundingClientRect();
+          const hit =
+            data === null
+              ? null
+              : hitTest(data.nodes, { x: event.clientX - rect.left, y: event.clientY - rect.top }, camera, size);
+          if (hit !== null && data !== null) {
+            // Pressing a node grabs its chunk, not the camera.
+            nodeDrag.current = {
+              ids: chunkIds(hit.id, data.edges, data.nodes.length),
+              px: event.clientX,
+              py: event.clientY,
+              moved: false,
+            };
+            return;
+          }
           drag.current = { px: event.clientX, py: event.clientY };
           press.current = { px: event.clientX, py: event.clientY };
         }}
         onPointerMove={(event) => {
+          if (nodeDrag.current !== null && data !== null) {
+            const dx = (event.clientX - nodeDrag.current.px) / camera.zoom;
+            const dy = (event.clientY - nodeDrag.current.py) / camera.zoom;
+            if (Math.hypot(event.clientX - nodeDrag.current.px, event.clientY - nodeDrag.current.py) >= 4) {
+              nodeDrag.current.moved = true;
+            }
+            nodeDrag.current.px = event.clientX;
+            nodeDrag.current.py = event.clientY;
+            if (!nodeDrag.current.moved) return;
+            const ids = new Set(nodeDrag.current.ids);
+            setData({
+              ...data,
+              nodes: data.nodes.map((n) => (ids.has(n.id) ? { ...n, x: n.x - dx, y: n.y + dy } : n)),
+            });
+            return;
+          }
           if (drag.current === null) return;
           const dx = (event.clientX - drag.current.px) / camera.zoom;
           const dy = (event.clientY - drag.current.py) / camera.zoom;
@@ -232,6 +265,19 @@ export function Graph({ lang, theme }: Props): React.ReactElement {
           setCamera((c) => ({ ...c, x: c.x - dx, y: c.y + dy }));
         }}
         onPointerUp={(event) => {
+          if (nodeDrag.current !== null) {
+            const grab = nodeDrag.current;
+            nodeDrag.current = null;
+            if (grab.moved && data !== null) {
+              const ids = new Set(grab.ids);
+              void api
+                .graphPositions(data.nodes.filter((n) => ids.has(n.id)).map((n) => ({ id: n.id, x: n.x, y: n.y })))
+                .catch(() => undefined);
+            } else {
+              setSelected(grab.ids[0] ?? null);
+            }
+            return;
+          }
           // A press that barely moved is a pick, not a pan.
           if (press.current !== null && data !== null) {
             const rect = event.currentTarget.getBoundingClientRect();
