@@ -388,6 +388,56 @@ type SidebarProps = {
   open: (id: string | null) => void;
 };
 
+/** Background agents, where the reference keeps them: at the foot of the rail,
+ * so an unfinished thought is visible while you read the lesson. Counts and
+ * ages only — no cost is shown, because per-job cost is not measured, and an
+ * unmeasured number would be a lie with a dollar sign. */
+function AgentsPanel(props: { t: (key: string) => string }): React.ReactElement {
+  const [jobs, setJobs] = useState<JobView[] | null>(null);
+  const [open, setOpen] = useState(true);
+  useEffect(() => {
+    let alive = true;
+    const load = (): void => {
+      api
+        .jobs()
+        .then((r) => alive && setJobs(r.jobs))
+        .catch(() => alive && setJobs([]));
+    };
+    load();
+    const timer = setInterval(load, 10_000);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, []);
+  const active = (jobs ?? []).filter((j) => j.status === "queued" || j.status === "running");
+  return (
+    <div className="agents-panel">
+      <button className="agents-head" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        <span>{props.t("agents.title")}</span>
+        <span className="tab-badge" hidden={active.length === 0}>
+          {active.length}
+        </span>
+      </button>
+      {open && (
+        <ul className="agents-list">
+          {(jobs ?? []).slice(0, 5).map((job) => (
+            <li key={job.id} className={`agent-row agent-${job.status}`}>
+              <span className="plugin-name">{job.session_title ?? job.instruction}</span>
+              <span className="plugin-meta">
+                {props.t(`jobs.${job.status}`)}
+                {" · "}
+                {formatWhen(job.created_at, Date.now())}
+              </span>
+            </li>
+          ))}
+          {jobs !== null && jobs.length === 0 && <li className="state">{props.t("agents.empty")}</li>}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 function Sidebar(props: SidebarProps): React.ReactElement {
   const now = Date.now();
   const t = props.t;
@@ -450,6 +500,7 @@ function Sidebar(props: SidebarProps): React.ReactElement {
           </li>
         ))}
       </ul>
+      <AgentsPanel t={props.t} />
     </aside>
   );
 }

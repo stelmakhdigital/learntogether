@@ -223,6 +223,7 @@ export type JobView = {
   detail: string;
   created_at: string;
   finished_at: string | null;
+  session_title: string | null;
 };
 
 export type ThemePreset = { name: string; tokens: Record<string, string> };
