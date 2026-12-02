@@ -56,8 +56,16 @@ export function getJob(db: Db, id: string): JobRow | undefined {
   return db.prepare("select * from job where id = ?").get(id) as JobRow | undefined;
 }
 
-export function listJobs(db: Db, limit = 20): JobRow[] {
-  return db.prepare("select * from job order by created_at desc limit ?").all(Math.max(1, Math.min(limit, 100))) as JobRow[];
+/** Rows carry their lesson's title: the agents panel names whose work it is,
+ * and the screen must not fetch every session to label a line. */
+export function listJobs(db: Db, limit = 20): (JobRow & { session_title: string | null })[] {
+  return db
+    .prepare(
+      `select job.*, session.title as session_title
+       from job left join session on session.id = job.session_id
+       order by job.created_at desc limit ?`,
+    )
+    .all(Math.max(1, Math.min(limit, 100))) as (JobRow & { session_title: string | null })[];
 }
 
 /** After a crash, a job left 'running' is a promise the app broke: name it,

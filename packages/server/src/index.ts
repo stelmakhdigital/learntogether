@@ -720,6 +720,7 @@ export function startServer(options: ServerOptions): RunningServer {
       detail: j.detail,
       created_at: j.created_at,
       finished_at: j.finished_at,
+      session_title: j.session_title,
     })),
   }));
 
