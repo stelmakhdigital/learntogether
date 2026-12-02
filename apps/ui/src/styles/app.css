@@ -1574,3 +1574,9 @@ main.lesson-main {
 .node-pick-list button:hover {
   background: var(--bg-raised);
 }
+
+.plugin-trust {
+  color: var(--ink-muted);
+  border-left: 2px solid var(--warn);
+  padding-left: 0.5rem;
+}
