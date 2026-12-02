@@ -1,3 +1,5 @@
+import { DEFAULT_FSRS_SETTINGS, type FsrsSettings } from "./fsrs.ts";
+
 // Pure rules of the method live here: no database, no network, no HTTP.
 // Anything this package needs from the world arrives as an argument.
 
@@ -91,4 +93,33 @@ export function costFor(
   if (priceIn <= 0 && priceOut <= 0) return null;
   const at = (tokens: number, perMillion: number): number => Math.round((tokens / 1_000_000) * perMillion * 1e6) / 1e6;
   return { in: at(usage.input, priceIn), out: at(usage.output, priceOut) };
+}
+
+/** Reader for the stored FSRS settings. Invalid parts fall back to defaults
+ * one by one: a half-broken file must not reschedule the whole graph by
+ * accident, and must not silently keep the learner's valid wishes either. */
+export function parseFsrsSettings(raw: unknown): FsrsSettings {
+  const d = DEFAULT_FSRS_SETTINGS;
+  if (typeof raw !== "object" || raw === null) return d;
+  const r = raw as Record<string, unknown>;
+  const steps = (value: unknown, fallback: number[]): number[] => {
+    if (!Array.isArray(value)) return fallback;
+    const list = value
+      .map((v) => (typeof v === "number" && Number.isFinite(v) ? Math.round(v) : NaN))
+      .filter((v) => Number.isFinite(v) && v >= 1 && v <= 3600)
+      .slice(0, 6);
+    return list.length > 0 ? list : fallback;
+  };
+  return {
+    desiredRetention:
+      typeof r.desiredRetention === "number" && r.desiredRetention >= 0.7 && r.desiredRetention <= 0.97
+        ? r.desiredRetention
+        : d.desiredRetention,
+    learningStepsMin: steps(r.learningStepsMin, d.learningStepsMin),
+    relearningStepsMin: steps(r.relearningStepsMin, d.relearningStepsMin),
+    dayStartHour:
+      typeof r.dayStartHour === "number" && Number.isInteger(r.dayStartHour) && r.dayStartHour >= 0 && r.dayStartHour <= 23
+        ? r.dayStartHour
+        : d.dayStartHour,
+  };
 }

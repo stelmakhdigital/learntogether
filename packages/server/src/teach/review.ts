@@ -2,13 +2,13 @@ import {
   appendEvent,
   freshSession,
   getCard,
+  getFsrsSettings,
   getNode,
   recordCardResult,
   reviewNode,
   type Db,
 } from "@lth/data";
 import {
-  DEFAULT_FSRS_SETTINGS,
   capField,
   MODEL_FIELD_LIMITS,
   parseEvaluatorVerdict,
@@ -91,7 +91,7 @@ export async function answerReview(
       ...(meta?.confidence === undefined ? {} : { confidence: meta.confidence }),
     },
   });
-  reviewNode(db, card.node_id, verdict, DEFAULT_FSRS_SETTINGS, meta?.now);
+  reviewNode(db, card.node_id, verdict, getFsrsSettings(db), meta?.now);
   recordCardResult(db, cardId, verdict);
   return { ok: true, verdict, why: parsed.why };
 }

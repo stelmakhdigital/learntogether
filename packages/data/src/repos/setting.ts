@@ -1,4 +1,4 @@
-import { systemClock } from "@lth/domain";
+import { parseFsrsSettings, systemClock, type FsrsSettings } from "@lth/domain";
 import type { Db } from "../migrate.ts";
 
 export function getSetting(db: Db, key: string): string | null {
@@ -48,4 +48,19 @@ export function getProvider(db: Db): ProviderConfig | null {
 
 export function setProvider(db: Db, config: ProviderConfig): void {
   setSetting(db, "provider", JSON.stringify(config));
+}
+
+/** The learner's FSRS wishes, read back sanitized: retention, steps, day start.
+ * Stored as JSON under "fsrs"; invalid fields fall back one by one. */
+export function getFsrsSettings(db: Db): FsrsSettings {
+  const raw = getSetting(db, "fsrs");
+  let parsed: unknown = null;
+  if (raw !== undefined && raw !== null && raw !== "") {
+    try {
+      parsed = JSON.parse(raw) as unknown;
+    } catch {
+      parsed = null;
+    }
+  }
+  return parseFsrsSettings(parsed);
 }

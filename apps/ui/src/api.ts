@@ -159,6 +159,9 @@ export const api = {
   },
   reviewQueue: (deckId?: string): Promise<{ cards: ReviewCard[] }> =>
     request("GET", `/v1/reviews/queue${deckId === undefined ? "" : `?deck=${encodeURIComponent(deckId)}`}`),
+  fsrs: (): Promise<{ fsrs: FsrsSettings }> => request<{ fsrs: FsrsSettings }>("GET", "/v1/settings/fsrs"),
+  setFsrs: (body: FsrsSettings): Promise<{ fsrs: FsrsSettings }> =>
+    request<{ fsrs: FsrsSettings }>("PUT", "/v1/settings/fsrs", body),
   reviewStats: (): Promise<ReviewStats> => request("GET", "/v1/reviews/stats"),
   decks: (): Promise<{ decks: DeckSummary[] }> => request("GET", "/v1/decks"),
   importCards: (deckId: string, text: string): Promise<{ created: number; skipped: number }> =>
@@ -183,6 +186,13 @@ export type ReviewCard = {
   reps: number;
   due_at: string;
   deck_id: string | null;
+};
+
+export type FsrsSettings = {
+  desiredRetention: number;
+  learningStepsMin: number[];
+  relearningStepsMin: number[];
+  dayStartHour: number;
 };
 
 export type ReviewStats = {
