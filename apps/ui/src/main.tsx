@@ -107,6 +107,13 @@ function App(): React.ReactElement {
   const [dueReviews, setDueReviews] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
+  const [railHidden, setRailHidden] = useState(() => localStorage.getItem("lth.rail") === "hidden");
+  const toggleRail = (): void => {
+    setRailHidden((hidden) => {
+      localStorage.setItem("lth.rail", hidden ? "shown" : "hidden");
+      return !hidden;
+    });
+  };
   const [draft, setDraft] = useState("");
   const [newKind, setNewKind] = useState<"teach" | "practice">("teach");
   const [helpOpen, setHelpOpen] = useState(false);
@@ -211,9 +218,15 @@ function App(): React.ReactElement {
           </button>
           <h1 className="brand">{t("app.title")}</h1>
         </header>
-        <div className="layout">
+        <div className={railHidden ? "layout rail-hidden" : "layout"}>
+          {railHidden ? (
+            <button className="rail-open btn-ghost" aria-label={t("rail.expand")} onClick={toggleRail}>
+              {"››"}
+            </button>
+          ) : (
           <Sidebar
             drawerOpen={navOpen}
+            onCollapse={toggleRail}
             t={t}
             draft={draft}
             kind={newKind}
@@ -231,6 +244,7 @@ function App(): React.ReactElement {
             opened={opened}
             open={open}
           />
+          )}
           <Lesson sessionId={opened} lang={lang} onBack={() => open(null)} />
         </div>
       </div>
@@ -335,9 +349,15 @@ function App(): React.ReactElement {
           <Graph lang={lang} theme={theme} />
         </Boundary>
       ) : (
-        <div className="layout">
+        <div className={railHidden ? "layout rail-hidden" : "layout"}>
+          {railHidden ? (
+            <button className="rail-open btn-ghost" aria-label={t("rail.expand")} onClick={toggleRail}>
+              {"››"}
+            </button>
+          ) : (
           <Sidebar
             drawerOpen={navOpen}
+            onCollapse={toggleRail}
             t={t}
             draft={draft}
             kind={newKind}
@@ -355,6 +375,7 @@ function App(): React.ReactElement {
             opened={opened}
             open={open}
           />
+          )}
           <main>
             {screen.kind === "loading" && <StateScreen state="loading" t={t} />}
             {screen.kind === "error" && (
@@ -381,6 +402,7 @@ function App(): React.ReactElement {
 
 type SidebarProps = {
   drawerOpen: boolean;
+  onCollapse: () => void;
   t: (key: string) => string;
   draft: string;
   kind: "teach" | "practice";
@@ -454,6 +476,9 @@ function Sidebar(props: SidebarProps): React.ReactElement {
   const t = props.t;
   return (
     <aside className={props.drawerOpen ? "sidebar sidebar-open" : "sidebar"}>
+      <button className="rail-collapse btn-ghost" aria-label={props.t("rail.collapse")} onClick={props.onCollapse}>
+        {"‹‹"}
+      </button>
       <div className="new-session">
         <input
           aria-label={props.t("sessions.placeholder")}

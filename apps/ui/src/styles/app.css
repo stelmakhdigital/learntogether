@@ -1580,3 +1580,33 @@ main.lesson-main {
   border-left: 2px solid var(--warn);
   padding-left: 0.5rem;
 }
+
+/* The rail folds away for people who navigate by search, not by list. */
+.rail-collapse {
+  align-self: flex-end;
+  flex: none;
+  border: none;
+  background: none;
+  color: var(--ink-faint);
+  cursor: pointer;
+  padding: 0 0.2rem;
+}
+.rail-collapse:hover {
+  color: var(--ink);
+}
+.rail-open {
+  flex: none;
+  width: 2.2rem;
+  align-self: start;
+  justify-self: center;
+  border: none;
+  background: none;
+  color: var(--ink-faint);
+  cursor: pointer;
+  padding: 0.4rem 0;
+  writing-mode: vertical-lr;
+  letter-spacing: 0.1em;
+}
+.rail-open:hover {
+  color: var(--ink);
+}
