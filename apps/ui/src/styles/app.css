@@ -205,15 +205,43 @@ main {
   scrollbar-gutter: stable;
 }
 
-/* ---------- sidebar: create, search, filters, sessions ---------- */
+/* ---------- sidebar: actions, search, filters, sessions ---------- */
 
-.new-session {
+.rail-actions {
   display: flex;
-  gap: var(--space-2);
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-items: center;
 }
 
-.new-session input {
-  flex: 1;
+.rail-actions .rail-collapse {
+  margin-inline-start: auto;
+}
+
+.rail-action {
+  border: none;
+  background: none;
+  color: var(--ink-muted);
+  font: inherit;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--r-md);
+  cursor: pointer;
+}
+
+.rail-action:hover {
+  color: var(--ink);
+  background: var(--bg-raised);
+}
+
+.rail-settings {
+  width: 100%;
+  text-align: start;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  padding: var(--space-2);
 }
 
 .sidebar .search {
@@ -251,6 +279,9 @@ main {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .session-link {
@@ -971,20 +1002,90 @@ main.lesson-main {
 
 /* ---------- empty lesson state ---------- */
 
-.lesson-empty {
-  max-width: 560px;
-  margin: 10vh auto 0;
+.lessons-main {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
-  align-items: stretch;
 }
 
-.lesson-empty h2 {
+.lesson-empty {
+  max-width: 560px;
+  width: 100%;
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  align-items: center;
+  text-align: center;
+}
+
+.empty-caption {
   font-family: var(--font-display);
-  font-size: 22px;
+  font-size: 18px;
   margin: 0;
   color: var(--ink);
+}
+
+/* The composer: one field, one act. It lives at the foot of the page the way
+ * the reference puts it — the eye rests mid-page, the hand reaches down. */
+.desk {
+  margin: var(--space-6) auto 0;
+  width: min(760px, 100%);
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-1);
+}
+
+.desk-row {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-end;
+}
+
+.desk textarea {
+  flex: 1;
+  resize: none;
+  border: none;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.5;
+  min-height: 28px;
+  max-height: 30vh;
+  padding: var(--space-1) 0;
+}
+
+.desk textarea:focus {
+  outline: none;
+}
+
+.desk textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+  border-radius: 2px;
+}
+
+.btn-send {
+  flex: none;
+  width: 2.6rem;
+  height: 2.6rem;
+  border-radius: var(--r-md);
+  font-size: 16px;
+}
+
+.desk-chips {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.composer-chips .tab {
+  font-size: 12px;
+  padding: 2px var(--space-2);
 }
 
 .lesson-empty .hint {
@@ -1102,6 +1203,20 @@ main.lesson-main {
 /* ---------- narrow windows: sidebar becomes a drawer ---------- */
 
 @media (max-width: 880px) {
+  /* The top bar is five groups on a 375px belt: let it wrap and scroll
+   * instead of pushing the tabs off the edge. */
+  .topbar {
+    flex-wrap: wrap;
+    row-gap: var(--space-2);
+  }
+
+  .tabs {
+    order: 3;
+    flex-basis: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
   .sidebar {
     position: fixed;
     inset-block: 0;
@@ -1239,6 +1354,10 @@ main.lesson-main {
 }
 
 /* Row tools appear on approach and on focus — keyboard users must see them too. */
+.sessions li {
+  position: relative;
+}
+
 .session-actions {
   position: absolute;
   top: 0.35rem;

@@ -131,7 +131,7 @@ function App(): React.ReactElement {
         event.preventDefault();
         setView("lessons");
         location.hash = "";
-        document.querySelector<HTMLInputElement>(".new-session input")?.focus();
+        document.querySelector<HTMLTextAreaElement>(".desk textarea")?.focus();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -162,6 +162,21 @@ function App(): React.ReactElement {
     const timer = setInterval(() => setReload((n) => n + 1), 8000);
     return () => clearInterval(timer);
   }, [view]);
+
+  const startFrom = (kind: "teach" | "practice"): void => {
+    setNewKind(kind);
+    if (view !== "lessons") {
+      setView("lessons");
+      location.hash = "";
+    }
+    // Focus after the view swap has committed.
+    setTimeout(() => document.querySelector<HTMLTextAreaElement>(".desk textarea")?.focus(), 0);
+  };
+  const toCards = (): void => {
+    setReviewDeck(null);
+    setView("reviews");
+    location.hash = "reviews";
+  };
 
   const create = async (): Promise<void> => {
     const title = draft.trim();
@@ -228,11 +243,9 @@ function App(): React.ReactElement {
             drawerOpen={navOpen}
             onCollapse={toggleRail}
             t={t}
-            draft={draft}
-            kind={newKind}
-            setKind={setNewKind}
-            setDraft={setDraft}
-            create={create}
+            onStart={startFrom}
+            onCards={toCards}
+            onSettings={() => setSettingsOpen(true)}
             rename={rename}
             remove={remove}
             query={query}
@@ -283,7 +296,6 @@ function App(): React.ReactElement {
         </nav>
         <div className="tools">
           <label className="tool-label">
-            {t("lang.label")}
             <select className="tool-select" aria-label={t("lang.label")} value={lang} onChange={(event) => setLang(event.target.value as Lang)}>
               {LANG_OPTIONS.map((option) => (
                 <option key={option.code} value={option.code}>
@@ -293,7 +305,6 @@ function App(): React.ReactElement {
             </select>
           </label>
           <label className="tool-label">
-            {t("theme.label")}
             <select className="tool-select" aria-label={t("theme.label")} value={theme} onChange={(event) => setTheme(event.target.value)}>
               <option value="dark-ink">dark-ink</option>
               <option value="light-paper">light-paper</option>
@@ -359,11 +370,9 @@ function App(): React.ReactElement {
             drawerOpen={navOpen}
             onCollapse={toggleRail}
             t={t}
-            draft={draft}
-            kind={newKind}
-            setKind={setNewKind}
-            setDraft={setDraft}
-            create={create}
+            onStart={startFrom}
+            onCards={toCards}
+            onSettings={() => setSettingsOpen(true)}
             rename={rename}
             remove={remove}
             query={query}
@@ -376,7 +385,7 @@ function App(): React.ReactElement {
             open={open}
           />
           )}
-          <main>
+          <main className="lessons-main">
             {screen.kind === "loading" && <StateScreen state="loading" t={t} />}
             {screen.kind === "error" && (
               <StateScreen state={screen.reason} t={t} onRetry={() => setReload((n) => n + 1)} />
@@ -404,11 +413,9 @@ type SidebarProps = {
   drawerOpen: boolean;
   onCollapse: () => void;
   t: (key: string) => string;
-  draft: string;
-  kind: "teach" | "practice";
-  setKind: (kind: "teach" | "practice") => void;
-  setDraft: (value: string) => void;
-  create: () => Promise<void>;
+  onStart: (kind: "teach" | "practice") => void;
+  onCards: () => void;
+  onSettings: () => void;
   rename: (id: string, current: string) => void;
   remove: (id: string, title: string) => void;
   query: string;
@@ -476,21 +483,19 @@ function Sidebar(props: SidebarProps): React.ReactElement {
   const t = props.t;
   return (
     <aside className={props.drawerOpen ? "sidebar sidebar-open" : "sidebar"}>
-      <button className="rail-collapse btn-ghost" aria-label={props.t("rail.collapse")} onClick={props.onCollapse}>
-        {"‹‹"}
-      </button>
-      <div className="new-session">
-        <input
-          aria-label={props.t("sessions.placeholder")}
-          value={props.draft}
-          placeholder={props.t("sessions.placeholder")}
-          onChange={(event) => props.setDraft(event.target.value)}
-          onKeyDown={(event) => event.key === "Enter" && void props.create()}
-        />
-        <button className="btn-primary" disabled={props.draft.trim() === ""} onClick={() => void props.create()}>
-          {props.t("sessions.add")}
+      <div className="rail-actions">
+        <button className="rail-action" onClick={() => props.onStart("teach")}>
+          {"+"} {t("kind.teach")}
         </button>
-        <KindPicker kind={props.kind} setKind={props.setKind} t={props.t} />
+        <button className="rail-action" onClick={() => props.onStart("practice")}>
+          {"+"} {t("kind.practice")}
+        </button>
+        <button className="rail-action" onClick={props.onCards}>
+          {t("rail.cards")}
+        </button>
+        <button className="rail-collapse btn-ghost" aria-label={props.t("rail.collapse")} onClick={props.onCollapse}>
+          {"‹‹"}
+        </button>
       </div>
       <input
         className="search"
@@ -537,6 +542,9 @@ function Sidebar(props: SidebarProps): React.ReactElement {
         ))}
       </ul>
       <AgentsPanel t={props.t} />
+      <button className="rail-action rail-settings" onClick={props.onSettings}>
+        {t("settings.title")}
+      </button>
     </aside>
   );
 }
@@ -577,37 +585,61 @@ function LessonEmpty(props: {
   waiting: SessionRow[];
   open: (id: string) => void;
 }): React.ReactElement {
+  const send = (): void => {
+    if (props.draft.trim() !== "") void props.create();
+  };
   return (
-    <div className="lesson-empty">
-      <h2>{props.t("empty.heading")}</h2>
-      <div className="new-session">
-        <input
-          autoFocus
-          aria-label={props.t("sessions.placeholder")}
-          value={props.draft}
-          placeholder={props.t("sessions.placeholder")}
-          onChange={(event) => props.setDraft(event.target.value)}
-          onKeyDown={(event) => event.key === "Enter" && void props.create()}
-        />
-        <button className="btn-primary" disabled={props.draft.trim() === ""} onClick={() => void props.create()}>
-          {props.t("sessions.add")}
-        </button>
-        <KindPicker kind={props.kind} setKind={props.setKind} t={props.t} />
+    <>
+      <div className="lesson-empty">
+        <p className="empty-caption">{props.t("empty.heading")}</p>
+        <p className="hint">{props.t("empty.hint")}</p>
+        {props.waiting.length > 0 && (
+          <>
+            <p className="hint">{props.t("empty.waiting")}</p>
+            <div className="waiting-list">
+              {props.waiting.map((session) => (
+                <button key={session.id} className="session-link" onClick={() => props.open(session.id)}>
+                  <span className="session-title">{session.title}</span>
+                </button>
+              ))}
+            </div>
+          </>
+        )}
       </div>
-      <p className="hint">{props.t("empty.hint")}</p>
-      {props.waiting.length > 0 && (
-        <>
-          <p className="hint">{props.t("empty.waiting")}</p>
-          <div className="waiting-list">
-            {props.waiting.map((session) => (
-              <button key={session.id} className="session-link" onClick={() => props.open(session.id)}>
-                <span className="session-title">{session.title}</span>
-              </button>
-            ))}
-          </div>
-        </>
-      )}
-    </div>
+      {/* The composer is where the app is entered, in both meanings. Enter
+       * creates; the kind switch sits under the field like the model chips
+       * of the reference — the act first, its modifiers below. */}
+      <form
+        className="desk"
+        onSubmit={(event) => {
+          event.preventDefault();
+          send();
+        }}
+      >
+        <div className="desk-row">
+          <textarea
+            autoFocus
+            rows={1}
+            aria-label={props.t("sessions.placeholder")}
+            placeholder={props.t("sessions.placeholder")}
+            value={props.draft}
+            onChange={(event) => props.setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.shiftKey) {
+                event.preventDefault();
+                send();
+              }
+            }}
+          />
+          <button className="btn-primary btn-send" type="submit" disabled={props.draft.trim() === ""} aria-label={props.t("sessions.add")}>
+            {"↵"}
+          </button>
+        </div>
+        <div className="desk-chips">
+          <KindPicker kind={props.kind} setKind={props.setKind} t={props.t} />
+        </div>
+      </form>
+    </>
   );
 }
 
