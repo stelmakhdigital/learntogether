@@ -925,13 +925,17 @@ function DataSection(props: { t: (key: string) => string }): React.ReactElement 
 
 function PluginsSection(props: { t: (key: string) => string }): React.ReactElement {
   const [plugins, setPlugins] = useState<PluginView[] | null>(null);
+  const [dir, setDir] = useState("");
   const [url, setUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   const load = (): void => {
     api
       .plugins()
-      .then((r) => setPlugins(r.plugins))
+      .then((r) => {
+        setPlugins(r.plugins);
+        setDir(r.dir ?? "");
+      })
       .catch(() => setPlugins([]));
   };
   useEffect(load, []);
@@ -952,6 +956,7 @@ function PluginsSection(props: { t: (key: string) => string }): React.ReactEleme
   return (
     <div className="plugins-section">
       <h3>{props.t("plugins.title")}</h3>
+      <p className="plugin-note plugin-trust">{props.t("plugins.trust")}</p>
       {plugins === null ? (
         <p className="state">{props.t("settings.loading")}</p>
       ) : (
@@ -995,6 +1000,11 @@ function PluginsSection(props: { t: (key: string) => string }): React.ReactEleme
           {props.t("plugins.install")}
         </button>
       </div>
+      {dir !== "" && (
+        <p className="state">
+          {props.t("plugins.folder")}: <code>{dir}</code>
+        </p>
+      )}
       {note !== "" && <p className="plugin-note">{note}</p>}
     </div>
   );

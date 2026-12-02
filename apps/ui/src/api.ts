@@ -118,7 +118,7 @@ export const api = {
   themes: (): Promise<{ presets: ThemePreset[] }> => request("GET", "/v1/settings/themes"),
   saveThemes: (presets: ThemePreset[]): Promise<{ presets: ThemePreset[] }> =>
     request("PUT", "/v1/settings/themes", { presets }),
-  plugins: (): Promise<{ plugins: PluginView[] }> => request("GET", "/v1/plugins"),
+  plugins: (): Promise<{ dir?: string; plugins: PluginView[] }> => request("GET", "/v1/plugins"),
   installPlugin: (url: string): Promise<{ plugin: { name: string; commit: string | null } }> =>
     request("POST", "/v1/plugins/install", { url }),
   removePlugin: (name: string): Promise<{ ok: true }> => request("DELETE", `/v1/plugins/${encodeURIComponent(name)}`),

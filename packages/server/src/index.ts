@@ -233,6 +233,7 @@ export function startServer(options: ServerOptions): RunningServer {
   });
 
   app.get("/v1/plugins", () => ({
+    dir: pluginsDir,
     plugins: syncPlugins().map((p) => ({
       name: p.manifest.name,
       version: p.manifest.version,
