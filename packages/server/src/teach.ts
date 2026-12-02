@@ -1,3 +1,4 @@
+import { promptFor } from "./teach/prompts.ts";
 import {
   appendEvent,
   createCheck,
@@ -585,8 +586,7 @@ export async function sideChat(
   const messages: Message[] = [
     {
       role: "system",
-      content:
-        "Ты отвечаешь на один вопрос ученика про фрагмент урока. Не задавай вопросов, не ведай урок, не зови инструменты: объясни коротко и по делу.",
+      content: promptFor(db, "sidechat"),
     },
     ...transcriptMessages(events, getLesson(db, sessionId)),
     { role: "user", content: `Фрагмент: «${quote}»\nВопрос: ${question}` },

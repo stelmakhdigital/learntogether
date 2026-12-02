@@ -6,6 +6,7 @@ import { summarizeCalibration } from "@lth/domain";
 import { capField, costFor, parseCardPairs, parseFsrsSettings, parseThemePresetList, type Clock } from "@lth/domain";
 import { openaiCompatible, type ChatRequest, type Message, type Transport } from "@lth/models";
 import { answerCheck, carrySideChat, MATERIAL_LIMIT, readGraph, runTurn, sideChat, teacherBriefing, transcriptMessages, TOOLS } from "./teach.ts";
+import { DEFAULT_PROMPTS, PROMPT_ROLES, promptFor, PROMPT_MAX, setPromptOverride, type PromptRole } from "./teach/prompts.ts";
 import { contextFor, installPlugin, removePlugin, runPluginTool, scanPlugins, type Plugin } from "./plugins.ts";
 import { answerReview } from "./teach/review.ts";
 import { fileURLToPath } from "node:url";
@@ -510,6 +511,26 @@ export function startServer(options: ServerOptions): RunningServer {
   app.get("/v1/reviews/count", () => ({ due: dueCardCount(db, options.now) }));
   app.get("/v1/reviews/stats", () => reviewStats(db, options.now));
 
+  // Prompt overrides: one text per model role. The screen shows both the
+  // default and what is in use, so an override never hides behind silence.
+  app.get("/v1/settings/prompts", () => ({
+    prompts: PROMPT_ROLES.map((role) => ({
+      role,
+      text: promptFor(db, role),
+      isOverride: (getSetting(db, `prompt.${role}`) ?? "") !== "",
+      default: DEFAULT_PROMPTS[role],
+      max: PROMPT_MAX,
+    })),
+  }));
+  app.put<{ Params: { role: string }; Body: Record<string, unknown> }>("/v1/settings/prompts/:role", async (request, reply) => {
+    const role = request.params.role as PromptRole;
+    if (!PROMPT_ROLES.includes(role)) return await reply.code(400).send({ error: "нет такой роли промпта", code: "prompt_args" });
+    const text = request.body?.text;
+    if (typeof text !== "string") return await reply.code(400).send({ error: "ожидался текст", code: "prompt_args" });
+    const value = setPromptOverride(db, role, text);
+    return await reply.send({ role, text: value, isOverride: value !== DEFAULT_PROMPTS[role] });
+  });
+
   // FSRS wishes of the learner: retention, steps, day start. Invalid fields
   // fall back one by one at read time — a broken wish never reschedules the graph.
   app.get("/v1/settings/fsrs", () => ({ fsrs: getFsrsSettings(db) }));
@@ -612,7 +633,7 @@ export function startServer(options: ServerOptions): RunningServer {
       const messages: Message[] = [
         {
           role: "system",
-          content: `Ты учитель. Работай инструментами; право на них даёт фаза. ${(() => { const lesson = getLesson(db, sessionId); return teacherBriefing(lesson.phase, lesson.kind); })()}`,
+          content: `${promptFor(db, "teacher")} ${(() => { const lesson = getLesson(db, sessionId); return teacherBriefing(lesson.phase, lesson.kind); })()}`,
         },
         ...transcriptMessages(events, getLesson(db, sessionId)),
       ];

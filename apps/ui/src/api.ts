@@ -162,6 +162,9 @@ export const api = {
   fsrs: (): Promise<{ fsrs: FsrsSettings }> => request<{ fsrs: FsrsSettings }>("GET", "/v1/settings/fsrs"),
   setFsrs: (body: FsrsSettings): Promise<{ fsrs: FsrsSettings }> =>
     request<{ fsrs: FsrsSettings }>("PUT", "/v1/settings/fsrs", body),
+  prompts: (): Promise<{ prompts: PromptView[] }> => request<{ prompts: PromptView[] }>("GET", "/v1/settings/prompts"),
+  setPrompt: (role: string, text: string): Promise<{ role: string; text: string; isOverride: boolean }> =>
+    request("PUT", `/v1/settings/prompts/${encodeURIComponent(role)}`, { text }),
   reviewStats: (): Promise<ReviewStats> => request("GET", "/v1/reviews/stats"),
   decks: (): Promise<{ decks: DeckSummary[] }> => request("GET", "/v1/decks"),
   importCards: (deckId: string, text: string): Promise<{ created: number; skipped: number }> =>
@@ -186,6 +189,14 @@ export type ReviewCard = {
   reps: number;
   due_at: string;
   deck_id: string | null;
+};
+
+export type PromptView = {
+  role: string;
+  text: string;
+  isOverride: boolean;
+  default: string;
+  max: number;
 };
 
 export type FsrsSettings = {
