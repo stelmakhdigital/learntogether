@@ -7,7 +7,7 @@ import { startServer } from "../src/index.ts";
 function server() {
   const s = startServer({ dbFile: ":memory:", token: "тестовый-токен" });
   const call = async (
-    method: "GET" | "POST",
+    method: "GET" | "POST" | "PUT",
     url: string,
     init: { token?: string | null; body?: Record<string, unknown> } = {},
   ): Promise<LightMyRequestResponse> => {
@@ -279,5 +279,29 @@ test("a broken or hostile import file lands nothing and says why", async () => {
     provider: { base: string };
   }>();
   assert.equal(provider.provider.base, "http://x/v1", "ключ хозяина не перезаписывается файлом");
+  await s.close();
+});
+
+test("repetition settings: defaults out, sanitized wishes in, stored as read", async () => {
+  const s = server();
+  type Shape = { fsrs: { desiredRetention: number; dayStartHour: number; learningStepsMin: number[] } };
+  const def = (await s.call("GET", "/v1/settings/fsrs")).json<Shape>();
+  assert.deepEqual(def.fsrs.learningStepsMin, [1, 10]);
+
+  const put = await s.call("PUT", "/v1/settings/fsrs", {
+    body: { desiredRetention: 0.8, dayStartHour: 25, learningStepsMin: [2, "х", 15] },
+  });
+  assert.equal(put.statusCode, 200);
+  const saved = put.json<Shape>();
+  assert.equal(saved.fsrs.desiredRetention, 0.8, "валидное желание принято");
+  assert.equal(saved.fsrs.dayStartHour, 4, "час 25 — на дефолт, не на 25");
+  assert.deepEqual(saved.fsrs.learningStepsMin, [2, 15]);
+
+  const back = (await s.call("GET", "/v1/settings/fsrs")).json<Shape>();
+  assert.deepEqual(back.fsrs, saved.fsrs, "экран видит ровно то, чем расписание будет");
+
+  const junk = await s.call("PUT", "/v1/settings/fsrs", { body: { bad: 1 } });
+  assert.equal(junk.statusCode, 400);
+  assert.equal(junk.json<{ code?: string }>().code, "fsrs_args");
   await s.close();
 });

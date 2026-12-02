@@ -109,3 +109,27 @@ test("interval search: higher desired retention schedules sooner", () => {
   const strict = nextIntervalDays(W, m, 0.95);
   assert.ok(strict < loose && strict > 0, `${strict} vs ${loose}`);
 });
+
+test("settings fallback is per-field: a typo does not cancel the other wishes", async () => {
+  const { parseFsrsSettings } = await import("../src/index.ts");
+  assert.deepEqual(parseFsrsSettings(null).desiredRetention, 0.9);
+  const half = parseFsrsSettings({ desiredRetention: 0.75, dayStartHour: 25, learningStepsMin: [2, "x", 15] });
+  assert.equal(half.desiredRetention, 0.75, "валидное желание сохранено");
+  assert.equal(half.dayStartHour, 4, "час вне 0..23 — на дефолт");
+  assert.deepEqual(half.learningStepsMin, [2, 15], "шаги: мусор вон, живое остаётся по порядку");
+  assert.deepEqual(parseFsrsSettings({ learningStepsMin: [] }).learningStepsMin, [1, 10], "пустой список — не желание");
+  assert.deepEqual(parseFsrsSettings({ desiredRetention: 0.5 }).desiredRetention, 0.9);
+});
+
+test("retention moves the interval the only way it can: wish tighter, wait less", async () => {
+  const { nextIntervalDays, retrievability, DEFAULT_WEIGHTS } = await import("../src/fsrs.ts");
+  const mem = (S: number) => ({ stability: S, difficulty: 5, stabilityFast: S * 0.8 });
+  // v7 defines stability as the day where retention reads 0.9: t(dr=0.9) ~ S.
+  const near = nextIntervalDays(DEFAULT_WEIGHTS, mem(12), 0.9);
+  assert.ok(near > 9 && near < 18, `0.9 у стабильности 12 живёт близко к 12, получено ${near}`);
+  assert.ok(Math.abs(retrievability(DEFAULT_WEIGHTS, mem(12), near) - 0.9) < 1e-3);
+  const loose = nextIntervalDays(DEFAULT_WEIGHTS, mem(12), 0.75);
+  const strict = nextIntervalDays(DEFAULT_WEIGHTS, mem(12), 0.95);
+  assert.ok(strict < loose, "хочу помнить надёжнее — спрашиваешь раньше");
+  assert.ok(strict > 0 && Number.isFinite(strict) && loose > 0);
+});

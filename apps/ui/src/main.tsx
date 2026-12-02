@@ -7,7 +7,7 @@ import { Lesson } from "./Lesson.tsx";
 import { Graph } from "./Graph.tsx";
 import { Reviews } from "./Reviews.tsx";
 import { Decks } from "./Decks.tsx";
-import type { JobView, PluginView, ThemePreset } from "./api.ts";
+import type { FsrsSettings, JobView, PluginView, ThemePreset } from "./api.ts";
 import { presetCss } from "./lib/theme.ts";
 import { keyAction } from "./lib/keys.ts";
 import { Boundary } from "./Boundary.tsx";
@@ -666,6 +666,98 @@ function JobsSection(props: { t: (key: string) => string }): React.ReactElement 
   );
 }
 
+/** Learner's wishes for the scheduler. Stored sanitized, read back sanitized;
+ * the screen shows what the schedule actually uses, not what was typed. */
+function FsrsSection(props: { t: (key: string) => string }): React.ReactElement {
+  const [fsrs, setFsrs] = useState<FsrsSettings | null>(null);
+  const [stepsText, setStepsText] = useState("");
+  const [reStepsText, setReStepsText] = useState("");
+  const [note, setNote] = useState("");
+  useEffect(() => {
+    api
+      .fsrs()
+      .then((r) => {
+        setFsrs(r.fsrs);
+        setStepsText(r.fsrs.learningStepsMin.join(", "));
+        setReStepsText(r.fsrs.relearningStepsMin.join(", "));
+      })
+      .catch(() => setNote("offline"));
+  }, []);
+  if (fsrs === null) {
+    return (
+      <div className="plugins-section">
+        <h3>{props.t("fsrs.title")}</h3>
+        <p className="state">{note === "offline" ? props.t("reviews.offline") : props.t("settings.loading")}</p>
+      </div>
+    );
+  }
+  const parseSteps = (text: string): number[] =>
+    text
+      .split(",")
+      .map((part) => Number(part.trim()))
+      .filter((n) => Number.isFinite(n) && n >= 1 && n <= 3600)
+      .map((n) => Math.round(n))
+      .slice(0, 6);
+  const save = (): void => {
+    api
+      .setFsrs({
+        desiredRetention: fsrs.desiredRetention,
+        learningStepsMin: parseSteps(stepsText),
+        relearningStepsMin: parseSteps(reStepsText),
+        dayStartHour: fsrs.dayStartHour,
+      })
+      .then((r) => {
+        setFsrs(r.fsrs);
+        setStepsText(r.fsrs.learningStepsMin.join(", "));
+        setReStepsText(r.fsrs.relearningStepsMin.join(", "));
+        setNote("saved");
+      })
+      .catch((error: unknown) => setNote(error instanceof Error ? error.message : String(error)));
+  };
+  const percent = Math.round(fsrs.desiredRetention * 100);
+  return (
+    <div className="plugins-section">
+      <h3>{props.t("fsrs.title")}</h3>
+      <label>
+        {props.t("fsrs.retention")} ({percent}%)
+        <input
+          type="range"
+          min={70}
+          max={97}
+          value={percent}
+          onChange={(event) => setFsrs({ ...fsrs, desiredRetention: Number(event.target.value) / 100 })}
+        />
+      </label>
+      <label>
+        {props.t("fsrs.steps")}
+        <input value={stepsText} onChange={(event) => setStepsText(event.target.value)} placeholder="1, 10" />
+      </label>
+      <label>
+        {props.t("fsrs.relearning.steps")}
+        <input value={reStepsText} onChange={(event) => setReStepsText(event.target.value)} placeholder="10" />
+      </label>
+      <label>
+        {props.t("fsrs.daystart")}
+        <input
+          type="number"
+          min={0}
+          max={23}
+          value={fsrs.dayStartHour}
+          onChange={(event) =>
+            setFsrs({ ...fsrs, dayStartHour: Math.min(23, Math.max(0, Math.round(Number(event.target.value) || 0))) })
+          }
+        />
+      </label>
+      <div className="deck-create">
+        <button onClick={save}>{props.t("fsrs.save")}</button>
+      </div>
+      <p className="state" aria-live="polite">
+        {note === "saved" ? props.t("fsrs.saved") : note !== "" && note !== "offline" ? note : props.t("fsrs.hint")}
+      </p>
+    </div>
+  );
+}
+
 /** Where every byte that leaves the machine comes from and where it goes.
  * The screen exists because "we respect your privacy" is not a contract;
  * a list of concrete exits is. Keep it true when the transports change. */
@@ -979,6 +1071,7 @@ function SettingsPanel(props: {
         </label>
         <ThemesSection t={props.t} presets={props.presets} setPresets={props.setPresets} />
         <JobsSection t={props.t} />
+        <FsrsSection t={props.t} />
         <PrivacySection t={props.t} />
         <PluginsSection t={props.t} />
         <DataSection t={props.t} />

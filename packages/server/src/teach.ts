@@ -22,6 +22,7 @@ import {
   upsertNode,
   type Db,
   type EventRow,
+  getFsrsSettings,
 } from "@lth/data";
 import {
   capField,
@@ -491,10 +492,10 @@ export async function answerCheck(
     });
     // M-13: every verdict is a review event for the node it touches —
     // a wrong answer pulls the due date closer, not further away.
-    reviewNode(db, node.id, graded.verdict);
+    reviewNode(db, node.id, graded.verdict, getFsrsSettings(db));
   } else {
     const known = getNodeByTitle(db, open.prompt);
-    if (known !== undefined) reviewNode(db, known.id, graded.verdict);
+    if (known !== undefined) reviewNode(db, known.id, graded.verdict, getFsrsSettings(db));
   }
   return { ok: true, status: 200, verdict: graded.verdict };
 }

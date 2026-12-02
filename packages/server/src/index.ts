@@ -1,9 +1,9 @@
 import Fastify from "fastify";
 import fastifyStatic from "@fastify/static";
 import type { FastifyInstance } from "fastify";
-import { abandonRunningJobs, appendEvent, claimQueuedJob, createCard, createDeck, dueCardCount, dueCards, ensureLesson, enqueueJob, finishJob, freshSession, getDeck, getLesson, getProvider, importDump, listJobs, reviewStats, getSetting, deleteSession, listDecks, listEvents, migrate, renameSession, nodeNeighbors, nodeObservations, openDb, searchNodes, setModel, setProvider, setSetting, tailSeq, upsertNode, type Db, type ProviderConfig } from "@lth/data";
+import { abandonRunningJobs, appendEvent, getFsrsSettings, claimQueuedJob, createCard, createDeck, dueCardCount, dueCards, ensureLesson, enqueueJob, finishJob, freshSession, getDeck, getLesson, getProvider, importDump, listJobs, reviewStats, getSetting, deleteSession, listDecks, listEvents, migrate, renameSession, nodeNeighbors, nodeObservations, openDb, searchNodes, setModel, setProvider, setSetting, tailSeq, upsertNode, type Db, type ProviderConfig } from "@lth/data";
 import { summarizeCalibration } from "@lth/domain";
-import { capField, costFor, parseCardPairs, parseThemePresetList, type Clock } from "@lth/domain";
+import { capField, costFor, parseCardPairs, parseFsrsSettings, parseThemePresetList, type Clock } from "@lth/domain";
 import { openaiCompatible, type ChatRequest, type Message, type Transport } from "@lth/models";
 import { answerCheck, carrySideChat, MATERIAL_LIMIT, readGraph, runTurn, sideChat, teacherBriefing, transcriptMessages, TOOLS } from "./teach.ts";
 import { contextFor, installPlugin, removePlugin, runPluginTool, scanPlugins, type Plugin } from "./plugins.ts";
@@ -47,6 +47,8 @@ export type RunningServer = {
 };
 
 const MIGRATIONS = fileURLToPath(new URL("../../data/migrations", import.meta.url));
+
+
 
 export function startServer(options: ServerOptions): RunningServer {
   const db = openDb(options.dbFile);
@@ -507,6 +509,21 @@ export function startServer(options: ServerOptions): RunningServer {
 
   app.get("/v1/reviews/count", () => ({ due: dueCardCount(db, options.now) }));
   app.get("/v1/reviews/stats", () => reviewStats(db, options.now));
+
+  // FSRS wishes of the learner: retention, steps, day start. Invalid fields
+  // fall back one by one at read time — a broken wish never reschedules the graph.
+  app.get("/v1/settings/fsrs", () => ({ fsrs: getFsrsSettings(db) }));
+  app.put<{ Body: Record<string, unknown> }>("/v1/settings/fsrs", async (request, reply) => {
+    const raw = request.body;
+    if (typeof raw !== "object" || raw === null) return await reply.code(400).send({ error: "ожидался объект", code: "fsrs_args" });
+    const keys = ["desiredRetention", "learningStepsMin", "relearningStepsMin", "dayStartHour"];
+    if (!keys.some((key) => key in raw)) return await reply.code(400).send({ error: "нет ни одного знакого поля", code: "fsrs_args" });
+    // Store the sanitized wish, answer with what was stored: the screen shows
+    // the schedule's real settings, not the learner's typo.
+    const parsed = parseFsrsSettings(raw);
+    setSetting(db, "fsrs", JSON.stringify(parsed));
+    return await reply.send({ fsrs: parsed });
+  });
 
   app.get<{ Querystring: { q?: string } }>("/v1/search", (request) => {
     const q = typeof request.query.q === "string" ? request.query.q.trim() : "";
