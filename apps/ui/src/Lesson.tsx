@@ -97,6 +97,19 @@ export function Lesson(props: { sessionId: string; lang: Lang; onBack: () => voi
   const onFile = (file: File | undefined): void => {
     if (file === undefined) return;
     setAttachError("");
+    if (file.name.toLowerCase().endsWith(".pdf") || file.type === "application/pdf") {
+      if (file.size > 20_000_000) {
+        setAttachError(t("material.pdf_toolong"));
+        return;
+      }
+      void file
+        .arrayBuffer()
+        .then((bytes) => run(async () => {
+          await api.attachPdf(props.sessionId, file.name, bytes);
+        }))
+        .catch((error: unknown) => setAttachError(String(error instanceof Error ? error.message : error)));
+      return;
+    }
     // The server re-checks the cap and answers 413; the client warns earlier.
     if (file.size > 200_000) {
       setAttachError(t("material.toolong"));
@@ -221,7 +234,7 @@ export function Lesson(props: { sessionId: string; lang: Lang; onBack: () => voi
         <input
           ref={fileRef}
           type="file"
-          accept=".txt,.md,text/plain"
+          accept=".txt,.md,.pdf,text/plain,application/pdf"
           className="visually-hidden"
           onChange={(event) => {
             onFile(event.target.files?.[0]);
