@@ -666,6 +666,28 @@ function JobsSection(props: { t: (key: string) => string }): React.ReactElement 
   );
 }
 
+/** Where every byte that leaves the machine comes from and where it goes.
+ * The screen exists because "we respect your privacy" is not a contract;
+ * a list of concrete exits is. Keep it true when the transports change. */
+function PrivacySection(props: { t: (key: string) => string }): React.ReactElement {
+  return (
+    <div className="plugins-section">
+      <h3>{props.t("privacy.title")}</h3>
+      <ul className="privacy-list">
+        <li>{props.t("privacy.out.context")}</li>
+        <li>{props.t("privacy.out.material")}</li>
+        <li>{props.t("privacy.out.sidechat")}</li>
+        <li>{props.t("privacy.out.models")}</li>
+      </ul>
+      <ul className="privacy-list">
+        <li>{props.t("privacy.stays.key")}</li>
+        <li>{props.t("privacy.stays.db")}</li>
+        <li>{props.t("privacy.stays.thinking")}</li>
+      </ul>
+    </div>
+  );
+}
+
 function DataSection(props: { t: (key: string) => string }): React.ReactElement {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -957,6 +979,7 @@ function SettingsPanel(props: {
         </label>
         <ThemesSection t={props.t} presets={props.presets} setPresets={props.setPresets} />
         <JobsSection t={props.t} />
+        <PrivacySection t={props.t} />
         <PluginsSection t={props.t} />
         <DataSection t={props.t} />
         <p className={`modal-status ${error !== "" ? "bad" : note !== "" ? "ok" : ""}`} role="status" aria-live="polite">
