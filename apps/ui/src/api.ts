@@ -126,6 +126,8 @@ export const api = {
    * header request reads the body and hands it over as a real file. */
   importDump: (dump: unknown): Promise<{ report: { table: string; inserted: number; skipped: number }[] }> =>
     request("POST", "/v1/import", dump),
+  updatesCheck: (url: string): Promise<{ current: string; available: string; updateAvailable: boolean }> =>
+    request("POST", "/v1/updates/check", { url }),
   dictation: (): Promise<{ dictation: { base: string; model: string; hasKey: boolean } | null }> =>
     request("GET", "/v1/settings/dictation"),
   setDictation: (

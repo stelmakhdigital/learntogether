@@ -457,3 +457,40 @@ test("dictation: audio in, text out; off is called off, silence is called silenc
 async function importNodeHttp(): Promise<typeof import("node:http")> {
   return await import("node:http");
 }
+
+test("update check happens when pressed and names what it heard", async () => {
+  const http = await importNodeHttp();
+  const feed = http.createServer((req, res) => {
+    res.setHeader("content-type", "application/json");
+    if ((req.url ?? "").startsWith("/latest")) {
+      res.end(JSON.stringify({ version: "99.0.0", notes: "тест" }));
+      return;
+    }
+    if ((req.url ?? "").startsWith("/junk")) {
+      res.end("не json");
+      return;
+    }
+    res.statusCode = 404;
+    res.end("{}");
+  });
+  await new Promise<void>((resolve) => feed.listen(0, "127.0.0.1", resolve));
+  const port = (feed.address() as { port: number }).port;
+  const s = server();
+
+  const args = await s.call("POST", "/v1/updates/check", { body: { url: "ftp://nope" } });
+  assert.equal(args.statusCode, 400);
+
+  const found = await s.call("POST", "/v1/updates/check", { body: { url: `http://127.0.0.1:${port}/latest` } });
+  const ok = found.json<{ updateAvailable: boolean; available: string }>();
+  assert.equal(ok.updateAvailable, true, "девятая версия — обновление");
+  assert.equal(ok.available, "99.0.0");
+
+  const junk = await s.call("POST", "/v1/updates/check", { body: { url: `http://127.0.0.1:${port}/junk` } });
+  assert.equal(junk.statusCode, 502);
+  assert.equal(junk.json<{ code?: string }>().code, "updates_unreachable");
+
+  const dead = await s.call("POST", "/v1/updates/check", { body: { url: "http://127.0.0.1:1/latest" } });
+  assert.equal(dead.json<{ code?: string }>().code, "updates_unreachable");
+  await new Promise<void>((resolve) => feed.close(() => resolve()));
+  await s.close();
+});

@@ -49,6 +49,9 @@ export type RunningServer = {
 
 const MIGRATIONS = fileURLToPath(new URL("../../data/migrations", import.meta.url));
 
+/** Shipped version. Release packaging is allowed to rewrite it. */
+export const APP_VERSION = "0.0.0";
+
 
 
 export function startServer(options: ServerOptions): RunningServer {
@@ -602,6 +605,34 @@ export function startServer(options: ServerOptions): RunningServer {
     } catch (error) {
       return reply.code(502).send({ error: String(error instanceof Error ? error.message : error), code: "dictation_unreachable" });
     }
+  });
+
+  // Updates: only when the person presses the button, and the feed is theirs
+  // to choose. The app never phones a vendor on its own; a check is a fetch
+  // to one URL the person typed, with one number compared.
+  app.post<{ Body: Record<string, unknown> }>("/v1/updates/check", async (request, reply) => {
+    const url = typeof request.body?.url === "string" ? request.body.url.trim() : "";
+    if (url === "" || !/^https?:\/\//.test(url)) {
+      return reply.code(400).send({ error: "нужен http(s) адрес списка обновлений", code: "updates_args" });
+    }
+    let body: unknown;
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+      if (!response.ok) return reply.code(502).send({ error: `отказал ${response.status}`, code: "updates_answered" });
+      body = await response.json();
+    } catch (error) {
+      return reply.code(502).send({ error: String(error instanceof Error ? error.message : error), code: "updates_unreachable" });
+    }
+    const version = typeof (body as { version?: unknown })?.version === "string" ? String((body as { version: string }).version) : "";
+    if (!/^[\w.+-]{1,40}$/.test(version)) return reply.code(502).send({ error: "в ответе нет понятной версии", code: "updates_answered" });
+    const parts = (v: string) => v.split(".").map((n) => parseInt(n, 10) || 0);
+    const [a, b] = [parts(APP_VERSION), parts(version)];
+    let cmp = 0;
+    for (let i = 0; i < Math.max(a.length, b.length); i += 1) {
+      cmp = (a[i] ?? 0) !== (b[i] ?? 0) ? ((a[i] ?? 0) < (b[i] ?? 0) ? -1 : 1) : 0;
+      if (cmp !== 0) break;
+    }
+    return { current: APP_VERSION, available: version, updateAvailable: cmp < 0 };
   });
 
   // Prompt overrides: one text per model role. The screen shows both the
