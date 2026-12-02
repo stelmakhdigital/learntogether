@@ -17,6 +17,7 @@ import "katex/dist/katex.min.css";
 import "./styles/tokens.css";
 import "./styles/app.css";
 import "./looks.css";
+import "./modern.css";
 
 type Screen =
   | { kind: "loading" }
@@ -40,7 +41,7 @@ function useTheme(): [string, (theme: string) => void] {
   return [theme, (next: string) => (localStorage.setItem("lth.theme", next), setTheme(next))];
 }
 
-const LOOKS = ["base", "ref", "hybrid", "tight"] as const;
+const LOOKS = ["modern", "ref", "hybrid", "tight", "base"] as const;
 
 /** Interface variant: ?look= wins once, then the choice is local. A variant
  * is a lens over one component tree — html[data-look], never a fork. */
@@ -54,7 +55,7 @@ function useLook(): [string, (look: string) => void] {
       window.history.replaceState(null, "", url);
       return fromUrl;
     }
-    const stored = localStorage.getItem("lth.look") ?? "base";
+    const stored = localStorage.getItem("lth.look") ?? "modern";
     return (LOOKS as readonly string[]).includes(stored) ? stored : "base";
   });
   useEffect(() => {
