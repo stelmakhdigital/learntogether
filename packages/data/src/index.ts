@@ -20,6 +20,8 @@ export {
   type LessonRow,
   type OpenCheck,
 } from "./repos/lesson.ts";
+export { reviewStats } from "./repos/reviews.ts";
+
 export {
   cardsOfNode,
   createCard,

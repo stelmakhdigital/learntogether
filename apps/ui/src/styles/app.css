@@ -1272,3 +1272,43 @@ main.lesson-main {
   gap: 0.2rem;
   color: var(--ink-dim);
 }
+
+/* Repetition panel: states as chips, the week as eight bars. Height carries
+ * the count; the title carries the number for those who want the exact word. */
+.stats-panel {
+  margin-top: 1.5rem;
+  border-top: 1px solid var(--line);
+  padding-top: 0.75rem;
+}
+.stats-states {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding: 0;
+  margin: 0.4rem 0 0.6rem;
+}
+.stat-chip {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0.1rem 0.6rem;
+  color: var(--ink-dim);
+  font-size: var(--text-small);
+}
+.stat-chip b {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.stats-forecast {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.25rem;
+  height: 3.2rem;
+}
+.stats-bar {
+  flex: 1;
+  min-height: 2px;
+  background: var(--accent, var(--ink-dim));
+  border-radius: 2px 2px 0 0;
+  opacity: 0.75;
+}
