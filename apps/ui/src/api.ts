@@ -168,6 +168,7 @@ export const api = {
     request("POST", `/v1/sessions/${encodeURIComponent(sessionId)}/practice/nodes`, { nodeId }),
   removePracticeNode: (sessionId: string, nodeId: string): Promise<{ nodes: { id: string; title: string }[] }> =>
     request("DELETE", `/v1/sessions/${encodeURIComponent(sessionId)}/practice/nodes/${encodeURIComponent(nodeId)}`),
+  strings: (): Promise<Record<string, Record<string, string>>> => request("GET", "/v1/strings"),
   prompts: (): Promise<{ prompts: PromptView[] }> => request<{ prompts: PromptView[] }>("GET", "/v1/settings/prompts"),
   setPrompt: (role: string, text: string): Promise<{ role: string; text: string; isOverride: boolean }> =>
     request("PUT", `/v1/settings/prompts/${encodeURIComponent(role)}`, { text }),

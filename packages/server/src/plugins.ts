@@ -8,6 +8,7 @@ import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "no
 import { join, resolve } from "node:path";
 import { Worker } from "node:worker_threads";
 import { promisify } from "node:util";
+import { parseThemePresetList, type ThemePreset } from "@lth/domain";
 
 const run = promisify(execFile);
 
@@ -171,4 +172,48 @@ export function runPluginTool(plugin: Plugin, args: Record<string, unknown>, ctx
       done(code === 0 ? { ok: false, message: `плагин ${plugin.manifest.name} завершился без ответа` } : { ok: false, message: `плагин завершился с кодом ${code}` });
     });
   });
+}
+
+/** What a plugin contributes besides its tool: theme presets and interface
+ * strings. Both are optional files in the plugin directory; both are read
+ * with the same suspicion as everything external. Preset names are namespaced
+ * so a plugin never overwrites a built-in or another plugin; strings may only
+ * live under `plugin.<name>.`, so no plugin rewrites a core screen. */
+export type PluginContributions = {
+  presets: ThemePreset[];
+  strings: { ru: Record<string, string>; en: Record<string, string> };
+};
+
+export function pluginContributions(plugin: Plugin): PluginContributions {
+  const empty: PluginContributions = { presets: [], strings: { ru: {}, en: {} } };
+  let presets: ThemePreset[] = [];
+  try {
+    const raw: unknown = JSON.parse(readFileSync(join(plugin.dir, "themes.json"), "utf8"));
+    const parsed = parseThemePresetList(raw);
+    if (parsed !== null) {
+      presets = parsed.map((preset) => ({ name: `${plugin.manifest.name}-${preset.name}`, tokens: preset.tokens }));
+    }
+  } catch {
+    /* no themes.json — nothing contributed */
+  }
+  const strings: PluginContributions["strings"] = { ru: {}, en: {} };
+  const prefix = `plugin.${plugin.manifest.name}.`;
+  for (const lang of ["ru", "en"] as const) {
+    try {
+      const raw: unknown = JSON.parse(readFileSync(join(plugin.dir, "strings", `${lang}.json`), "utf8"));
+      if (typeof raw === "object" && raw !== null) {
+        let kept = 0;
+        for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+          if (kept >= 200) break;
+          if (!key.startsWith(prefix) || typeof value !== "string" || value.length > 500) continue;
+          strings[lang][key] = value;
+          kept += 1;
+        }
+      }
+    } catch {
+      /* no strings — nothing contributed */
+    }
+  }
+  if (presets.length === 0 && Object.keys(strings.ru).length === 0 && Object.keys(strings.en).length === 0) return empty;
+  return { presets, strings };
 }

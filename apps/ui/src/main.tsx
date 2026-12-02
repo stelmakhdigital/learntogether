@@ -1,7 +1,7 @@
 import { StrictMode, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ApiError, api, readTokenFromUrl, type SessionRow } from "./api.ts";
-import { LANG_OPTIONS, translate, type Lang } from "./i18n.ts";
+import { LANG_OPTIONS, setPluginStrings, translate, type Lang } from "./i18n.ts";
 import { filterSessions, formatWhen, REVIEWS_TITLE, type SideFilter } from "./lib/sessions.ts";
 import { Lesson } from "./Lesson.tsx";
 import { Graph } from "./Graph.tsx";
@@ -45,6 +45,17 @@ function describeError(error: unknown): string {
 
 function App(): React.ReactElement {
   const [lang, setLang] = useLang();
+  const [, setStringsLoaded] = useState(false);
+  useEffect(() => {
+    // Plugin strings arrive once; a plugin without them changes nothing.
+    api
+      .strings()
+      .then((r) => {
+        setPluginStrings(r);
+        setStringsLoaded(true);
+      })
+      .catch(() => setStringsLoaded(true));
+  }, []);
   const [theme, setTheme] = useTheme();
   const [appearance, setAppearanceState] = useState<Appearance>(loadAppearance);
   useEffect(() => {

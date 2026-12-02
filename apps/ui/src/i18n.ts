@@ -561,9 +561,18 @@ export function translateCode(lang: Lang, code: string): string | null {
   return dictionaries[lang][`error.${code}`] ?? null;
 }
 
+/** Strings installed plugins contribute (GET /v1/strings). They live under
+ * `plugin.<name>.*` only — the server enforces the prefix, so these can
+ * extend the interface but never rewrite a core screen's wording. */
+let pluginStrings: Record<string, Record<string, string>> = {};
+
+export function setPluginStrings(next: Record<string, Record<string, string>>): void {
+  pluginStrings = next;
+}
+
 export function translate(lang: Lang, key: string, vars: Record<string, string> = {}): string {
-  let text = dictionaries[lang][key] ?? dictionaries.ru[key] ?? key;
-  if (dictionaries[lang][key] === undefined) text = `?? ${key}`;
+  let text = dictionaries[lang][key] ?? pluginStrings[lang]?.[key] ?? dictionaries.ru[key] ?? pluginStrings.ru?.[key] ?? key;
+  if (dictionaries[lang][key] === undefined && pluginStrings[lang]?.[key] === undefined) text = `?? ${key}`;
   for (const [name, value] of Object.entries(vars)) text = text.replaceAll(`{${name}}`, value);
   return text;
 }
