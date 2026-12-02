@@ -252,6 +252,16 @@ export function Lesson(props: { sessionId: string; lang: Lang; onBack: () => voi
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => event.key === "Enter" && !event.ctrlKey && !event.metaKey && onSay()}
         />
+        {screen.kind === "ready" && screen.events.some((event) => event.type === "material") && !busy && (
+          <button
+            className="btn-ghost"
+            onClick={() => {
+              void api.extract(props.sessionId).catch(() => undefined);
+            }}
+          >
+            {t("lesson.extract")}
+          </button>
+        )}
         <DictateButton
           t={t}
           onText={(heard) => setDraft((current) => (current === "" ? heard : `${current} ${heard}`))}
@@ -319,6 +329,14 @@ function Feed(props: {
               <summary>{props.t("feed.thinking")}</summary>
               <pre className="thinking-text">{item.text}</pre>
             </details>
+          );
+        }
+        if (item.kind === "cards_added") {
+          return (
+            <p key={`c${item.seq}`} className="node-note">
+              {props.t("feed.cards")}: {item.created}
+              {item.skipped > 0 ? ` · ${props.t("feed.cards.skipped")} ${item.skipped}` : ""}
+            </p>
           );
         }
         if (item.kind === "job") {

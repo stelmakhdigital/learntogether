@@ -494,3 +494,42 @@ test("update check happens when pressed and names what it heard", async () => {
   await new Promise<void>((resolve) => feed.close(() => resolve()));
   await s.close();
 });
+
+test("extraction turns material into cards in the background, and the lesson hears about it", async () => {
+  const { setTimeout: sleep } = await import("node:timers/promises");
+  const fake = scriptedTransport(['вот карточки: [["что такое энтропия","мера беспорядка"], ["битая пара"]]']);
+  const s = startServer({ dbFile: ":memory:", token: "t", transport: fake });
+  const call = (method: "GET" | "POST", url: string, body?: Record<string, unknown>) =>
+    s.app.inject({
+      method,
+      url,
+      headers: { authorization: "Bearer t", ...(body === undefined ? {} : { "content-type": "application/json" }) },
+      ...(body === undefined ? {} : { payload: body }),
+    });
+
+  const ses = (await call("POST", "/v1/sessions", { title: "термодинамика" })).json<{ id: string }>();
+  const noMaterial = await call("POST", `/v1/sessions/${ses.id}/extract`, {});
+  assert.equal(noMaterial.statusCode, 422, "без материала извлекать нечего, и это сказано");
+
+  await call("POST", `/v1/sessions/${ses.id}/material`, { name: "термины.txt", text: "Энтропия — мера беспорядка в системе." });
+  const queued = await call("POST", `/v1/sessions/${ses.id}/extract`, {});
+  assert.equal(queued.statusCode, 202);
+
+  let detail = "";
+  for (let i = 0; i < 40; i += 1) {
+    const jobs = (await call("GET", "/v1/jobs")).json<{ jobs: { kind: string; status: string; detail: string }[] }>();
+    const job = jobs.jobs.find((j) => j.kind === "extract");
+    if (job !== undefined && (job.status === "done" || job.status === "failed")) {
+      detail = `${job.status}:${job.detail}`;
+      break;
+    }
+    await sleep(250);
+  }
+  assert.equal(detail, "done:карточек: 1, пропущено: 1", "живая пара — карточка, битая — пропуск, и всё названо");
+
+  const cards = s.db.prepare("select count(*) as n from card").get() as { n: number };
+  assert.equal(cards.n, 1, "карточка легла в базу; в очередь она придёт со сроком, а не сразу");
+  const feed = (await call("GET", `/v1/sessions/${ses.id}/events?after=0&limit=100`)).json<{ events: { type: string }[] }>();
+  assert.ok(feed.events.some((event) => event.type === "cards_added"), "урок видит, что ему добавили карточки");
+  await s.close();
+});

@@ -3,7 +3,7 @@ import fastifyStatic from "@fastify/static";
 import type { FastifyInstance } from "fastify";
 import { abandonRunningJobs, addPracticeNode, appendEvent, getFsrsSettings, listPracticeNodes, removePracticeNode, claimQueuedJob, createCard, createDeck, dueCardCount, dueCards, ensureLesson, enqueueJob, finishJob, freshSession, getDeck, getLesson, getProvider, importDump, listJobs, reviewStats, getSetting, deleteSession, listDecks, listEvents, migrate, renameSession, nodeNeighbors, nodeObservations, openDb, searchNodes, setModel, setProvider, setSetting, tailSeq, upsertNode, type Db, type ProviderConfig } from "@lth/data";
 import { summarizeCalibration } from "@lth/domain";
-import { capField, costFor, parseCardPairs, parseFsrsSettings, parseThemePresetList, type Clock } from "@lth/domain";
+import { capField, costFor, parseCardPairs, parseExtractedPairs, parseFsrsSettings, parseThemePresetList, type Clock } from "@lth/domain";
 import { openaiCompatible, type ChatRequest, type Message, type Transport } from "@lth/models";
 import { answerCheck, carrySideChat, MATERIAL_LIMIT, readGraph, runTurn, sideChat, teacherBriefing, transcriptMessages, TOOLS } from "./teach.ts";
 import { DEFAULT_PROMPTS, PROMPT_ROLES, promptFor, PROMPT_MAX, setPromptOverride, type PromptRole } from "./teach/prompts.ts";
@@ -687,6 +687,19 @@ export function startServer(options: ServerOptions): RunningServer {
     },
   );
 
+  // Extraction: a background job turns lesson material into cards with the
+  // cheap model. It rides the same queue as teacher jobs — one worker, honest
+  // statuses, and a crash leaves a named broken promise, not a silent gap.
+  app.post<{ Params: { id: string }; Body: Record<string, unknown> }>("/v1/sessions/:id/extract", (request, reply) => {
+    if (!sessionExists(request.params.id)) return reply.code(404).send({ error: "сессии нет", code: "no_session" });
+    const deck = typeof request.body?.deck === "string" ? request.body.deck.trim().slice(0, 64) : "";
+    if (deck !== "" && getDeck(db, deck) === undefined) return reply.code(404).send({ error: "нет такой колоды", code: "no_deck" });
+    const hasMaterial = listEvents(db, request.params.id, { limit: 2000 }).some((event) => event.type === "material");
+    if (!hasMaterial) return reply.code(422).send({ error: "материала урока пока нет", code: "no_material" });
+    const job = enqueueJob(db, { kind: "extract", sessionId: request.params.id, instruction: "извлечь карточки из материала", ...(deck === "" ? {} : { payload: deck }) });
+    return reply.code(202).send({ job_id: job.id });
+  });
+
   // FSRS wishes of the learner: retention, steps, day start. Invalid fields
   // fall back one by one at read time — a broken wish never reschedules the graph.
   app.get("/v1/settings/fsrs", () => ({ fsrs: getFsrsSettings(db) }));
@@ -712,6 +725,32 @@ export function startServer(options: ServerOptions): RunningServer {
     const limit = Number(request.query.limit) || undefined;
     return readGraph(db, limit);
   });
+
+  async function extractCardsFromMaterial(db: Db, sessionId: string, deckId: string, cheap: Transport) {
+    const events = listEvents(db, sessionId, { limit: 2000 });
+    const material = [...events].reverse().find((event) => event.type === "material");
+    const text = String((material?.payload as { text?: string } | undefined)?.text ?? "").slice(0, 20_000);
+    if (text === "") throw new Error("материал пуст");
+    const reply = await cheap.chat({
+      messages: [
+        {
+          role: "system",
+          content: 'Составь карточки Active Recall по материалу. Ответь строго JSON-массивом пар: [["вопрос","ответ"],...]. Без пояснений, до 40 пар.',
+        },
+        { role: "user", content: text },
+      ],
+      tools: [],
+    });
+    const { pairs, skipped } = parseExtractedPairs(reply.text);
+    let created = 0;
+    for (const pair of pairs) {
+      const node = upsertNode(db, { title: pair.cue.slice(0, 200), summary: pair.answer.slice(0, 600) });
+      createCard(db, { nodeId: node.id, cue: pair.cue, points: [pair.answer], ...(deckId === "" ? {} : { deckId }) });
+      created += 1;
+    }
+    if (created === 0 && skipped === 0) throw new Error("модель не вернула ни одной пары");
+    return { created, skipped };
+  }
 
   // One turn per lesson at a time (M-09): the server is the single writer, so
   // an in-process set is the whole lock.
@@ -838,11 +877,22 @@ export function startServer(options: ServerOptions): RunningServer {
         try {
           inFlight.add(job.session_id);
           try {
-            await runTurn(db, transport, job.session_id, transcriptRequest(job.session_id));
+            if (job.kind === "extract") {
+              const done = await extractCardsFromMaterial(db, job.session_id, job.payload, resolveTransport("cheap") ?? transport);
+              appendEvent(db, {
+                sessionId: job.session_id,
+                type: "cards_added",
+                actor: "server",
+                payload: { created: done.created, skipped: done.skipped },
+              });
+              finishJob(db, job.id, "done", `карточек: ${done.created}${done.skipped > 0 ? `, пропущено: ${done.skipped}` : ""}`, options.now);
+            } else {
+              await runTurn(db, transport, job.session_id, transcriptRequest(job.session_id));
+              finishJob(db, job.id, "done", "ход записан в урок", options.now);
+            }
           } finally {
             inFlight.delete(job.session_id);
           }
-          finishJob(db, job.id, "done", "ход записан в урок", options.now);
         } catch (error) {
           finishJob(db, job.id, "failed", String(error instanceof Error ? error.message : error), options.now);
         }

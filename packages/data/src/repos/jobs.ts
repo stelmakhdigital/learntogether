@@ -10,6 +10,7 @@ export type JobRow = {
   instruction: string;
   status: JobStatus;
   detail: string;
+  payload: string;
   created_at: string;
   started_at: string | null;
   finished_at: string | null;
@@ -17,14 +18,14 @@ export type JobRow = {
 
 export function enqueueJob(
   db: Db,
-  input: { kind: string; sessionId: string; instruction: string },
+  input: { kind: string; sessionId: string; instruction: string; payload?: string },
   now: Clock = systemClock,
 ): JobRow {
   if (input.instruction.trim() === "") throw new Error("работа без указания не заводится");
   const id = newId("jb");
   db.prepare(
-    "insert into job (id, kind, session_id, instruction, created_at) values (?, ?, ?, ?, ?)",
-  ).run(id, input.kind, input.sessionId, input.instruction, now().toISOString());
+    "insert into job (id, kind, session_id, instruction, payload, created_at) values (?, ?, ?, ?, ?, ?)",
+  ).run(id, input.kind, input.sessionId, input.instruction, input.payload ?? "", now().toISOString());
   return getJob(db, id) as JobRow;
 }
 
