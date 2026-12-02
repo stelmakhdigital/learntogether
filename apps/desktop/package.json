@@ -8,7 +8,9 @@
     "start": "electron .",
     "smoke": "node ../../scripts/smoke-desktop.mjs",
     "bundle": "node scripts/bundle-server.mjs",
-    "dist:linux": "pnpm run bundle && node ../../scripts/sqlite-abi.mjs electron && electron-builder --linux && node ../../scripts/sqlite-abi.mjs node"
+    "dist:linux": "pnpm run bundle && node ../../scripts/sqlite-abi.mjs electron && electron-builder --linux && node ../../scripts/sqlite-abi.mjs node",
+    "dist:win": "pnpm run bundle && node ../../scripts/sqlite-abi.mjs electron && electron-builder --win && node ../../scripts/sqlite-abi.mjs node",
+    "dist:mac": "pnpm run bundle && node ../../scripts/sqlite-abi.mjs electron && electron-builder --mac && node ../../scripts/sqlite-abi.mjs node"
   },
   "devDependencies": {
     "electron": "^38.2.0",
@@ -62,6 +64,48 @@
       ],
       "category": "Education"
     },
-    "executableName": "learntogether"
+    "executableName": "learntogether",
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "${productName}-${version}-win.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ],
+      "category": "public.app-category.education"
+    },
+    "dmg": {
+      "contents": [
+        {
+          "x": 130,
+          "y": 220
+        },
+        {
+          "x": 410,
+          "y": 220,
+          "type": "link",
+          "path": "Applications"
+        }
+      ]
+    }
   }
 }

@@ -42,3 +42,12 @@
 - `docs/architecture.md` — слои, границы, контракты
 - `docs/plugins.md` — API плагинов и установка из git
 - `docs/design.md` — токены, темы, типографика
+
+## Сборка пакетов
+
+- Linux: `pnpm --filter @lth/desktop dist:linux` AppImage в `apps/desktop/release/`
+  (проверен запуском из-под xvfb).
+- Windows: `pnpm --filter @lth/desktop dist:win` (NSIS) — собирать на Windows,
+  нативный модуль базы берётся с платформы сборки.
+- macOS: `pnpm --filter @lth/desktop dist:mac` (DMG, x64+arm64) — собирать на macOS.
+- Релизный CI (`.github/workflows/release.yml`) собирает три платформы на теге `v*`.
