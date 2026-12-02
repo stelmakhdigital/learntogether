@@ -111,9 +111,11 @@ button:active:not(:disabled) {
   transform: translateY(1px);
 }
 
+/* Disabled keeps its identity: the button dims as a whole, the label stays
+ * the same color it has when live — a ghost of a lavender button reads as a
+ * bug, not as "not yet". */
 button:disabled {
-  color: var(--ink-faint);
-  border-color: var(--line);
+  opacity: 0.55;
   cursor: default;
 }
 
@@ -147,9 +149,18 @@ button:disabled {
 select,
 .tool-select {
   appearance: none;
-  background: var(--bg-sunken)
-    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='8' height='6'><path d='M0 0l4 6 4-6z' fill='%23888'/></svg>")
-    no-repeat right 8px center;
+  /* Chevron drawn from currentColor, so it survives every theme. */
+  background-color: var(--bg-sunken);
+  background-image:
+    linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position:
+    right 9px calc(50% + 1px),
+    right 5px calc(50% + 1px);
+  background-size:
+    4px 4px,
+    4px 4px;
+  background-repeat: no-repeat;
   color: var(--ink);
   border: 1px solid var(--line-strong);
   border-radius: var(--r-md);
@@ -376,11 +387,12 @@ main {
   font-size: 12px;
 }
 
+/* An unreachable model list is a named, retryable state — not a red siren. */
 .model-error {
   color: var(--bad);
   font-size: 12px;
-  background: none;
-  border: 1px solid var(--bad);
+  background: color-mix(in srgb, var(--bad) 14%, transparent);
+  border: 1px solid transparent;
   border-radius: 999px;
   padding: 2px var(--space-2);
   cursor: pointer;
@@ -389,7 +401,8 @@ main {
 main.lesson-main {
   display: flex;
   flex-direction: column;
-  padding: var(--space-4) var(--space-6);
+  /* the last card must be able to rise above the sticky composer */
+  padding: var(--space-4) var(--space-6) 9rem;
 }
 
 .feed {
@@ -626,8 +639,8 @@ main.lesson-main {
 
 .verdict {
   display: flex;
-  align-items: baseline;
-  gap: var(--space-2);
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
   flex-wrap: wrap;
   font-size: 13px;
   color: var(--ink-muted);
@@ -636,12 +649,15 @@ main.lesson-main {
 
 .verdict-chip {
   font-size: 12px;
+  font-weight: 600;
   border-radius: 999px;
-  padding: 1px var(--space-2);
-  border: 1px solid currentColor;
+  padding: 2px var(--space-2);
+  border: none;
   flex-shrink: 0;
 }
 
+/* The tint is the chip's, never the row's: a green paragraph is noise,
+ * a green pill with a muted sentence is a verdict. */
 .verdict-correct {
   color: var(--ok);
 }
@@ -650,23 +666,42 @@ main.lesson-main {
   color: var(--bad);
 }
 
+.verdict-correct .verdict-chip {
+  background: color-mix(in srgb, var(--ok) 16%, transparent);
+}
+
+.verdict-incorrect .verdict-chip {
+  background: color-mix(in srgb, var(--bad) 16%, transparent);
+}
+
 .verdict-confidence {
+  font-family: var(--font-mono);
   color: var(--ink-faint);
   font-size: 12px;
 }
 
+/* The reason is a sentence, not a chip's tail — it gets its own line. */
 .verdict-why {
+  flex: 1 0 100%;
   color: var(--ink-muted);
+  font-size: 14px;
 }
 
 .verdict-reference {
+  flex: 1 0 100%;
   font-size: 14px;
 }
 
 .verdict-reference summary {
-  color: var(--ink-faint);
+  color: var(--ink-muted);
   cursor: pointer;
   list-style: none;
+  display: inline-block;
+  padding: 5px 0;
+}
+
+.verdict-reference summary:hover {
+  color: var(--ink);
 }
 
 .verdict-reference summary::before {
@@ -689,15 +724,39 @@ main.lesson-main {
   position: sticky;
   bottom: calc(-1 * var(--space-4));
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  grid-template-rows: auto auto auto;
   gap: var(--space-2);
   width: min(72ch, 100%);
   margin: 0 auto;
-  padding: var(--space-3);
+  padding: var(--space-2) var(--space-3);
   background: var(--bg-raised);
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
   box-shadow: var(--shadow-2);
+}
+
+.composer-chips {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.composer-chips .btn-ghost {
+  font-size: 12px;
+  padding: 2px var(--space-2);
+}
+
+.composer-row {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.composer-row input {
+  flex: 1;
+}
+
+.composer .usage {
+  min-height: 0;
 }
 
 /* the hidden file input rides the a11y tree, not the grid */
@@ -1141,6 +1200,7 @@ main.lesson-main {
 }
 
 .modal {
+  position: relative;
   background: var(--bg-raised);
   border: 1px solid var(--line-strong);
   border-radius: var(--r-lg);
@@ -1376,6 +1436,7 @@ main.lesson-main {
   color: var(--ink-dim);
   border-radius: var(--radius);
   min-width: 1.6rem;
+  min-height: 24px;
   padding: 0.05rem 0.3rem;
   cursor: pointer;
   font: inherit;
@@ -1608,7 +1669,8 @@ main.lesson-main {
   font: inherit;
   cursor: pointer;
   padding: 0.15rem 0;
-}
+
+  padding-block: 4px}
 .agents-head:hover {
   color: var(--ink);
 }
@@ -1728,4 +1790,99 @@ main.lesson-main {
 }
 .rail-open:hover {
   color: var(--ink);
+}
+
+/* ---------- modal header, usage, compact top bar ---------- */
+
+.modal-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.modal-close {
+  border: none;
+  background: none;
+  color: var(--ink-faint);
+  font-size: 15px;
+  padding: 0 var(--space-1);
+}
+
+.modal-close:hover {
+  color: var(--ink);
+}
+
+.usage-line {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-faint);
+  display: flex;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+/* ---------- surfaces the browser paints and the system must own ---------- */
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 32%, transparent);
+  color: var(--ink);
+}
+
+input,
+textarea {
+  caret-color: var(--accent);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+html {
+  color-scheme: dark;
+}
+
+html[data-theme="light-paper"],
+html[data-theme="sepia"] {
+  color-scheme: light;
+}
+
+.session-meta,
+.tab-badge,
+.plugin-meta,
+.deck-table td,
+.deck-table th {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 620px) {
+  /* Theme rides in settings on narrow screens; language stays reachable. */
+  .tool-theme {
+    display: none;
+  }
+}
+
+/* Hit targets: a 12px chip is fine to look at and too small to catch. Small
+ * controls keep their type size and grow their box. */
+.rail-action,
+.composer-chips .btn-ghost,
+.filters .tab,
+.composer-chips .tab {
+  min-height: 28px;
+}
+
+.rail-collapse {
+  min-width: 28px;
+  min-height: 28px;
+}
+
+.model-error {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+}
+
+.thinking summary {
+  padding-block: 4px;
 }

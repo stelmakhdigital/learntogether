@@ -222,53 +222,57 @@ export function Lesson(props: { sessionId: string; lang: Lang; onBack: () => voi
         )}
       </main>
       <footer className="composer">
-        {screen.kind === "ready" && screen.events.length > 0 && !busy && (
-          <button className="btn-ghost" onClick={onTurn}>
-            {t("lesson.turn")}
-          </button>
-        )}
-        {busy && (
-          <button className="btn-primary" onClick={onStop}>
-            {t("lesson.stop")}
-          </button>
-        )}
-        <input
-          ref={fileRef}
-          type="file"
-          accept=".txt,.md,.pdf,text/plain,application/pdf"
-          className="visually-hidden"
-          onChange={(event) => {
-            onFile(event.target.files?.[0]);
-            event.target.value = "";
-          }}
-        />
-        <button className="btn-ghost" disabled={busy} onClick={() => fileRef.current?.click()}>
-          {t("lesson.attach")}
-        </button>
-        <input
-          aria-label={t("lesson.placeholder")}
-          value={draft}
-          placeholder={t("lesson.placeholder")}
-          onChange={(event) => setDraft(event.target.value)}
-          onKeyDown={(event) => event.key === "Enter" && !event.ctrlKey && !event.metaKey && onSay()}
-        />
-        {screen.kind === "ready" && screen.events.some((event) => event.type === "material") && !busy && (
-          <button
-            className="btn-ghost"
-            onClick={() => {
-              void api.extract(props.sessionId).catch(() => undefined);
+        <div className="composer-chips">
+          {screen.kind === "ready" && screen.events.length > 0 && !busy && (
+            <button className="btn-ghost" onClick={onTurn}>
+              {t("lesson.turn")}
+            </button>
+          )}
+          {busy && (
+            <button className="btn-primary btn-sm" onClick={onStop}>
+              {t("lesson.stop")}
+            </button>
+          )}
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".txt,.md,.pdf,text/plain,application/pdf"
+            className="visually-hidden"
+            onChange={(event) => {
+              onFile(event.target.files?.[0]);
+              event.target.value = "";
             }}
-          >
-            {t("lesson.extract")}
+          />
+          <button className="btn-ghost" disabled={busy} onClick={() => fileRef.current?.click()}>
+            {t("lesson.attach")}
           </button>
-        )}
-        <DictateButton
-          t={t}
-          onText={(heard) => setDraft((current) => (current === "" ? heard : `${current} ${heard}`))}
-        />
-        <button className="btn-primary" disabled={busy || draft.trim() === ""} onClick={onSay}>
-          {t("lesson.send")}
-        </button>
+          {screen.kind === "ready" && screen.events.some((event) => event.type === "material") && !busy && (
+            <button
+              className="btn-ghost"
+              onClick={() => {
+                void api.extract(props.sessionId).catch(() => undefined);
+              }}
+            >
+              {t("lesson.extract")}
+            </button>
+          )}
+          <DictateButton
+            t={t}
+            onText={(heard) => setDraft((current) => (current === "" ? heard : `${current} ${heard}`))}
+          />
+        </div>
+        <div className="composer-row">
+          <input
+            aria-label={t("lesson.placeholder")}
+            value={draft}
+            placeholder={t("lesson.placeholder")}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => event.key === "Enter" && !event.ctrlKey && !event.metaKey && onSay()}
+          />
+          <button className="btn-primary" disabled={busy || draft.trim() === ""} onClick={onSay}>
+            {t("lesson.send")}
+          </button>
+        </div>
         <div className="usage" aria-live="polite">
           {lastTurn !== null && (
             <span className="usage-line">
