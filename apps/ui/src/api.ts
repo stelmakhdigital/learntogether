@@ -81,8 +81,21 @@ export const api = {
   createSession: (title: string, kind?: "teach" | "practice"): Promise<{ id: string }> =>
     request("POST", "/v1/sessions", kind === undefined ? { title } : { title, kind }),
   session: (id: string): Promise<{ session: SessionRow; lesson: LessonRow }> => request("GET", `/v1/sessions/${id}`),
-  events: (id: string, afterSeq = 0): Promise<{ events: EventRow[]; tail: number }> =>
-    request("GET", `/v1/sessions/${id}/events?afterSeq=${afterSeq}`),
+  /** Three readings of one transcript (docs/architecture.md): open at the end
+   * (`last`), follow the tail (`afterSeq`), page back through history
+   * (`beforeSeq`). `head`/`truncated` tell the screen whether it holds the
+   * whole lesson — a page must never be presented as the lesson. */
+  events: (
+    id: string,
+    opts: { last?: boolean; afterSeq?: number; beforeSeq?: number } = {},
+  ): Promise<{ events: EventRow[]; tail: number; head: number; truncated: boolean }> => {
+    const q = new URLSearchParams();
+    if (opts.last === true) q.set("last", "1");
+    if (opts.afterSeq !== undefined) q.set("afterSeq", String(opts.afterSeq));
+    if (opts.beforeSeq !== undefined) q.set("beforeSeq", String(opts.beforeSeq));
+    const qs = q.toString();
+    return request("GET", `/v1/sessions/${id}/events${qs === "" ? "" : `?${qs}`}`);
+  },
   say: (id: string, text: string): Promise<{ seq: number }> => request("POST", `/v1/sessions/${id}/say`, { text }),
   turn: (id: string, signal?: AbortSignal): Promise<TurnResult> => request("POST", `/v1/sessions/${id}/turn`, undefined, signal),
   answer: (
@@ -117,6 +130,8 @@ export const api = {
     request("POST", `/v1/sessions/${id}/model`, { model, thinking }),
   testProvider: (): Promise<{ ok: true; stop: string }> => request("POST", "/v1/settings/provider/test"),
   jobs: (): Promise<{ jobs: JobView[] }> => request("GET", "/v1/jobs"),
+  research: (id: string, instruction = ""): Promise<{ job: { id: string; status: string } }> =>
+    request("POST", `/v1/sessions/${id}/research`, { instruction }),
   themes: (): Promise<{ presets: ThemePreset[] }> => request("GET", "/v1/settings/themes"),
   saveThemes: (presets: ThemePreset[]): Promise<{ presets: ThemePreset[] }> =>
     request("PUT", "/v1/settings/themes", { presets }),

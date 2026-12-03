@@ -569,3 +569,39 @@ test("auth-off: an empty token admits the loopback keyboard, a set one does not"
   );
   await locked.app.close();
 });
+
+test("a long lesson opens at its end, and history is asked for rather than assumed", async () => {
+  const s = server();
+  const id = (await s.call("POST", "/v1/sessions", { body: { title: "длинный урок" } })).json<{ id: string }>().id;
+  for (let i = 0; i < 250; i += 1) {
+    await s.call("POST", `/v1/sessions/${id}/say`, { body: { text: `строка ${i + 1}` } });
+  }
+
+  const page = (await s.call("GET", `/v1/sessions/${id}/events`)).json<{
+    events: { seq: number; payload: { text?: string } }[];
+    tail: number;
+    head: number;
+    truncated: boolean;
+  }>();
+  assert.equal(page.tail, 250);
+  assert.equal(page.head, 1);
+  assert.equal(page.events.length, 200, "открытие урока — это страница, а не вся транскрипция");
+  assert.equal(page.events.at(-1)?.payload.text, "строка 250", "урок открывается своей концовкой");
+  assert.equal(page.truncated, true, "и честен в том, что показаны не все события");
+
+  const older = (await s.call("GET", `/v1/sessions/${id}/events?beforeSeq=${page.events[0]?.seq}`)).json<{
+    events: { seq: number; payload: { text?: string } }[];
+    truncated: boolean;
+  }>();
+  assert.equal(older.events.length, 50);
+  assert.equal(older.events[0]?.payload.text, "строка 1", "история доезжает до самого начала");
+  assert.equal(older.truncated, false, "начало транскрипции больше не прячется");
+
+  const follow = (await s.call("GET", `/v1/sessions/${id}/events?afterSeq=248`)).json<{ events: { seq: number }[] }>();
+  assert.deepEqual(
+    follow.events.map((e) => e.seq),
+    [249, 250],
+    "живой читатель забирает ровно то, что пропустил",
+  );
+  await s.app.close();
+});

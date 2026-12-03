@@ -9,7 +9,7 @@ export {
   setSetting,
   type ProviderConfig,
 } from "./repos/setting.ts";
-export { appendEvent, listEvents, tailSeq, type EventRow } from "./events.ts";
+export { appendEvent, FEED_PAGE, FEED_MAX, headSeq, listEvents, tailSeq, type EventRow } from "./events.ts";
 export {
   createCheck,
   ensureLesson,

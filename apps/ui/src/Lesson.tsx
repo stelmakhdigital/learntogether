@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, type EventRow, type LessonRow, type TurnResult } from "./api.ts";
 import { failureText } from "./lib/failure.ts";
-import { confidenceLevel, openCheckId, toFeed, type FeedItem } from "./lib/feed.ts";
+import { confidenceLevel, mergeBySeq, openCheckId, toFeed, type FeedItem } from "./lib/feed.ts";
 import { keyAction } from "./lib/keys.ts";
 import { MathText } from "./MathText.tsx";
 import { translate, type Lang } from "./i18n.ts";
@@ -9,7 +9,7 @@ import { translate, type Lang } from "./i18n.ts";
 type Screen =
   | { kind: "loading" }
   | { kind: "error" }
-  | { kind: "ready"; events: EventRow[]; lesson: LessonRow; tail: number };
+  | { kind: "ready"; events: EventRow[]; lesson: LessonRow; tail: number; head: number; truncated: boolean };
 
 export function Lesson(props: {
   sessionId: string;
@@ -37,10 +37,97 @@ export function Lesson(props: {
     };
   }, []);
 
+  const mainRef = useRef<HTMLElement | null>(null);
+  const tailRef = useRef(0);
+  /** Where the reader stood before the feed changed under them: a distance from
+   * the bottom to restore, 0 for «stay pinned to the end», null for «don't move». */
+  const scrollPlan = useRef<number | null>(null);
+
+  /** A reader at the end asked to see what comes next; a reader in the middle
+   * never gets the page pulled out from under them. */
+  const place = (): number | null => {
+    const el = mainRef.current;
+    if (el === null) return null;
+    return el.scrollHeight - el.scrollTop - el.clientHeight < 80 ? 0 : el.scrollHeight - el.scrollTop;
+  };
+
   const refresh = useCallback(async () => {
-    const [detail, feed] = await Promise.all([api.session(props.sessionId), api.events(props.sessionId)]);
-    if (alive.current) setScreen({ kind: "ready", events: feed.events, lesson: detail.lesson, tail: feed.tail });
+    const [detail, feed] = await Promise.all([api.session(props.sessionId), api.events(props.sessionId, { last: true })]);
+    if (!alive.current) return;
+    scrollPlan.current = place();
+    tailRef.current = feed.tail;
+    setScreen({
+      kind: "ready",
+      events: feed.events,
+      lesson: detail.lesson,
+      tail: feed.tail,
+      head: feed.head,
+      truncated: feed.truncated,
+    });
   }, [props.sessionId]);
+
+  /** The lesson is live: a background job, another tab, or the same person in
+   * another window all append to the same transcript. Following the tail is a
+   * poll on a visible sheet — a lost tick is a missed beat, not an error. */
+  const follow = useCallback(async () => {
+    const feed = await api.events(props.sessionId, { afterSeq: tailRef.current });
+    if (!alive.current || feed.events.length === 0) return;
+    scrollPlan.current = place();
+    tailRef.current = feed.tail;
+    setScreen((current) =>
+      current.kind === "ready"
+        ? { ...current, events: mergeBySeq(current.events, feed.events), tail: feed.tail, head: feed.head }
+        : current,
+    );
+  }, [props.sessionId]);
+
+  useEffect(() => {
+    const tick = window.setInterval(() => {
+      // A hidden sheet costs nothing, and a foreground turn refreshes itself.
+      if (busy || document.visibilityState !== "visible") return;
+      void follow().catch(() => {});
+    }, 2000);
+    return () => window.clearInterval(tick);
+  }, [busy, follow]);
+
+  useLayoutEffect(() => {
+    const el = mainRef.current;
+    const plan = scrollPlan.current;
+    if (el === null || plan === null) return;
+    scrollPlan.current = null;
+    el.scrollTop = plan === 0 ? el.scrollHeight : el.scrollHeight - plan;
+  }, [screen]);
+
+  const [olderBusy, setOlderBusy] = useState(false);
+  /** History is reachable, just not free: the older page is asked for, not assumed. */
+  const older = (): void => {
+    const first = screen.kind === "ready" ? screen.events[0] : undefined;
+    if (first === undefined || olderBusy) return;
+    setOlderBusy(true);
+    const plan = place();
+    void api
+      .events(props.sessionId, { beforeSeq: first.seq })
+      .then((feed) => {
+        if (!alive.current) return;
+        scrollPlan.current = plan;
+        setScreen((current) => {
+          if (current.kind !== "ready") return current;
+          const events = mergeBySeq(feed.events, current.events);
+          return { ...current, events, head: feed.head, truncated: (events[0]?.seq ?? feed.head) > feed.head };
+        });
+      })
+      .catch(() => {})
+      .finally(() => setOlderBusy(false));
+  };
+
+  const [researchNote, setResearchNote] = useState("");
+  const onResearch = (): void => {
+    setResearchNote("");
+    void api
+      .research(props.sessionId)
+      .then(() => setResearchNote(t("research.queued")))
+      .catch((error: unknown) => setResearchNote(error instanceof Error ? error.message : String(error)));
+  };
 
   useEffect(() => {
     setScreen({ kind: "loading" });
@@ -171,7 +258,7 @@ export function Lesson(props: {
         )}
         {screen.kind === "ready" && screen.lesson.kind === "practice" && <PracticeBar sessionId={props.sessionId} t={t} />}
       </header>
-      <main className="lesson-main">
+      <main className="lesson-main" ref={mainRef}>
         {screen.kind === "loading" && <p className="state">{t("lesson.loading")}</p>}
         {screen.kind === "error" && (
           <p className="state state-error">
@@ -185,6 +272,19 @@ export function Lesson(props: {
               {t("lesson.start")}
             </button>
           </>
+        )}
+        {screen.kind === "ready" && screen.truncated && (
+          <p className="state feed-partial">
+            <span>{t("feed.partial")}</span>
+            <button className="btn-ghost" disabled={olderBusy} onClick={older}>
+              {t("feed.older")}
+            </button>
+          </p>
+        )}
+        {researchNote !== "" && (
+          <p className="node-note" role="status">
+            {researchNote}
+          </p>
         )}
         {screen.kind === "ready" && (
           <div
@@ -235,6 +335,11 @@ export function Lesson(props: {
           {screen.kind === "ready" && screen.events.length > 0 && !busy && (
             <button className="btn-ghost" onClick={onTurn}>
               {t("lesson.turn")}
+            </button>
+          )}
+          {screen.kind === "ready" && !busy && (
+            <button className="btn-ghost" onClick={onResearch}>
+              {t("lesson.research")}
             </button>
           )}
           {busy && (

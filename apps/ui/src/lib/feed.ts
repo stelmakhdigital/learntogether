@@ -134,3 +134,15 @@ export function openCheckId(feed: readonly FeedItem[]): string | null {
   }
   return null;
 }
+
+/**
+ * Join two readings of one transcript. `seq` is dense and unique per session,
+ * so it is the key: a live reader merges the tail it just fetched, and a page
+ * of history is merged the same way from the other end.
+ */
+export function mergeBySeq(existing: EventRow[], incoming: EventRow[]): EventRow[] {
+  const bySeq = new Map<number, EventRow>();
+  for (const row of existing) bySeq.set(row.seq, row);
+  for (const row of incoming) bySeq.set(row.seq, row);
+  return [...bySeq.values()].sort((a, b) => a.seq - b.seq);
+}

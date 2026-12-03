@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { openCheckId, toFeed } from "../src/lib/feed.ts";
+import { mergeBySeq, openCheckId, toFeed } from "../src/lib/feed.ts";
 import type { EventRow } from "../src/api.ts";
 
 function event(seq: number, type: string, actor: string, payload: Record<string, unknown>): EventRow {
@@ -88,4 +88,13 @@ test("a background job names itself in the feed", async () => {
   assert.equal(feed.length, 1);
   const item = feed[0]!;
   assert.ok(item.kind === "job" && item.instruction === "извлеки узлы");
+});
+
+test("two readings of one transcript join by seq, from either end", () => {
+  const held = [event(3, "say", "teacher", { text: "третий" }), event(4, "say", "teacher", { text: "четвёртый" })];
+  const tail = [event(4, "say", "teacher", { text: "четвёртый" }), event(5, "say", "teacher", { text: "пятый" })];
+  assert.deepEqual(mergeBySeq(held, tail).map((row) => row.seq), [3, 4, 5], "довеска хвоста не удваивает событие");
+  const older = [event(1, "say", "teacher", { text: "первый" }), event(2, "say", "teacher", { text: "второй" })];
+  assert.deepEqual(mergeBySeq(older, held).map((row) => row.seq), [1, 2, 3, 4], "страница истории встаёт перед тем, что уже читают");
+  assert.deepEqual(mergeBySeq([event(9, "say", "teacher", {})], [event(2, "say", "teacher", {})]).map((r) => r.seq), [2, 9], "порядок задаётся seq, а не тем, кто где лежал");
 });
