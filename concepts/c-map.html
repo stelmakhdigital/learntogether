@@ -1,0 +1,808 @@
+<!doctype html>
+<!--
+  Концепт C — «Карта» (spatial map).
+
+  Что этот концепт делает иначе:
+  дом приложения — не список разделов, а непрерывная карта знаний. Экраны
+  (урок, практика, повторения, колоды, настройки) приезжают оверлеями поверх
+  карты — bottom sheet, док узла, ящик списка, капсула поиска — и карта не
+  исчезает ни на одном маршруте. Учиться = двигаться по карте, а не листать разделы.
+
+  Шрифты: Manrope 400/600/800 (оболочка), Instrument Serif 400 (крупные
+  заголовки и заголовок урока).
+
+  Шаг: 8px; внутри листа 16–24px; между группами 32px; скругления 12–20px;
+  развёрнутый лист ≤ 62% высоты; hairline — только разделители внутри листа.
+
+  Акценты: тёплый уголь карты #221d18, бумага листов #fbf6ef, золото цели
+  #a8711d, вердикт-зелёный #20693f, вердикт-красный #a53726.
+-->
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Карта — learntogether (концепт C)</title>
+<link rel="stylesheet" href="./fonts.css">
+<style>
+  :root{
+    --map-bg:#221d18; --map-deep:#1b1713;
+    --paper:#fbf6ef; --paper-2:#f3ecdf; --paper-3:#e7dcc9;
+    --ink:#221c16; --ink-2:#5c5348; --ink-3:#7d7062;
+    --hair:rgba(34,28,22,.14);
+    --gold:#a8711d; --ok:#20693f; --bad:#a53726;
+    --shadow:0 18px 48px rgba(10,6,2,.5), 0 2px 8px rgba(10,6,2,.35);
+    --r-lg:20px; --r-md:14px; --r-sm:12px;
+    --sheet-h:74vh;
+    --move:200ms cubic-bezier(.32,1.3,.5,1);
+  }
+  @media (prefers-reduced-motion: reduce){
+    :root{ --move:1ms; }
+    .sheet,.drawer,.dock{ transition:none !important; }
+  }
+  *{ box-sizing:border-box; margin:0; }
+  html,body{ height:100%; overflow:hidden; }
+  body{ font:400 16px/1.6 "Manrope",system-ui,sans-serif; color:var(--ink); background:var(--map-bg); }
+  button,input,select,textarea{ font:inherit; color:inherit; }
+  button{ cursor:pointer; background:none; border:none; padding:0; }
+  :focus-visible{ outline:3px solid var(--gold); outline-offset:2px; border-radius:4px; }
+  #map{ position:fixed; inset:0; display:block; touch-action:none; }
+  #map:focus-visible{ outline-offset:-3px; }
+  .serif{ font-family:"Instrument Serif",Georgia,serif; font-weight:400; }
+  .hidden{ display:none !important; }
+
+  #map.dim{ filter:brightness(.35) saturate(.6); }
+  #maperr{
+    position:fixed; left:50%; top:36%; transform:translate(-50%,-50%);
+    max-width:520px; padding:24px 32px; border-radius:var(--r-lg);
+    background:var(--map-deep); color:#f2ece3; box-shadow:var(--shadow);
+    text-align:center; z-index:30;
+  }
+  #maperr h2{ font-size:26px; margin-bottom:8px; }
+  #maperr p{ color:#cfc5b6; margin-bottom:16px; }
+
+  #capsule{
+    position:fixed; top:16px; left:50%; transform:translateX(-50%);
+    width:min(560px, calc(100vw - 432px)); z-index:20;
+    display:flex; align-items:center; gap:8px; padding:8px 16px;
+    background:rgba(251,246,239,.93); backdrop-filter:blur(10px);
+    border-radius:999px; box-shadow:var(--shadow);
+  }
+  #search{ flex:1; min-width:0; border:none; background:transparent; padding:4px 0; font-size:15px; }
+  #search::placeholder{ color:var(--ink-3); }
+  #capsule .hits{ font-size:12px; color:var(--ink-2); white-space:nowrap; }
+  .icon-btn{ width:32px; height:32px; border-radius:999px; flex:none;
+    display:grid; place-items:center; font-size:16px; color:var(--ink-2); }
+  .icon-btn:hover{ background:var(--paper-3); color:var(--ink); }
+
+  .surface{ position:fixed; background:var(--paper); color:var(--ink); box-shadow:var(--shadow); z-index:10; }
+  .sheet{
+    left:0; right:0; bottom:0; height:var(--sheet-h);
+    border-radius:var(--r-lg) var(--r-lg) 0 0;
+    transition:transform var(--move);
+    display:flex; flex-direction:column;
+  }
+  body:has(#sheet:not(.hidden)) #map{ opacity:.45; transition:opacity 200ms ease; }
+  .field .row{ display:flex; gap:12px; align-items:center; }
+  .sheet.state-full{ transform:translateY(0); }
+  .sheet.state-half{ transform:translateY(30%); }
+  .sheet.state-peek{ transform:translateY(calc(100% - 96px)); }
+  .sheet-head{ position:relative; display:flex; align-items:center; gap:16px; padding:18px 24px 14px; }
+  .sheet-head h2{ font-size:28px; line-height:1.2; flex:1; min-width:0;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .grabber{ width:48px; height:5px; border-radius:99px; background:var(--paper-3);
+    position:absolute; top:8px; left:50%; transform:translateX(-50%); }
+  .seg{ display:flex; gap:4px; background:var(--paper-2); border-radius:999px; padding:4px; flex:none; }
+  .seg button{ padding:6px 14px; border-radius:999px; font-size:14px; font-weight:600; color:var(--ink-2); }
+  .seg button[aria-pressed="true"]{ background:var(--paper); color:var(--ink); box-shadow:0 1px 3px rgba(34,28,22,.18); }
+  .sheet-body{ flex:1; overflow-y:auto; padding:8px 24px 32px; }
+  .sheet.state-peek .sheet-body{ visibility:hidden; }
+
+  .drawer{ top:0; bottom:0; left:0; width:352px;
+    border-radius:0 var(--r-lg) var(--r-lg) 0;
+    transition:transform var(--move); display:flex; flex-direction:column; }
+  .drawer.closed{ transform:translateX(-100%); }
+
+  .dock{ top:80px; bottom:16px; right:16px; width:376px;
+    border-radius:var(--r-lg); padding:24px; overflow-y:auto;
+    transition:transform var(--move); }
+  .dock.closed{ transform:translateX(calc(100% + 24px)); }
+
+  .pad{ padding:16px 24px 32px; }
+  h3.sec{ font-size:13px; font-weight:800; letter-spacing:.08em; text-transform:uppercase;
+    color:var(--ink-3); margin:32px 0 16px; }
+
+  ul.lessons{ list-style:none; padding:0; }
+  ul.lessons button{ width:100%; text-align:left; padding:12px 16px; border-radius:var(--r-md);
+    display:flex; flex-direction:column; gap:2px; }
+  ul.lessons button:hover{ background:var(--paper-2); }
+  ul.lessons li.active > button{ background:var(--paper-2); box-shadow:inset 3px 0 0 var(--gold); }
+  .l-title{ font-weight:600; font-size:15px; line-height:1.35; }
+  .l-meta{ display:flex; align-items:center; gap:8px; font-size:12px; color:var(--ink-2); }
+  .dot{ width:8px; height:8px; border-radius:99px; background:var(--gold); flex:none; }
+  .tag{ font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px;
+    background:var(--paper-3); color:var(--ink-2); }
+
+  .feed{ display:flex; flex-direction:column; gap:16px; max-width:860px; }
+  .ev-aim{ border-left:4px solid var(--gold); background:var(--paper-2);
+    border-radius:0 var(--r-md) var(--r-md) 0; padding:16px 24px; }
+  .ev-aim .serif{ font-size:24px; display:block; line-height:1.3; }
+  .ev-aim .rw{ font-size:14px; color:var(--ink-2); margin-top:4px; display:block; }
+  .say{ max-width:660px; padding:12px 16px; border-radius:var(--r-md); font-size:16.5px; }
+  .say .who{ display:block; font-size:12px; font-weight:700; letter-spacing:.06em;
+    text-transform:uppercase; color:var(--ink-3); margin-bottom:4px; }
+  .say.teacher{ background:var(--paper-2); align-self:flex-start; border-bottom-left-radius:4px; }
+  .say.learner{ background:#e3dac4; align-self:flex-end; border-bottom-right-radius:4px; }
+  .ev{ align-self:flex-start; max-width:660px; padding:12px 16px; border-radius:var(--r-md);
+    border:1px solid var(--hair); background:var(--paper); font-size:14.5px; }
+  .ev .who{ display:block; font-size:12px; font-weight:700; letter-spacing:.06em;
+    text-transform:uppercase; color:var(--ink-3); margin-bottom:4px; }
+  .ev.verdict-correct{ border-color:rgba(32,105,63,.45); }
+  .ev.verdict-incorrect{ border-color:rgba(165,55,38,.45); }
+  .badge{ display:inline-block; font-size:12px; font-weight:800; padding:2px 10px;
+    border-radius:999px; margin-right:8px; }
+  .badge.ok{ background:#dceadf; color:var(--ok); }
+  .badge.bad{ background:#f2dcd5; color:var(--bad); }
+  .ev .why{ color:var(--ink-2); display:block; margin-top:4px; }
+  .ev .q{ font-style:italic; color:var(--ink-2); }
+
+  .check{ border:1px solid var(--hair); border-radius:var(--r-md); padding:16px 24px;
+    margin-bottom:16px; max-width:660px; }
+  .check .prompt{ font-weight:600; margin-bottom:12px; }
+  .check label{ display:flex; gap:8px; align-items:flex-start; padding:6px 0; font-size:15.5px; }
+  .check textarea{ width:100%; min-height:72px; resize:vertical; padding:8px 12px;
+    border:1px solid var(--hair); border-radius:var(--r-sm); background:var(--paper-2); }
+  .btn{ display:inline-block; padding:8px 20px; border-radius:999px; font-weight:600;
+    background:var(--ink); color:var(--paper); }
+  .btn:hover{ background:#000; }
+  .btn.ghost{ background:var(--paper-2); color:var(--ink); border:1px solid var(--hair); }
+  .verdict-box{ margin-top:12px; padding:12px 16px; border-radius:var(--r-sm); background:var(--paper-2); }
+
+  .card-face{ max-width:660px; border:1px solid var(--hair); border-radius:var(--r-lg);
+    padding:16px 24px; background:var(--paper-2); }
+  .card-face .cue{ font-size:22px; line-height:1.35; margin-top:4px; }
+  .card-face ol{ margin:8px 0 0 20px; }
+  .card-face .sec{ margin:16px 0 8px; }
+  .card-face .btn{ margin-top:12px; }
+  .conf{ display:flex; gap:8px; }
+  .conf button{ flex:1; padding:8px 0; border-radius:var(--r-sm); border:1px solid var(--hair);
+    background:var(--paper); font-weight:700; }
+  .conf button:hover{ background:var(--paper-2); }
+  .conf button[aria-pressed="true"]{ background:var(--ink); color:var(--paper); }
+  .conf-labels{ display:flex; justify-content:space-between; font-size:12px; color:var(--ink-2); margin-top:8px; max-width:660px; }
+  .counter{ font-size:13px; color:var(--ink-2); }
+
+  .settings{ display:flex; gap:32px; }
+  .settings .tabs{ flex:none; width:184px; display:flex; flex-direction:column; gap:4px; }
+  .settings .tabs button{ text-align:left; padding:10px 16px; border-radius:var(--r-sm); font-weight:600; color:var(--ink-2); }
+  .settings .tabs button[aria-selected="true"]{ background:var(--paper-2); color:var(--ink); box-shadow:inset 3px 0 0 var(--gold); }
+  .field{ display:flex; gap:24px; align-items:flex-start; padding:16px 0;
+    border-bottom:1px solid var(--hair); max-width:640px; }
+  .field:last-child{ border-bottom:none; }
+  .field .fl{ flex:1; }
+  .field .fl label,.field .fl .lbl{ font-weight:600; display:block; }
+  .field .hint{ font-size:13px; color:var(--ink-2); }
+  .field .fc{ flex:none; width:264px; max-width:480px; display:flex; justify-content:flex-end; }
+  .field input[type="text"],.field input[type="number"],.field select{
+    width:100%; padding:8px 12px; border:1px solid var(--hair); border-radius:var(--r-sm);
+    background:var(--paper-2); }
+  .switch{ width:52px; height:30px; border-radius:999px; background:var(--paper-3); position:relative; }
+  .switch::after{ content:""; position:absolute; top:3px; left:3px; width:24px; height:24px;
+    border-radius:999px; background:var(--paper); box-shadow:0 1px 3px rgba(0,0,0,.3); }
+  .switch[aria-checked="true"]{ background:var(--ok); }
+  .switch[aria-checked="true"]::after{ left:25px; }
+
+  .dock h2{ font-size:26px; line-height:1.25; margin:8px 0 8px; }
+  .dock .meta{ display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:16px; }
+  .dock .sum{ font-size:15px; color:var(--ink-2); }
+  .dock ul.links{ list-style:none; padding:0; margin-top:8px; }
+  .dock ul.links li{ padding:8px 0; border-bottom:1px solid var(--hair); font-size:14.5px; }
+  .dock ul.links button{ display:block; width:100%; text-align:left; }
+  .dock ul.links .rel{ font-size:11px; font-weight:700; text-transform:uppercase;
+    letter-spacing:.06em; color:var(--ink-3); display:block; }
+  .dock .close-row{ display:flex; justify-content:flex-end; }
+
+  .state-box{ padding:32px 24px; text-align:center; color:var(--ink-2); }
+  .state-box .big{ font-size:20px; color:var(--ink); margin-bottom:8px; }
+  .skel{ height:16px; border-radius:8px; background:var(--paper-3); margin:16px 0; opacity:.6; }
+  .retry{ margin-top:16px; }
+
+  #notes{ position:fixed; left:8px; bottom:8px; z-index:5; font-size:12px; color:#8a7d6d;
+    background:rgba(27,23,19,.85); border-radius:8px; padding:4px 8px; max-width:420px; }
+  #notes[open]{ max-height:40vh; overflow:auto; }
+  #notes summary{ cursor:pointer; }
+  #notes p{ margin:6px 0; color:#cfc5b6; }
+</style>
+</head>
+<body>
+<canvas id="map" tabindex="0" role="img" aria-label="Карта знаний: узлы и связи. Перетаскивание — сдвиг, колесо — масштаб, клик по узлу — док узла."></canvas>
+
+<div id="maperr" class="hidden" role="alert">
+  <h2 class="serif">Сервер не отвечает</h2>
+  <p>Карта погасла: узлы и уроки не загрузились. Это не пусто — это ошибка соединения.</p>
+  <button class="btn" id="maperr-retry">Подключиться снова</button>
+</div>
+
+<header id="capsule">
+  <span aria-hidden="true">⌕</span>
+  <input id="search" type="search" placeholder="Поиск по узлам карты…" aria-label="Поиск по узлам карты">
+  <span class="hits" id="search-hits" aria-live="polite"></span>
+  <button class="icon-btn" id="btn-list" aria-label="Список уроков" title="Список уроков">☰</button>
+</header>
+
+<aside id="drawer" class="surface drawer closed" role="dialog" aria-label="Список уроков">
+  <div class="sheet-head"><h2 class="serif">Уроки</h2>
+    <button class="icon-btn" data-close aria-label="Закрыть список">✕</button></div>
+  <div class="sheet-body" id="drawer-body"></div>
+</aside>
+
+<aside id="dock" class="surface dock closed" role="dialog" aria-label="Выбранный узел">
+  <div id="dock-body"></div>
+</aside>
+
+<section id="sheet" class="surface sheet hidden state-half" role="dialog" aria-label="Лист урока">
+  <div class="sheet-head">
+    <span class="grabber" aria-hidden="true"></span>
+    <h2 class="serif" id="sheet-title"></h2>
+    <span class="counter" id="sheet-sub"></span>
+    <div class="seg" role="group" aria-label="Состояние листа">
+      <button data-state="peek" aria-label="Свернуть лист" title="Свернуть (↓)">↓</button>
+      <button data-state="half" aria-label="Половина листа" title="Половина">▣</button>
+      <button data-state="full" aria-label="Развернуть лист" title="Развернуть (↑)">↑</button>
+    </div>
+    <button class="icon-btn" data-close aria-label="Закрыть лист (Esc)">✕</button>
+  </div>
+  <div class="sheet-body" id="sheet-body"></div>
+</section>
+
+<details id="notes">
+  <summary>Заметки концепта</summary>
+  <p>Взято из refs/05-heptabase-com-1440.png: карта как главный вид продукта, карточки-узлы
+  на бесконечном холсте, боковая панель деталей справа, компактный поиск сверху.</p>
+  <p>Взято из refs/01-are-na-1440.png: спокойная типографика и «медленный» лендинг-ритм —
+  перенесено только как умеренность украшений.</p>
+  <p>Сознательно не взято: светлый холст Heptabase (у нас карта — тёмный фон, слои — бумага,
+  чтобы слой всегда читался над картой); вертикальный тулбар инструментов Heptabase (у нас
+  нет режима редактирования карты); скучный список Are.na как дом приложения — ровно то,
+  против чего этот концепт.</p>
+</details>
+
+<script src="./data.js"></script>
+<script>
+(() => {
+"use strict";
+const L = window.LTH;
+const RM = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const ERR = new URLSearchParams(location.search).get("state") === "error";
+const $ = (id) => document.getElementById(id);
+function el(tag, cls, text){ const n = document.createElement(tag);
+  if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
+function btn(cls, text, aria){ const b = el("button", cls, text);
+  if (aria) b.setAttribute("aria-label", aria); return b; }
+
+/* relative time, measured against the newest event in the data */
+const T0 = Math.max(...L.sessions.map(s => +new Date(s.at)));
+function rel(iso){
+  const m = Math.max(0, (T0 - new Date(iso)) / 60000);
+  if (m < 1) return "сейчас";
+  if (m < 60) return Math.round(m) + "m";
+  if (m < 1440) return Math.round(m / 60) + "h";
+  return Math.round(m / 1440) + "d";
+}
+
+/* ---------- map ---------- */
+const canvas = $("map"), ctx = canvas.getContext("2d");
+const nodes = L.nodes, edges = L.edges;
+const byId = Object.fromEntries(nodes.map(n => [n.id, n]));
+let W = 0, H = 0, DPR = 1;
+let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+for (const n of nodes){
+  minX = Math.min(minX, n.x); maxX = Math.max(maxX, n.x);
+  minY = Math.min(minY, n.y); maxY = Math.max(maxY, n.y);
+}
+const CX = (minX + maxX) / 2, CY = (minY + maxY) / 2;
+let fitS = 0.5;
+const cam = { x: CX, y: CY, s: 0.5 };
+let selected = "nd_seed_01";
+
+const KIND_FILL = { concept:"#e3d8c2", aim:"#cf8a2e", source:"#8fa3ab", question:"#b48ad1" };
+const KIND_R = { concept:n => 12 + n.rating * 2.2, aim:() => 26, source:() => 15, question:n => 15 + n.rating };
+function nodeR(n){ return KIND_R[n.kind] ? KIND_R[n.kind](n) : 14; }
+function w2s(n){ return { x:(n.x - cam.x) * cam.s + W / 2, y:(n.y - cam.y) * cam.s + H / 2 }; }
+
+function resize(){
+  DPR = Math.min(2, devicePixelRatio || 1);
+  W = innerWidth; H = innerHeight;
+  canvas.width = W * DPR; canvas.height = H * DPR;
+  canvas.style.width = W + "px"; canvas.style.height = H + "px";
+  fitS = Math.min(W / (maxX - minX + 220), H / (maxY - minY + 180));
+  draw();
+}
+
+function shape(n, x, y, r){
+  ctx.beginPath();
+  if (n.kind === "source"){ ctx.rect(x - r, y - r, r * 2, r * 2); }
+  else if (n.kind === "question" || n.kind === "aim"){ const k = n.kind === "aim" ? 0.62 : 0.87;
+    ctx.moveTo(x, y - r); ctx.lineTo(x + r * k, y - r * k); ctx.lineTo(x + r, y);
+    ctx.lineTo(x + r * k, y + r * k); ctx.lineTo(x, y + r); ctx.lineTo(x - r * k, y + r * k);
+    ctx.lineTo(x - r, y); ctx.lineTo(x - r * k, y - r * k); ctx.closePath();
+    if (n.kind === "question"){ ctx.moveTo(x, y - r); ctx.lineTo(x + r, y);
+      ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); ctx.closePath(); }
+  } else { ctx.arc(x, y, r, 0, Math.PI * 2); }
+}
+
+const EDGE_STYLE = {
+  supports:  { color:"rgba(146,178,140,.55)", dash:[] },
+  contradicts:{ color:"rgba(222,120,92,.6)", dash:[6,5] },
+  relates:   { color:"rgba(170,158,140,.35)", dash:[2,4] },
+};
+
+function draw(){
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = "#221d18"; ctx.fillRect(0, 0, W, H);
+  /* dot grid */
+  const step = 96 * cam.s;
+  if (step > 14){
+    ctx.fillStyle = "rgba(240,230,214,.07)";
+    const ox = (-cam.x * cam.s + W / 2) % step, oy = (-cam.y * cam.s + H / 2) % step;
+    for (let gx = (ox + step) % step; gx < W; gx += step)
+      for (let gy = (oy + step) % step; gy < H; gy += step)
+        ctx.fillRect(gx - 1, gy - 1, 2, 2);
+  }
+  /* edges */
+  for (const e of edges){
+    const a = byId[e.from], b = byId[e.to]; if (!a || !b) continue;
+    const p = w2s(a), q = w2s(b), st = EDGE_STYLE[e.kind] || EDGE_STYLE.relates;
+    const mx = (p.x + q.x) / 2 + (q.y - p.y) * .09, my = (p.y + q.y) / 2 - (q.x - p.x) * .09;
+    ctx.strokeStyle = st.color; ctx.lineWidth = 1.6; ctx.setLineDash(st.dash);
+    ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.quadraticCurveTo(mx, my, q.x, q.y); ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  /* nodes */
+  for (const n of nodes){
+    const p = w2s(n), r = nodeR(n) * cam.s;
+    if (p.x < -60 || p.x > W + 60 || p.y < -60 || p.y > H + 60) continue;
+    if (n.id === selected){
+      ctx.strokeStyle = "#f0b45a"; ctx.lineWidth = 3.5;
+      shape(n, p.x, p.y, r + 6); ctx.stroke();
+    }
+    shape(n, p.x, p.y, r);
+    ctx.fillStyle = KIND_FILL[n.kind] || "#ccc"; ctx.fill();
+    ctx.strokeStyle = "#1b1713"; ctx.lineWidth = 2; ctx.stroke();
+  }
+  /* labels: chips in screen space, greedy collision skip, big kinds win */
+  const shown = [];
+  const order = nodes.slice().sort((a, b) =>
+    (b.id === selected) - (a.id === selected)
+    || (a.kind === "aim" ? -1 : 0) - (b.kind === "aim" ? -1 : 0)
+    || b.rating - a.rating);
+  ctx.font = "600 13px Manrope, system-ui, sans-serif"; ctx.textBaseline = "middle";
+  for (const n of order){
+    const big = n.kind === "aim" || (n.kind === "concept" && n.rating >= 2);
+    if (!(n.id === selected || big || cam.s > 0.72)) continue;
+    const p = w2s(n), r = nodeR(n) * cam.s;
+    if (p.x < -80 || p.x > W + 80 || p.y < 26 || p.y > H + 30) continue;
+    const t = n.title.length > 34 ? n.title.slice(0, 33) + "…" : n.title;
+    const tw = ctx.measureText(t).width, w = tw + 14, h = 21;
+    const box = { x: p.x - w / 2, y: p.y + r + 6, w, h };
+    if (shown.some(o => box.x < o.x + o.w && o.x < box.x + box.w && box.y < o.y + o.h && o.y < box.y + box.h)) continue;
+    shown.push(box);
+    ctx.fillStyle = "rgba(20,16,12,.82)";
+    ctx.beginPath(); ctx.roundRect(box.x, box.y, w, h, 6); ctx.fill();
+    ctx.fillStyle = "#f5efe6"; ctx.fillText(t, box.x + 7, box.y + h / 2 + 1);
+  }
+}
+
+/* pan with inertia, zoom to cursor, click select */
+let drag = null, vel = { x:0, y:0 }, glide = 0;
+function stopGlide(){ if (glide){ cancelAnimationFrame(glide); glide = 0; } }
+canvas.addEventListener("pointerdown", e => {
+  stopGlide(); drag = { x:e.clientX, y:e.clientY, moved:0, t:e.t };
+  vel = { x:0, y:0 }; canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener("pointermove", e => {
+  if (!drag) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  drag.moved += Math.abs(dx) + Math.abs(dy);
+  cam.x -= dx / cam.s; cam.y -= dy / cam.s;
+  vel = { x:dx, y:dy }; drag.x = e.clientX; drag.y = e.clientY;
+  draw();
+});
+canvas.addEventListener("pointerup", e => {
+  if (drag && drag.moved < 5) pick(e.clientX, e.clientY);
+  else if (!RM && (Math.abs(vel.x) + Math.abs(vel.y)) > 2){
+    const stepFn = () => {
+      cam.x -= vel.x / cam.s; cam.y -= vel.y / cam.s; vel.x *= .92; vel.y *= .92;
+      draw();
+      if (Math.abs(vel.x) + Math.abs(vel.y) > .3) glide = requestAnimationFrame(stepFn);
+      else glide = 0;
+    };
+    glide = requestAnimationFrame(stepFn);
+  }
+  drag = null;
+});
+canvas.addEventListener("wheel", e => {
+  e.preventDefault(); stopGlide();
+  const s0 = cam.s, s1 = Math.min(2.5, Math.max(.25, s0 * Math.exp(-e.deltaY * .0012)));
+  cam.x += (e.clientX - W / 2) * (1 / s0 - 1 / s1);
+  cam.y += (e.clientY - H / 2) * (1 / s0 - 1 / s1);
+  cam.s = s1; draw();
+}, { passive:false });
+function pick(px, py){
+  for (const n of nodes){
+    const p = w2s(n), r = nodeR(n) * cam.s + 6;
+    if ((px - p.x) ** 2 + (py - p.y) ** 2 < r * r){ select(n.id); return; }
+  }
+}
+addEventListener("resize", resize);
+/* ---------- overlays: sheet / drawer / dock ---------- */
+const sheet = $("sheet"), sheetTitle = $("sheet-title"), sheetSub = $("sheet-sub"),
+      sheetBody = $("sheet-body"), drawer = $("drawer"), drawerBody = $("drawer-body"),
+      dock = $("dock"), dockBody = $("dock-body");
+const checksById = Object.fromEntries(L.checks.map(c => [c.id, c]));
+const session = L.sessions.find(s => s.id === L.session);
+const PHASE = { start:"начало", teaching:"объяснение", probing:"проверки",
+  planned:"план", held:"пауза" };
+
+function skel(){ const d = el("div"); d.append(el("div","skel"), el("div","skel"), el("div","skel")); return d; }
+function renderError(box){
+  const b = el("div", "state-box");
+  b.append(el("div", "big", "Сервер не отвечает"));
+  b.append(el("p", null, "Экран не смог загрузить данные. Это ошибка соединения, а не пусто — карта осталась позади."));
+  const r = btn("btn retry", "Подключиться снова"); r.onclick = () => location.reload();
+  b.append(r); box.replaceChildren(b);
+}
+/* every screen passes through loading, and shows error instead of blank on ?state=error */
+function mount(box, render){
+  if (ERR){ renderError(box); return; }
+  box.replaceChildren(skel());
+  setTimeout(() => render(box), RM ? 0 : 80);
+}
+function emptyBox(t){ const b = el("div","state-box"); b.append(el("div","big",t)); return b; }
+
+function setSheetState(s){
+  sheet.classList.remove("state-peek","state-half","state-full");
+  sheet.classList.add("state-" + s);
+  sheet.querySelectorAll(".seg button").forEach(b =>
+    b.setAttribute("aria-pressed", String(b.dataset.state === s)));
+}
+sheet.querySelectorAll(".seg button").forEach(b =>
+  b.addEventListener("click", () => setSheetState(b.dataset.state)));
+sheet.querySelector(".sheet-head").addEventListener("click", e => {
+  if (e.target === e.currentTarget && sheet.classList.contains("state-peek")) setSheetState("half");
+});
+
+function openSheet(cfg){
+  sheet.classList.remove("hidden");
+  sheet.setAttribute("aria-label", cfg.title);
+  sheetTitle.textContent = cfg.title;
+  sheetSub.textContent = cfg.sub || "";
+  const r = route();
+  setSheetState(cfg.state || (r === "lesson" || r === "practice" ? "full" : "half"));
+  mount(sheetBody, cfg.render);
+}
+
+function renderDock(){
+  const n = byId[selected];
+  if (!n){ dock.classList.add("closed"); return; }
+  const row = el("div","close-row");
+  const x = btn("icon-btn","✕","Закрыть док узла");
+  x.onclick = () => { dock.classList.add("closed"); canvas.focus({ preventScroll:true }); };
+  row.append(x);
+  const frag = document.createDocumentFragment();
+  frag.append(row);
+  frag.append(el("span","tag",({concept:"концепт",aim:"цель",source:"источник",question:"вопрос"})[n.kind] || n.kind));
+  frag.append(el("h2","serif",n.title));
+  const meta = el("div","meta");
+  meta.append(el("span","tag", n.rating > 0 ? "уверенность " + n.rating + "/5" : "не оценён"));
+  if (n.due) meta.append(el("span",null,"повтор " + rel(n.due) + " назад"));
+  frag.append(meta);
+  frag.append(el("p","sum",n.summary || ""));
+  const links = edges.filter(e => e.from === n.id || e.to === n.id);
+  if (links.length){
+    frag.append(el("h3","sec","Связи"));
+    const ul = el("ul","links");
+    for (const e of links){
+      const other = byId[e.from === n.id ? e.to : e.from]; if (!other) continue;
+      const li = el("li");
+      li.append(el("span","rel", ({supports:"поддерживает",contradicts:"противоречит",relates:"связан"})[e.kind] || e.kind));
+      const b = btn(null, other.title);
+      b.onclick = () => select(other.id);
+      li.append(b); ul.append(li);
+    }
+    frag.append(ul);
+  }
+  dockBody.replaceChildren(frag);
+  dock.classList.remove("closed");
+}
+function select(id){ selected = id; draw(); renderDock(); }
+
+/* ---------- screens ---------- */
+function renderLessons(box){
+  if (!L.sessions.length){ box.replaceChildren(emptyBox("Уроков пока нет.")); return; }
+  const ul = el("ul","lessons");
+  for (const s of L.sessions){
+    const li = el("li", s.id === L.session ? "active" : "");
+    const b = el("button");
+    b.append(el("span","l-title",s.title));
+    const m = el("span","l-meta");
+    m.append(el("span","tag",PHASE[s.phase] || s.phase));
+    if (s.waiting > 0){ const d = el("span","dot"); d.title = "Ждёт ответа"; m.append(d); }
+    m.append(el("span",null,rel(s.at)));
+    b.append(m);
+    b.onclick = () => { location.hash = "lesson"; };
+    li.append(b); ul.append(li);
+  }
+  box.replaceChildren(ul);
+}
+
+function badge(v){ return el("span","badge " + (v === "correct" ? "ok" : "bad"), v === "correct" ? "верно" : "неверно"); }
+function renderFeed(box){
+  if (!L.feed.length){ box.replaceChildren(emptyBox("Урок ещё не начался.")); return; }
+  const feed = el("div","feed");
+  for (const e of L.feed){
+    let n;
+    if (e.type === "aim"){
+      n = el("div","ev-aim");
+      n.append(el("span","serif",e.aim));
+      if (e.ready_when) n.append(el("span","rw","Готовность: " + e.ready_when));
+    } else if (e.type === "say"){
+      n = el("div","say " + (e.actor === "teacher" ? "teacher" : "learner"));
+      n.append(el("span","who", e.actor === "teacher" ? "Учитель" : "Ученик"));
+      n.append(el("span",null,e.text));
+    } else if (e.type === "verdict"){
+      n = el("div","ev verdict-" + e.verdict);
+      n.append(el("span","who","Проверка · вердикт сервера"));
+      const c = checksById[e.check_id];
+      if (c) n.append(el("span",null,c.prompt));
+      const line = el("div"); line.append(badge(e.verdict), el("span",null,"причина: " + e.why));
+      n.append(line);
+    } else if (e.type === "node"){
+      n = el("div","ev"); n.append(el("span","who","Сервер"));
+      n.append(el("span",null,"Узел собран на карте: " + (e.title || (byId[e.node_id] && byId[e.node_id].title) || e.node_id)));
+    } else if (e.type === "sidechat"){
+      n = el("div","ev"); n.append(el("span","who","Вопрос не в уроке"));
+      const q = el("span","q","«" + e.quote + "»"); n.append(q);
+      n.append(el("span",null," — " + e.question));
+    } else if (e.type === "tool_denied"){
+      n = el("div","ev"); n.append(el("span","who","Инструмент отклонён"));
+      n.append(el("span",null,e.tool + " — " + e.why));
+    } else if (e.type === "turn_stopped"){
+      n = el("div","ev"); n.append(el("span",null,"Ход остановлен (раунд " + e.round + ")"));
+    } else if (e.type === "limit_hit"){
+      n = el("div","ev"); n.append(el("span",null,"Лимит раундов достигнут (" + e.round + ")"));
+    } else if (e.type === "phase"){
+      n = el("div","ev"); n.append(el("span",null,"Фаза урока обновлена"));
+    } else if (e.type === "card"){
+      n = el("div","ev"); n.append(el("span",null,"Карточка отправлена в колоду «Уроки»"));
+    }
+    if (n) feed.append(n);
+  }
+  box.replaceChildren(feed);
+}
+
+function renderPractice(box){
+  if (!L.checks.length){ box.replaceChildren(emptyBox("Проверок пока нет.")); return; }
+  const wrap = el("div");
+  wrap.append(el("p",null,"Ответ уходит на сервер — вердикт и причина приходят оттуда. Ключ выбора и эталон не уходят на провод."));
+  for (const c of L.checks){
+    const n = el("div","check");
+    n.append(el("div","prompt",c.prompt));
+    let ctl;
+    if (c.kind === "choice" && c.options){
+      ctl = el("div");
+      c.options.forEach((o, i) => {
+        const lab = el("label"), r = el("input");
+        r.type = "radio"; r.name = c.id; r.value = String(i);
+        lab.append(r, el("span",null,o)); ctl.append(lab);
+      });
+    } else {
+      ctl = el("textarea"); ctl.placeholder = "Свободный ответ…";
+      ctl.setAttribute("aria-label", "Свободный ответ на: " + c.prompt);
+    }
+    n.append(ctl);
+    const go = btn("btn","Ответить");
+    go.onclick = () => {
+      const v = el("div","verdict-box");
+      const ev = L.feed.find(f => f.type === "verdict" && f.check_id === c.id);
+      if (ev){ v.append(badge(ev.verdict), el("span",null,"причина: " + ev.why)); }
+      else { v.append(el("span",null,"Сервер думает над вердиктом… (ответ принят, вердикт придёт причиной)")); }
+      n.querySelectorAll(".verdict-box").forEach(x => x.remove());
+      n.append(v);
+    };
+    n.append(go); wrap.append(n);
+  }
+  box.replaceChildren(wrap);
+}
+
+let revI = 0;
+function renderReviews(box){
+  const paint = () => {
+    if (revI >= L.cards.length){ box.replaceChildren(emptyBox("Все карточки закрыты. Следующие придут завтра.")); return; }
+    const c = L.cards[revI];
+    const face = el("div","card-face");
+    face.append(el("div","counter",(revI + 1) + " из " + L.cards.length + " · колода «" + (L.decks.find(d => d.id === c.deck) || {title:c.deck}).title + "»"));
+    face.append(el("div","cue serif",c.cue));
+    let points = [];
+    try { points = JSON.parse(c.points) || []; } catch { points = []; }
+    if (points.length){
+      const ol = el("ol"); ol.className = "hidden";
+      points.forEach(p => ol.append(el("li",null,p)));
+      const tog = btn("btn ghost","Показать опоры");
+      tog.onclick = () => { ol.classList.toggle("hidden"); tog.textContent = ol.classList.contains("hidden") ? "Показать опоры" : "Скрыть опоры"; };
+      face.append(tog, ol);
+    }
+    const head = el("h3","sec","Насколько уверенно?");
+    head.style.margin = "16px 0 8px";
+    const conf = el("div","conf"); conf.setAttribute("role","group"); conf.setAttribute("aria-label","Шкала уверенности");
+    for (let i = 1; i <= 5; i++){
+      const b = btn(null, String(i), "Уверенность " + i + " из 5");
+      b.setAttribute("aria-pressed","false");
+      b.onclick = () => { b.setAttribute("aria-pressed","true"); revI++; setTimeout(paint, 120); };
+      conf.append(b);
+    }
+    const labels = el("div","conf-labels");
+    labels.append(el("span",null,"назад"), el("span",null,"полностью понимаю"));
+    box.replaceChildren(face, head, conf, labels);
+  };
+  paint();
+}
+
+function renderDecks(box){
+  if (!L.decks.length){ box.replaceChildren(emptyBox("Колод нет.")); return; }
+  const wrap = el("div");
+  for (const d of L.decks){
+    wrap.append(el("h3","sec",d.title + " · " + d.cards + " карточек"));
+    const list = L.cards.filter(c => c.deck === d.id);
+    if (!list.length){ wrap.append(emptyBox("В колоде пусто.")); continue; }
+    const ul = el("ul","lessons");
+    for (const c of list){
+      const li = el("li"), b = el("button");
+      b.append(el("span","l-title",c.cue));
+      const m = el("span","l-meta");
+      m.append(el("span","tag", c.result ? c.result : "ждёт ответа"));
+      b.append(m); li.append(b); ul.append(li);
+    }
+    wrap.append(ul);
+  }
+  box.replaceChildren(wrap);
+}
+
+function field(label, hint, control){
+  const f = el("div","field");
+  const fl = el("div","fl");
+  fl.append(el("span","lbl",label));
+  if (hint) fl.append(el("span","hint",hint));
+  const fc = el("div","fc"); fc.append(control);
+  f.append(fl, fc); return f;
+}
+function switchEl(on){
+  const s = btn("switch", null);
+  s.setAttribute("role","switch"); s.setAttribute("aria-checked",String(on));
+  s.onclick = () => s.setAttribute("aria-checked", s.getAttribute("aria-checked") === "true" ? "false" : "true");
+  return s;
+}
+const SETTINGS = {
+  "Модель": f => {
+    const t = el("input"); t.type = "text"; t.value = "Qwen3.8-Flash-Next-NVFP4";
+    const u = el("input"); u.type = "text"; u.value = "http://192.168.1.114:8000";
+    const n = el("input"); n.type = "number"; n.value = "8000";
+    const sel = el("select"); [["off","выключено"],["on","включено"]].forEach(([v,l]) => {
+      const o = el("option"); o.value = v; o.textContent = l; sel.append(o); });
+    const test = btn(null, "Тест соединения");
+    const rowel = el("div","row"); rowel.append(test, el("span","hint","755 мс · последний прогон"));
+    f.append(field("Адрес сервера","OpenAI-совместимый /v1; ключ остаётся на сервере",u));
+    f.append(field("Модель учителя","ведёт урок и ставит проверки",t));
+    f.append(field("Рассуждение","думает перед ответом — дольше, точнее",sel));
+    f.append(field("Лимит контекста","токенов на урок, закреплен тестом",n));
+    f.append(field("Проверить","один тестовый запрос, чтобы не гадать",rowel));
+  },
+  "Внешний вид": f => {
+    f.append(field("Тема карты","карта всегда темнее листов",switchEl(true)));
+    f.append(field("Подписи мелких узлов","при нехватке места скрываются",switchEl(false)));
+  },
+  "Повторения": f => {
+    const a = el("input"); a.type = "number"; a.value = "10";
+    const b = el("input"); b.type = "number"; b.value = "30";
+    f.append(field("Карточек в день","планировщик повторений свой",a));
+    f.append(field("Максимум интервала","дней до следующего повтора",b));
+  },
+  "Приватность": f => {
+    f.append(field("Только это устройство","граф и уроки не покидают машину",switchEl(true)));
+    f.append(field("Цитаты в модель","sidechat уходит в модель",switchEl(false)));
+  },
+  "Данные": f => {
+    const ex = btn("btn","Экспорт карты (JSON)");
+    f.append(field("Экспорт","узлы и связи одним файлом",ex));
+    f.append(field("Локальная база","источник данных концепта",el("span","hint","data/design.db")));
+  },
+};
+function renderSettings(box){
+  const wrap = el("div","settings");
+  const tabs = el("div","tabs"); tabs.setAttribute("role","tablist"); tabs.setAttribute("aria-label","Группы настроек");
+  const panel = el("div");
+  const names = Object.keys(SETTINGS);
+  names.forEach((name, i) => {
+    const t = btn(null,name);
+    t.setAttribute("role","tab"); t.setAttribute("aria-selected",String(i === 0));
+    t.onclick = () => {
+      tabs.querySelectorAll("button").forEach(b => b.setAttribute("aria-selected",String(b === t)));
+      fill(name);
+    };
+    tabs.append(t);
+  });
+  function fill(name){ panel.replaceChildren(); SETTINGS[name](panel); }
+  fill(names[0]);
+  wrap.append(tabs, panel);
+  box.replaceChildren(wrap);
+}
+
+/* ---------- routes ---------- */
+const SHEETS = {
+  lesson: () => ({ title: session ? session.title : "Урок",
+    sub: session ? "идёт · " + rel(session.at) : "", render: renderFeed, state: "half" }),
+  practice: () => ({ title: "Практика", sub: session ? session.title : "", render: renderPractice, state: "half" }),
+  reviews: () => ({ title: "Повторения", sub: L.cards.length + " карточек в очереди", render: renderReviews, state: "half" }),
+  decks: () => ({ title: "Колоды", sub: "", render: renderDecks, state: "half" }),
+  settings: () => ({ title: "Настройки", sub: "", render: renderSettings, state: "full" }),
+};
+function route(){ const h = location.hash.slice(1); return SHEETS[h] || h === "list" || h === "graph" ? h : "graph"; }
+function applyRoute(){
+  const r = route();
+  drawer.classList.add("closed");
+  sheet.classList.add("hidden");
+  dock.classList.add("closed");
+  if (r === "list"){ drawer.classList.remove("closed"); mount(drawerBody, renderLessons); }
+  else if (r === "graph"){ renderDock(); }
+  else { openSheet(SHEETS[r]()); }
+}
+addEventListener("hashchange", applyRoute);
+
+drawer.querySelector("[data-close]").onclick = () => { location.hash = "graph"; };
+sheet.querySelector("[data-close]").onclick = () => { location.hash = "graph"; canvas.focus({ preventScroll:true }); };
+$("btn-list").onclick = () => { location.hash = "list"; };
+
+/* ↑/↓ переключают состояние листа, Esc возвращает на карту */
+addEventListener("keydown", e => {
+  if (e.key === "Escape"){
+    if (route() !== "graph"){ location.hash = "graph"; }
+    else if (!dock.classList.contains("closed")){
+      dock.classList.add("closed"); canvas.focus({ preventScroll:true });
+    }
+    return;
+  }
+  const tag = document.activeElement && document.activeElement.tagName;
+  if (/INPUT|TEXTAREA|SELECT/.test(tag)) return;
+  if (sheet.classList.contains("hidden")) return;
+  const st = sheet.classList.contains("state-full") ? "full" : sheet.classList.contains("state-half") ? "half" : "peek";
+  if (e.key === "ArrowUp" && st !== "full"){ setSheetState(st === "peek" ? "half" : "full"); e.preventDefault(); }
+  if (e.key === "ArrowDown" && st !== "peek"){ setSheetState(st === "full" ? "half" : "peek"); e.preventDefault(); }
+});
+
+/* ---------- поиск ---------- */
+const searchEl = $("search"), hitsEl = $("search-hits");
+let hits = [];
+searchEl.addEventListener("input", () => {
+  const q = searchEl.value.trim().toLowerCase();
+  hits = q ? nodes.filter(n => n.title.toLowerCase().includes(q)) : [];
+  hitsEl.textContent = q ? hits.length + " узл." : "";
+});
+searchEl.addEventListener("keydown", e => {
+  if (e.key !== "Enter" || !hits.length) return;
+  const n = hits[0];
+  cam.x = n.x + (route() === "graph" ? 196 / cam.s : 0); cam.y = n.y; draw();
+  select(n.id);
+});
+
+/* ---------- boot ---------- */
+if (ERR){ canvas.classList.add("dim"); $("maperr").classList.remove("hidden"); }
+$("maperr-retry").onclick = () => location.reload();
+resize();
+cam.s = Math.min(2.5, fitS * 1.35);
+cam.x = CX + 196 / cam.s; cam.y = CY;
+applyRoute();
+draw();
+if (document.fonts) document.fonts.ready.then(draw);
+})();
+</script>
+</body>
+</html>

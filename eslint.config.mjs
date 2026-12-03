@@ -3,7 +3,7 @@ import globals from "globals";
 
 export default tseslint.config(
   { ignores: ["**/node_modules/**", "**/dist/**", "**/release/**",
-    "examples/**", ".tmp/**", "apps/*/vite.config.ts"] },
+    "examples/**", "concepts/**", ".tmp/**", "apps/*/vite.config.ts"] },
   ...tseslint.configs.recommendedTypeChecked,
   {
     languageOptions: {
