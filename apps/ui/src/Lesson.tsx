@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type EventRow, type LessonRow, type TurnResult } from "./api.ts";
+import { failureText } from "./lib/failure.ts";
 import { confidenceLevel, openCheckId, toFeed, type FeedItem } from "./lib/feed.ts";
 import { keyAction } from "./lib/keys.ts";
 import { MathText } from "./MathText.tsx";
@@ -536,7 +537,7 @@ function SideChat(props: {
     api
       .sidechat(props.sessionId, props.quote, question.trim())
       .then((r) => setAnswer({ seq: r.seq, text: r.answer }))
-      .catch((error: unknown) => setError(String(error instanceof Error ? error.message : error)))
+      .catch((error: unknown) => setError(failureText(error, props.t)))
       .finally(() => setBusy(false));
   };
   return (
@@ -561,7 +562,7 @@ function SideChat(props: {
                 api
                   .carrySidechat(props.sessionId, answer.seq)
                   .then(props.onCarried)
-                  .catch((error: unknown) => setError(String(error instanceof Error ? error.message : error)))
+                  .catch((error: unknown) => setError(failureText(error, props.t)))
                   .finally(() => setBusy(false));
               }}
             >

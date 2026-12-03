@@ -1,7 +1,8 @@
 import { StrictMode, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ApiError, api, readTokenFromUrl, type SessionRow } from "./api.ts";
+import { api, readTokenFromUrl, type SessionRow } from "./api.ts";
 import { LANG_OPTIONS, setPluginStrings, translate, type Lang } from "./i18n.ts";
+import { failureKind, failureText } from "./lib/failure.ts";
 import {
   filterSessions,
   formatWhen,
@@ -232,9 +233,9 @@ function App(): React.ReactElement {
       )
       .catch((error: unknown) => {
         if (!alive) return;
-        // A wall that answers 401 is not a wall that is silent: the fix differs.
-        const auth = error instanceof ApiError && error.status === 401;
-        setScreen((current) => loadFailed(current, auth ? "auth" : "offline"));
+        // A wall that answers 401 is not a wall that is silent, and neither of them
+        // is a wall that answers 500: the three say what to do differently.
+        setScreen((current) => loadFailed(current, failureKind(error)));
       });
     return () => {
       alive = false;
@@ -769,7 +770,7 @@ function ThemesSection(props: {
         props.setPresets(r.presets);
         setNote(props.t("themes.saved"));
       })
-      .catch((error: unknown) => setNote(String(error instanceof Error ? error.message : error)))
+      .catch((error: unknown) => setNote(failureText(error, props.t)))
       .finally(() => setBusy(false));
   };
   return (
@@ -821,7 +822,7 @@ function ThemesSection(props: {
               }
               save(merged);
             })
-            .catch((error: unknown) => setNote(String(error instanceof Error ? error.message : error)));
+            .catch((error: unknown) => setNote(failureText(error, props.t)));
         }}
       />
       <div className="deck-create">
@@ -1025,7 +1026,7 @@ function DataSection(props: { t: (key: string) => string }): React.ReactElement 
             setNote("");
             api
               .downloadExport()
-              .catch((error: unknown) => setNote(String(error instanceof Error ? error.message : error)))
+              .catch((error: unknown) => setNote(failureText(error, props.t)))
               .finally(() => setBusy(false));
           }}
         >
@@ -1061,7 +1062,7 @@ function DataSection(props: { t: (key: string) => string }): React.ReactElement 
                   setNote(`${props.t("data.import.result")}: ${sum((x) => x.inserted)} · ${sum((x) => x.skipped)}`);
                 });
               })
-              .catch((error: unknown) => setNote(String(error instanceof Error ? error.message : error)))
+              .catch((error: unknown) => setNote(failureText(error, props.t)))
               .finally(() => setBusy(false));
           }}
         />
@@ -1098,7 +1099,7 @@ function PluginsSection(props: { t: (key: string) => string }): React.ReactEleme
         setUrl("");
         load();
       })
-      .catch((error: unknown) => setNote(String(error instanceof Error ? error.message : error)))
+      .catch((error: unknown) => setNote(failureText(error, props.t)))
       .finally(() => setBusy(false));
   };
   return (
@@ -1364,7 +1365,7 @@ function SettingsPanel(props: {
         setKey("");
         setNote(props.t("settings.saved"));
       })
-      .catch((error: unknown) => setError(String(error instanceof Error ? error.message : error)))
+      .catch((error: unknown) => setError(failureText(error, props.t)))
       .finally(() => setBusy(false));
   };
   const test = (): void => {

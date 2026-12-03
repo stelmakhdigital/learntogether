@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { confidenceLevel } from "./lib/feed.ts";
 import { api, type ReviewCard } from "./api.ts";
+import { failureKind, failureText, type FailureState } from "./lib/failure.ts";
 import { pickCue } from "./lib/cards.ts";
 import { StateScreen } from "./State.tsx";
 
@@ -14,7 +15,7 @@ export function Reviews(props: {
   deckTitle?: string;
 }): React.ReactElement {
   const [cards, setCards] = useState<ReviewCard[] | null>(null);
-  const [error, setError] = useState(false);
+  const [broken, setBroken] = useState<FailureState | null>(null);
   const [answer, setAnswer] = useState("");
   const [percent, setPercent] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -22,21 +23,21 @@ export function Reviews(props: {
   const [failed, setFailed] = useState("");
 
   const load = useCallback((): void => {
-    setError(false);
+    setBroken(null);
     api
       .reviewQueue(props.deckId)
       .then((r) => {
         setCards(r.cards);
         props.onCount(r.cards.length);
       })
-      .catch(() => setError(true));
+      .catch((error: unknown) => setBroken(failureKind(error)));
   }, [props]);
 
   useEffect(() => {
     load();
   }, [load]);
 
-  if (error) return <StateScreen state="error" t={props.t} onRetry={load} />;
+  if (broken !== null) return <StateScreen state={broken} t={props.t} onRetry={load} />;
   if (cards === null) return <StateScreen state="loading" t={props.t} />;
   const card = cards[0];
   if (card === undefined) {
@@ -57,7 +58,7 @@ export function Reviews(props: {
     api
       .reviewAnswer(card.id, answer.trim(), confidenceLevel(percent) > 0 ? { confidence: confidenceLevel(percent) } : undefined)
       .then((v) => setResult({ verdict: v.verdict, why: "" }))
-      .catch((error: unknown) => setFailed(String(error instanceof Error ? error.message : error)))
+      .catch((error: unknown) => setFailed(failureText(error, props.t)))
       .finally(() => setBusy(false));
   };
 
