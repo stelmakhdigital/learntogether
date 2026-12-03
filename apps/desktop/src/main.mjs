@@ -77,9 +77,19 @@ app.whenReady().then(async () => {
     backgroundColor: "#17181c",
     webPreferences: { contextIsolation: true, nodeIntegration: false },
   });
-  await window.loadURL(`http://127.0.0.1:${port}/?token=${token}`);
+  const local = `http://127.0.0.1:${port}`;
+  await window.loadURL(`${local}/?token=${token}`);
+  // The URL we load carries the access token. A renderer that navigates away
+  // from loopback would hand that token to whoever owns the page it lands on,
+  // so the window never leaves its own origin: http(s) links go to the OS
+  // browser, every other scheme is refused outright (file:, mailto:, custom).
+  window.webContents.on("will-navigate", (event, url) => {
+    if (url.startsWith(local)) return;
+    event.preventDefault();
+    if (/^https?:/i.test(url)) void shell.openExternal(url);
+  });
   window.webContents.setWindowOpenHandler(({ url }) => {
-    void shell.openExternal(url);
+    if (/^https?:/i.test(url)) void shell.openExternal(url);
     return { action: "deny" };
   });
 });

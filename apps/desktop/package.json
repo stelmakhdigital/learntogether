@@ -8,9 +8,10 @@
     "start": "electron .",
     "smoke": "node ../../scripts/smoke-desktop.mjs",
     "bundle": "node scripts/bundle-server.mjs",
-    "dist:linux": "pnpm run bundle && node ../../scripts/sqlite-abi.mjs electron && electron-builder --linux && node ../../scripts/sqlite-abi.mjs node",
-    "dist:win": "pnpm run bundle && node ../../scripts/sqlite-abi.mjs electron && electron-builder --win && node ../../scripts/sqlite-abi.mjs node",
-    "dist:mac": "pnpm run bundle && node ../../scripts/sqlite-abi.mjs electron && electron-builder --mac && node ../../scripts/sqlite-abi.mjs node"
+    "dist:linux": "node ../../scripts/dist.mjs --linux",
+    "dist:win": "node ../../scripts/dist.mjs --win",
+    "dist:mac": "node ../../scripts/dist.mjs --mac",
+    "dist:linux:dir": "node ../../scripts/dist.mjs --linux --dir"
   },
   "devDependencies": {
     "electron": "^38.2.0",
@@ -60,6 +61,7 @@
     "linux": {
       "target": [
         "AppImage",
+        "deb",
         "dir"
       ],
       "category": "Education"
@@ -106,6 +108,12 @@
           "path": "Applications"
         }
       ]
+    },
+    "deb": {
+      "category": "Education",
+      "maintainer": "learntogether",
+      "synopsis": "Учитель-агент, граф знаний и повторения",
+      "artifactName": "learntogether_${version}_${arch}.${ext}"
     }
   }
 }
