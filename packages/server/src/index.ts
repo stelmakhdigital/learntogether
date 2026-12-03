@@ -1,7 +1,15 @@
 import Fastify from "fastify";
 import fastifyStatic from "@fastify/static";
 import type { FastifyInstance } from "fastify";
-import { abandonRunningJobs, addPracticeNode, appendEvent, coverage, FEED_PAGE, getFsrsSettings, headSeq, nodeFragments, recordMaterial, listPracticeNodes, removePracticeNode, claimQueuedJob, createCard, createDeck, dueCardCount, dueCards, ensureLesson, enqueueJob, finishJob, freshSession, getDeck, getLesson, getProvider, importDump, listJobs, reviewStats, getSetting, deleteSession, listDecks, listEvents, migrate, renameSession, nodeNeighbors, nodeObservations, openDb, savePositions, getNode, searchNodes, setModel, setProvider, setSetting, tailSeq, upsertNode, type Db, type ProviderConfig } from "@lth/data";
+import {
+  abandonRunningJobs,
+  addPracticeNode,
+  appendEvent,
+  contradictionsOf,
+  coverage,
+  FEED_PAGE,
+  getNodeByTitle,
+  linkContradiction, getFsrsSettings, headSeq, nodeFragments, recordMaterial, listPracticeNodes, removePracticeNode, claimQueuedJob, createCard, createDeck, dueCardCount, dueCards, ensureLesson, enqueueJob, finishJob, freshSession, getDeck, getLesson, getProvider, importDump, listJobs, reviewStats, getSetting, deleteSession, listDecks, listEvents, migrate, renameSession, nodeNeighbors, nodeObservations, openDb, savePositions, getNode, searchNodes, setModel, setProvider, setSetting, tailSeq, upsertNode, type Db, type ProviderConfig } from "@lth/data";
 import { summarizeCalibration } from "@lth/domain";
 import { capField, costFor, parseCardPairs, parseExtractedPairs, parseFsrsSettings, parseThemePresetList, type Clock } from "@lth/domain";
 import { openaiCompatible, type ChatRequest, type Message, type Transport } from "@lth/models";
@@ -366,13 +374,47 @@ export function startServer(options: ServerOptions): RunningServer {
     return { materials: coverage(db, request.params.id) };
   });
 
+  // A person may raise a conflict too — the same server function, the same rules
+  // (M-21). What differs is only who typed it: the transcript says `learner`.
+  app.post<{ Params: { id: string }; Body: { node?: unknown; other?: unknown; why?: unknown } }>(
+    "/v1/sessions/:id/contradiction",
+    (request, reply) => {
+      const first = getNodeByTitle(db, typeof request.body?.node === "string" ? request.body.node : "");
+      const second = getNodeByTitle(db, typeof request.body?.other === "string" ? request.body.other : "");
+      const why = typeof request.body?.why === "string" ? request.body.why.trim().slice(0, 300) : "";
+      if (first === undefined || second === undefined)
+        return reply.code(400).send({ error: "обе позиции должны быть узлами графа", code: "contradiction_nodes" });
+      if (why === "") return reply.code(400).send({ error: "противоречие без причины не заводится", code: "contradiction_why" });
+      try {
+        linkContradiction(db, { from: first.id, to: second.id, note: why });
+      } catch (error) {
+        const message = String(error instanceof Error ? error.message : error);
+        return reply.code(409).send({ error: message, code: "contradiction_refused" });
+      }
+      const seq = appendEvent(db, {
+        sessionId: request.params.id,
+        type: "contradiction",
+        actor: "learner",
+        payload: { between: [first.title, second.title], why },
+      }).seq;
+      return { seq, between: [first.title, second.title] };
+    },
+  );
+
   app.get<{ Params: { id: string } }>("/v1/nodes/:id", (request, reply) => {
     const screen = nodeNeighbors(db, request.params.id);
     if (screen === null) return reply.code(404).send({ error: "no_such_node", code: "no_node" });
     const calibration = summarizeCalibration(nodeObservations(db, request.params.id));
     // «Чем подтверждено» includes material: the fragments this node vouches for
     // are listed so a person can check the coverage claim, not trust it.
-    return { ...screen, calibration, fragments: nodeFragments(db, request.params.id) };
+    return {
+      ...screen,
+      calibration,
+      fragments: nodeFragments(db, request.params.id),
+      // Открытый конфликт виден там же, где иclaims узла: док показывает и причину,
+      // и вторую сторону (M-19), а не красный значок без объяснения.
+      contradictions: contradictionsOf(db, request.params.id),
+    };
   });
 
   app.post<{ Params: { id: string }; Body: { quote?: unknown; question?: unknown } }>(

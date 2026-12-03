@@ -13,7 +13,10 @@ export type FeedItem =
   | { kind: "thinking"; text: string; seq: number }
   | { kind: "material"; name: string; chars: number; preview: string; seq: number }
   | { kind: "job"; instruction: string; seq: number }
-  | { kind: "cards_added"; created: number; skipped: number; seq: number };
+  | { kind: "cards_added"; created: number; skipped: number; seq: number }
+  /** A conflict, and its end. One item with a flag: the two lines are read
+   * together, and a resolved conflict must stay visible where it happened. */
+  | { kind: "contradiction"; between: [string, string]; why: string; resolved: boolean; seq: number };
 
 function refusalText(event: EventRow): string {
   if (event.type === "limit_hit") return "бюджет хода";
@@ -73,6 +76,15 @@ export function toFeed(events: readonly EventRow[]): FeedItem[] {
         kind: "cards_added",
         created: Number(event.payload["created"]) || 0,
         skipped: Number(event.payload["skipped"]) || 0,
+        seq: event.seq,
+      });
+    } else if (event.type === "contradiction" || event.type === "contradiction_resolved") {
+      const raw = Array.isArray(event.payload["between"]) ? event.payload["between"] : [];
+      items.push({
+        kind: "contradiction",
+        between: [asText(raw[0]), asText(raw[1])],
+        why: asText(event.payload["why"]),
+        resolved: event.type === "contradiction_resolved",
         seq: event.seq,
       });
     } else if (event.type === "material") {

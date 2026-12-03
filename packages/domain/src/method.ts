@@ -17,6 +17,10 @@ export type Capability =
   | "check.ask"
   | "check.grade"
   | "card.create"
+  /** Declaring that two positions cannot both stand (M-19). Its own capability on
+   * purpose: writing a node and accusing a node are different acts, and a job
+   * running unattended must not be able to accuse anything (M-22). */
+  | "contradict.raise"
   | "say"
   // Plugin tools run sandboxed and are trusted only for what their manifest
   // declares; the phase grants the right to be offered at all.
@@ -28,7 +32,7 @@ const PHASE_CAPABILITIES: Record<Phase, readonly Capability[]> = {
   start: ["say", "graph.read", "lesson.read", "aim.set", "phase.move", "plugin"],
   probing: ["say", "graph.read", "lesson.read", "aim.set", "check.ask", "check.grade", "phase.move", "plugin"],
   planned: ["say", "graph.read", "lesson.read", "plan.write", "phase.move", "plugin"],
-  teaching: ["say", "graph.read", "lesson.read", "step.open", "check.ask", "check.grade", "graph.write", "card.create", "phase.move", "plugin"],
+  teaching: ["say", "graph.read", "lesson.read", "step.open", "check.ask", "check.grade", "graph.write", "card.create", "contradict.raise", "phase.move", "plugin"],
   held: ["say", "graph.read", "lesson.read", "card.create", "phase.move", "plugin"],
 };
 
@@ -40,7 +44,9 @@ export function capabilities(phase: Phase): readonly Capability[] {
  * A background job is not a phase of the lesson. It may read the map and the
  * transcript and say what it learned — the feed is the whole point of delivery.
  * What it may never do is touch the method: no phase moves, no aims, no checks,
- * no cards. Reading rights are listed even though no tool carries them today:
+ * no cards, and no accusing a node of contradicting another — a conflict nobody
+ * defended is a scar on the map, not a resolution. Reading rights are listed
+ * even though no tool carries them today:
  * the day a read tool appears, the job either has it or does not, and that is
  * decided here rather than by whoever added the tool. The list is closed;
  * widening it is a contract change, not a feature.

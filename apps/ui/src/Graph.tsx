@@ -111,18 +111,27 @@ export function Graph({ lang, theme }: Props): React.ReactElement {
     const sy = (y: number) => size.h / 2 - (y - camera.y) * camera.zoom;
 
     const byId = new Map(data.nodes.map((node) => [node.id, node]));
-    ctx.strokeStyle = cssVar(el, "--graph-edge");
-    ctx.lineWidth = 1;
-    ctx.globalAlpha = 0.7;
+    // An open conflict is drawn apart from support lines: it is the one edge kind
+    // the learner is meant to notice and settle, and a settled one never reaches
+    // this list at all (M-22).
+    // The theme's own refusal colour, not a new token: an open conflict and a
+    // rejected action are the same kind of news on screen.
+    const conflict = cssVar(el, "--bad");
     for (const edge of data.edges) {
       const a = byId.get(edge.from_node);
       const b = byId.get(edge.to_node);
       if (a === undefined || b === undefined) continue;
+      const opposed = edge.kind === "contradicts";
+      ctx.strokeStyle = opposed ? conflict : cssVar(el, "--graph-edge");
+      ctx.lineWidth = opposed ? 1.5 : 1;
+      ctx.globalAlpha = opposed ? 0.95 : 0.7;
+      ctx.setLineDash(opposed ? [5, 3] : []);
       ctx.beginPath();
       ctx.moveTo(sx(a.x), sy(a.y));
       ctx.lineTo(sx(b.x), sy(b.y));
       ctx.stroke();
     }
+    ctx.setLineDash([]);
 
     ctx.globalAlpha = 1;
     // Color carries meaning: kind is a fact about the node, an id hash is noise.
@@ -442,6 +451,18 @@ function NodePanel(props: { id: string; t: (key: string, vars?: Record<string, s
             </p>
           ) : (
             <p className="node-calibration muted">{props.t("graph.node.calibration.none")}</p>
+          )}
+          {/* An open conflict is named with its reason and its other side: the dock
+              is where a person decides whether the accusation holds. */}
+          {screen.contradictions.length > 0 && (
+            <ul className="node-conflicts">
+              {screen.contradictions.map((conflict) => (
+                <li key={conflict.other_id}>
+                  <strong>{props.t("graph.node.conflict")}</strong> {conflict.other_title}
+                  <span className="conflict-why"> — {conflict.note}</span>
+                </li>
+              ))}
+            </ul>
           )}
           {/* Coverage is a claim about material; the fragments themselves ride
               along, so a person can check it instead of trusting the count. */}
