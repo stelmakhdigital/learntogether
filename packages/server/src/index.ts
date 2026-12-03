@@ -23,8 +23,11 @@ export type ServerOptions = {
   dbFile: string;
   /** Static UI build to serve; absent while developing against the vite dev server. */
   uiDist?: string;
-  /** Access token required on every /v1 call; generated when omitted. */
-  token?: string;
+  /**
+   * Access token required on every /v1 call. `null` turns auth off entirely —
+   * honest only because the server binds to 127.0.0.1; anything else keeps a
+   * token (generated when omitted). */
+  token?: string | null;
   /** Migrations folder; default is the one shipped next to the sources. */
   migrations?: string;
   /** The teacher transport; absent means /turn answers 503 until configured. */
@@ -41,6 +44,7 @@ export type ServerOptions = {
 export type RunningServer = {
   app: FastifyInstance;
   db: Db;
+  /** Empty string means auth is off (loopback dev). */
   token: string;
   /** Bind only to loopback; the app never opens itself to the network. */
   listen(): Promise<{ port: number }>;
@@ -57,7 +61,8 @@ export const APP_VERSION = "0.0.0";
 export function startServer(options: ServerOptions): RunningServer {
   const db = openDb(options.dbFile);
   migrate(db, options.migrations ?? MIGRATIONS, options.dbFile);
-  const token = options.token ?? randomBytes(24).toString("base64url");
+  // Empty token means auth is off; honest only because the server binds to loopback.
+  const token = options.token === null ? "" : (options.token ?? randomBytes(24).toString("base64url"));
 
   const app = Fastify({ logger: options.log ?? false });
 
@@ -108,6 +113,7 @@ export function startServer(options: ServerOptions): RunningServer {
     return (options.makeTransport ?? ((c) => openaiCompatible({ baseUrl: c.base, model: c.model, ...(c.apiKey === "" ? {} : { apiKey: c.apiKey }) })))(effective);
   }
   app.addHook("onRequest", async (request, reply) => {
+    if (token === "") return; // loopback dev: the person at this keyboard is the boundary
     if (!request.url.startsWith("/v1/")) return;
     if (request.headers.authorization !== `Bearer ${token}`) {
       await reply.code(401).send({ error: "нужен токен доступа", code: "token_needed" });

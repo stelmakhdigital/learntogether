@@ -22,3 +22,8 @@ docs/references/
 # packaged desktop builds
 apps/desktop/release/
 apps/desktop/dist/
+polish/
+.env
+data/*.json
+data/app.db*
+data/app.db-backups/
