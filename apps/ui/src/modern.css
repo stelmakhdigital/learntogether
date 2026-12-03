@@ -95,6 +95,13 @@ html[data-look="modern"] .filters .tab:focus-visible {
     0 0 0 4px color-mix(in srgb, var(--accent) 65%, transparent);
 }
 
+/* The look's rules beat the base `:hover` by specificity, so hover has to be
+   restated here or a clickable thing sits stone-still under the pointer. */
+html[data-look="modern"] .tabs .tab:hover:not(.tab-on) {
+  color: var(--ink);
+  background: var(--bg-hover);
+}
+
 html[data-look="modern"] .tabs .tab {
   border: none;
   background: none;
@@ -472,6 +479,11 @@ html[data-look="modern"] .modal.modal-wide {
 
 html[data-look="modern"] .settings-nav {
   gap: 2px;
+}
+
+html[data-look="modern"] .settings-tab:hover:not(.active) {
+  color: var(--ink);
+  background: var(--bg-hover);
 }
 
 html[data-look="modern"] .settings-tab {
