@@ -423,15 +423,16 @@ function App(): React.ReactElement {
         <Sheet
           key={shell.surface}
           label={sheetLabel}
-          sizeLabel={t("sheet.states")}
           closeLabel={t("keys.close")}
-          stateLabels={{ peek: t("sheet.state.peek"), half: t("sheet.state.half"), full: t("sheet.state.full") }}
+          raiseLabel={t("sheet.state.full")}
+          lowerLabel={t("sheet.state.peek")}
           state={shell.sheet}
+          compact={shell.surface === "lesson"}
           onState={(state) => mutate((c) => setSheet(c, state))}
           onClose={() => mutate(closeShell)}
         >
           {shell.surface === "lesson" && shell.session !== null && (
-            <Lesson sessionId={shell.session} lang={lang} onBack={() => open(null)} />
+            <Lesson sessionId={shell.session} lang={lang} title={openedTitle} onBack={() => open(null)} />
           )}
           {shell.surface === "reviews" && (
             /* a deck-filtered queue must not masquerade as the global badge count */

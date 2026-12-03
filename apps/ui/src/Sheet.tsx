@@ -8,16 +8,18 @@ import type { SheetState } from "./lib/shell.ts";
 
 type Props = {
   label: string;
-  sizeLabel: string;
   closeLabel: string;
-  stateLabels: Record<SheetState, string>;
+  /** two wordings for one button: at the top it lowers, at peek it raises */
+  raiseLabel: string;
+  lowerLabel: string;
   state: SheetState;
+  /** true — the content brings its own dense header (a lesson): the sheet title
+   * folds into the accessible name and the controls become a corner pill. */
+  compact?: boolean;
   onState: (state: SheetState) => void;
   onClose: () => void;
   children: ReactNode;
 };
-
-const ORDER: SheetState[] = ["peek", "half", "full"];
 
 export function Sheet(props: Props): React.ReactElement {
   const box = useRef<HTMLDivElement>(null);
@@ -34,23 +36,26 @@ export function Sheet(props: Props): React.ReactElement {
   }, []);
 
   return (
-    <div ref={box} className={`sheet sheet-${props.state}`} role="dialog" aria-label={props.label} tabIndex={-1}>
+    <div
+      ref={box}
+      className={`sheet sheet-${props.state}${props.compact === true ? " sheet-compact" : ""}`}
+      role="dialog"
+      aria-label={props.label}
+      tabIndex={-1}
+    >
       <div className="sheet-head">
-        <h2 className="sheet-title">{props.label}</h2>
-        <div className="sheet-seg" role="group" aria-label={props.sizeLabel}>
-          {ORDER.map((state) => (
-            <button
-              key={state}
-              type="button"
-              aria-pressed={state === props.state ? "true" : "false"}
-              aria-label={props.stateLabels[state]}
-              title={props.stateLabels[state]}
-              onClick={() => props.onState(state)}
-            >
-              {state === "peek" ? "↓" : state === "half" ? "▣" : "↑"}
-            </button>
-          ))}
-        </div>
+        <h2 className={props.compact === true ? "sheet-title visually-hidden" : "sheet-title"}>{props.label}</h2>
+        {/* One button walks the states: ↑ from peek/half, ↓ from full.
+            All three stay reachable from the keyboard too (docs/shell.md). */}
+        <button
+          type="button"
+          className="sheet-step"
+          aria-label={props.state === "full" ? props.lowerLabel : props.raiseLabel}
+          title={props.state === "full" ? props.lowerLabel : props.raiseLabel}
+          onClick={() => props.onState(props.state === "full" ? "half" : props.state === "peek" ? "half" : "full")}
+        >
+          {props.state === "full" ? "↓" : "↑"}
+        </button>
         <button type="button" className="sheet-close btn-ghost" aria-label={props.closeLabel} onClick={props.onClose}>
           {"✕"}
         </button>

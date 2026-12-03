@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fitMiniMap, miniToWorld, worldToMini } from "../src/lib/graph-view.ts";
+import {
+  labelBudget,
+  nodeShape, fitMiniMap, miniToWorld, worldToMini } from "../src/lib/graph-view.ts";
 import { hitTest, inBounds, labelCandidates, nodeRadius, screenToWorld, visibleBounds, type GraphNode } from "../src/lib/graph-view.ts";
 
 const node = (id: string, x: number, y: number, rating = 0): GraphNode => ({ id, title: id, x, y, rating });
@@ -76,4 +78,21 @@ test("dragging a node moves its chunk; a whole hairball moves one node", async (
   assert.deepEqual(chunkIds("b", edges, 3).sort(), ["a", "b", "c"], "число узлов меньше чанка — тащим чанк целиком");
   const ring = Array.from({ length: 14 }, (_, i) => ({ from_node: `n${i}`, to_node: `n${(i + 1) % 14}` }));
   assert.deepEqual(chunkIds("n3", ring, 14), ["n3"], "один волосок на 14 узлов — тащим один узел, не мир");
+});
+
+test("a node's kind decides its shape, and every kind gets its own", () => {
+  assert.equal(nodeShape("concept"), "circle");
+  assert.equal(nodeShape("aim"), "diamond");
+  assert.equal(nodeShape("source"), "square");
+  assert.equal(nodeShape("question"), "triangle");
+  assert.equal(nodeShape("что-то-новое"), "circle", "незнакомый род не должен исчезать с карты");
+  assert.equal(new Set(["concept", "aim", "source", "question"].map(nodeShape)).size, 4,
+    "четыре рода — четыре силуэта, иначе форма ничего не сообщает");
+});
+
+test("the label budget grows with the viewport and stays bounded", () => {
+  assert.equal(labelBudget(1440, 900), 22);
+  assert.ok(labelBudget(640, 480) < labelBudget(2560, 1440), "больше окно — больше подписей");
+  assert.equal(labelBudget(320, 240), 6, "в крошечном окне всё равно должно быть видно, где ты");
+  assert.equal(labelBudget(8000, 4000), 28, "и на огромном экране карта не должна становиться газетой");
 });

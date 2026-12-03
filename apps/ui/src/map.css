@@ -1,10 +1,11 @@
-/* Карта — дом, экраны — листы над ней. Правила переходов: lib/shell.ts, контракт: docs/shell.md.
-   Здесь только слои, размеры поверхностей и движение; цвета не перекрашиваются — за них
-   отвечает тема, иначе лист перестанет читаться в светлой теме и в high-contrast. */
+/* The map is the home, screens are sheets over it. Transitions live in lib/shell.ts,
+   the contract in docs/shell.md. Only layers, surface sizes and motion belong here;
+   nothing is recolored — the theme owns colors, or the sheet stops reading in
+   light-paper and high-contrast. */
 
 .map-shell {
   height: 100dvh;
-  overflow: hidden; /* внешний скролл страницы не нужен: скроллится один лист */
+  overflow: hidden; /* no page scroll: exactly one sheet scrolls */
 }
 
 .stage {
@@ -13,7 +14,7 @@
   min-height: 0;
 }
 
-/* слой карты: никогда не размонтируется, поэтому камера переживает любой лист */
+/* the map layer: never unmounts, so the camera survives every sheet */
 .map-home {
   position: absolute;
   inset: 0;
@@ -25,12 +26,12 @@
   inset: 0;
   flex: none;
 }
-/* затемнение: фон не должен тянуть внимание из окна, где идёт работа */
+/* dimming: the background must not pull attention out of the working surface */
 .stage:has(.sheet) .map-home {
   opacity: 0.45;
 }
 
-/* ящик списка уроков */
+/* the lesson drawer */
 .map-shell .sidebar {
   position: absolute;
   inset-block: 0;
@@ -47,7 +48,7 @@
   box-shadow: 24px 0 48px rgba(0, 0, 0, 0.42);
 }
 
-/* лист поверхности над картой */
+/* a surface sheet over the map */
 .sheet {
   --sheet-full: 74vh;
   position: absolute;
@@ -56,7 +57,7 @@
   z-index: 3;
   height: var(--sheet-full);
   margin-inline: auto;
-  max-inline-size: min(100%, 1120px); /* на широком экране документ не растягивается в простыню */
+  max-inline-size: min(100%, 1120px); /* a wide screen must not stretch a document into a banner */
   display: flex;
   flex-direction: column;
   background: var(--bg-raised, var(--bg));
@@ -93,30 +94,21 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.sheet-seg {
-  display: flex;
-  gap: 4px;
-  flex: none;
-}
-.sheet-seg button {
-  min-width: 30px;
+.sheet-step {
+  width: 28px;
   height: 26px;
   border: 1px solid var(--line);
   border-radius: 6px;
   background: none;
   color: var(--ink-muted);
   cursor: pointer;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1;
+  flex: none;
 }
-.sheet-seg button:hover {
+.sheet-step:hover {
   color: var(--ink);
   border-color: var(--line-strong);
-}
-.sheet-seg button[aria-pressed="true"] {
-  background: var(--bg-sunken, var(--bg));
-  border-color: var(--line-strong);
-  color: var(--ink);
 }
 .sheet-close {
   flex: none;
@@ -130,7 +122,7 @@
   overflow: hidden;
 }
 .sheet-peek .sheet-body {
-  display: none; /*peek — только заголовок: лист не притворяется содержательным */
+  display: none; /* peek shows the header only: a sheet must not pretend to be content */
 }
 .sheet-body > .lesson,
 .sheet-body > .reviews,
@@ -140,7 +132,7 @@
   overflow-y: auto;
 }
 .sheet-body > .lesson {
-  overflow: hidden; /* у урока своя прокрутка ленты — две полосы на одном экране недопустимы */
+  overflow: hidden; /* a lesson scrolls its own feed — two scrollbars on one screen are not acceptable */
 }
 
 @media (max-width: 860px) {
@@ -161,5 +153,29 @@
   .map-shell .sidebar,
   .sheet {
     transition: none;
+  }
+}
+
+/* A lesson must not wear two headers: lesson-head is the header, so the sheet
+   title folds into the accessible name and the controls become a corner pill. */
+.sheet-compact .sheet-head {
+  position: absolute;
+  inset-inline-end: var(--space-4);
+  inset-block-start: var(--space-3);
+  z-index: 2;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg-raised, var(--bg));
+}
+.sheet-compact .sheet-body > .lesson > .lesson-head {
+  /* the reserve is the pill width plus a gap; smaller and it lands on the model picker */
+  padding-inline-end: 112px;
+}
+@media (max-width: 860px) {
+  .sheet-compact .sheet-body > .lesson > .lesson-head {
+    padding-inline-end: 0;
+    padding-block-end: var(--space-8);
   }
 }
