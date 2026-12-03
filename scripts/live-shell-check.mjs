@@ -63,7 +63,7 @@ await f.click();
 await p.keyboard.type("n?");
 console.log("печать в поле:", JSON.stringify(await f.inputValue()), "| лист жив:", await p.locator(".sheet").count());
 
-// высоту помним по поверхности: Esc отпускает поле, стрелка уже правит лист
+// Esc lets go of the field first, then the arrow moves the sheet
 await p.keyboard.press("Escape");
 await p.keyboard.press("ArrowDown");
 console.log("опущен:", (await p.locator(".sheet").getAttribute("class")).replace("sheet ", ""));
@@ -72,6 +72,40 @@ await p.locator(firstRow).first().click();
 await p.waitForSelector(".sheet");
 console.log("память высоты:", (await p.locator(".sheet").getAttribute("class")).replace("sheet ", ""));
 
+// settings are a sheet, not a modal: one header, scroll inside, focus returns
+await p.goto(base, { waitUntil: "load" });
+await p.waitForSelector(".map-home canvas");
+await p.getByRole("button", { name: "Настройки" }).first().click();
+await p.waitForSelector(".sheet");
+await p.waitForTimeout(500);
+const settings = await p.evaluate(() => {
+  const sheet = document.querySelector(".sheet");
+  const pane = document.querySelector(".settings-pane");
+  return {
+    адрес: location.hash,
+    заголовок: document.querySelector(".sheet-title")?.textContent,
+    второйЗаголовок: !!document.querySelector(".sheet .modal-head"),
+    прокруткаВнутри: pane ? pane.scrollHeight > pane.clientHeight : null,
+    фокусВЛисте: sheet?.contains(document.activeElement),
+    высота: Math.round(sheet?.getBoundingClientRect().height ?? 0),
+  };
+});
+console.log("настройки:", JSON.stringify(settings));
+await p.screenshot({ path: "concepts/shots/live-settings-sheet.png" });
+await p.keyboard.press("Escape");
+await p.waitForTimeout(300);
+console.log("настройки закрылись:", JSON.stringify(await p.evaluate(() => ({
+  лист: !!document.querySelector(".sheet"),
+  адрес: location.hash,
+  фокусНа: (document.activeElement?.textContent || document.activeElement?.tagName || "").slice(0, 18),
+}))));
+
+// the tab order is only interesting while a sheet is actually open
+if (await p.$(".sheet") === null) {
+  await p.locator(".session-link").first().click();
+  await p.waitForSelector(".sheet");
+  await p.waitForTimeout(400);
+}
 const items = await p.evaluate(() => {
   const list = [...document.querySelectorAll('a[href],button:not([disabled]),input,select,[tabindex]:not([tabindex="-1"])')];
   return { всего: list.length, вЛисте: list.filter((i) => document.querySelector(".sheet")?.contains(i)).length, наКарте: list.filter((i) => document.querySelector(".map-home")?.contains(i)).length };

@@ -32,6 +32,7 @@ import {
   type Surface,
 } from "./lib/shell.ts";
 import { Sheet } from "./Sheet.tsx";
+import { useFocusReturn } from "./lib/focus.ts";
 import { Boundary } from "./Boundary.tsx";
 import { StateScreen } from "./State.tsx";
 import "katex/dist/katex.min.css";
@@ -163,11 +164,13 @@ function App(): React.ReactElement {
   const mutate = (next: (current: Shell) => Shell): void => setShell(next);
   const [reviewDeck, setReviewDeck] = useState<{ id: string; title: string } | null>(null);
   const [dueReviews, setDueReviews] = useState(0);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const opened = shell.surface === "lesson" ? shell.session : null;
   const [draft, setDraft] = useState("");
   const [newKind, setNewKind] = useState<"teach" | "practice">("teach");
   const [helpOpen, setHelpOpen] = useState(false);
+  // the keydown listener is mounted once and must still see the current answer
+  const helpOpenRef = useRef(false);
+  helpOpenRef.current = helpOpen;
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<SideFilter>("all");
   const t = (key: string): string => translate(lang, key);
@@ -201,6 +204,8 @@ function App(): React.ReactElement {
         setShell((current) => (current.surface === "none" ? current : stepSheet(current, action === "sheetUp" ? "up" : "down")));
       } else if (action === "blur") {
         (document.activeElement as HTMLElement | null)?.blur();
+      } else if (action === "close" && helpOpenRef.current) {
+        setHelpOpen(false);
       } else if (action === "close") {
         setShell((current) =>
           current.surface !== "none" ? closeShell(current) : current.drawer ? setDrawer(current, false) : current,
@@ -308,7 +313,9 @@ function App(): React.ReactElement {
         ? t("nav.reviews")
         : shell.surface === "decks"
           ? t("nav.decks")
-          : t("nav.lessons");
+          : shell.surface === "settings"
+            ? t("settings.title")
+            : t("nav.lessons");
 
   return (
     <div className="shell map-shell">
@@ -367,24 +374,10 @@ function App(): React.ReactElement {
               ))}
             </select>
           </label>
-          <button onClick={() => setSettingsOpen(true)}>{t("settings.title")}</button>
+          <button onClick={() => mutate((c) => openShell(c, "settings"))}>{t("settings.title")}</button>
         </div>
       </header>
       {helpOpen && <ShortcutsOverlay t={t} onClose={() => setHelpOpen(false)} />}
-      {settingsOpen && (
-        <SettingsPanel
-          t={t}
-          onClose={() => setSettingsOpen(false)}
-          presets={presets}
-          setPresets={setPresets}
-          theme={theme}
-          setTheme={setTheme}
-          appearance={appearance}
-          setAppearance={setAppearance}
-          look={look}
-          setLook={setLook}
-        />
-      )}
       <div className="stage">
       {/* The map never unmounts: camera, zoom and the chosen region survive every sheet. */}
       <div className="map-home">
@@ -405,7 +398,7 @@ function App(): React.ReactElement {
         t={t}
         onStart={startFrom}
         onCards={toCards}
-        onSettings={() => setSettingsOpen(true)}
+        onSettings={() => mutate((c) => openShell(c, "settings"))}
         rename={rename}
         remove={remove}
         query={query}
@@ -431,6 +424,19 @@ function App(): React.ReactElement {
           onState={(state) => mutate((c) => setSheet(c, state))}
           onClose={() => mutate(closeShell)}
         >
+          {shell.surface === "settings" && (
+            <SettingsPanel
+              t={t}
+              presets={presets}
+              setPresets={setPresets}
+              theme={theme}
+              setTheme={setTheme}
+              appearance={appearance}
+              setAppearance={setAppearance}
+              look={look}
+              setLook={setLook}
+            />
+          )}
           {shell.surface === "lesson" && shell.session !== null && (
             <Lesson sessionId={shell.session} lang={lang} title={openedTitle} onBack={() => open(null)} />
           )}
@@ -1155,6 +1161,8 @@ function PluginsSection(props: { t: (key: string) => string }): React.ReactEleme
 /** The keyboard is discoverable or it does not exist: one overlay, every
  * combination the app answers to. */
 function ShortcutsOverlay(props: { t: (key: string) => string; onClose: () => void }): React.ReactElement {
+  const modal = useRef<HTMLDivElement>(null);
+  useFocusReturn(modal);
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
       if (event.key === "Escape") props.onClose();
@@ -1172,7 +1180,7 @@ function ShortcutsOverlay(props: { t: (key: string) => string; onClose: () => vo
   ];
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label={props.t("keys.title")} onClick={props.onClose}>
-      <div className="modal" onClick={(event) => event.stopPropagation()}>
+      <div ref={modal} className="modal" tabIndex={-1} onClick={(event) => event.stopPropagation()}>
         <h2>{props.t("keys.title")}</h2>
         <table className="deck-table">
           <tbody>
@@ -1311,7 +1319,6 @@ type SettingsPane = (typeof SETTINGS_PANES)[number];
 
 function SettingsPanel(props: {
   t: (key: string) => string;
-  onClose: () => void;
   presets: ThemePreset[];
   setPresets: (presets: ThemePreset[]) => void;
   theme: string;
@@ -1369,125 +1376,108 @@ function SettingsPanel(props: {
       .catch((error: unknown) => setError(`${props.t("settings.test.fail")}: ${String(error instanceof Error ? error.message : error)}`))
       .finally(() => setBusy(false));
   };
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent): void => {
-      if (event.key === "Escape") props.onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [props]);
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label={props.t("settings.title")} onClick={props.onClose}>
-      <div className="modal modal-wide" onClick={(event) => event.stopPropagation()}>
-        <div className="modal-head">
-          <h2>{props.t("settings.title")}</h2>
-          <button className="btn-ghost modal-close" aria-label={props.t("sidechat.close")} onClick={props.onClose}>
-            {"✕"}
+    <div className="settings-body">
+  <nav className="settings-nav" aria-label={props.t("settings.title")}>
+    {SETTINGS_PANES.map((item) => (
+      <button
+        key={item}
+        className={pane === item ? "settings-tab active" : "settings-tab"}
+        aria-current={pane === item ? "page" : undefined}
+        onClick={() => setPane(item)}
+      >
+        {props.t(`settings.tab.${item}`)}
+      </button>
+    ))}
+  </nav>
+  <div className="settings-pane">
+    {pane === "provider" && (
+      <>
+        <label>
+          {props.t("settings.base")}
+          <input value={base} onChange={(event) => setBase(event.target.value)} placeholder="http://127.0.0.1:8000/v1" />
+        </label>
+        <label>
+          {props.t("settings.model")}
+          <input value={model} onChange={(event) => setModel(event.target.value)} />
+        </label>
+        <label>
+          {props.t("settings.cheap")}
+          <input
+            value={cheap}
+            placeholder={props.t("settings.cheap.placeholder")}
+            onChange={(event) => setCheap(event.target.value)}
+          />
+        </label>
+        <label>
+          {props.t("settings.price.in")}
+          <input
+            type="number"
+            min={0}
+            step="0.01"
+            value={priceIn}
+            onChange={(event) => setPriceIn(Math.max(0, Number(event.target.value) || 0))}
+          />
+        </label>
+        <label>
+          {props.t("settings.price.out")}
+          <input
+            type="number"
+            min={0}
+            step="0.01"
+            value={priceOut}
+            onChange={(event) => setPriceOut(Math.max(0, Number(event.target.value) || 0))}
+          />
+        </label>
+        <label>
+          {props.t("settings.key")}
+          <input
+            type="password"
+            value={key}
+            placeholder={hasKey ? props.t("settings.key.set") : props.t("settings.key.unset")}
+            onChange={(event) => setKey(event.target.value)}
+          />
+        </label>
+        <p className={`modal-status ${error !== "" ? "bad" : note !== "" ? "ok" : ""}`} role="status" aria-live="polite">
+          {error !== "" ? error : note}
+        </p>
+        <div className="modal-actions">
+          <button disabled={busy} onClick={test}>
+            {props.t("settings.test")}
+          </button>
+          <button className="btn-primary" disabled={busy || base.trim() === "" || model.trim() === ""} onClick={save}>
+            {props.t("settings.save")}
           </button>
         </div>
-        <div className="settings-body">
-          <nav className="settings-nav" aria-label={props.t("settings.title")}>
-            {SETTINGS_PANES.map((item) => (
-              <button
-                key={item}
-                className={pane === item ? "settings-tab active" : "settings-tab"}
-                aria-current={pane === item ? "page" : undefined}
-                onClick={() => setPane(item)}
-              >
-                {props.t(`settings.tab.${item}`)}
-              </button>
-            ))}
-          </nav>
-          <div className="settings-pane">
-            {pane === "provider" && (
-              <>
-                <label>
-                  {props.t("settings.base")}
-                  <input value={base} onChange={(event) => setBase(event.target.value)} placeholder="http://127.0.0.1:8000/v1" />
-                </label>
-                <label>
-                  {props.t("settings.model")}
-                  <input value={model} onChange={(event) => setModel(event.target.value)} />
-                </label>
-                <label>
-                  {props.t("settings.cheap")}
-                  <input
-                    value={cheap}
-                    placeholder={props.t("settings.cheap.placeholder")}
-                    onChange={(event) => setCheap(event.target.value)}
-                  />
-                </label>
-                <label>
-                  {props.t("settings.price.in")}
-                  <input
-                    type="number"
-                    min={0}
-                    step="0.01"
-                    value={priceIn}
-                    onChange={(event) => setPriceIn(Math.max(0, Number(event.target.value) || 0))}
-                  />
-                </label>
-                <label>
-                  {props.t("settings.price.out")}
-                  <input
-                    type="number"
-                    min={0}
-                    step="0.01"
-                    value={priceOut}
-                    onChange={(event) => setPriceOut(Math.max(0, Number(event.target.value) || 0))}
-                  />
-                </label>
-                <label>
-                  {props.t("settings.key")}
-                  <input
-                    type="password"
-                    value={key}
-                    placeholder={hasKey ? props.t("settings.key.set") : props.t("settings.key.unset")}
-                    onChange={(event) => setKey(event.target.value)}
-                  />
-                </label>
-                <p className={`modal-status ${error !== "" ? "bad" : note !== "" ? "ok" : ""}`} role="status" aria-live="polite">
-                  {error !== "" ? error : note}
-                </p>
-                <div className="modal-actions">
-                  <button disabled={busy} onClick={test}>
-                    {props.t("settings.test")}
-                  </button>
-                  <button className="btn-primary" disabled={busy || base.trim() === "" || model.trim() === ""} onClick={save}>
-                    {props.t("settings.save")}
-                  </button>
-                </div>
-              </>
-            )}
-            {pane === "appearance" && (
-              <>
-                <LookSection t={props.t} look={props.look} setLook={props.setLook} />
-                <AppearanceSection
-                  t={props.t}
-                  theme={props.theme}
-                  setTheme={props.setTheme}
-                  presets={props.presets}
-                  appearance={props.appearance}
-                  setAppearance={props.setAppearance}
-                />
-                <ThemesSection t={props.t} presets={props.presets} setPresets={props.setPresets} />
-              </>
-            )}
-            {pane === "prompts" && <PromptsSection t={props.t} />}
-            {pane === "dictation" && <DictationSection t={props.t} />}
-            {pane === "repetitions" && <FsrsSection t={props.t} />}
-            {pane === "plugins" && <PluginsSection t={props.t} />}
-            {pane === "jobs" && <JobsSection t={props.t} />}
-            {pane === "privacy" && <PrivacySection t={props.t} />}
-            {pane === "data" && (
-              <>
-                <DataSection t={props.t} />
-                <UpdatesSection t={props.t} />
-              </>
-            )}
+      </>
+    )}
+    {pane === "appearance" && (
+      <>
+        <LookSection t={props.t} look={props.look} setLook={props.setLook} />
+        <AppearanceSection
+          t={props.t}
+          theme={props.theme}
+          setTheme={props.setTheme}
+          presets={props.presets}
+          appearance={props.appearance}
+          setAppearance={props.setAppearance}
+        />
+        <ThemesSection t={props.t} presets={props.presets} setPresets={props.setPresets} />
+      </>
+    )}
+    {pane === "prompts" && <PromptsSection t={props.t} />}
+    {pane === "dictation" && <DictationSection t={props.t} />}
+    {pane === "repetitions" && <FsrsSection t={props.t} />}
+    {pane === "plugins" && <PluginsSection t={props.t} />}
+    {pane === "jobs" && <JobsSection t={props.t} />}
+    {pane === "privacy" && <PrivacySection t={props.t} />}
+    {pane === "data" && (
+      <>
+        <DataSection t={props.t} />
+        <UpdatesSection t={props.t} />
+      </>
+    )}
           </div>
-        </div>
-      </div>
     </div>
   );
 }

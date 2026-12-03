@@ -1,4 +1,5 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
+import { useFocusReturn } from "./lib/focus.ts";
 import type { SheetState } from "./lib/shell.ts";
 
 /** A surface over the map. Not aria-modal: the map behind it is real and stays in
@@ -23,17 +24,7 @@ type Props = {
 
 export function Sheet(props: Props): React.ReactElement {
   const box = useRef<HTMLDivElement>(null);
-  const opener = useRef<Element | null>(null);
-
-  useEffect(() => {
-    opener.current = document.activeElement;
-    // Focus belongs to the surface that just arrived; the map must not steal it back.
-    box.current?.focus({ preventScroll: true });
-    return (): void => {
-      const back = opener.current;
-      if (back instanceof HTMLElement && back.isConnected) back.focus({ preventScroll: true });
-    };
-  }, []);
+  useFocusReturn(box);
 
   return (
     <div
