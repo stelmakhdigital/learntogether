@@ -7,6 +7,9 @@
 import { readFileSync } from "node:fs";
 
 const BASE = process.argv[2] ?? "http://127.0.0.1:4200";
+// Second argument: theme to measure (dark-ink by default). A theme is a separate
+// contract — a faint token that passes on ink does not pass on paper.
+const THEME = process.argv[3] ?? "dark-ink";
 const log = readFileSync("/tmp/lth-8789.log", "utf8").split("\n").filter((l) => l.includes("LTH_READY")).pop() ?? "";
 const token = log.split("token=")[1]?.trim();
 if (!token) {
@@ -30,53 +33,113 @@ const page = await (await browser.newContext({ viewport: { width: 1440, height: 
 const url = (hash) => `${BASE}/?token=${token}${hash}`;
 
 /**Foreground + the first opaque background under it, and the real placeholder color. */
-async function probe(sel, hash, { placeholder = false } = {}) {
+async function probe(sel, hash, { placeholder = false, openNode = false } = {}) {
   await page.goto(url(hash), { waitUntil: "domcontentloaded" });
   await page.waitForTimeout(1300);
+  await page.evaluate((t) => {
+    document.documentElement.dataset.theme = t;
+  }, THEME);
+  await page.waitForTimeout(200);
+  if (openNode) {
+    /* the dock only exists for a selected node: the connections list is the one
+       handle a script can trust to select one */
+    await page.locator(".graph-list summary").click();
+    await page.waitForTimeout(200);
+    await page.locator(".graph-list li button").first().click();
+    await page.waitForTimeout(700);
+  }
   const found = await page.$(sel);
   if (!found) return { missing: sel };
   return page.evaluate(
     async ({ s, ph }) => {
       const el = document.querySelector(s);
       const cs = getComputedStyle(el);
-      let bg = "rgba(0, 0, 0, 0)";
-      for (let n = el; n; n = n.parentElement) {
-        const c = getComputedStyle(n).backgroundColor;
-        if (c && !c.startsWith("rgba(0, 0, 0, 0")) { bg = c; break; }
+      /* Paint the color over a known ground and read the pixel back: the only honest
+         way to resolve color-mix(), color(srgb …) and alpha. Comparing serialised
+         strings once gave 1.13:1 for a label that is near-black on near-white. */
+      const px = (color, on) => {
+        const cv = new OffscreenCanvas(1, 1);
+        const g = cv.getContext("2d", { willReadFrequently: true });
+        if (on) {
+          g.fillStyle = on;
+          g.fillRect(0, 0, 1, 1);
+        }
+        g.fillStyle = color;
+        g.fillRect(0, 0, 1, 1);
+        const d = g.getImageData(0, 0, 1, 1).data;
+        return `rgb(${d[0]}, ${d[1]}, ${d[2]})`;
+      };
+
+      let bg = "rgb(255, 255, 255)";
+      let paint = null;
+      const chain = [];
+      for (let n = el; n; n = n.parentElement) chain.unshift(n);
+      for (const n of chain) {
+        const c = getComputedStyle(n);
+        if (c.backgroundImage && c.backgroundImage !== "none") {
+          paint = c.backgroundImage.includes("gradient") ? "градиент" : "картинка";
+          break;
+        }
+        const b = c.backgroundColor;
+        if (b && b !== "rgba(0, 0, 0, 0)") bg = px(b, bg);
       }
       let color = cs.color;
       if (ph) {
-        const st = [...document.styleSheets].flatMap((ss) => { try { return [...ss.cssRules]; } catch { return []; } });
-        const rule = st.find((r) => /::?-moz-placeholder|::-webkit-input-placeholder|::placeholder/.test(r.selectorText ?? "") && r.style?.color);
-        if (rule) color = rule.style.color;
+        /* The specified value is the string "var(--ink-faint)" — luminance of that
+           string is black, and the round would chase a ratio that never existed. */
+        color = getComputedStyle(el, "::placeholder").color;
       }
+      const dim = parseFloat(cs.opacity);
+      if (dim < 1) color = px(color, bg); // a dimmed control loses contrast against its own ground
       return {
-        fg: color, bg, font: cs.fontSize, disabled: el.disabled === true || cs.cursor === "not-allowed",
+        fg: color, bg, paint, font: cs.fontSize, disabled: el.disabled === true || cs.cursor === "not-allowed",
         w: Math.round(el.getBoundingClientRect().width), h: Math.round(el.getBoundingClientRect().height),
-        disabledStyle: el.disabled ? cs.opacity + " " + cs.color : null,
+        /* opacity is part of the perceived ratio: a 0.55 button is not its own color */
+        disabledStyle: el.disabled ? `opacity ${cs.opacity} · ${cs.color} на ${cs.backgroundColor}` : null,
       };
     },
     { s: sel, ph: placeholder },
   );
 }
 
+/* Hashes speak the shell's language (#graph, #reviews, #settings); the lesson needs a real
+   session, which is only known once the drawer has listed them — <lesson> is filled in below. */
 const probes = {
-  "graph label": [".graph-labels span", "#/graph"],
-  "graph legend": [".graph-legend", "#/graph"],
-  "graph hint": [".graph-hint", "#/graph"],
-  "rail title": [".session-title", ""],
-  "rail meta": [".session-meta", ""],
+  "graph label": [".graph-labels span", "#graph"],
+  "graph legend": [".graph-legend", "#graph"],
+  "graph hint": [".graph-hint", "#graph"],
+  "graph list": [".graph-list-links", "#graph"],
+  "node dock link": [".node-link-kind", "#graph", { openNode: true }],
+  "drawer title": [".session-title", ""],
+  "drawer meta": [".session-meta", ""],
   tab: [".tabs .tab", ""],
-  caption: [".empty-caption", ""],
-  "review cue": [".review-cue", "#/reviews"],
-  "review submit": [".reviews .btn-primary", "#/reviews", { placeholder: false }],
-  "settings label": [".settings-pane label", "#/settings"],
-  "settings input": [".settings-pane input", "#/settings"],
-  "settings placeholder": [".settings-pane input", "#/settings", { placeholder: true }],
+  "sheet title": [".sheet-title", "#lessons"],
+  "sheet step": [".sheet-step", "#lessons"],
+  "lessons form": [".desk textarea", "#lessons"],
+  "review cue": [".review-cue", "#reviews"],
+  "review summary": [".reviews-summary", "#reviews"],
+  "review submit": [".reviews .btn-primary", "#reviews"],
+  "lesson topic": [".lesson-topic", "<lesson>"],
+  "lesson phase": [".phase", "<lesson>"],
+  "lesson prose": [".feed .doc-block, .feed li", "<lesson>"],
+  "settings label": [".settings-pane label", "#settings"],
+  "settings input": [".settings-pane input", "#settings"],
+  "settings placeholder": [".settings-pane input", "#settings", { placeholder: true }],
+  decks: [".deck-table th, .decks th", "#decks"],
 };
 
+// the lesson surface is named by a session id, not by a fixed word
+await page.goto(url(""), { waitUntil: "domcontentloaded" });
+await page.waitForTimeout(1200);
+await page.locator(".session-link").first().click();
+await page.waitForTimeout(800);
+const lesson = await page.evaluate(() => location.hash);
+
 const out = {};
-for (const [name, args] of Object.entries(probes)) out[name] = await probe(...args);
+for (const [name, args] of Object.entries(probes)) {
+  const [sel, hash, opts] = args;
+  out[name] = await probe(sel, hash === "<lesson>" ? lesson : hash, opts);
+}
 // Does the main screen need scrolling to reach the composer at 900px?
 await page.goto(url(""), { waitUntil: "domcontentloaded" });
 await page.waitForTimeout(1300);
@@ -86,12 +149,20 @@ out.scroll = await page.evaluate(() => ({
 }));
 await browser.close();
 
+console.log(`\nтема: ${THEME} · 1440×900`);
 for (const [k, v] of Object.entries(out)) {
   if (v.missing) { console.log(`${k.padEnd(20)} ОТСУТСТВУЕТ на экране`); continue; }
   if (k === "scroll") { console.log(`scroll              ${v.scroll_h}px при вьюпорте ${v.viewport}px (низ поля: ${v.desk_bottom})`); continue; }
+  if (v.paint) {
+    console.log(`${k.padEnd(20)} краска: ${v.paint} — контраст числом не считается, смотреть снимок`);
+    continue;
+  }
   const ratio = v.fg && v.bg ? cr(v.fg, v.bg) : null;
+  const px = parseFloat(v.font ?? "16");
+  /* WCAG: 4.5:1 for text under 18px (19px is large only when bold) */
+  const verdict = ratio === null ? "" : ratio >= 4.5 || px >= 18 ? "" : `  МАЛО (${px}px)`;
   console.log(
     `${k.padEnd(20)} ${String(ratio).padStart(5)}:1  ${v.font ?? ""} ${v.w}x${v.h}` +
-    (v.disabled ? `  ОТКЛЮЧЕНА (стиль: ${v.disabledStyle})` : ""),
+    (v.disabled ? `  ОТКЛЮЧЕНА (стиль: ${v.disabledStyle})` : "") + verdict,
   );
 }

@@ -64,7 +64,8 @@
   --bg-active: rgb(35 33 25 / 8%);
   --ink: #23231e;
   --ink-muted: #5c5b53;
-  --ink-faint: #7c7a70;
+  /* faint carries 11.5px meta lines: it must clear 4.5:1 on bg / raised / sunken */
+  --ink-faint: #68665c;
   --line: #ddd9cf;
   --line-strong: #b5b1a6;
   --accent: #2456c4;
@@ -122,7 +123,7 @@
   --bg-active: rgb(58 47 29 / 10%);
   --ink: #3a2f1d;
   --ink-muted: #6d5c40;
-  --ink-faint: #7e6c4d;
+  --ink-faint: #6d5b3c;
   --line: #d6c7a6;
   --line-strong: #b09c74;
   --accent: #8a5a1e;

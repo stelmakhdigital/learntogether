@@ -22,7 +22,10 @@ docs/references/
 # packaged desktop builds
 apps/desktop/release/
 apps/desktop/dist/
-polish/
+# прогон доводки: кадры и референсы тяжёлые, журнал раундов — нет
+polish/**
+!polish/**/
+!polish/**/ROUNDS.md
 .env
 data/*.json
 data/app.db*
