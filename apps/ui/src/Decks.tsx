@@ -72,6 +72,7 @@ export function Decks(props: {
         type="file"
         accept=".txt,.md,text/plain"
         className="visually-hidden"
+        aria-label={props.t("decks.import")}
         onChange={(event) => {
           const file = event.target.files?.[0];
           event.target.value = "";

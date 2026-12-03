@@ -380,8 +380,9 @@ function App(): React.ReactElement {
       </header>
       {helpOpen && <ShortcutsOverlay t={t} onClose={() => setHelpOpen(false)} />}
       <div className="stage">
-      {/* The map never unmounts: camera, zoom and the chosen region survive every sheet. */}
-      <div className="map-home">
+      {/* The map never unmounts: camera, zoom and the chosen region survive every sheet.
+          It is the main region of the app — sheets are dialogs over it, not the page. */}
+      <main className="map-home">
         <Boundary
           fallback={
             <p className="state state-error" style={{ padding: "var(--space-6)" }}>
@@ -391,7 +392,7 @@ function App(): React.ReactElement {
         >
           <Graph lang={lang} theme={theme} />
         </Boundary>
-      </div>
+      </main>
 
       <Sidebar
         drawerOpen={shell.drawer}
@@ -797,6 +798,7 @@ function ThemesSection(props: {
         type="file"
         accept=".json,application/json"
         className="visually-hidden"
+        aria-label={props.t("themes.import")}
         onChange={(event) => {
           const file = event.target.files?.[0];
           event.target.value = "";
@@ -1508,10 +1510,14 @@ function PromptsSection(props: { t: (key: string) => string }): React.ReactEleme
       {rows.map((row) => (
         <div key={row.role} className="prompt-row">
           <div className="prompt-head">
-            <b>{props.t(`prompt.role.${row.role}`)}</b>
+            {/* the role names the field, so it is the field's label, not decoration above it */}
+            <label className="prompt-role" htmlFor={`prompt-${row.role}`}>
+              {props.t(`prompt.role.${row.role}`)}
+            </label>
             <span className="plugin-meta">{row.isOverride ? props.t("prompts.inuse.override") : props.t("prompts.inuse.default")}</span>
           </div>
           <textarea
+            id={`prompt-${row.role}`}
             rows={3}
             value={drafts[row.role] ?? ""}
             maxLength={row.max}
