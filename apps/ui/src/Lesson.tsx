@@ -247,6 +247,7 @@ export function Lesson(props: {
             type="file"
             accept=".txt,.md,.pdf,text/plain,application/pdf"
             className="visually-hidden"
+            aria-label={t("lesson.attach")}
             onChange={(event) => {
               onFile(event.target.files?.[0]);
               event.target.value = "";

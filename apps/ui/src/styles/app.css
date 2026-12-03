@@ -1932,9 +1932,16 @@ main.lesson-main {
   gap: var(--space-2);
 }
 
+/* A prompt is prose: the measure that governs reading governs editing too.
+   Full pane width made every line a hunt back to its start. */
 .prompt-row textarea {
-  width: 100%;
+  inline-size: 100%;
+  max-inline-size: 52ch; /* ≤ 480px — the plan for every field */
   font: inherit;
+}
+.prompt-role {
+  font-weight: 650;
+  color: var(--ink);
 }
 
 .prompt-default summary {
