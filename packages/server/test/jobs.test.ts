@@ -78,3 +78,46 @@ test("a job without a model names the reason, an empty instruction never enters 
   await s.close();
   assert.fail("работа без модели обязана назвать причину отказа");
 });
+
+test("research runs on background rights and is refused the method", async () => {
+  const transport = scriptedTransport([
+    call_("phase_set", { phase: "teaching" }),
+    call_("say", { text: "вот что нашлось рядом с темой" }),
+    "готово",
+  ]);
+  const s = startServer({ dbFile: ":memory:", token: "t", transport });
+  const auth = { authorization: `Bearer ${s.token}` };
+  const id = (
+    await s.app.inject({ method: "POST", url: "/v1/sessions", headers: auth, payload: { title: "энтропия" } })
+  ).json<{ id: string }>().id;
+  const enq = await s.app.inject({ method: "POST", url: `/v1/sessions/${id}/research`, headers: auth, payload: {} });
+  assert.equal(enq.statusCode, 202, "research заводится без указания — человек просит «копай», а не пишет промпт");
+  let done = false;
+  for (let i = 0; i < 60 && !done; i += 1) {
+    const jobs = (await s.app.inject({ method: "GET", url: "/v1/jobs", headers: auth })).json<{
+      jobs: { kind: string; status: string }[];
+    }>().jobs;
+    const job = jobs.find((j) => j.kind === "research");
+    assert.ok(job !== undefined, "работа названа по виду");
+    done = job?.status === "done" || job?.status === "failed";
+    if (!done) await sleep(20);
+  }
+  const feed = (
+    await s.app.inject({ method: "GET", url: `/v1/sessions/${id}/events`, headers: auth })
+  ).json<{ events: { type: string; payload: { text?: string; tool?: string; mode?: string } }[] }>().events;
+  assert.ok(
+    feed.some((e) => e.type === "tool_denied" && e.payload.tool === "phase_set" && e.payload.mode === "background"),
+    "фаза фоновой работе не подчиняется, и отказ называет правило, а не фазу",
+  );
+  assert.ok(
+    feed.some((e) => e.type === "say" && e.payload.text === "вот что нашлось рядом с темой"),
+    "находка приходит в ту же ленту, что и слово учителя",
+  );
+  assert.ok(
+    transport.asked.some((r) =>
+      r.messages.some((m) => typeof m.content === "string" && m.content.includes("research")),
+    ),
+    "модели сказано, какая на неё работа, а не briefing фазы урока",
+  );
+  await s.close();
+});

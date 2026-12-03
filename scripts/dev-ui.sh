@@ -6,6 +6,8 @@
 set -u
 ROOT=/home/arka/CODE/learntogether
 
+# паттерн по имени файла, а не по «tsx»: процесс живёт как `node packages/server/src/dev.ts`
+pkill -f 'packages/server/src/dev.ts' 2>/dev/null
 pkill -f 'tsx src/dev.ts' 2>/dev/null
 pkill -f 'apps/ui/node_modules/.*vite' 2>/dev/null
 sleep 2

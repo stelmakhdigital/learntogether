@@ -1,6 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { canMove, canUse, gradeChoice, nextRating, shownOrder } from "../src/method.ts";
+import {
+  BACKGROUND_CAPABILITIES,
+  canMove,
+  canRunInBackground,
+  canUse,
+  gradeChoice,
+  nextRating,
+  shownOrder,
+  type Capability,
+} from "../src/method.ts";
 
 test("tools exist for the model only when the phase grants the capability", () => {
   assert.ok(canUse("start", "aim.set"));
@@ -52,4 +61,27 @@ test("an evaluator verdict is strict JSON or nothing", async () => {
   assert.equal(parseEvaluatorVerdict("по-моему, хорошо"), undefined);
   assert.equal(parseEvaluatorVerdict('{"ok": "да"}'), undefined);
   assert.equal(parseEvaluatorVerdict('{"ok": true}'), undefined);
+});
+
+test("background work has read and speech rights, and nothing of the method", () => {
+  assert.deepEqual(
+    [...BACKGROUND_CAPABILITIES].sort(),
+    ["graph.read", "lesson.read", "say"],
+    "расширение списка — правка контракта (docs/architecture.md), а не фича",
+  );
+  const forbidden: Capability[] = [
+    "aim.set",
+    "phase.move",
+    "check.ask",
+    "check.grade",
+    "card.create",
+    "plan.write",
+    "step.open",
+    "graph.write",
+    "plugin",
+  ];
+  for (const cap of forbidden) {
+    assert.equal(canRunInBackground(cap), false, `${cap} не входит в права фоновой работы`);
+  }
+  assert.equal(canRunInBackground("say"), true, "результат работы человек видит только через ленту");
 });

@@ -4,7 +4,9 @@ import { DEFAULT_FSRS_SETTINGS, type FsrsSettings } from "./fsrs.ts";
 // Anything this package needs from the world arrives as an argument.
 
 export {
+  BACKGROUND_CAPABILITIES,
   canMove,
+  canRunInBackground,
   canUse,
   capabilities,
   fsrsRating,

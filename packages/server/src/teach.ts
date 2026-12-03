@@ -29,6 +29,7 @@ import {
   capField,
   computeLayout,
   MODEL_FIELD_LIMITS,
+  canRunInBackground,
   canUse,
   parseEvaluatorVerdict,
   shownOrder,
@@ -243,10 +244,29 @@ export const TOOLS: Record<string, Tool> = {
   },
 };
 
-export function toolsFor(phase: Phase): string[] {
+/** Whose rights a turn runs under: the lesson's phase, or the closed list for
+ * work that runs while nobody is watching the lesson. */
+export type TurnMode = "lesson" | "background";
+
+function allowed(mode: TurnMode, phase: Phase, capability: Capability): boolean {
+  return mode === "background" ? canRunInBackground(capability) : canUse(phase, capability);
+}
+
+export function toolsFor(phase: Phase, mode: TurnMode = "lesson"): string[] {
   return Object.entries(TOOLS)
-    .filter(([, tool]) => canUse(phase, tool.capability))
+    .filter(([, tool]) => allowed(mode, phase, tool.capability))
     .map(([name]) => name);
+}
+
+/** What a background job is told about itself. It is not a phase of the
+ * method, so it gets its own words: what to look for, and that the feed is the
+ * only thing it may leave behind. */
+export function backgroundBriefing(kind: string, instruction: string): string {
+  const task =
+    kind === "research"
+      ? "Фоновая работа research: посмотри карту и ленту урока, найди 2–4 связанных понятия, которые ученику ещё не встречались, и типичное заблуждение к каждому."
+      : `Фоновая работа по указанию: ${instruction}`;
+  return `${task} Опиши итог одним-двумя сообщениями (say) — лента урока есть единственный способ достучаться до человека. Проверок не открывай, фазу не двигай, карточек не заводи: этих прав у тебя нет.`;
 }
 
 /** What the teacher is told about the current phase — short, per-phase, and
@@ -283,8 +303,8 @@ export function teacherBriefing(phase: Phase, kind: LessonKind = "teach"): strin
   }
 }
 
-function schemasFor(phase: Phase): unknown[] {
-  return toolsFor(phase).map((name) => ({
+function schemasFor(phase: Phase, mode: TurnMode): unknown[] {
+  return toolsFor(phase, mode).map((name) => ({
     type: "function",
     function: { name, description: TOOLS[name]?.description ?? "", parameters: TOOLS[name]?.parameters ?? { type: "object" } },
   }));
@@ -312,6 +332,7 @@ export async function runTurn(
   sessionId: string,
   baseRequest: (sessionId: string) => ChatRequest,
   signal?: AbortSignal,
+  mode: TurnMode = "lesson",
 ): Promise<TurnResult> {
   ensureLesson(db, sessionId);
   const usage = { input: 0, output: 0 };
@@ -326,7 +347,7 @@ export async function runTurn(
     const phase = getLesson(db, sessionId).phase;
     const reply = await transport.chat({
       messages,
-      tools: schemasFor(phase),
+      tools: schemasFor(phase, mode),
       ...(thinking === undefined ? {} : { thinking }),
       ...(signal === undefined ? {} : { signal }),
     });
@@ -365,13 +386,15 @@ export async function runTurn(
           payload: { limit: "tool_calls", max: MAX_TOOL_CALLS_PER_TURN },
         });
         result = { ok: false, message: "бюджет хода исчерпан" };
-      } else if (tool === undefined || !canUse(currentPhase, tool.capability)) {
-        result = { ok: false, message: "инструмент недоступен в этой фазе" };
+      } else if (tool === undefined || !allowed(mode, currentPhase, tool.capability)) {
+        // The refusal names the rule that refused: a background job has no
+        // phase to blame, and the transcript must not lie about one.
+        result = { ok: false, message: mode === "background" ? "инструмент вне прав фоновой работы" : "инструмент недоступен в этой фазе" };
         appendEvent(db, {
           sessionId,
           type: "tool_denied",
           actor: "server",
-          payload: { tool: call.name, phase: currentPhase },
+          payload: { tool: call.name, ...(mode === "background" ? { mode } : { phase: currentPhase }) },
         });
       } else {
         result = await tool.run(db, sessionId, (call.args ?? {}) as Record<string, unknown>);

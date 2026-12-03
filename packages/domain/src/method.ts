@@ -36,6 +36,21 @@ export function capabilities(phase: Phase): readonly Capability[] {
   return PHASE_CAPABILITIES[phase];
 }
 
+/**
+ * A background job is not a phase of the lesson. It may read the map and the
+ * transcript and say what it learned — the feed is the whole point of delivery.
+ * What it may never do is touch the method: no phase moves, no aims, no checks,
+ * no cards. Reading rights are listed even though no tool carries them today:
+ * the day a read tool appears, the job either has it or does not, and that is
+ * decided here rather than by whoever added the tool. The list is closed;
+ * widening it is a contract change, not a feature.
+ */
+export const BACKGROUND_CAPABILITIES: readonly Capability[] = ["graph.read", "lesson.read", "say"];
+
+export function canRunInBackground(capability: Capability): boolean {
+  return BACKGROUND_CAPABILITIES.includes(capability);
+}
+
 export function canUse(phase: Phase, capability: Capability): boolean {
   return PHASE_CAPABILITIES[phase].includes(capability);
 }

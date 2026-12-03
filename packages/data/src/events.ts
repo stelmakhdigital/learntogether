@@ -41,17 +41,43 @@ export function appendEvent(
   })();
 }
 
+/** One page of a lesson feed, and the hard ceiling a page may never cross. */
+export const FEED_PAGE = 200;
+export const FEED_MAX = 500;
+
+/**
+ * Read the transcript. Three readings, and the difference between them is the
+ * whole point: `afterSeq` follows the tail (a live reader catching up), `last`
+ * opens a lesson at its **end** (the oldest events are the least useful ones),
+ * `beforeSeq` pages backwards through history. Every reading comes back
+ * ascending, because the feed is a timeline, not a stack.
+ */
 export function listEvents(
   db: Db,
   sessionId: string,
-  opts: { limit?: number; afterSeq?: number } = {},
+  opts: { limit?: number; afterSeq?: number; last?: boolean; beforeSeq?: number } = {},
 ): EventRow[] {
-  const limit = Math.max(1, Math.min(opts.limit ?? 100, 500));
-  const afterSeq = opts.afterSeq ?? 0;
-  const rows = db
-    .prepare("select * from event where session_id = ? and seq > ? order by seq limit ?")
-    .all(sessionId, afterSeq, limit) as (Omit<EventRow, "payload"> & { payload: string })[];
+  const limit = Math.max(1, Math.min(opts.limit ?? FEED_PAGE, FEED_MAX));
+  const rows = (
+    opts.last === true
+      ? db.prepare(
+          "select * from (select * from event where session_id = ? and seq < ? order by seq desc limit ?) order by seq",
+        ).all(sessionId, opts.beforeSeq ?? Number.MAX_SAFE_INTEGER, limit)
+      : db.prepare("select * from event where session_id = ? and seq > ? order by seq limit ?").all(
+          sessionId,
+          opts.afterSeq ?? 0,
+          limit,
+        )
+  ) as (Omit<EventRow, "payload"> & { payload: string })[];
   return rows.map((row) => ({ ...row, payload: JSON.parse(row.payload) as unknown }));
+}
+
+/** Oldest seq in the transcript: a reader holding it knows whether it was
+ * given the whole lesson or only its tail. */
+export function headSeq(db: Db, sessionId: string): number {
+  return (db.prepare("select coalesce(min(seq), 0) as seq from event where session_id = ?").get(sessionId) as {
+    seq: number;
+  }).seq;
 }
 
 export function tailSeq(db: Db, sessionId: string): number {

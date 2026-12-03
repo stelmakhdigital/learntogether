@@ -1,11 +1,11 @@
 import Fastify from "fastify";
 import fastifyStatic from "@fastify/static";
 import type { FastifyInstance } from "fastify";
-import { abandonRunningJobs, addPracticeNode, appendEvent, getFsrsSettings, listPracticeNodes, removePracticeNode, claimQueuedJob, createCard, createDeck, dueCardCount, dueCards, ensureLesson, enqueueJob, finishJob, freshSession, getDeck, getLesson, getProvider, importDump, listJobs, reviewStats, getSetting, deleteSession, listDecks, listEvents, migrate, renameSession, nodeNeighbors, nodeObservations, openDb, savePositions, getNode, searchNodes, setModel, setProvider, setSetting, tailSeq, upsertNode, type Db, type ProviderConfig } from "@lth/data";
+import { abandonRunningJobs, addPracticeNode, appendEvent, FEED_PAGE, getFsrsSettings, headSeq, listPracticeNodes, removePracticeNode, claimQueuedJob, createCard, createDeck, dueCardCount, dueCards, ensureLesson, enqueueJob, finishJob, freshSession, getDeck, getLesson, getProvider, importDump, listJobs, reviewStats, getSetting, deleteSession, listDecks, listEvents, migrate, renameSession, nodeNeighbors, nodeObservations, openDb, savePositions, getNode, searchNodes, setModel, setProvider, setSetting, tailSeq, upsertNode, type Db, type ProviderConfig } from "@lth/data";
 import { summarizeCalibration } from "@lth/domain";
 import { capField, costFor, parseCardPairs, parseExtractedPairs, parseFsrsSettings, parseThemePresetList, type Clock } from "@lth/domain";
 import { openaiCompatible, type ChatRequest, type Message, type Transport } from "@lth/models";
-import { answerCheck, carrySideChat, MATERIAL_LIMIT, readGraph, runTurn, sideChat, teacherBriefing, transcriptMessages, TOOLS } from "./teach.ts";
+import { answerCheck, backgroundBriefing, carrySideChat, MATERIAL_LIMIT, readGraph, runTurn, sideChat, teacherBriefing, transcriptMessages, TOOLS } from "./teach.ts";
 import { DEFAULT_PROMPTS, PROMPT_ROLES, promptFor, PROMPT_MAX, setPromptOverride, type PromptRole } from "./teach/prompts.ts";
 import { contextFor, installPlugin, pluginContributions, removePlugin, runPluginTool, scanPlugins, type Plugin } from "./plugins.ts";
 import { answerReview } from "./teach/review.ts";
@@ -190,13 +190,35 @@ export function startServer(options: ServerOptions): RunningServer {
     return await reply.send({ ok: true });
   });
 
-  app.get<{ Params: { id: string }; Querystring: { afterSeq?: string } }>(
+  /**
+   * Reading a transcript has three modes, and the screen picks one (docs/architecture.md):
+   * `?last` opens at the end of the lesson, `?afterSeq=` follows the tail, `?beforeSeq=`
+   * pages backwards. `head`/`tail` tell the reader whether it is holding everything.
+   * Opening without parameters returns the tail — the oldest events are the least
+   * useful ones, and a lesson longer than a page used to lose its ending entirely.
+   */
+  app.get<{ Params: { id: string }; Querystring: { afterSeq?: string; beforeSeq?: string; last?: string } }>(
     "/v1/sessions/:id/events",
     async (request, reply) => {
       const known = db.prepare("select id from session where id = ?").get(request.params.id);
       if (!known) return await reply.code(404).send({ error: "сессии нет", code: "no_session" });
+      const sessionId = request.params.id;
       const afterSeq = Number(request.query.afterSeq) || 0;
-      return { events: listEvents(db, request.params.id, { afterSeq }), tail: tailSeq(db, request.params.id) };
+      const beforeSeq = Number(request.query.beforeSeq) || 0;
+      // beforeSeq alone means «the page before this one»; afterSeq alone means
+      // «everything since I looked»; neither means «open the lesson at its end».
+      const wantLast = request.query.last !== undefined || beforeSeq > 0 || (afterSeq === 0 && beforeSeq === 0);
+      const events = wantLast
+        ? listEvents(db, sessionId, { last: true, limit: FEED_PAGE, ...(beforeSeq > 0 ? { beforeSeq } : {}) })
+        : listEvents(db, sessionId, { afterSeq, limit: FEED_PAGE });
+      const head = headSeq(db, sessionId);
+      return {
+        events,
+        tail: tailSeq(db, sessionId),
+        head,
+        // A page is not the whole lesson: the screen has to say so out loud.
+        truncated: (events[0]?.seq ?? head) > head,
+      };
     },
   );
 
@@ -902,7 +924,22 @@ export function startServer(options: ServerOptions): RunningServer {
         try {
           inFlight.add(job.session_id);
           try {
-            if (job.kind === "extract") {
+            if (job.kind === "research" || job.kind === "background") {
+              // A job turn is a turn of the lesson under a closed set of rights:
+              // whatever it writes lands in the same feed a human writes into.
+              const instruction = job.instruction;
+              await runTurn(db, transport, job.session_id, (id) => {
+                const base = transcriptRequest(id)(id);
+                return {
+                  ...base,
+                  messages: [
+                    { role: "system", content: backgroundBriefing(job.kind, instruction) },
+                    ...base.messages.slice(1),
+                  ],
+                };
+              }, undefined, "background");
+              finishJob(db, job.id, "done", "ход записан в урок", options.now);
+            } else if (job.kind === "extract") {
               const done = await extractCardsFromMaterial(db, job.session_id, job.payload, resolveTransport("cheap") ?? transport);
               appendEvent(db, {
                 sessionId: job.session_id,
@@ -912,7 +949,7 @@ export function startServer(options: ServerOptions): RunningServer {
               });
               finishJob(db, job.id, "done", `карточек: ${done.created}${done.skipped > 0 ? `, пропущено: ${done.skipped}` : ""}`, options.now);
             } else {
-              await runTurn(db, transport, job.session_id, transcriptRequest(job.session_id));
+              await runTurn(db, transport, job.session_id, transcriptRequest(job.session_id), undefined, "background");
               finishJob(db, job.id, "done", "ход записан в урок", options.now);
             }
           } finally {
@@ -940,6 +977,24 @@ export function startServer(options: ServerOptions): RunningServer {
       if (instruction === "" || instruction.length > 2000)
         return reply.code(400).send({ error: "указание нужно, до 2000 знаков", code: "instruction_needed" });
       const job = enqueueJob(db, { kind: "background", sessionId: request.params.id, instruction }, options.now);
+      void drainJobs();
+      return reply.code(202).send({ job: { id: job.id, status: job.status } });
+    },
+  );
+  // Research is a background job with its own instruction default: the person
+  // asks «do the digging», not «write the exact prompt».
+  app.post<{ Params: { id: string }; Body: { instruction?: unknown } }>(
+    "/v1/sessions/:id/research",
+    (request, reply) => {
+      const known = db.prepare("select id from session where id = ?").get(request.params.id);
+      if (!known) return reply.code(404).send({ error: "сессии нет", code: "no_session" });
+      const raw = typeof request.body?.instruction === "string" ? request.body.instruction.trim() : "";
+      if (raw.length > 2000) return reply.code(400).send({ error: "указание слишком длинное", code: "instruction_needed" });
+      const job = enqueueJob(
+        db,
+        { kind: "research", sessionId: request.params.id, instruction: raw === "" ? "исследовать тему урока" : raw },
+        options.now,
+      );
       void drainJobs();
       return reply.code(202).send({ job: { id: job.id, status: job.status } });
     },
