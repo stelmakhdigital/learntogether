@@ -111,6 +111,9 @@ export const api = {
   graphPositions: (positions: { id: string; x: number; y: number }[]): Promise<{ ok: boolean }> =>
     request("POST", "/v1/graph/positions", { positions }),
   node: (id: string): Promise<NodeScreen> => request("GET", `/v1/nodes/${encodeURIComponent(id)}`),
+  /** Coverage comes from the server's rows: the number and the uncovered list
+   * are the same query, so the header cannot promise what the list denies. */
+  coverage: (id: string): Promise<{ materials: CoverageView[] }> => request("GET", `/v1/sessions/${id}/coverage`),
   sidechat: (id: string, quote: string, question: string): Promise<{ answer: string; seq: number }> =>
     request("POST", `/v1/sessions/${id}/sidechat`, { quote, question }),
   carrySidechat: (id: string, seq: number): Promise<{ ok: true }> =>
@@ -308,4 +311,14 @@ export type NodeScreen = {
   node: { id: string; kind: string; title: string; summary: string; rating: number; due_at: string | null };
   links: { kind: string; direction: "out" | "in"; node: { id: string; kind: string; title: string } }[];
   calibration: { n: number; meanConfidence: number; accuracy: number; brier: number } | null;
+  fragments: { id: string; material_seq: number; heading: string; excerpt: string }[];
+};
+
+export type CoverageView = {
+  materialSeq: number;
+  name: string;
+  fragments: number;
+  covered: number;
+  capped: boolean;
+  uncovered: { id: string; heading: string; excerpt: string }[];
 };

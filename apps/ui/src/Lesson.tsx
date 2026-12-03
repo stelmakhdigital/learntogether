@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { api, type EventRow, type LessonRow, type TurnResult } from "./api.ts";
+import { api, type CoverageView, type EventRow, type LessonRow, type TurnResult } from "./api.ts";
 import { failureText } from "./lib/failure.ts";
 import { confidenceLevel, mergeBySeq, openCheckId, toFeed, type FeedItem } from "./lib/feed.ts";
 import { keyAction } from "./lib/keys.ts";
@@ -9,7 +9,54 @@ import { translate, type Lang } from "./i18n.ts";
 type Screen =
   | { kind: "loading" }
   | { kind: "error" }
-  | { kind: "ready"; events: EventRow[]; lesson: LessonRow; tail: number; head: number; truncated: boolean };
+  | {
+      kind: "ready";
+      events: EventRow[];
+      lesson: LessonRow;
+      tail: number;
+      head: number;
+      truncated: boolean;
+      coverage: CoverageView[];
+    };
+
+export /** Coverage of lesson material: the count and the uncovered list arrive from
+ * one server query, and the screen shows both — a percentage alone would hide
+ * exactly the part the learner has not read (M-17, M-18). */
+function CoverageLine(props: { coverage: CoverageView[]; t: (key: string, params?: Record<string, string>) => string }): React.ReactElement | null {
+  const rows = props.coverage.filter((item) => item.fragments > 0);
+  if (rows.length === 0) return null;
+  return (
+    <span className="lesson-coverage">
+      {rows.map((item) => (
+        <details key={item.materialSeq} className="coverage-item">
+          <summary>
+            {props.t("coverage.line", {
+              covered: String(item.covered),
+              total: String(item.fragments),
+              name: item.name,
+            })}
+            {item.capped ? props.t("coverage.capped") : ""}
+          </summary>
+          {item.uncovered.length === 0 ? (
+            <p className="state">{props.t("coverage.empty")}</p>
+          ) : (
+            <>
+              <p className="coverage-caption">{props.t("coverage.uncovered")}</p>
+              <ul className="coverage-list">
+                {item.uncovered.slice(0, 20).map((fragment) => (
+                  <li key={fragment.id}>
+                    <span className="coverage-id">{fragment.id}</span>
+                    <span>{fragment.heading !== "" ? `${fragment.heading}: ` : ""}{fragment.excerpt}</span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </details>
+      ))}
+    </span>
+  );
+}
 
 export function Lesson(props: {
   sessionId: string;
@@ -18,7 +65,10 @@ export function Lesson(props: {
   title: string | null;
   onBack: () => void;
 }): React.ReactElement {
-  const t = useCallback((key: string) => translate(props.lang, key), [props.lang]);
+  const t = useCallback(
+    (key: string, vars?: Record<string, string>) => translate(props.lang, key, vars ?? {}),
+    [props.lang],
+  );
   const [screen, setScreen] = useState<Screen>({ kind: "loading" });
   const [busy, setBusy] = useState(false);
   const [askQuote, setAskQuote] = useState<string | null>(null);
@@ -52,7 +102,11 @@ export function Lesson(props: {
   };
 
   const refresh = useCallback(async () => {
-    const [detail, feed] = await Promise.all([api.session(props.sessionId), api.events(props.sessionId, { last: true })]);
+    const [detail, feed, cover] = await Promise.all([
+      api.session(props.sessionId),
+      api.events(props.sessionId, { last: true }),
+      api.coverage(props.sessionId).then((r) => r.materials).catch(() => []),
+    ]);
     if (!alive.current) return;
     scrollPlan.current = place();
     tailRef.current = feed.tail;
@@ -63,6 +117,7 @@ export function Lesson(props: {
       tail: feed.tail,
       head: feed.head,
       truncated: feed.truncated,
+      coverage: cover,
     });
   }, [props.sessionId]);
 
@@ -72,11 +127,20 @@ export function Lesson(props: {
   const follow = useCallback(async () => {
     const feed = await api.events(props.sessionId, { afterSeq: tailRef.current });
     if (!alive.current || feed.events.length === 0) return;
+    // Material arrives as an event too, so coverage is re-read on the same beat
+    // it changed — never on a timer of its own.
+    const cover = await api.coverage(props.sessionId).then((r) => r.materials).catch(() => null);
     scrollPlan.current = place();
     tailRef.current = feed.tail;
     setScreen((current) =>
       current.kind === "ready"
-        ? { ...current, events: mergeBySeq(current.events, feed.events), tail: feed.tail, head: feed.head }
+        ? {
+            ...current,
+            events: mergeBySeq(current.events, feed.events),
+            tail: feed.tail,
+            head: feed.head,
+            ...(cover === null ? {} : { coverage: cover }),
+          }
         : current,
     );
   }, [props.sessionId]);
@@ -281,6 +345,7 @@ export function Lesson(props: {
             </button>
           </p>
         )}
+        {screen.kind === "ready" && <CoverageLine coverage={screen.coverage} t={t} />}
         {researchNote !== "" && (
           <p className="node-note" role="status">
             {researchNote}

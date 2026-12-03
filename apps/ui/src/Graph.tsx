@@ -443,6 +443,23 @@ function NodePanel(props: { id: string; t: (key: string, vars?: Record<string, s
           ) : (
             <p className="node-calibration muted">{props.t("graph.node.calibration.none")}</p>
           )}
+          {/* Coverage is a claim about material; the fragments themselves ride
+              along, so a person can check it instead of trusting the count. */}
+          {screen.fragments.length > 0 && (
+            <details className="node-fragments">
+              <summary>
+                {props.t("graph.node.fragments", { count: String(screen.fragments.length) })}
+              </summary>
+              <ul>
+                {screen.fragments.slice(0, 8).map((fragment) => (
+                  <li key={fragment.id}>
+                    <span className="node-fragment-id">{fragment.id}</span>
+                    <span>{fragment.heading !== "" ? fragment.heading : fragment.excerpt}</span>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
           {screen.links.length === 0 && <p className="muted">{props.t("graph.node.lonely")}</p>}
           <ul className="node-links">
             {screen.links.map((link, index) => (
