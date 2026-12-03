@@ -1,9 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  adjacency,
+  fitMiniMap,
+  hitTest,
+  inBounds,
   labelBudget,
-  nodeShape, fitMiniMap, miniToWorld, worldToMini } from "../src/lib/graph-view.ts";
-import { hitTest, inBounds, labelCandidates, nodeRadius, screenToWorld, visibleBounds, type GraphNode } from "../src/lib/graph-view.ts";
+  labelCandidates,
+  miniToWorld,
+  nodeRadius,
+  nodeShape,
+  screenToWorld,
+  visibleBounds,
+  worldToMini,
+  type GraphNode,
+} from "../src/lib/graph-view.ts";
 
 const node = (id: string, x: number, y: number, rating = 0): GraphNode => ({ id, title: id, x, y, rating });
 
@@ -95,4 +106,47 @@ test("the label budget grows with the viewport and stays bounded", () => {
   assert.ok(labelBudget(640, 480) < labelBudget(2560, 1440), "больше окно — больше подписей");
   assert.equal(labelBudget(320, 240), 6, "в крошечном окне всё равно должно быть видно, где ты");
   assert.equal(labelBudget(8000, 4000), 28, "и на огромном экране карта не должна становиться газетой");
+});
+
+test("adjacency names the edges a canvas cannot speak", () => {
+  const nodes = [
+    { id: "a", title: "Правило переноса" },
+    { id: "b", title: "Исключение" },
+    { id: "c", title: "Опора" },
+    { id: "d", title: "Одинокий" },
+  ];
+  const edges = [
+    { id: "e1", from_node: "a", to_node: "b", kind: "contradicts" },
+    { id: "e2", from_node: "c", to_node: "a", kind: "supports" },
+  ];
+  const rows = adjacency(nodes, edges);
+  assert.deepEqual(
+    rows.map((r) => [r.id, r.links.map((l) => `${l.kind}.${l.direction}`)]),
+    [
+      ["a", ["contradicts.out", "supports.in"]],
+      ["b", ["contradicts.in"]],
+      ["c", ["supports.out"]],
+      ["d", []],
+    ],
+    "связанный узел идёт первым, одинокий — последним",
+  );
+  const hub = rows.find((r) => r.id === "a");
+  assert.ok(hub);
+  assert.equal(hub.title, "Правило переноса", "ряд назван, а не подписан идентификатором");
+});
+
+test("adjacency caps what a person has to read", () => {
+  const nodes = Array.from({ length: 60 }, (_, i) => ({ id: `n${i}`, title: `Узел ${i}` }));
+  const edges = Array.from({ length: 50 }, (_, i) => ({
+    id: `e${i}`,
+    from_node: "n0",
+    to_node: `n${i + 1}`,
+    kind: "relates",
+  }));
+  const rows = adjacency(nodes, edges, 10, 3);
+  assert.equal(rows.length, 10, "список не вываливает весь граф");
+  const hub = rows.find((r) => r.id === "n0");
+  assert.ok(hub, "самый связный узел — первым");
+  assert.equal(hub.links.length, 3, "на строку — три связи, остальное — счётчиком");
+  assert.equal(hub.more, 47);
 });

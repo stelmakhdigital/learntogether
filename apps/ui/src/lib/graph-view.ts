@@ -36,6 +36,44 @@ export function labelCandidates(nodes: readonly GraphNode[], bounds: Bounds, lim
  * print and for a person who does not separate the four hues. One shape per kind,
  * the legend draws the same silhouette the renderer draws.
  */
+export type AdjacencyLink = { kind: string; direction: "out" | "in"; title: string };
+export type AdjacencyRow = { id: string; title: string; links: AdjacencyLink[]; more: number };
+
+/** The same edges the canvas paints, in words: a canvas hands a screen reader
+ * nothing and a keyboard no handle. Most connected first — the hub is the thing
+ * worth reading about; a flat list of every node is a wall, not an alternative.
+ * Both caps are tested; a growing graph must not turn the panel into a wall.
+ */
+export function adjacency(
+  nodes: readonly { id: string; title: string }[],
+  edges: readonly GraphEdge[],
+  limit = 40,
+  linksPerRow = 3,
+): AdjacencyRow[] {
+  const titles = new Map(nodes.map((n) => [n.id, n.title]));
+  const byNode = new Map<string, AdjacencyLink[]>();
+  for (const node of nodes) byNode.set(node.id, []);
+  for (const edge of edges) {
+    const from = titles.get(edge.from_node);
+    const to = titles.get(edge.to_node);
+    if (from !== undefined && byNode.has(edge.from_node)) {
+      byNode.get(edge.from_node)?.push({ kind: edge.kind, direction: "out", title: to ?? edge.to_node });
+    }
+    if (to !== undefined && byNode.has(edge.to_node)) {
+      byNode.get(edge.to_node)?.push({ kind: edge.kind, direction: "in", title: from ?? edge.from_node });
+    }
+  }
+  return [...byNode.entries()]
+    .map(([id, links]) => ({
+      id,
+      title: titles.get(id) ?? id,
+      links: links.slice(0, linksPerRow),
+      more: Math.max(0, links.length - linksPerRow),
+    }))
+    .sort((a, b) => b.links.length + b.more - (a.links.length + a.more) || a.title.localeCompare(b.title))
+    .slice(0, limit);
+}
+
 export type NodeShape = "circle" | "diamond" | "square" | "triangle";
 
 const SHAPES: Record<string, NodeShape> = { aim: "diamond", source: "square", question: "triangle" };

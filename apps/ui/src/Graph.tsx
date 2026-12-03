@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type GraphData, type NodeScreen, type SearchResult } from "./api.ts";
 import {
+  adjacency,
   fitMiniMap,
   chunkIds,
   hitTest,
@@ -341,6 +342,39 @@ export function Graph({ lang, theme }: Props): React.ReactElement {
         <div className="graph-hint graph-overlay-box" aria-hidden="true">
           {translate(lang, "graph.hint")}
         </div>
+      )}
+      {/* Words for the same edges the canvas paints: a canvas gives a screen
+          reader nothing and a keyboard no handle. Closed by default — the map is
+          the point of this screen, the list is the way out of it. */}
+      {data !== null && data.nodes.length > 0 && (
+        <details className="graph-list graph-overlay-box">
+          <summary>{translate(lang, "graph.list.toggle")}</summary>
+          <ul>
+            {adjacency(data.nodes, data.edges).map((row) => (
+              <li key={row.id}>
+                <button type="button" onClick={() => jumpTo(row.id)}>{row.title}</button>
+                {row.links.length === 0 ? (
+                  <span className="graph-list-links muted"> {translate(lang, "graph.node.lonely")}</span>
+                ) : (
+                  <span className="graph-list-links">
+                    {row.links.map((link, index) => (
+                      <span key={index}>
+                        {index > 0 ? " · " : ""}
+                        {translate(lang, `link.${link.kind}.${link.direction}`)} {link.title}
+                      </span>
+                    ))}
+                    {row.more > 0 && (
+                      <span className="muted">
+                        {" · "}
+                        {translate(lang, "graph.list.more", { n: String(row.more) })}
+                      </span>
+                    )}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
       {selected !== null && <NodePanel id={selected} t={(k, vars) => translate(lang, k, vars)} onClose={() => setSelected(null)} />}
       <div className="graph-labels" aria-hidden="true">
