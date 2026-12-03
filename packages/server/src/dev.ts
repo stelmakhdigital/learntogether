@@ -51,20 +51,36 @@ const server = startServer({
   log: true,
 });
 
-// A fresh database wakes up configured: the env is the source, the settings
-// screen stays the override. A provider already chosen in the DB is never
-// trampled by an env someone forgot to delete.
-if (modelBase !== undefined && modelName !== undefined && getProvider(server.db) === null) {
-  setProvider(server.db, {
-    base: modelBase,
-    model: modelName,
-    cheap: process.env.LTH_MODEL_CHEAP ?? "",
-    apiKey: modelKey ?? "",
-    priceIn: 0,
-    priceOut: 0,
-  });
-  console.log(`LTH_SEED provider ${modelBase} model=${modelName}`);
+// The env is the standing source for what the database lacks: a fresh DB
+// wakes up configured, and empty fields (a key written into .env later) get
+// filled on the next start. Fields the DB already carries are never trampled —
+// the settings screen stays the override.
+function syncProviderFromEnv(): void {
+  if (modelBase === undefined || modelName === undefined) return;
+  const current = getProvider(server.db);
+  if (current === null) {
+    setProvider(server.db, {
+      base: modelBase,
+      model: modelName,
+      cheap: process.env.LTH_MODEL_CHEAP ?? "",
+      apiKey: modelKey ?? "",
+      priceIn: 0,
+      priceOut: 0,
+    });
+    console.log(`LTH_SEED provider ${modelBase} model=${modelName}`);
+    return;
+  }
+  const next = {
+    ...current,
+    ...(current.apiKey === "" && modelKey !== undefined ? { apiKey: modelKey } : {}),
+    ...(current.cheap === "" && process.env.LTH_MODEL_CHEAP ? { cheap: process.env.LTH_MODEL_CHEAP } : {}),
+  };
+  if (next.apiKey !== current.apiKey || next.cheap !== current.cheap) {
+    setProvider(server.db, next);
+    console.log("LTH_SEED filled empty provider fields from env");
+  }
 }
+syncProviderFromEnv();
 
 await server.app.listen({ host: "127.0.0.1", port });
 console.log(`LTH_READY http://127.0.0.1:${port} token=${server.token === "" ? "off" : server.token}`);
