@@ -31,13 +31,16 @@
   opacity: 0.45;
 }
 
-/* the lesson drawer */
+/* the lesson drawer — one width, so the map overlays can step aside by exactly it */
+.map-shell {
+  --drawer-w: min(320px, 86vw);
+}
 .map-shell .sidebar {
   position: absolute;
   inset-block: 0;
   inset-inline-start: 0;
   z-index: 2;
-  width: min(320px, 86vw);
+  width: var(--drawer-w);
   overflow-y: auto;
   background: var(--bg-raised, var(--bg));
   transform: translateX(-100%);
@@ -209,4 +212,62 @@
 }
 .sheet-body > .settings-body .settings-pane > .modal-actions {
   margin-block-start: auto; /* the foot of the sheet, not the middle of a gap */
+}
+
+/* The drawer overlays the left of the map, and at desktop widths the map keeps
+   working next to it: search, connections and legend step aside instead of hiding
+   under the drawer, where no pointer would ever find them. */
+@media (min-width: 861px) {
+  .map-shell:has(.sidebar-open) .graph-search,
+  .map-shell:has(.sidebar-open) .graph-list,
+  .map-shell:has(.sidebar-open) .graph-legend {
+    inset-inline-start: calc(var(--drawer-w) + var(--space-6));
+  }
+}
+
+/* The list of connections: text for what the canvas only draws. It owns one corner
+   of the map and scrolls inside itself, so a big graph cannot push the map away. */
+.graph-list {
+  position: absolute;
+  inset-block-start: 64px;
+  inset-inline-start: var(--space-4);
+  z-index: 2;
+  inline-size: min(360px, calc(100% - 2 * var(--space-4)));
+  max-block-size: min(46vh, 380px);
+  overflow-y: auto;
+  font-size: 12px;
+  /* the shared overlay box is translucent with a blur — fine for a chip, wrong for
+     a wall of text sitting over a map of crossing edges */
+  background: var(--bg-raised);
+}
+.graph-list summary {
+  cursor: pointer;
+  color: var(--ink-muted);
+  font-weight: 600;
+}
+.graph-list ul {
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--space-2);
+}
+.graph-list li {
+  display: grid;
+  gap: 2px;
+}
+.graph-list li > button {
+  justify-self: start;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: start;
+}
+.graph-list-links {
+  color: var(--ink-muted);
+  line-height: 1.45;
 }
