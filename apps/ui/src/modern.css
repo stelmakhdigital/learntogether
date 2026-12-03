@@ -1,6 +1,13 @@
 /* modern — the current design language of the app. One humanist grotesque
  * (self-hosted Inter), layered surfaces without borders, soft depth, one
  * accent that glows where it is touched. This is the default look. */
+/* The serif voice is part of the design, not a hope about the reader's OS:
+   a clean Linux box has no Georgia, and the lesson silently loses its voice.
+   Only the two subsets the interface actually writes in (latin, cyrillic). */
+@import "@fontsource/source-serif-4/latin-400.css";
+@import "@fontsource/source-serif-4/cyrillic-400.css";
+@import "@fontsource/source-serif-4/latin-600.css";
+@import "@fontsource/source-serif-4/cyrillic-600.css";
 @import "@fontsource/inter/400.css";
 @import "@fontsource/inter/500.css";
 @import "@fontsource/inter/600.css";
@@ -9,7 +16,7 @@
 html[data-look="modern"] {
   /* Shell speaks Inter; anything that is words to read speaks the editorial
    * serif. One ladder: 32 / 22 / 17 / 15 / 11.5 — the jump is the hierarchy. */
-  --font-display: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, serif;
+  --font-display: "Source Serif 4", "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, serif;
   --font-body: "Inter", system-ui, "Segoe UI", sans-serif;
   --font-serif: var(--font-display);
   --r-md: 10px;
