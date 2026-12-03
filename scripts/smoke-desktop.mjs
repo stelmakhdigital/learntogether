@@ -60,12 +60,13 @@ await new Promise((done, fail) => {
   setTimeout(() => fail(new Error("websocket open timed out")), 10_000).unref();
 });
 // Hard deadline for the whole CDP conversation: a hung page is a red smoke,
-// not a hung CI minute.
+// not a hung CI minute. The shell pass opens a sheet at three widths and waits on
+// each transition, so the budget is for that, not for a slow boot.
 const deadline = setTimeout(() => {
-  console.error("smoke: CDP завис — страница не ответила за 30 с");
+  console.error("smoke: CDP завис — страница не ответила за 90 с");
   killTree();
   process.exit(1);
-}, 30_000);
+}, 90_000);
 let id = 0;
 const send = (method, params = {}) =>
   new Promise((done) => {
@@ -104,11 +105,60 @@ for (let attempt = 0; attempt < 40; attempt += 1) {
 const shot = await send("Page.captureScreenshot", { format: "png" });
 writeFileSync("/tmp/lth-desktop.png", Buffer.from(shot.data, "base64"));
 const title = (await send("Runtime.evaluate", { expression: "document.title", returnByValue: true })).result.value;
+
+// The shell inside the shipped window, at the widths the product is judged on.
+// Emulation.setDeviceMetricsOverride moves the CSS viewport (media queries, sheet
+// heights), which is what the layout answers to; the OS window stays as Electron
+// opened it. The promise under test: the map survives every sheet.
+const shellAt = `(async () => {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const canvasBefore = document.querySelector(".map-home canvas");
+  location.hash = "#lessons";
+  await wait(800);
+  const sheet = document.querySelector(".sheet");
+  const box = sheet?.getBoundingClientRect();
+  const out = {
+    ширина: innerWidth,
+    холст: !!document.querySelector(".map-home canvas"),
+    тотЖе: document.querySelector(".map-home canvas") === canvasBefore,
+    лист: box ? [Math.round(box.width), Math.round(box.height)] : null,
+    заголовок: document.querySelector(".sheet-title")?.textContent ?? null,
+    связи: !!document.querySelector(".graph-list"),
+    горизонт: document.documentElement.scrollWidth > innerWidth + 1,
+  };
+  location.hash = "";
+  await wait(500);
+  out.листЗакрыт = !document.querySelector(".sheet");
+  return JSON.stringify(out);
+})()`;
+
+const broken = [];
+for (const [w, h] of [[1440, 900], [768, 900], [375, 780]]) {
+  await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+  await new Promise((sleep) => setTimeout(sleep, 600));
+  const verdictShell = JSON.parse(
+    (await send("Runtime.evaluate", { expression: shellAt, awaitPromise: true, returnByValue: true })).result.value,
+  );
+  console.log(`окно ${w}:`, JSON.stringify(verdictShell));
+  const shotWidth = await send("Page.captureScreenshot", { format: "png" });
+  writeFileSync(`/tmp/lth-desktop-${w}.png`, Buffer.from(shotWidth.data, "base64"));
+  if (!verdictShell.холст || !verdictShell.тотЖе) broken.push(`${w}: холст пропал или пересоздался`);
+  if (verdictShell.лист === null || verdictShell.лист[1] < 200) broken.push(`${w}: лист не поднялся`);
+  if (!verdictShell.листЗакрыт) broken.push(`${w}: лист не закрылся`);
+  if (verdictShell.горизонт) broken.push(`${w}: горизонтальный скролл`);
+}
+await send("Emulation.clearDeviceMetricsOverride");
+
 giveUp();
 clearTimeout(deadline);
 console.log("title:", title, "| v1:", verdict.status, "сессий:", verdict.count, "| скрин: /tmp/lth-desktop.png");
 if (verdict.status !== 200 || !title) {
   console.error("smoke: окно не показало живой интерфейс");
+  killTree();
+  process.exit(1);
+}
+if (broken.length > 0) {
+  for (const line of broken) console.error("smoke: " + line);
   killTree();
   process.exit(1);
 }
