@@ -530,6 +530,17 @@ function Feed(props: {
             </li>
           );
         }
+        if (item.kind === "contradiction") {
+          return (
+            <li key={item.seq} className={item.resolved ? "conflict-note conflict-settled" : "conflict-note"}>
+              {/* The reason is the line: a conflict without its reason is a decoration
+                 on the map, and the transcript is where the dispute actually lives. */}
+              <strong>{props.t(item.resolved ? "feed.contradiction.resolved" : "feed.contradiction")}</strong>{" "}
+              {item.between[0]} ↔ {item.between[1]}
+              {item.why !== "" && <span className="conflict-why"> — {item.why}</span>}
+            </li>
+          );
+        }
         if (item.kind === "material") {
           return (
             <li key={item.seq} className="material-note">

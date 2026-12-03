@@ -22,7 +22,16 @@ export type NodeRow = {
   due_at: string | null;
 };
 
-export type EdgeRow = { id: string; from_node: string; to_node: string; kind: string; weight: number };
+export type EdgeRow = {
+  id: string;
+  from_node: string;
+  to_node: string;
+  kind: string;
+  weight: number;
+  note: string;
+  resolved_at: string | null;
+  resolved_seq: number | null;
+};
 
 /** M-08 in its minimal form: an accepted check is a piece of knowledge born.
  * Same title means the same node — a lesson must not clone concepts. */
@@ -52,13 +61,93 @@ export function getNode(db: Db, id: string): NodeRow | undefined {
 
 export function linkNodes(
   db: Db,
-  input: { from: string; to: string; kind?: EdgeRow["kind"]; weight?: number },
+  input: { from: string; to: string; kind?: EdgeRow["kind"]; weight?: number; note?: string },
   now: Clock = systemClock,
 ): void {
   if (input.from === input.to) throw new Error("узел не опирается на себя");
   db.prepare(
-    "insert into edge (id, from_node, to_node, kind, weight, created_at) values (?, ?, ?, ?, ?, ?) on conflict (from_node, to_node, kind) do nothing",
-  ).run(newId("ed"), input.from, input.to, input.kind ?? "supports", input.weight ?? 1, now().toISOString());
+    "insert into edge (id, from_node, to_node, kind, weight, note, created_at) values (?, ?, ?, ?, ?, ?, ?) on conflict (from_node, to_node, kind) do nothing",
+  ).run(
+    newId("ed"),
+    input.from,
+    input.to,
+    input.kind ?? "supports",
+    input.weight ?? 1,
+    input.note ?? "",
+    now().toISOString(),
+  );
+}
+
+/**
+ * M-19, M-20: a contradiction is raised with a reason and never alongside a
+ * support between the same two nodes — in either direction. The check lives here,
+ * in the only writer of edges, so the teacher's tool and a person's own
+ * «these two do not agree» cannot drift apart (M-21).
+ */
+export function linkContradiction(
+  db: Db,
+  input: { from: string; to: string; note: string },
+  now: Clock = systemClock,
+): EdgeRow {
+  const note = input.note.trim();
+  if (note === "") throw new Error("противоречие без причины не заводится");
+  if (input.from === input.to) throw new Error("узел не противоречит себе");
+  const held = db
+    .prepare(
+      `select kind from edge
+       where resolved_at is null and (
+         (from_node = ? and to_node = ?) or (from_node = ? and to_node = ?)
+       ) and kind in ('supports', 'requires')`,
+    )
+    .all(input.from, input.to, input.to, input.from) as { kind: string }[];
+  if (held.length > 0) throw new Error("узел уже опирается на этот — опора и опровержение не уживаются");
+  linkNodes(db, { from: input.from, to: input.to, kind: "contradicts", note }, now);
+  return (
+    db
+      .prepare("select id, from_node, to_node, kind, weight, note, resolved_at, resolved_seq from edge where from_node = ? and to_node = ? and kind = 'contradicts'")
+      .get(input.from, input.to) as EdgeRow
+  );
+}
+
+/**
+ * M-22: a defended side ends the dispute. Returns the edges it settled so the
+ * caller can name each one in the transcript — the graph forgets the scar, the
+ * lesson keeps the story.
+ */
+export function resolveContradictions(
+  db: Db,
+  input: { nodeId: string; seq: number },
+  now: Clock = systemClock,
+): EdgeRow[] {
+  const open = db
+    .prepare(
+      `select id, from_node, to_node, kind, weight, note, resolved_at, resolved_seq from edge
+       where kind = 'contradicts' and resolved_at is null and (from_node = ? or to_node = ?)`,
+    )
+    .all(input.nodeId, input.nodeId) as EdgeRow[];
+  if (open.length === 0) return [];
+  const resolved = now().toISOString();
+  const settle = db.prepare("update edge set resolved_at = ?, resolved_seq = ? where id = ?");
+  db.transaction(() => {
+    for (const edge of open) settle.run(resolved, input.seq, edge.id);
+  })();
+  return open.map((edge) => ({ ...edge, resolved_at: resolved, resolved_seq: input.seq }));
+}
+
+/** Open contradictions of a node, with the reason and the other side's title. */
+export function contradictionsOf(
+  db: Db,
+  nodeId: string,
+): { other_id: string; other_title: string; note: string; seq: number | null }[] {
+  return db
+    .prepare(
+      `select case when e.from_node = @id then e.to_node else e.from_node end as other_id,
+              n.title as other_title, e.note as note, e.created_at as created_at
+       from edge e join node n on n.id = (case when e.from_node = @id then e.to_node else e.from_node end)
+       where e.kind = 'contradicts' and e.resolved_at is null and (e.from_node = @id or e.to_node = @id)
+       order by e.created_at`,
+    )
+    .all({ id: nodeId }) as { other_id: string; other_title: string; note: string; seq: number | null }[];
 }
 
 /** The window is capped by rule, not by hope: the client gets at most this many nodes. */
@@ -73,8 +162,10 @@ export function graphWindow(db: Db, limit = GRAPH_WINDOW_LIMIT): { nodes: (NodeR
     )
     .all(capped) as (NodeRow & { x: number; y: number })[];
   const ids = new Set(nodes.map((n) => n.id));
+  // Settled disputes are off the map (M-22): a red line that can never go away
+  // teaches the learner that contradictions are permanent.
   const edges = db
-    .prepare("select id, from_node, to_node, kind, weight from edge")
+    .prepare("select id, from_node, to_node, kind, weight, note, resolved_at, resolved_seq from edge where resolved_at is null")
     .all()
     .filter((e) => ids.has((e as EdgeRow).from_node) && ids.has((e as EdgeRow).to_node)) as EdgeRow[];
   return { nodes, edges };

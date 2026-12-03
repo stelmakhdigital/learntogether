@@ -12,7 +12,9 @@ import {
   graphWindow,
   createCard,
   getNodeByTitle,
+  linkContradiction,
   linkNodes,
+  resolveContradictions,
   openCheckOf,
   savePositions,
   setAim,
@@ -170,6 +172,42 @@ export const TOOLS: Record<string, Tool> = {
       };
     },
   },
+
+  contradict: {
+    capability: "contradict.raise",
+    description:
+      "Объявить, что две позиции урока не уживаются: оба узла назвать их именами с графа и сказать одним предложением, что именно ломается, если верны обе. Противоречие без причины не заводится (M-19); с тем же узлом, на который позиция уже опирается, — тоже (M-20).",
+    parameters: {
+      type: "object",
+      properties: {
+        node: { type: "string", description: "название первой позиции" },
+        other: { type: "string", description: "название позиции, с которой она не уживается" },
+        why: { type: "string", description: "что именно не выдерживает, если верны обе" },
+      },
+      required: ["node", "other", "why"],
+    },
+    run: (db, sessionId, args) => {
+      const first = getNodeByTitle(db, str(args.node));
+      const second = getNodeByTitle(db, str(args.other));
+      const why = str(args.why).slice(0, 300);
+      if (first === undefined || second === undefined) {
+        return { ok: false, message: "обе позиции должны быть узлами графа: противоречие заводят между тем, что уже названо" };
+      }
+      try {
+        linkContradiction(db, { from: first.id, to: second.id, note: why });
+      } catch (error) {
+        return { ok: false, message: errMessage(error) };
+      }
+      appendEvent(db, {
+        sessionId,
+        type: "contradiction",
+        actor: "server",
+        payload: { between: [first.title, second.title], why },
+      });
+      return { ok: true, message: `противоречие заведено: ${first.title} ↔ ${second.title}` };
+    },
+  },
+
   card_create: {
     capability: "card.create",
     description: "Завести карточку повторения для узла знания: реплика-вопрос (cue) и пункты, которые ответ обязан покрыть. Узел должен существовать — карточка привязана к узлу, срок берёт у него.",
@@ -522,7 +560,7 @@ export async function answerCheck(
     meta?.reasoning !== undefined && meta.reasoning !== ""
       ? appendEvent(db, { sessionId, type: "say", actor: "learner", payload: { text: meta.reasoning } }).seq - 1
       : null;
-  appendEvent(db, {
+  const verdictSeq = appendEvent(db, {
     sessionId,
     type: "verdict",
     actor: "server",
@@ -539,6 +577,20 @@ export async function answerCheck(
   // M-08 minimal: a correct answer births a knowledge node, tied to the lesson.
   if (graded.verdict === "correct") {
     const node = upsertNode(db, { title: open.prompt, sessionId });
+    // M-22: the dispute ends where it is settled — by a defended side, not by
+    // silence. Each settled edge is named in the transcript as it leaves the map.
+    for (const edge of resolveContradictions(db, { nodeId: node.id, seq: verdictSeq.seq })) {
+      const title = db.prepare("select title from node where id = ?");
+      const a = title.get(edge.from_node) as { title: string } | undefined;
+      const b = title.get(edge.to_node) as { title: string } | undefined;
+      appendEvent(db, {
+        sessionId,
+        type: "contradiction_resolved",
+        actor: "server",
+        // Имена, а не id: лента читается человеком, а не только машиной.
+        payload: { between: [a?.title ?? edge.from_node, b?.title ?? edge.to_node], why: edge.note },
+      });
+    }
     const lesson = getLesson(db, sessionId);
     if (lesson.aim !== null) {
       const aim = upsertNode(db, { title: lesson.aim, kind: "aim", sessionId });

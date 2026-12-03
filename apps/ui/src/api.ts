@@ -114,6 +114,10 @@ export const api = {
   /** Coverage comes from the server's rows: the number and the uncovered list
    * are the same query, so the header cannot promise what the list denies. */
   coverage: (id: string): Promise<{ materials: CoverageView[] }> => request("GET", `/v1/sessions/${id}/coverage`),
+  /** A person raises a conflict through the same server rules as the teacher's
+   * tool (M-21); a refusal comes back as an error the dock has to show. */
+  contradict: (id: string, body: { node: string; other: string; why: string }): Promise<{ seq: number }> =>
+    request("POST", `/v1/sessions/${id}/contradiction`, body),
   sidechat: (id: string, quote: string, question: string): Promise<{ answer: string; seq: number }> =>
     request("POST", `/v1/sessions/${id}/sidechat`, { quote, question }),
   carrySidechat: (id: string, seq: number): Promise<{ ok: true }> =>
@@ -312,6 +316,7 @@ export type NodeScreen = {
   links: { kind: string; direction: "out" | "in"; node: { id: string; kind: string; title: string } }[];
   calibration: { n: number; meanConfidence: number; accuracy: number; brier: number } | null;
   fragments: { id: string; material_seq: number; heading: string; excerpt: string }[];
+  contradictions: { other_id: string; other_title: string; note: string }[];
 };
 
 export type CoverageView = {

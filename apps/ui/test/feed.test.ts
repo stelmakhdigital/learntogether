@@ -98,3 +98,18 @@ test("two readings of one transcript join by seq, from either end", () => {
   assert.deepEqual(mergeBySeq(older, held).map((row) => row.seq), [1, 2, 3, 4], "страница истории встаёт перед тем, что уже читают");
   assert.deepEqual(mergeBySeq([event(9, "say", "teacher", {})], [event(2, "say", "teacher", {})]).map((r) => r.seq), [2, 9], "порядок задаётся seq, а не тем, кто где лежал");
 });
+
+test("a conflict and its end arrive as full lines, not as ids", () => {
+  const feed = toFeed([
+    event(1, "contradiction", "learner", { between: ["A", "B"], why: "одно слово — два смысла" }),
+    event(2, "contradiction_resolved", "server", { between: ["A", "B"], why: "одно слово — два смысла" }),
+  ]);
+  const [raised, settled] = feed as Extract<typeof feed[number], { kind: "contradiction" }>[];
+  assert.equal(raised?.resolved, false);
+  assert.equal(settled?.resolved, true, "снятие остаётся в ленте рядом с тем, где спор был");
+  assert.deepEqual(raised?.between, ["A", "B"]);
+  assert.equal(raised?.why, "одно слово — два смысла", "причина — часть строки, а не справка по наведению");
+
+  const broken = toFeed([event(3, "contradiction", "learner", { between: "не массив", why: 42 })]);
+  assert.deepEqual((broken[0] as { between: string[] }).between, ["", ""], "нестыковка не роняет ленту");
+});
