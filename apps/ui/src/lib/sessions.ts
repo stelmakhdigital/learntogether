@@ -31,3 +31,22 @@ export function formatWhen(iso: string, nowMs: number): string {
   if (hours < 24) return `${hours}h`;
   return `${Math.floor(hours / 24)}d`;
 }
+
+/** What a data screen shows while it waits, fails, or holds rows. */
+export type Screen =
+  | { kind: "loading" }
+  | { kind: "error"; reason: "offline" | "auth" }
+  | { kind: "ready"; sessions: SessionRow[]; stale?: "offline" | "auth" };
+
+/** The list refreshes on a tick. With rows already on screen the refresh runs
+ * behind them: flipping to «loading» would unmount the composer and steal the
+ * caret mid-sentence, which the learner feels as the field resetting. */
+export function startLoad(current: Screen): Screen {
+  return current.kind === "ready" ? current : { kind: "loading" };
+}
+
+/** A failed refresh over retained rows stays a note on top of them. The error
+ * neither hides under the data nor erases what the learner was reading. */
+export function loadFailed(current: Screen, reason: "offline" | "auth"): Screen {
+  return current.kind === "ready" ? { ...current, stale: reason } : { kind: "error", reason };
+}

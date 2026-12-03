@@ -1009,7 +1009,24 @@ main.lesson-main {
   padding: 2px var(--space-2);
 }
 
-.graph-wrap .state {
+.graph-wrap /* A refresh failed while the rows stayed on screen: keep them, say it out loud,
+ * offer the retry — never replace a live list with a dead screen. */
+.refresh-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid color-mix(in srgb, var(--warn) 38%, transparent);
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--warn) 10%, transparent);
+  color: var(--ink-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.state {
   position: absolute;
   top: var(--space-6);
   inset-inline-start: var(--space-6);

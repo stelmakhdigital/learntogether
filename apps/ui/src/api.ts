@@ -34,7 +34,7 @@ async function request<T>(method: string, path: string, body?: unknown, signal?:
     headers: {
       // content-type lies about a bodyless DELETE: Fastify answers 400 to it.
       ...(body === undefined ? {} : { "content-type": "application/json" }),
-      authorization: `Bearer ${token}`,
+      ...(token === "" ? {} : { authorization: `Bearer ${token}` }),
     },
     ...(signal === undefined ? {} : { signal }),
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -161,7 +161,10 @@ export const api = {
     const token = sessionStorage.getItem(TOKEN_KEY) ?? "";
     const response = await fetch(`/v1/sessions/${id}/material/pdf?name=${encodeURIComponent(name)}`, {
       method: "POST",
-      headers: { "content-type": "application/pdf", authorization: `Bearer ${token}` },
+      headers: {
+        "content-type": "application/pdf",
+        ...(token === "" ? {} : { authorization: `Bearer ${token}` }),
+      },
       body: bytes,
     });
     if (!response.ok) {

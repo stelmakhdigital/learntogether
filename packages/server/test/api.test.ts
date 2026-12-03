@@ -554,3 +554,18 @@ test("hand-placed positions survive the round trip; junk positions do not land",
   assert.equal(ghost.json<{ moved: number }>().moved, 1, "узла нет — позиция не заводится");
   await s.close();
 });
+
+test("auth-off: an empty token admits the loopback keyboard, a set one does not", async () => {
+  const open = startServer({ dbFile: ":memory:", token: null });
+  const anon = await open.app.inject({ method: "GET", url: "/v1/sessions" });
+  assert.equal(anon.statusCode, 200);
+  await open.app.close();
+  const locked = startServer({ dbFile: ":memory:", token: "secret" });
+  assert.equal((await locked.app.inject({ method: "GET", url: "/v1/sessions" })).statusCode, 401);
+  assert.equal(
+    (await locked.app.inject({ method: "GET", url: "/v1/sessions", headers: { authorization: "Bearer secret" } }))
+      .statusCode,
+    200,
+  );
+  await locked.app.close();
+});

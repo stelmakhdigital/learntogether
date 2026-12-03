@@ -2,7 +2,15 @@ import { StrictMode, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ApiError, api, readTokenFromUrl, type SessionRow } from "./api.ts";
 import { LANG_OPTIONS, setPluginStrings, translate, type Lang } from "./i18n.ts";
-import { filterSessions, formatWhen, REVIEWS_TITLE, type SideFilter } from "./lib/sessions.ts";
+import {
+  filterSessions,
+  formatWhen,
+  loadFailed,
+  REVIEWS_TITLE,
+  startLoad,
+  type Screen,
+  type SideFilter,
+} from "./lib/sessions.ts";
 import { Lesson } from "./Lesson.tsx";
 import { Graph } from "./Graph.tsx";
 import { Reviews } from "./Reviews.tsx";
@@ -18,11 +26,6 @@ import "./styles/tokens.css";
 import "./styles/app.css";
 import "./looks.css";
 import "./modern.css";
-
-type Screen =
-  | { kind: "loading" }
-  | { kind: "error"; reason: "offline" | "auth" }
-  | { kind: "ready"; sessions: SessionRow[] };
 
 function useLang(): [Lang, (lang: Lang) => void] {
   const [lang, setLang] = useState<Lang>((localStorage.getItem("lth.lang") as Lang) ?? "ru");
@@ -181,7 +184,9 @@ function App(): React.ReactElement {
         event.preventDefault();
         setView("lessons");
         location.hash = "";
-        document.querySelector<HTMLTextAreaElement>(".desk textarea")?.focus();
+        document
+          .querySelector<HTMLTextAreaElement>(".desk textarea")
+          ?.focus({ preventScroll: true });
       }
     };
     window.addEventListener("keydown", onKey);
@@ -190,15 +195,23 @@ function App(): React.ReactElement {
 
   useEffect(() => {
     let alive = true;
-    setScreen({ kind: "loading" });
+    // The list refreshes on a tick. If there is nothing on screen yet we say
+    // «loading»; if there is, the refresh runs behind it — otherwise every tick
+    // would unmount the composer and steal the focus mid-sentence.
+    setScreen(startLoad);
     api
       .sessions()
-      .then((sessions) => alive && setScreen({ kind: "ready", sessions }))
+      .then((sessions) =>
+        alive &&
+        setScreen((current) =>
+          current.kind === "ready" ? { kind: "ready", sessions } : { kind: "ready", sessions },
+        ),
+      )
       .catch((error: unknown) => {
         if (!alive) return;
         // A wall that answers 401 is not a wall that is silent: the fix differs.
         const auth = error instanceof ApiError && error.status === 401;
-        setScreen({ kind: "error", reason: auth ? "auth" : "offline" });
+        setScreen((current) => loadFailed(current, auth ? "auth" : "offline"));
       });
     return () => {
       alive = false;
@@ -219,8 +232,12 @@ function App(): React.ReactElement {
       setView("lessons");
       location.hash = "";
     }
-    // Focus after the view swap has committed.
-    setTimeout(() => document.querySelector<HTMLTextAreaElement>(".desk textarea")?.focus(), 0);
+    // Focus after the view swap has committed. No scroll: the desk lives at the
+    // foot of the page, and scrolling to it hides the headline under the topbar.
+    setTimeout(
+      () => document.querySelector<HTMLTextAreaElement>(".desk textarea")?.focus({ preventScroll: true }),
+      0,
+    );
   };
   const toCards = (): void => {
     setReviewDeck(null);
@@ -303,6 +320,7 @@ function App(): React.ReactElement {
             filter={filter}
             setFilter={setFilter}
             screen={screen}
+            onRetry={() => setReload((n) => n + 1)}
             visible={visible}
             opened={opened}
             open={open}
@@ -432,6 +450,7 @@ function App(): React.ReactElement {
             filter={filter}
             setFilter={setFilter}
             screen={screen}
+            onRetry={() => setReload((n) => n + 1)}
             visible={visible}
             opened={opened}
             open={open}
@@ -475,6 +494,7 @@ type SidebarProps = {
   filter: SideFilter;
   setFilter: (value: SideFilter) => void;
   screen: Screen;
+  onRetry: () => void;
   visible: SessionRow[];
   opened: string | null;
   open: (id: string | null) => void;
@@ -567,6 +587,14 @@ function Sidebar(props: SidebarProps): React.ReactElement {
           {props.t("sessions.filter.practice")}
         </button>
       </div>
+      {props.screen.kind === "ready" && props.screen.stale !== undefined && (
+        <p className="refresh-error" role="status">
+          <span>{props.t(`state.${props.screen.stale}`)}</span>
+          <button className="btn-ghost btn-sm" onClick={() => props.onRetry()}>
+            {props.t("state.retry")}
+          </button>
+        </p>
+      )}
       {props.screen.kind === "ready" && props.visible.length === 0 && <p className="state">{props.t("sessions.empty")}</p>}
       <ul className="sessions">
         {props.visible.map((session) => (
@@ -637,6 +665,11 @@ function LessonEmpty(props: {
   waiting: SessionRow[];
   open: (id: string) => void;
 }): React.ReactElement {
+  const field = useRef<HTMLTextAreaElement>(null);
+  // Focus once on mount, without yanking the page down to the foot of the column.
+  useEffect(() => {
+    field.current?.focus({ preventScroll: true });
+  }, []);
   const send = (): void => {
     if (props.draft.trim() !== "") void props.create();
   };
@@ -670,7 +703,7 @@ function LessonEmpty(props: {
       >
         <div className="desk-row">
           <textarea
-            autoFocus
+            ref={field}
             rows={1}
             aria-label={props.t("sessions.placeholder")}
             placeholder={props.t("sessions.placeholder")}
