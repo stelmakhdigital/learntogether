@@ -24,6 +24,22 @@ console.log("Esc в грязном поле:", JSON.stringify(await p.evaluate((
   сохранён: document.querySelector(sel)?.value,
   фокусУшёлИзПоля: document.activeElement?.tagName !== "INPUT",
 }), FIELD)));
+// one header per lesson: the pill may not land on the model picker
+const chrome = await p.evaluate(() => {
+  const pill = document.querySelector(".sheet-head")?.getBoundingClientRect();
+  const picker = document.querySelector(".lesson-head .model-picker")?.getBoundingClientRect();
+  const topic = document.querySelector(".lesson-head .lesson-topic");
+  const head = document.querySelector(".lesson-head")?.getBoundingClientRect();
+  return {
+    пилюля: pill && [Math.round(pill.left), Math.round(pill.top), Math.round(pill.width)],
+    шапкаУрока: head && Math.round(head.height),
+    пересечение: pill && picker ? pill.left < picker.right && picker.left < pill.right && pill.top < picker.bottom && picker.top < pill.bottom : null,
+    заголовокШирина: Math.round(document.querySelector(".sheet-title")?.getBoundingClientRect().width ?? -1),
+    тема: topic ? topic.textContent.slice(0, 34) : null,
+    темаВидна: topic !== null && topic.getBoundingClientRect().width > 40,
+  };
+});
+console.log("шапка:", JSON.stringify(chrome));
 await p.screenshot({ path: "concepts/shots/live-lesson-sheet.png" });
 await p.keyboard.press("Escape");
 await p.waitForTimeout(350);

@@ -31,13 +31,13 @@ const SURFACES: Surface[] = ["none", "lessons", "lesson", "reviews", "decks"];
 export function shellFromHash(hash: string): Shell {
   const raw = hash.replace(/^#/, "");
   const base: Shell = { surface: "none", session: null, sheet: "half", drawer: true, memory: {} };
-  // Ящик называет адрес только на карте: над листом он лишний.
+  // Only the map names the drawer in an address: over a sheet it is noise.
   const overSheet = { ...base, drawer: false };
   if (raw.startsWith("ses_")) return { ...overSheet, surface: "lesson", session: raw, sheet: "full" };
   if (raw === "lessons") return { ...overSheet, surface: "lessons" };
   if (raw === "reviews") return { ...overSheet, surface: "reviews" };
   if (raw === "decks") return { ...overSheet, surface: "decks" };
-  // Пустой адрес — карта со списком под рукой; #graph — карта без списка.
+  // An empty address is the map with the list at hand; #graph is the map alone.
   return { ...base, drawer: raw !== "graph" };
 }
 

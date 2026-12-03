@@ -4,7 +4,9 @@ import {
   fitMiniMap,
   chunkIds,
   hitTest,
+  labelBudget,
   labelCandidates,
+  nodeShape,
   miniToWorld,
   placeLabels,
   visibleBounds,
@@ -80,7 +82,7 @@ export function Graph({ lang, theme }: Props): React.ReactElement {
 
   const labels = useMemo(() => {
     if (data === null || size.w === 0) return [];
-    const candidates = labelCandidates(data.nodes, visibleBounds(camera, size.w, size.h), 40).map((node) => ({
+    const candidates = labelCandidates(data.nodes, visibleBounds(camera, size.w, size.h), labelBudget(size.w, size.h)).map((node) => ({
       id: node.id,
       title: node.title,
       rating: node.rating,
@@ -132,8 +134,25 @@ export function Graph({ lang, theme }: Props): React.ReactElement {
     for (const node of data.nodes) {
       ctx.fillStyle = colors[node.kind] ?? colors["concept"]!;
       const r = (5 + node.rating) * Math.min(Math.max(camera.zoom, 0.5), 2);
+      const cx = sx(node.x);
+      const cy = sy(node.y);
+      // Kind is readable in the silhouette too: color is the first channel, not the only one.
       ctx.beginPath();
-      ctx.arc(sx(node.x), sy(node.y), r, 0, Math.PI * 2);
+      const shape = nodeShape(node.kind);
+      if (shape === "circle") ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      else if (shape === "square") ctx.rect(cx - r * 0.9, cy - r * 0.9, r * 1.8, r * 1.8);
+      else if (shape === "diamond") {
+        ctx.moveTo(cx, cy - r * 1.2);
+        ctx.lineTo(cx + r * 1.2, cy);
+        ctx.lineTo(cx, cy + r * 1.2);
+        ctx.lineTo(cx - r * 1.2, cy);
+        ctx.closePath();
+      } else {
+        ctx.moveTo(cx, cy - r * 1.25);
+        ctx.lineTo(cx + r * 1.15, cy + r * 0.9);
+        ctx.lineTo(cx - r * 1.15, cy + r * 0.9);
+        ctx.closePath();
+      }
       ctx.fill();
     }
   }, [data, camera, size, theme]);
@@ -312,10 +331,10 @@ export function Graph({ lang, theme }: Props): React.ReactElement {
       )}
       {data !== null && data.nodes.length > 0 && (
         <div className="graph-legend graph-overlay-box" aria-hidden="true">
-          <span className="chip">{translate(lang, "node.kind.concept")}</span>
-          <span className="chip" style={{ ["--chip-color"]: "var(--graph-aim)" } as React.CSSProperties}>{translate(lang, "node.kind.aim")}</span>
-          <span className="chip" style={{ ["--chip-color"]: "var(--graph-source)" } as React.CSSProperties}>{translate(lang, "node.kind.source")}</span>
-          <span className="chip" style={{ ["--chip-color"]: "var(--graph-question)" } as React.CSSProperties}>{translate(lang, "node.kind.question")}</span>
+          <span className="chip" data-shape="circle">{translate(lang, "node.kind.concept")}</span>
+          <span className="chip" data-shape="diamond" style={{ ["--chip-color"]: "var(--graph-aim)" } as React.CSSProperties}>{translate(lang, "node.kind.aim")}</span>
+          <span className="chip" data-shape="square" style={{ ["--chip-color"]: "var(--graph-source)" } as React.CSSProperties}>{translate(lang, "node.kind.source")}</span>
+          <span className="chip" data-shape="triangle" style={{ ["--chip-color"]: "var(--graph-question)" } as React.CSSProperties}>{translate(lang, "node.kind.question")}</span>
         </div>
       )}
       {data !== null && data.nodes.length > 0 && (

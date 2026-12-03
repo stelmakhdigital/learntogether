@@ -10,7 +10,13 @@ type Screen =
   | { kind: "error" }
   | { kind: "ready"; events: EventRow[]; lesson: LessonRow; tail: number };
 
-export function Lesson(props: { sessionId: string; lang: Lang; onBack: () => void }): React.ReactElement {
+export function Lesson(props: {
+  sessionId: string;
+  lang: Lang;
+  /** session title: the map and the sheet must name the topic on screen */
+  title: string | null;
+  onBack: () => void;
+}): React.ReactElement {
   const t = useCallback((key: string) => translate(props.lang, key), [props.lang]);
   const [screen, setScreen] = useState<Screen>({ kind: "loading" });
   const [busy, setBusy] = useState(false);
@@ -148,8 +154,10 @@ export function Lesson(props: { sessionId: string; lang: Lang; onBack: () => voi
         <button className="btn-ghost" onClick={props.onBack}>
           {t("lesson.back")}
         </button>
+        {/* The topic answers "which lesson is open"; the aim stays a card in the
+            feed, where it never got clipped to a fragment of itself. */}
+        {props.title !== null && <span className="lesson-topic">{props.title}</span>}
         <span className="phase">{screen.kind === "ready" ? t(`phase.${screen.lesson.phase}`) : ""}</span>
-        {screen.kind === "ready" && screen.lesson.aim !== null && <span className="aim">{screen.lesson.aim}</span>}
         {screen.kind === "ready" && (
           <ModelPicker
             sessionId={props.sessionId}

@@ -32,6 +32,26 @@ export function labelCandidates(nodes: readonly GraphNode[], bounds: Bounds, lim
     .slice(0, Math.max(0, limit));
 }
 
+/** Shape is the second channel for a node's kind: color alone fails in a gray
+ * print and for a person who does not separate the four hues. One shape per kind,
+ * the legend draws the same silhouette the renderer draws.
+ */
+export type NodeShape = "circle" | "diamond" | "square" | "triangle";
+
+const SHAPES: Record<string, NodeShape> = { aim: "diamond", source: "square", question: "triangle" };
+
+export function nodeShape(kind: string): NodeShape {
+  return SHAPES[kind] ?? "circle";
+}
+
+/** A label costs a plate of text over the picture: how many fit is a function of
+ * the viewport, not a wish. ~60k px² per label, bounded so a tiny window still
+ * names something and a huge one does not turn into a newspaper.
+ */
+export function labelBudget(width: number, height: number): number {
+  return Math.min(28, Math.max(6, Math.round((width * height) / 60000)));
+}
+
 /** World coordinates from a pointer position: the drag code and the renderer
  * must agree exactly, so the formula lives here once. */
 export function screenToWorld(camera: Camera, width: number, height: number, px: number, py: number): { x: number; y: number } {
