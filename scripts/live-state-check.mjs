@@ -119,6 +119,46 @@ console.log(`фокус: остановок ${stops}, без видимого с
 if (stops < 10) fails.push(`клавиатура обходит только ${stops} элементов`);
 if (blind.length > 0) fails.push(`нет видимого фокуса: ${blind.slice(0, 6).join(", ")}`);
 
+// ——— 4. the pointer must get an answer too: a clickable thing that sits still
+// under the cursor is indistinguishable from a label (the look's rules beat the
+// base `:hover` by specificity, which is exactly how this got lost once) ———
+const HOVER_SETS = [
+  { hash: "", items: [
+    { sel: ".tabs .tab:not(.tab-on)", name: "таб шапки" },
+    { sel: ".rail-action", name: "кнопка ящика" },
+    { sel: ".session-link", name: "строка списка" },
+  ] },
+  // controls that only exist over the map need the sheet open to be in the frame
+  { hash: "#lessons", items: [
+    { sel: ".sheet-close", name: "закрытие листа" },
+    { sel: ".sheet-step", name: "высоту листа" },
+  ] },
+];
+const stone = [];
+for (const set of HOVER_SETS) {
+  await page.goto(`${base}/?token=${token}${set.hash}`, { waitUntil: "load" });
+  await page.waitForTimeout(1300);
+  for (const item of set.items) {
+  const loc = page.locator(item.sel).first();
+  if ((await loc.count()) === 0 || !(await loc.isVisible().catch(() => false))) {
+    fails.push(`hover: ${item.name} не нашёлся в кадре — проверка слепа`);
+    continue;
+  }
+  const handle = await loc.elementHandle();
+  const marks = () =>
+    handle.evaluate((n) => {
+      const cs = getComputedStyle(n);
+      return `${cs.backgroundColor}|${cs.color}|${cs.boxShadow}`;
+    });
+  const before = await marks();
+  await loc.hover().catch(() => null);
+  await page.waitForTimeout(180);
+  if ((await marks()) === before) stone.push(item.name);
+  }
+}
+console.log("hover: без ответа указателя —", stone.length ? stone.join(", ") : "нет");
+if (stone.length > 0) fails.push(`не реагируют на наведение: ${stone.join(", ")}`);
+
 await browser.close();
 if (fails.length > 0) {
   for (const line of fails) console.error("проверка упала: " + line);
