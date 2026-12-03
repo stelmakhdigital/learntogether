@@ -587,7 +587,7 @@ export async function answerCheck(
         sessionId,
         type: "contradiction_resolved",
         actor: "server",
-        // Имена, а не id: лента читается человеком, а не только машиной.
+        // Titles, not ids: a human reads the transcript, not only the machine.
         payload: { between: [a?.title ?? edge.from_node, b?.title ?? edge.to_node], why: edge.note },
       });
     }
