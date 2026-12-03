@@ -101,7 +101,24 @@ export function linkContradiction(
     )
     .all(input.from, input.to, input.to, input.from) as { kind: string }[];
   if (held.length > 0) throw new Error("узел уже опирается на этот — опора и опровержение не уживаются");
-  linkNodes(db, { from: input.from, to: input.to, kind: "contradicts", note }, now);
+  // A settled dispute that comes back is a live dispute: the unique key keeps one
+  // row per pair, so raising again reopens that row instead of quietly doing
+  // nothing and leaving the map showing a conflict nobody can see.
+  const settled = db
+    .prepare(
+      `select id from edge
+       where kind = 'contradicts' and ((from_node = ? and to_node = ?) or (from_node = ? and to_node = ?))`,
+    )
+    .get(input.from, input.to, input.to, input.from) as { id: string } | undefined;
+  if (settled !== undefined) {
+    // Either direction of the pair counts — a conflict raised the other way round
+    // earlier is the same dispute, and leaving it settled would hide a live one.
+    db.prepare(
+      "update edge set from_node = ?, to_node = ?, note = ?, created_at = ?, resolved_at = null, resolved_seq = null where id = ?",
+    ).run(input.from, input.to, note, now().toISOString(), settled.id);
+  } else {
+    linkNodes(db, { from: input.from, to: input.to, kind: "contradicts", note }, now);
+  }
   return (
     db
       .prepare("select id, from_node, to_node, kind, weight, note, resolved_at, resolved_seq from edge where from_node = ? and to_node = ? and kind = 'contradicts'")

@@ -40,7 +40,7 @@ test("опора и опровержение между двумя узлами 
   const { a, b } = pair(db);
   linkNodes(db, { from: a.id, to: b.id, kind: "supports" });
   assert.throws(() => linkContradiction(db, { from: a.id, to: b.id, note: "разные определения" }), /опирается/);
-  // и в обратную сторону: «B держится на A» — та же пара
+  // and the other way round: «B builds on A» is the same pair
   assert.throws(() => linkContradiction(db, { from: b.id, to: a.id, note: "разные определения" }), /опирается/);
 
   const { db: free } = lesson();
@@ -63,4 +63,32 @@ test("отстоянная сторона снимает противоречи�
   assert.equal(graphWindow(db).edges.filter((e) => e.kind === "contradicts").length, 0, "снятое с карты уходит");
   assert.equal(contradictionsOf(db, a.id).length, 0);
   assert.equal(resolveContradictions(db, { nodeId: b.id, seq: verdict.seq }).length, 0, "второй раз снимать нечего");
+});
+
+test("a settled conflict that comes back is live again", () => {
+  // Уникальный ключ на пару держит одну строку: повторное заведение обязано
+  // открыть её, а не молча оставить снятой.
+  const { db, session } = lesson();
+  const { a, b } = pair(db);
+  linkContradiction(db, { from: a.id, to: b.id, note: "первая причина" });
+  resolveContradictions(db, { nodeId: a.id, seq: appendEvent(db, { sessionId: session.id, type: "verdict", actor: "server", payload: {} }).seq });
+  assert.equal(contradictionsOf(db, a.id).length, 0);
+
+  linkContradiction(db, { from: a.id, to: b.id, note: "вторая причина" });
+  assert.equal(contradictionsOf(db, a.id)[0]?.note, "вторая причина", "спор открыт заново, с новой причиной");
+  assert.equal(graphWindow(db).edges.filter((e) => e.kind === "contradicts").length, 1);
+});
+
+test("a conflict raised the other way round reopens the same dispute", () => {
+  // Ключ на пару один: заявить спор обратным направлением — то же самое событие,
+  // оно обязано открыть строку, а не остаться снятой.
+  const { db, session } = lesson();
+  const { a, b } = pair(db);
+  linkContradiction(db, { from: b.id, to: a.id, note: "заведён обратным направлением" });
+  resolveContradictions(db, { nodeId: b.id, seq: appendEvent(db, { sessionId: session.id, type: "verdict", actor: "server", payload: {} }).seq });
+  assert.equal(contradictionsOf(db, a.id).length, 0);
+
+  linkContradiction(db, { from: a.id, to: b.id, note: "опять не уживаются" });
+  assert.equal(contradictionsOf(db, a.id)[0]?.note, "опять не уживаются");
+  assert.equal(graphWindow(db).edges.filter((e) => e.kind === "contradicts").length, 1, "на карте ровно одна линия спора");
 });

@@ -411,8 +411,8 @@ export function startServer(options: ServerOptions): RunningServer {
       ...screen,
       calibration,
       fragments: nodeFragments(db, request.params.id),
-      // Открытый конфликт виден там же, где иclaims узла: док показывает и причину,
-      // и вторую сторону (M-19), а не красный значок без объяснения.
+      // An open conflict shows up where the node's own claims show up: the dock
+      // names the reason and the other side (M-19), not a red badge without a word.
       contradictions: contradictionsOf(db, request.params.id),
     };
   });

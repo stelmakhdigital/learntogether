@@ -87,7 +87,7 @@ test("a defended side settles the conflict, and the transcript records it (M-22)
   ).json<{ events: { type: string; seq: number; payload: { between?: string[] } }[] }>();
   const settled = feed.events.filter((event) => event.type === "contradiction_resolved");
   assert.equal(settled.length, 1, "снятие названо событием");
-  assert.deepEqual(settled[0]?.payload.between, [a.title, b.title], "лента называет позиции словами, а не id");
+  assert.deepEqual(settled[0]?.payload.between, [a.title, b.title], "the feed names positions in words, not ids");
 
   const window = (await s.app.inject({ method: "GET", url: "/v1/graph", headers: auth })).json<{
     edges: { kind: string }[];

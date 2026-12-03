@@ -463,6 +463,29 @@ main {
   color: var(--ink);
 }
 /* The dock lists open conflicts the way it lists fragments: as claims to check. */
+/* Raising a conflict is a form, not a modal: it belongs to the lesson that will
+   carry the dispute, and its refusal has to stay next to the field. */
+.conflict-form {
+  font-size: 12.5px;
+  color: var(--ink-muted);
+}
+.conflict-form > summary {
+  cursor: pointer;
+}
+.conflict-fields {
+  display: grid;
+  gap: var(--space-2);
+  margin-block-start: var(--space-2);
+  max-inline-size: 46ch;
+}
+.conflict-fields label {
+  display: grid;
+  gap: var(--space-1);
+}
+.conflict-hint {
+  margin: 0;
+}
+
 .node-conflicts {
   margin: var(--space-3) 0 0;
   padding: 0;
@@ -555,9 +578,15 @@ main {
   background: color-mix(in srgb, var(--bad) 22%, transparent);
 }
 
-main.lesson-main {
+section.lesson-main {
   display: flex;
   flex-direction: column;
+  min-width: 0;
+  /* the lesson is a region inside the sheet, not a `main` element — so whatever
+     the generic `main` rule gave it has to be said here, the feed scroller above
+     all (it is the only scrollbar in this column) */
+  overflow-y: auto;
+  scrollbar-gutter: stable;
   /* the last card must be able to rise above the sticky composer */
   padding: var(--space-4) var(--space-4) 9rem;
 }
@@ -1620,7 +1649,7 @@ main.lesson-main {
     padding: var(--space-4);
   }
 
-  main.lesson-main {
+  section.lesson-main {
     padding: var(--space-3) var(--space-4) 9rem;
   }
 

@@ -22,6 +22,122 @@ type Screen =
 export /** Coverage of lesson material: the count and the uncovered list arrive from
  * one server query, and the screen shows both — a percentage alone would hide
  * exactly the part the learner has not read (M-17, M-18). */
+/**
+ * A person raises a conflict here, in the lesson, because the transcript is what
+ * records which lesson the dispute belongs to (M-21). Positions are typed against
+ * the node search — the same list the map uses — so a conflict cannot be raised
+ * against a position that was never named.
+ */
+function ConflictForm(props: {
+  sessionId: string;
+  t: (key: string, params?: Record<string, string>) => string;
+  onRaised: () => void;
+}): React.ReactElement {
+  const [a, setA] = useState("");
+  const [b, setB] = useState("");
+  const [why, setWhy] = useState("");
+  const [options, setOptions] = useState<string[]>([]);
+  const [state, setState] = useState<"idle" | "searching" | "none">("idle");
+  const [failure, setFailure] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+
+  const look = (value: string): void => {
+    if (value.trim().length < 2) {
+      setOptions([]);
+      setState("idle");
+      return;
+    }
+    setState("searching");
+    void api
+      .search(value)
+      .then((result) => {
+        const titles = (result.results ?? []).map((hit) => hit.title);
+        setOptions(titles);
+        setState(titles.length === 0 ? "none" : "idle");
+      })
+      .catch(() => {
+        setOptions([]);
+        setState("none");
+      });
+  };
+
+  const ready = !sending && a.trim() !== "" && b.trim() !== "" && why.trim() !== "" && a.trim() !== b.trim();
+
+  return (
+    <details className="conflict-form">
+      <summary>{props.t("lesson.conflict")}</summary>
+      <div className="conflict-fields">
+        <label>
+          {props.t("lesson.conflict.a")}
+          <input
+            value={a}
+            list="conflict-nodes"
+            autoComplete="off"
+            onChange={(event) => {
+              setA(event.target.value);
+              look(event.target.value);
+            }}
+          />
+        </label>
+        <label>
+          {props.t("lesson.conflict.b")}
+          <input
+            value={b}
+            list="conflict-nodes"
+            autoComplete="off"
+            onChange={(event) => {
+              setB(event.target.value);
+              look(event.target.value);
+            }}
+          />
+        </label>
+        <label>
+          {props.t("lesson.conflict.why")}
+          <textarea
+            rows={2}
+            maxLength={300}
+            value={why}
+            onChange={(event) => setWhy(event.target.value)}
+            placeholder={props.t("lesson.conflict.why.hint")}
+          />
+        </label>
+        {state === "none" && <p className="conflict-hint">{props.t("lesson.conflict.none")}</p>}
+        {/* A refusal («this node already builds on that one») is the readable
+            outcome of the field, not something to swallow. */}
+        {failure !== null && <p className="state state-error">{failure}</p>}
+        <button
+          className="btn-ghost"
+          disabled={!ready}
+          onClick={() => {
+            setSending(true);
+            setFailure(null);
+            void api
+              .contradict(props.sessionId, { node: a.trim(), other: b.trim(), why: why.trim() })
+              .then(() => {
+                setA("");
+                setB("");
+                setWhy("");
+                setSending(false);
+                props.onRaised();
+              })
+              .catch((error: unknown) => {
+                setSending(false);
+                setFailure(String(error instanceof Error ? error.message : error));
+              });
+          }}
+        >
+          {props.t(sending ? "lesson.conflict.raising" : "lesson.conflict.raise")}
+        </button>
+      </div>
+      <datalist id="conflict-nodes">
+        {options.map((title) => (
+          <option key={title} value={title} />
+        ))}
+      </datalist>
+    </details>
+  );
+}
+
 function CoverageLine(props: { coverage: CoverageView[]; t: (key: string, params?: Record<string, string>) => string }): React.ReactElement | null {
   const rows = props.coverage.filter((item) => item.fragments > 0);
   if (rows.length === 0) return null;
@@ -302,7 +418,9 @@ export function Lesson(props: {
 
   return (
     <div className="lesson view-in">
-      <header className="lesson-head">
+      {/* Not a <header>: inside a dialog that tag becomes a second banner landmark,
+          and a banner means «header of the whole page» — this bar is one lesson's. */}
+      <div className="lesson-head">
         <button className="btn-ghost" onClick={props.onBack}>
           {t("lesson.back")}
         </button>
@@ -321,8 +439,10 @@ export function Lesson(props: {
           />
         )}
         {screen.kind === "ready" && screen.lesson.kind === "practice" && <PracticeBar sessionId={props.sessionId} t={t} />}
-      </header>
-      <main className="lesson-main" ref={mainRef}>
+      </div>
+      {/* One main region per document — the map (docs/shell.md: a sheet is a layer over
+          the home surface, not a second page). The lesson is a named region inside it. */}
+      <section className="lesson-main" aria-label={t("lesson.region")} ref={mainRef}>
         {screen.kind === "loading" && <p className="state">{t("lesson.loading")}</p>}
         {screen.kind === "error" && (
           <p className="state state-error">
@@ -394,7 +514,7 @@ export function Lesson(props: {
             }}
           />
         )}
-      </main>
+      </section>
       <footer className="composer">
         <div className="composer-chips">
           {screen.kind === "ready" && screen.events.length > 0 && !busy && (
@@ -436,6 +556,7 @@ export function Lesson(props: {
               {t("lesson.extract")}
             </button>
           )}
+          <ConflictForm sessionId={props.sessionId} t={t} onRaised={() => void refresh()} />
           <DictateButton
             t={t}
             onText={(heard) => setDraft((current) => (current === "" ? heard : `${current} ${heard}`))}
