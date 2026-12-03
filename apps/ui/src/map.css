@@ -119,6 +119,13 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
+  /* воздух между краем карточки и содержимым: без него поля и кнопки лезут на рамку */
+  padding: var(--space-4) var(--space-6);
+  overflow-y: auto;
+}
+/* A lesson brings its own scroller (the feed); a second bar in the same card is
+   two places to look for the rest of the sentence. Everything else scrolls here. */
+.sheet-body:has(> .lesson) {
   overflow: hidden;
 }
 .sheet-peek .sheet-body {
@@ -127,12 +134,17 @@
 .sheet-body > .lesson,
 .sheet-body > .reviews,
 .sheet-body > .decks {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
+  /* margin-inline:auto centers whatever width the surface itself asks for */
+  margin-inline: auto;
 }
 .sheet-body > .lesson {
-  overflow: hidden; /* a lesson scrolls its own feed — two scrollbars on one screen are not acceptable */
+  flex: 1;
+  min-height: 0;
+  /* the reading measure belongs to the feed (.feed caps itself); capping the whole
+     lesson squeezed the header until the model picker dropped to a second row */
+}
+.sheet-body > .decks {
+  padding: 0; /* the body already breathes — two paddings stack into a moat */
 }
 
 @media (max-width: 860px) {
@@ -143,7 +155,8 @@
   .sheet-half {
     height: 62vh;
   }
-  .sheet-head {
+  .sheet-head,
+  .sheet-body {
     padding: var(--space-3) var(--space-4);
   }
 }
@@ -178,4 +191,22 @@
     padding-inline-end: 0;
     padding-block-end: var(--space-8);
   }
+}
+
+/* Settings are a sheet, not a modal: the pane scrolls inside, the nav stays
+   where the hand left it, and the actions sit at the foot of the sheet
+   instead of floating in the middle of an empty half. */
+.sheet-body > .settings-body {
+  flex: 1;
+  min-height: 0;
+  align-items: stretch;
+}
+.sheet-body > .settings-body .settings-pane {
+  overflow-y: auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.sheet-body > .settings-body .settings-pane > .modal-actions {
+  margin-block-start: auto; /* the foot of the sheet, not the middle of a gap */
 }

@@ -412,10 +412,10 @@ main {
 }
 
 .lesson-head .lesson-topic {
-  /* 32ch keeps topic, phase and model picker on one line: a long title turns into
-     an ellipsis instead of breaking the header in half */
+  /* 24ch is what the header can carry and still keep the model picker on the same
+     line: a longer title turns into an ellipsis instead of breaking the row in half */
   flex: 0 1 auto;
-  max-inline-size: 32ch;
+  max-inline-size: 24ch;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1033,7 +1033,26 @@ main.lesson-main {
   padding: 2px var(--space-2);
 }
 
-.graph-wrap /* A refresh failed while the rows stayed on screen: keep them, say it out loud,
+/* Narrow: the search and the hint both claim the top strip and land on each other. */
+@media (max-width: 620px) {
+  .graph-search {
+    inline-size: min(280px, 66vw);
+  }
+  .graph-hint {
+    top: 62px;
+    inset-inline: var(--space-4) var(--space-4);
+  }
+}
+
+/* Without hover there is no wheel and no drag: the hint would describe a device
+   this person is not holding. Gestures are covered by the shortcuts screen. */
+@media (hover: none) {
+  .graph-hint {
+    display: none;
+  }
+}
+
+/* A refresh failed while the rows stayed on screen: keep them, say it out loud,
  * offer the retry — never replace a live list with a dead screen. */
 .refresh-error {
   display: flex;

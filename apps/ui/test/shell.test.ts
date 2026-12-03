@@ -57,3 +57,11 @@ test("a late hash event never snaps the sheet back to its default height", () =>
   // ящик адрес всё-таки диктует: он и есть часть адреса
   assert.equal(reconcileHash({ ...home, drawer: false }, "").drawer, true);
 });
+
+test("settings open as a sheet and are named by an address", () => {
+  assert.equal(shellFromHash("#settings").surface, "settings");
+  const opened = openShell(home, "settings");
+  assert.equal(opened.sheet, "full", "построчные настройки на half режутся");
+  assert.equal(hashOf(opened), "settings");
+  assert.equal(openShell(home, "settings").drawer, false, "над листом ящик лишний");
+});
