@@ -18,6 +18,7 @@ import {
   setAim,
   setPhase,
   tailSeq,
+  markCovered,
   unpositionedNodeIds,
   reviewNode,
   upsertNode,
@@ -132,6 +133,41 @@ export const TOOLS: Record<string, Tool> = {
       } catch (error) {
         return { ok: false, message: errMessage(error) };
       }
+    },
+  },
+  mark_covered: {
+    capability: "graph.write",
+    description:
+      "Отметить, какие фрагменты материала закрыты узлом знания: покрытие считает сервер по этим отметкам, слово модели покрытием не считается (M-16). Фрагменты берутся из coverage урока (id вида «номер материала:номер фрагмента»).",
+    parameters: {
+      type: "object",
+      properties: {
+        node_title: { type: "string", description: "название узла, который закрывает фрагменты" },
+        fragment_ids: { type: "array", items: { type: "string" }, description: "id фрагментов, закрытых этим узлом" },
+      },
+      required: ["node_title", "fragment_ids"],
+    },
+    run: (db, sessionId, args) => {
+      const node = getNodeByTitle(db, str(args.node_title));
+      if (node === undefined) {
+        return { ok: false, message: "покрытие ставит узел, а не слово: такого узла ещё нет (он рождается из вердикта)" };
+      }
+      const ids = asStringArray(args.fragment_ids).slice(0, 40);
+      if (ids.length === 0) return { ok: false, message: "нужен хотя бы один id фрагмента" };
+      const result = markCovered(db, { sessionId, nodeId: node.id, fragmentIds: ids, seq: tailSeq(db, sessionId) });
+      if (result.marked === 0) {
+        return { ok: false, message: `ни одного знакомого фрагмента: ${result.unknown.slice(0, 3).join(", ")} — возьми id из coverage` };
+      }
+      appendEvent(db, {
+        sessionId,
+        type: "coverage",
+        actor: "server",
+        payload: { node_id: node.id, node_title: node.title, marked: result.marked, unknown: result.unknown.length },
+      });
+      return {
+        ok: true,
+        message: `закрыто фрагментов: ${result.marked}${result.unknown.length > 0 ? `, не нашлось: ${result.unknown.slice(0, 3).join(", ")}` : ""}`,
+      };
     },
   },
   card_create: {

@@ -20,6 +20,13 @@ export {
   type Phase,
   type Verdict,
 } from "./method.ts";
+export {
+  splitMaterial,
+  EXCERPT_MAX,
+  FRAGMENT_CAP,
+  FRAGMENT_MAX,
+  type FragmentSeed,
+} from "./material.ts";
 export { parseThemePreset, parseThemePresetList, presetCss, type ThemePreset } from "./themes.ts";
 export { parseCardPairs, parseExtractedPairs, CARD_FILE_LIMIT, type ParsedPair } from "./cardsfile.ts";
 export { computeLayout, type LayoutEdge, type LayoutNode, type Point } from "./layout.ts";

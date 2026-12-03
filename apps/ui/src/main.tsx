@@ -174,7 +174,7 @@ function App(): React.ReactElement {
   helpOpenRef.current = helpOpen;
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<SideFilter>("all");
-  const t = (key: string): string => translate(lang, key);
+  const t = (key: string, vars?: Record<string, string>): string => translate(lang, key, vars ?? {});
 
   useEffect(() => {
     const want = hashOf(shell);

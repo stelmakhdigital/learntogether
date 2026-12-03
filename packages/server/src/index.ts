@@ -1,7 +1,7 @@
 import Fastify from "fastify";
 import fastifyStatic from "@fastify/static";
 import type { FastifyInstance } from "fastify";
-import { abandonRunningJobs, addPracticeNode, appendEvent, FEED_PAGE, getFsrsSettings, headSeq, listPracticeNodes, removePracticeNode, claimQueuedJob, createCard, createDeck, dueCardCount, dueCards, ensureLesson, enqueueJob, finishJob, freshSession, getDeck, getLesson, getProvider, importDump, listJobs, reviewStats, getSetting, deleteSession, listDecks, listEvents, migrate, renameSession, nodeNeighbors, nodeObservations, openDb, savePositions, getNode, searchNodes, setModel, setProvider, setSetting, tailSeq, upsertNode, type Db, type ProviderConfig } from "@lth/data";
+import { abandonRunningJobs, addPracticeNode, appendEvent, coverage, FEED_PAGE, getFsrsSettings, headSeq, nodeFragments, recordMaterial, listPracticeNodes, removePracticeNode, claimQueuedJob, createCard, createDeck, dueCardCount, dueCards, ensureLesson, enqueueJob, finishJob, freshSession, getDeck, getLesson, getProvider, importDump, listJobs, reviewStats, getSetting, deleteSession, listDecks, listEvents, migrate, renameSession, nodeNeighbors, nodeObservations, openDb, savePositions, getNode, searchNodes, setModel, setProvider, setSetting, tailSeq, upsertNode, type Db, type ProviderConfig } from "@lth/data";
 import { summarizeCalibration } from "@lth/domain";
 import { capField, costFor, parseCardPairs, parseExtractedPairs, parseFsrsSettings, parseThemePresetList, type Clock } from "@lth/domain";
 import { openaiCompatible, type ChatRequest, type Message, type Transport } from "@lth/models";
@@ -330,7 +330,8 @@ export function startServer(options: ServerOptions): RunningServer {
         actor: "learner",
         payload: { name, text, ...(truncated ? { truncated: true } : {}) },
       }).seq;
-      return await reply.send({ seq, truncated });
+      const material = recordMaterial(db, { sessionId: request.params.id, seq, name, text });
+      return await reply.send({ seq, truncated, fragments: material.fragments, capped: material.capped });
     },
   );
 
@@ -350,15 +351,28 @@ export function startServer(options: ServerOptions): RunningServer {
         actor: "learner",
         payload: { name: name.slice(0, 200), text },
       }).seq;
-      return { seq };
+      const material = recordMaterial(db, { sessionId: request.params.id, seq, name: name.slice(0, 200), text });
+      // The split is said out loud: a file that stopped at the cap has a tail
+      // nobody can be marked covered for.
+      return { seq, fragments: material.fragments, capped: material.capped };
     },
   );
+
+  /** Coverage of lesson material, from the same rows the screen lists: the
+   * number and the uncovered list cannot disagree with each other (M-17, M-18). */
+  app.get<{ Params: { id: string } }>("/v1/sessions/:id/coverage", (request, reply) => {
+    const known = db.prepare("select id from session where id = ?").get(request.params.id);
+    if (!known) return reply.code(404).send({ error: "сессии нет", code: "no_session" });
+    return { materials: coverage(db, request.params.id) };
+  });
 
   app.get<{ Params: { id: string } }>("/v1/nodes/:id", (request, reply) => {
     const screen = nodeNeighbors(db, request.params.id);
     if (screen === null) return reply.code(404).send({ error: "no_such_node", code: "no_node" });
     const calibration = summarizeCalibration(nodeObservations(db, request.params.id));
-    return { ...screen, calibration };
+    // «Чем подтверждено» includes material: the fragments this node vouches for
+    // are listed so a person can check the coverage claim, not trust it.
+    return { ...screen, calibration, fragments: nodeFragments(db, request.params.id) };
   });
 
   app.post<{ Params: { id: string }; Body: { quote?: unknown; question?: unknown } }>(
@@ -866,6 +880,21 @@ export function startServer(options: ServerOptions): RunningServer {
   // The transcript is rebuilt from events each turn — the model sees exactly
   // what the lesson remembers, nothing more. A lesson opened without a word
   // from the learner sends one on their behalf: that is what "start" means.
+  /** Uncovered fragments ride in the system line, ids included: a model that
+   * cannot see the ids would have to invent them, and every mark_covered would
+   * be refused for a reason it has no way to fix (M-16, M-17). */
+  function coverageBriefing(sessionId: string): string {
+    const rows = coverage(db, sessionId).filter((item) => item.fragments > 0);
+    if (rows.length === 0) return "";
+    return rows
+      .map((item) => {
+        const open = item.uncovered.slice(0, 12).map((row) => row.id).join(", ");
+        return `Покрытие материала «${item.name}»: ${item.covered} из ${item.fragments}.` +
+          (open === "" ? " Непокрытых не осталось." : ` Непокрытые id: ${open}${item.uncovered.length > 12 ? ", …" : ""}.`);
+      })
+      .join(" ") + " Закрывай фрагменты инструментом mark_covered, когда узел их разбирает.";
+  }
+
   function transcriptRequest(sessionId: string): (id: string) => ChatRequest {
     return () => {
       // The transcript is rebuilt from events each turn — the model sees
@@ -878,7 +907,7 @@ export function startServer(options: ServerOptions): RunningServer {
           content: `${promptFor(db, "teacher")} ${(() => { const lesson = getLesson(db, sessionId); return teacherBriefing(lesson.phase, lesson.kind); })()} ${(() => {
             const nodes = listPracticeNodes(db, sessionId);
             return nodes.length === 0 ? "" : `Узлы практики: ${nodes.map((n) => n.title).join("; ")}.`;
-          })()}`,
+          })()} ${coverageBriefing(sessionId)}`,
         },
         ...transcriptMessages(events, getLesson(db, sessionId)),
       ];

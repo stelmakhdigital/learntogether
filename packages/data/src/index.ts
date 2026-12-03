@@ -9,6 +9,18 @@ export {
   setSetting,
   type ProviderConfig,
 } from "./repos/setting.ts";
+export {
+  coverage,
+  listFragments,
+  markCovered,
+  materials,
+  nodeFragments,
+  recordMaterial,
+  type Coverage,
+  type FragmentRow,
+  type MaterialRow,
+} from "./material.ts";
+
 export { appendEvent, FEED_PAGE, FEED_MAX, headSeq, listEvents, tailSeq, type EventRow } from "./events.ts";
 export {
   createCheck,
