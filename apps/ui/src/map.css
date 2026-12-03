@@ -1,0 +1,165 @@
+/* Карта — дом, экраны — листы над ней. Правила переходов: lib/shell.ts, контракт: docs/shell.md.
+   Здесь только слои, размеры поверхностей и движение; цвета не перекрашиваются — за них
+   отвечает тема, иначе лист перестанет читаться в светлой теме и в high-contrast. */
+
+.map-shell {
+  height: 100dvh;
+  overflow: hidden; /* внешний скролл страницы не нужен: скроллится один лист */
+}
+
+.stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+/* слой карты: никогда не размонтируется, поэтому камера переживает любой лист */
+.map-home {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  transition: opacity 200ms ease;
+}
+.map-home .graph-wrap {
+  position: absolute;
+  inset: 0;
+  flex: none;
+}
+/* затемнение: фон не должен тянуть внимание из окна, где идёт работа */
+.stage:has(.sheet) .map-home {
+  opacity: 0.45;
+}
+
+/* ящик списка уроков */
+.map-shell .sidebar {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  z-index: 2;
+  width: min(320px, 86vw);
+  overflow-y: auto;
+  background: var(--bg-raised, var(--bg));
+  transform: translateX(-100%);
+  transition: transform 200ms ease;
+}
+.map-shell .sidebar.sidebar-open {
+  transform: none;
+  box-shadow: 24px 0 48px rgba(0, 0, 0, 0.42);
+}
+
+/* лист поверхности над картой */
+.sheet {
+  --sheet-full: 74vh;
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  z-index: 3;
+  height: var(--sheet-full);
+  margin-inline: auto;
+  max-inline-size: min(100%, 1120px); /* на широком экране документ не растягивается в простыню */
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-raised, var(--bg));
+  border: 1px solid var(--line-strong);
+  border-block-end: 0;
+  border-radius: 14px 14px 0 0;
+  overflow: hidden;
+  transition: height 200ms ease;
+}
+.sheet-half {
+  height: 46vh;
+}
+.sheet-peek {
+  height: 96px;
+}
+
+.sheet-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-6);
+  border-block-end: 1px solid var(--line);
+  flex: none;
+}
+.sheet-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sheet-seg {
+  display: flex;
+  gap: 4px;
+  flex: none;
+}
+.sheet-seg button {
+  min-width: 30px;
+  height: 26px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: none;
+  color: var(--ink-muted);
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 1;
+}
+.sheet-seg button:hover {
+  color: var(--ink);
+  border-color: var(--line-strong);
+}
+.sheet-seg button[aria-pressed="true"] {
+  background: var(--bg-sunken, var(--bg));
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+.sheet-close {
+  flex: none;
+}
+
+.sheet-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.sheet-peek .sheet-body {
+  display: none; /*peek — только заголовок: лист не притворяется содержательным */
+}
+.sheet-body > .lesson,
+.sheet-body > .reviews,
+.sheet-body > .decks {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.sheet-body > .lesson {
+  overflow: hidden; /* у урока своя прокрутка ленты — две полосы на одном экране недопустимы */
+}
+
+@media (max-width: 860px) {
+  .sheet {
+    --sheet-full: 88vh;
+    border-radius: 12px 12px 0 0;
+  }
+  .sheet-half {
+    height: 62vh;
+  }
+  .sheet-head {
+    padding: var(--space-3) var(--space-4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-home,
+  .map-shell .sidebar,
+  .sheet {
+    transition: none;
+  }
+}

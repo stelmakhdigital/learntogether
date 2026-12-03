@@ -19,6 +19,19 @@ import type { FsrsSettings, JobView, PluginView, PromptView, ThemePreset } from 
 import { presetCss } from "./lib/theme.ts";
 import { appearanceCss, loadAppearance, OVERRIDE_TOKENS, saveAppearance, type Appearance } from "./lib/appearance.ts";
 import { keyAction } from "./lib/keys.ts";
+import {
+  closeShell,
+  reconcileHash,
+  hashOf,
+  openShell,
+  setDrawer,
+  setSheet,
+  shellFromHash,
+  stepSheet,
+  type Shell,
+  type Surface,
+} from "./lib/shell.ts";
+import { Sheet } from "./Sheet.tsx";
 import { Boundary } from "./Boundary.tsx";
 import { StateScreen } from "./State.tsx";
 import "katex/dist/katex.min.css";
@@ -26,6 +39,7 @@ import "./styles/tokens.css";
 import "./styles/app.css";
 import "./looks.css";
 import "./modern.css";
+import "./map.css";
 
 function useLang(): [Lang, (lang: Lang) => void] {
   const [lang, setLang] = useState<Lang>((localStorage.getItem("lth.lang") as Lang) ?? "ru");
@@ -144,35 +158,30 @@ function App(): React.ReactElement {
   }, [presets]);
   const [screen, setScreen] = useState<Screen>({ kind: "loading" });
   const [reload, setReload] = useState(0);
-  const [opened, setOpened] = useState<string | null>(() =>
-    location.hash.startsWith("#ses_") ? location.hash.slice(1) : null,
-  );
-  const [view, setView] = useState<"lessons" | "graph" | "reviews" | "decks">(() =>
-    location.hash === "#graph"
-      ? "graph"
-      : location.hash === "#reviews"
-        ? "reviews"
-        : location.hash === "#decks"
-          ? "decks"
-          : "lessons",
-  );
+  // The map is the home surface; every screen is a sheet over it (docs/shell.md).
+  const [shell, setShell] = useState<Shell>(() => shellFromHash(location.hash));
+  const mutate = (next: (current: Shell) => Shell): void => setShell(next);
   const [reviewDeck, setReviewDeck] = useState<{ id: string; title: string } | null>(null);
   const [dueReviews, setDueReviews] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [navOpen, setNavOpen] = useState(false);
-  const [railHidden, setRailHidden] = useState(() => localStorage.getItem("lth.rail") === "hidden");
-  const toggleRail = (): void => {
-    setRailHidden((hidden) => {
-      localStorage.setItem("lth.rail", hidden ? "shown" : "hidden");
-      return !hidden;
-    });
-  };
+  const opened = shell.surface === "lesson" ? shell.session : null;
   const [draft, setDraft] = useState("");
   const [newKind, setNewKind] = useState<"teach" | "practice">("teach");
   const [helpOpen, setHelpOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<SideFilter>("all");
   const t = (key: string): string => translate(lang, key);
+
+  useEffect(() => {
+    const want = hashOf(shell);
+    if (location.hash.replace(/^#/, "") !== want) location.hash = want;
+  }, [shell]);
+
+  useEffect(() => {
+    const onHash = (): void => setShell((current) => reconcileHash(current, location.hash));
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
@@ -182,11 +191,20 @@ function App(): React.ReactElement {
         setHelpOpen((v) => !v);
       } else if (action === "new") {
         event.preventDefault();
-        setView("lessons");
-        location.hash = "";
-        document
-          .querySelector<HTMLTextAreaElement>(".desk textarea")
-          ?.focus({ preventScroll: true });
+        setShell((current) => openShell(current, "lessons"));
+        setTimeout(
+          () => document.querySelector<HTMLTextAreaElement>(".desk textarea")?.focus({ preventScroll: true }),
+          0,
+        );
+      } else if (action === "sheetUp" || action === "sheetDown") {
+        event.preventDefault();
+        setShell((current) => (current.surface === "none" ? current : stepSheet(current, action === "sheetUp" ? "up" : "down")));
+      } else if (action === "blur") {
+        (document.activeElement as HTMLElement | null)?.blur();
+      } else if (action === "close") {
+        setShell((current) =>
+          current.surface !== "none" ? closeShell(current) : current.drawer ? setDrawer(current, false) : current,
+        );
       }
     };
     window.addEventListener("keydown", onKey);
@@ -221,17 +239,13 @@ function App(): React.ReactElement {
   // A lesson's phase and the waiting flag change while the learner works in
   // it; the badge must not lie, so the list refreshes on a slow tick too.
   useEffect(() => {
-    if (view !== "lessons") return;
     const timer = setInterval(() => setReload((n) => n + 1), 8000);
     return () => clearInterval(timer);
-  }, [view]);
+  }, []);
 
   const startFrom = (kind: "teach" | "practice"): void => {
     setNewKind(kind);
-    if (view !== "lessons") {
-      setView("lessons");
-      location.hash = "";
-    }
+    setShell((current) => openShell(current, "lessons"));
     // Focus after the view swap has committed. No scroll: the desk lives at the
     // foot of the page, and scrolling to it hides the headline under the topbar.
     setTimeout(
@@ -241,8 +255,7 @@ function App(): React.ReactElement {
   };
   const toCards = (): void => {
     setReviewDeck(null);
-    setView("reviews");
-    location.hash = "reviews";
+    setShell((current) => openShell(current, "reviews"));
   };
 
   const create = async (): Promise<void> => {
@@ -250,8 +263,7 @@ function App(): React.ReactElement {
     if (title === "") return;
     setDraft("");
     const { id } = await api.createSession(title, newKind);
-    setOpened(id);
-    location.hash = id;
+    setShell((current) => openShell(current, "lesson", id));
   };
 
   const rename = (id: string, current: string): void => {
@@ -275,9 +287,7 @@ function App(): React.ReactElement {
   };
 
   const open = (id: string | null): void => {
-    setOpened(id);
-    setNavOpen(false);
-    location.hash = id ?? "";
+    setShell((current) => (id === null ? closeShell(current) : openShell(current, "lesson", id)));
     setReload((n) => n + 1);
   };
 
@@ -286,77 +296,49 @@ function App(): React.ReactElement {
     [screen, query, filter],
   );
 
-  if (opened !== null) {
-    return (
-      <div className="shell">
-        <header className="topbar">
-          <button
-            className="sidebar-toggle btn-ghost"
-            aria-label={t("nav.menu")}
-            aria-expanded={navOpen}
-            onClick={() => setNavOpen((v) => !v)}
-          >
-            {t("nav.menu")}
-          </button>
-          <h1 className="brand">{t("app.title")}</h1>
-        </header>
-        <div className={railHidden ? "layout rail-hidden" : "layout"}>
-          {railHidden ? (
-            <button className="rail-open btn-ghost" aria-label={t("rail.expand")} onClick={toggleRail}>
-              {"››"}
-            </button>
-          ) : (
-          <Sidebar
-            drawerOpen={navOpen}
-            onCollapse={toggleRail}
-            t={t}
-            onStart={startFrom}
-            onCards={toCards}
-            onSettings={() => setSettingsOpen(true)}
-            rename={rename}
-            remove={remove}
-            query={query}
-            setQuery={setQuery}
-            filter={filter}
-            setFilter={setFilter}
-            screen={screen}
-            onRetry={() => setReload((n) => n + 1)}
-            visible={visible}
-            opened={opened}
-            open={open}
-          />
-          )}
-          <Lesson sessionId={opened} lang={lang} onBack={() => open(null)} />
-        </div>
-      </div>
-    );
-  }
+  const active: Surface | "graph" = shell.surface === "none" ? "graph" : shell.surface === "lesson" ? "lessons" : shell.surface;
+  const openedTitle =
+    opened === null || screen.kind !== "ready"
+      ? null
+      : (screen.sessions.find((s) => s.id === opened) ?? null)?.title ?? null;
+  const sheetLabel =
+    shell.surface === "lesson"
+      ? (openedTitle ?? t("nav.lessons"))
+      : shell.surface === "reviews"
+        ? t("nav.reviews")
+        : shell.surface === "decks"
+          ? t("nav.decks")
+          : t("nav.lessons");
 
   return (
-    <div className="shell">
+    <div className="shell map-shell">
       <header className="topbar">
         <button
           className="sidebar-toggle btn-ghost"
           aria-label={t("nav.menu")}
-          aria-expanded={navOpen}
-          onClick={() => setNavOpen((v) => !v)}
+          aria-expanded={shell.drawer}
+          onClick={() => mutate((current) => setDrawer(current, !current.drawer))}
         >
           {t("nav.menu")}
         </button>
         <h1 className="brand">{t("app.title")}</h1>
         <nav className="tabs" aria-label={t("app.title")}>
-          <button className={view === "lessons" ? "tab tab-on" : "tab"} onClick={() => setView("lessons")}>
+          <button className={active === "lessons" ? "tab tab-on" : "tab"} aria-current={active === "lessons" ? "page" : undefined} onClick={() => mutate((c) => openShell(c, "lessons"))}>
             {t("nav.lessons")}
           </button>
-          <button className={view === "graph" ? "tab tab-on" : "tab"} onClick={() => (setView("graph"), (location.hash = "graph"))}>
+          <button className={active === "graph" ? "tab tab-on" : "tab"} aria-current={active === "graph" ? "page" : undefined} onClick={() => mutate((c) => setDrawer(closeShell(c), false))}>
             {t("nav.graph")}
           </button>
-          <button className={view === "decks" ? "tab tab-on" : "tab"} onClick={() => (setView("decks"), (location.hash = "decks"))}>
+          <button className={active === "decks" ? "tab tab-on" : "tab"} aria-current={active === "decks" ? "page" : undefined} onClick={() => mutate((c) => openShell(c, "decks"))}>
             {t("nav.decks")}
           </button>
           <button
-            className={view === "reviews" ? "tab tab-on" : "tab"}
-            onClick={() => (setReviewDeck(null), setView("reviews"), (location.hash = "reviews"))}
+            className={active === "reviews" ? "tab tab-on" : "tab"}
+            aria-current={active === "reviews" ? "page" : undefined}
+            onClick={() => {
+              setReviewDeck(null);
+              mutate((c) => openShell(c, "reviews"));
+            }}
           >
             {t("nav.reviews")}
             {dueReviews > 0 && <span className="tab-badge">{dueReviews}</span>}
@@ -403,79 +385,96 @@ function App(): React.ReactElement {
           setLook={setLook}
         />
       )}
-      {view === "decks" ? (
-        <div className="reviews-wrap">
-          <Decks
-            t={t}
-            onReview={(id, title) => {
-              setReviewDeck({ id, title });
-              setView("reviews");
-              location.hash = "reviews";
-            }}
-          />
-        </div>
-      ) : view === "reviews" ? (
-        <div className="reviews-wrap">
-          {/* a deck-filtered queue must not masquerade as the global badge count */}
-          <Reviews
-            t={t}
-            onCount={(n) => {
-              if (reviewDeck === null) setDueReviews(n);
-            }}
-            {...(reviewDeck === null ? {} : { deckId: reviewDeck.id, deckTitle: reviewDeck.title })}
-          />
-        </div>
-      ) : view === "graph" ? (
-        <Boundary fallback={<p className="state state-error" style={{ padding: "var(--space-6)" }}>{t("graph.error")}</p>}>
+      <div className="stage">
+      {/* The map never unmounts: camera, zoom and the chosen region survive every sheet. */}
+      <div className="map-home">
+        <Boundary
+          fallback={
+            <p className="state state-error" style={{ padding: "var(--space-6)" }}>
+              {t("graph.error")}
+            </p>
+          }
+        >
           <Graph lang={lang} theme={theme} />
         </Boundary>
-      ) : (
-        <div className={railHidden ? "layout rail-hidden view-in" : "layout view-in"} key="lessons">
-          {railHidden ? (
-            <button className="rail-open btn-ghost" aria-label={t("rail.expand")} onClick={toggleRail}>
-              {"››"}
-            </button>
-          ) : (
-          <Sidebar
-            drawerOpen={navOpen}
-            onCollapse={toggleRail}
-            t={t}
-            onStart={startFrom}
-            onCards={toCards}
-            onSettings={() => setSettingsOpen(true)}
-            rename={rename}
-            remove={remove}
-            query={query}
-            setQuery={setQuery}
-            filter={filter}
-            setFilter={setFilter}
-            screen={screen}
-            onRetry={() => setReload((n) => n + 1)}
-            visible={visible}
-            opened={opened}
-            open={open}
-          />
+      </div>
+
+      <Sidebar
+        drawerOpen={shell.drawer}
+        onCollapse={() => mutate((c) => setDrawer(c, false))}
+        t={t}
+        onStart={startFrom}
+        onCards={toCards}
+        onSettings={() => setSettingsOpen(true)}
+        rename={rename}
+        remove={remove}
+        query={query}
+        setQuery={setQuery}
+        filter={filter}
+        setFilter={setFilter}
+        screen={screen}
+        onRetry={() => setReload((n) => n + 1)}
+        visible={visible}
+        opened={opened}
+        open={open}
+      />
+
+      {shell.surface !== "none" && (
+        <Sheet
+          key={shell.surface}
+          label={sheetLabel}
+          sizeLabel={t("sheet.states")}
+          closeLabel={t("keys.close")}
+          stateLabels={{ peek: t("sheet.state.peek"), half: t("sheet.state.half"), full: t("sheet.state.full") }}
+          state={shell.sheet}
+          onState={(state) => mutate((c) => setSheet(c, state))}
+          onClose={() => mutate(closeShell)}
+        >
+          {shell.surface === "lesson" && shell.session !== null && (
+            <Lesson sessionId={shell.session} lang={lang} onBack={() => open(null)} />
           )}
-          <main className="lessons-main">
-            {screen.kind === "loading" && <StateScreen state="loading" t={t} />}
-            {screen.kind === "error" && (
-              <StateScreen state={screen.reason} t={t} onRetry={() => setReload((n) => n + 1)} />
-            )}
-            {screen.kind === "ready" && (
-              <LessonEmpty
-                t={t}
-                draft={draft}
-            kind={newKind}
-            setKind={setNewKind}
-                setDraft={setDraft}
-                create={create}
-                waiting={screen.sessions.filter((s) => s.waiting === 1 && s.title !== REVIEWS_TITLE).slice(0, 5)}
-                open={open}
-              />
-            )}
-          </main>
-        </div>
+          {shell.surface === "reviews" && (
+            /* a deck-filtered queue must not masquerade as the global badge count */
+            <Reviews
+              t={t}
+              onCount={(n) => {
+                if (reviewDeck === null) setDueReviews(n);
+              }}
+              {...(reviewDeck === null ? {} : { deckId: reviewDeck.id, deckTitle: reviewDeck.title })}
+            />
+          )}
+          {shell.surface === "decks" && (
+            <Decks
+              t={t}
+              onReview={(id, title) => {
+                setReviewDeck({ id, title });
+                mutate((c) => openShell(c, "reviews"));
+              }}
+            />
+          )}
+          {shell.surface === "lessons" && (
+            <>
+              {screen.kind === "loading" && <StateScreen state="loading" t={t} />}
+              {screen.kind === "error" && (
+                <StateScreen state={screen.reason} t={t} onRetry={() => setReload((n) => n + 1)} />
+              )}
+              {screen.kind === "ready" && (
+                <LessonEmpty
+                  t={t}
+                  draft={draft}
+                  kind={newKind}
+                  setKind={setNewKind}
+                  setDraft={setDraft}
+                  create={create}
+                  waiting={screen.sessions.filter((s) => s.waiting === 1 && s.title !== REVIEWS_TITLE).slice(0, 5)}
+                  open={open}
+                />
+              )}
+            </>
+          )}
+        </Sheet>
       )}
+      </div>
     </div>
   );
 }
@@ -1165,6 +1164,7 @@ function ShortcutsOverlay(props: { t: (key: string) => string; onClose: () => vo
   const rows: [string, string][] = [
     ["Ctrl / Cmd + Enter", props.t("keys.send")],
     ["Enter", props.t("keys.enter")],
+    ["↑ ↓", props.t("keys.sheet")],
     ["?", props.t("keys.help")],
     ["n", props.t("keys.new")],
     ["Esc", props.t("keys.close")],

@@ -19,3 +19,16 @@ test("send rides the modifier, help and new stand alone", () => {
   assert.equal(keyAction({ key: "n", target: el({ tagName: "BODY" }) }), "new");
   assert.equal(keyAction({ key: "n", ctrlKey: true, target: el({ tagName: "BODY" }) }), null, "ctrl+n — право браузера");
 });
+
+test("the sheet rides the arrows, and typing still wins over them", () => {
+  assert.equal(keyAction({ key: "ArrowUp", target: el({ tagName: "BODY" }) }), "sheetUp");
+  assert.equal(keyAction({ key: "ArrowDown", target: el({ tagName: "BODY" }) }), "sheetDown");
+  assert.equal(keyAction({ key: "ArrowUp", target: el({ tagName: "TEXTAREA" }) }), null, "каре́тка важнее");
+});
+
+test("Esc leaves a dirty field before it closes the sheet", () => {
+  const field = (value: string): EventTarget => ({ tagName: "TEXTAREA", value }) as unknown as EventTarget;
+  assert.equal(keyAction({ key: "Escape", target: field("черновик") }), "blur");
+  assert.equal(keyAction({ key: "Escape", target: field("") }), "close");
+  assert.equal(keyAction({ key: "Escape", target: el({ tagName: "BODY" }) }), "close");
+});
