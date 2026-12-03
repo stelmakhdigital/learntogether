@@ -1069,10 +1069,11 @@ main.lesson-main {
   line-height: 1.4;
 }
 
+/* A message belongs where the content put it. Absolute here used to be right when
+   the only state was over the canvas; with 30 call sites it turned hints inside the
+   drawer and the sheets into chips floating over unrelated controls. The map owns
+   its own placement (map.css). */
 .state {
-  position: absolute;
-  top: var(--space-6);
-  inset-inline-start: var(--space-6);
   background: var(--bg-raised);
   padding: var(--space-2) var(--space-3);
   border-radius: var(--r-md);

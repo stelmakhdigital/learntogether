@@ -214,6 +214,20 @@
   margin-block-start: auto; /* the foot of the sheet, not the middle of a gap */
 }
 
+/* The map is empty or broken: the message goes to the middle of the canvas. In the
+   corner it fought with the drawer, the background-jobs chip and the search field —
+   three things that all live at the top of the left edge. */
+.graph-wrap > .state {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  inline-size: min(38ch, calc(100% - 2 * var(--space-6)));
+  text-align: center;
+  display: grid;
+  gap: var(--space-2);
+  justify-items: center;
+}
+
 /* The drawer overlays the left of the map, and at desktop widths the map keeps
    working next to it: search, connections and legend step aside instead of hiding
    under the drawer, where no pointer would ever find them. */
