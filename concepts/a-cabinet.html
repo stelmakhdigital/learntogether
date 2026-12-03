@@ -1,0 +1,56 @@
+<!doctype html>
+<!--
+  Концепт A — «Кабинет» (editorial desk)
+
+  Что делает иначе: навигация живёт в левом указателе, а не в шапке с табами; урок — редакторский
+  разворот с маргиналией роли слева от реплики, а не лента карточек с заголовком по центру; всё
+  служебное уехало в правое поле заметок, где у каждой цифры есть подпись. Акцент — латунь:
+  «ждёт ответа» видно раньше, чем прочитан заголовок.
+
+  Тип: Newsreader (читаемое 18/1.7) · Inter (оболочка) · IBM Plex Mono (цифры, метки).
+  Шаг 4px · measure 68ch · hairline вместо теней · акцент #d8a657.
+
+  Данные настоящие (data.js ← data/design.db). Данные в DOM попадают только через textContent.
+  Маршруты: #list #lesson #practice #graph #reviews #decks #settings. Состояния: ?state=empty|error|loading
+-->
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Учимся вместе — концепт A «Кабинет»</title>
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="a-cabinet.css">
+</head>
+<body>
+<div class="desk">
+  <aside class="index" aria-label="Указатель">
+    <div class="wordmark">Учимся вместе<span>концепт A · кабинет</span></div>
+    <ul class="nav" id="nav" role="list"></ul>
+    <div class="shelf">
+      <p class="shelf-title" id="shelf-title">Уроки</p>
+      <ul id="shelf" role="list"></ul>
+    </div>
+    <div class="index-foot">
+      <button class="btn" data-go="settings" type="button">Настройки</button>
+      <span class="kicker">n новый · esc назад</span>
+    </div>
+  </aside>
+
+  <main class="spread" id="spread"></main>
+  <aside class="margin" id="margin" aria-label="Поле заметок"></aside>
+</div>
+
+<details id="notes" style="position: fixed; inset-block-end: 8px; inset-inline-end: 8px; font: 400 11px/1.6 var(--mono, monospace); color: #626b73; background: #0f1318; border: 1px solid #232a31; padding: 6px 10px; border-radius: 6px;">
+  <summary style="cursor: pointer;">заметки концепта</summary>
+  <p>Взято из референсов: are.na (узкая колонка текста, нумерованные пункты, правый вертикальный
+  индекс с точками, одна плотная акцентная кнопка рядом с плоской второй), obsidian.md (три колонки
+  с приглушённым rail, слои различимы до чтения), правило двухколоночных рядов настроек
+  (метка+подсказка слева, контрол справа, поле ≤ 480px) из пула ref/settings-screen.</p>
+  <p>Не взято: glassmorphism и крупные скругления dribbble-сетки; размытие под шапкой linear;
+  карточки с тенями; центрированные hero-заголовки.</p>
+</details>
+
+<script src="data.js"></script>
+<script src="a-cabinet.js"></script>
+</body>
+</html>

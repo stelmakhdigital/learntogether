@@ -1,0 +1,89 @@
+<!doctype html>
+<!-- Раздатка концептов: три направления, вход в каждое, как читать. -->
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>learntogether — три концепта интерфейса</title>
+<link rel="stylesheet" href="fonts.css">
+<style>
+  :root { --bg: #0b0d10; --panel: #14181d; --line: #262d35; --ink: #e9e6e0; --ink-3: #8b949b;
+    --serif: "Newsreader", Georgia, serif; --ui: "Inter", system-ui, sans-serif; --mono: "IBM Plex Mono", monospace; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 400 15px/1.6 var(--ui); }
+  :focus-visible { outline: 2px solid #d8a657; outline-offset: 2px; }
+  .wrap { max-width: 1180px; margin-inline: auto; padding: 48px 24px 80px; }
+  h1 { font: 500 34px/1.2 var(--serif); margin: 0 0 8px; }
+  .lede { color: var(--ink-3); max-width: 68ch; margin: 0 0 34px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px; }
+  .v { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; overflow: hidden; display: grid; }
+  .v a { color: inherit; text-decoration: none; }
+  .v img { display: block; width: 100%; height: 200px; object-fit: cover; object-position: top; border-block-end: 1px solid var(--line); }
+  .v .body { padding: 18px 20px 20px; display: grid; gap: 10px; }
+  .v h2 { font: 500 22px/1.3 var(--serif); margin: 0; }
+  .v p { margin: 0; color: var(--ink-3); font-size: 14px; }
+  .tag { font: 500 10px/1 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: #d8a657; }
+  .enter { display: inline-flex; gap: 8px; align-items: center; margin-block-start: 4px; border: 1px solid var(--line);
+    border-radius: 6px; padding: 8px 12px; font-size: 14px; }
+  .enter:hover { border-color: #d8a657; }
+  h3 { font: 500 18px/1.4 var(--serif); margin: 40px 0 10px; }
+  ul { color: var(--ink-3); padding-inline-start: 20px; margin: 0; }
+  code { font: 400 13px/1.5 var(--mono); color: var(--ink); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Три концепта интерфейса</h1>
+  <p class="lede">Одни и те же настоящие данные (14 уроков, лента урока с вердиктами сервера, 24 узла
+  графа, карточки FSRS) — три разные модели навигации. Каждый открывается двойным щелчком, ничего
+  собирать не надо; переключение экранов — по hash и по клику.</p>
+
+  <div class="cards">
+    <article class="v">
+      <a href="a-cabinet.html#list"><img src="shots/a-cabinet-list.png" alt="Концепт A, очередь уроков"></a>
+      <div class="body">
+        <span class="tag">A · editorial desk</span>
+        <h2>Кабинет</h2>
+        <p>Навигация в левом указателе, урок — редакторский разворот с маргиналией роли, вся служба
+        в правом поле заметок. Newsreader + Inter + Plex Mono, латунный акцент, hairline вместо теней.</p>
+        <a class="enter" href="a-cabinet.html#list">Открыть →</a>
+      </div>
+    </article>
+    <article class="v">
+      <a href="b-console.html#list"><img src="shots/b-console-list.png" alt="Концепт B, очередь"></a>
+      <div class="body">
+        <span class="tag">B · command console</span>
+        <h2>Пульт</h2>
+        <p>Экран — очередь работы: палитра сверху, плотный список, инспектор справа, подсказки
+        клавиш всегда на виду. Space Grotesk + IBM Plex Mono, табличные числа, шаг 4px, без теней.</p>
+        <a class="enter" href="b-console.html#list">Открыть →</a>
+      </div>
+    </article>
+    <article class="v">
+      <a href="c-map.html#list"><img src="shots/c-map-graph.png" alt="Концепт C, карта знаний"></a>
+      <div class="body">
+        <span class="tag">C · spatial map</span>
+        <h2>Карта</h2>
+        <p>Дом — холст с островами знаний, экраны приезжают листами поверх карты, карта не исчезает
+        никогда. Manrope + Instrument Serif, слои и тёплые тени, pan/zoom.</p>
+        <a class="enter" href="c-map.html#list">Открыть →</a>
+      </div>
+    </article>
+  </div>
+
+  <h3>Как смотреть</h3>
+  <ul>
+    <li>Маршруты у всех трёх одинаковые: <code>#list #lesson #practice #graph #reviews #decks #settings</code>.</li>
+    <li>Состояния: добавь <code>?state=error</code>, <code>?state=empty</code> или <code>?state=loading</code>
+    к любому адресу — покажут ошибку, пустоту и загрузку.</li>
+    <li><code>?</code> открывает заметки концепта (что взято из референсов, что не взято).</li>
+    <li>Данные живые: <code>data.js</code> вынут из <code>data/design.db</code>; пересобрать —
+    <code>python3 scripts/concepts-data.py</code>.</li>
+    <li>Кадры для сравнения: <code>node concepts/shoot.mjs</code> → <code>concepts/shots/</code>.</li>
+    <li>Контактные листы одним кадром: <a href="sheet-all.png">sheet-all.png</a> (уроки/урок/граф),
+    <a href="sheet-1.png">sheet-1.png</a> (графы и практика), <a href="sheet-2.png">sheet-2.png</a> (настройки и повторения).</li>
+    <li>Отзывы двух судов со свежим контекстом: <a href="judge-1.txt">judge-1.txt</a>, <a href="judge-2.txt">judge-2.txt</a>.</li>
+  </ul>
+</div>
+</body>
+</html>

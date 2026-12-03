@@ -1,0 +1,746 @@
+<!doctype html>
+<!--
+  Концепт B — «Пульт» (command console).
+  Что иначе: экран — очередь работы и палитра, а не документ по центре; проверка в уроке —
+  транзакция «вопрос → ответ → вердикт сервера с причиной», всё в плотной ленте с клавишами на виду.
+
+  Шрифты: IBM Plex Mono (метки, цифры, таблицы) + Space Grotesk (заголовки и текст) — из ./fonts.css.
+  Числа: базовый шаг 4px; высота ряда очереди 36px (в 1440x900 — 14 рядов при минимуме 12);
+  шапка 48px; навигация 200px; инспектор 300px; базовый кегль 13px; подписи графа 13px (≥7:1,
+  paint-order-подложка); скругления 3px; переходы 120ms; акцент один: #1a4fd6
+  («ждёт ответа» + первичное действие); hairline #e2e2de.
+-->
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="./fonts.css">
+<script>try{var t=localStorage.getItem("lth.concept.theme");if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+<script src="./data.js"></script>
+<title>LTH — пульт</title>
+<style>
+  /* Тёмная — основная тема продукта; светлая осталась как [data-theme="light"]. */
+  :root{
+    --bg:#0d0f12; --panel:#13161a; --line:#242a30; --ink:#e8e8e4; --mut:#9aa2a8;
+    --acc:#6f9bff; --acc-bg:#16233d; --acc-line:#2c4370; --on-accent:#08101f;
+    --ok:#6fd0a8; --ok-bg:#12261f; --bad:#f08b93; --bad-bg:#2a1418; --bad-line:#54262c;
+    --lbl:#e8e8e4; --lbl-bg:#0d0f12; --edge:#39424c;
+    --r:3px; --t:120ms ease;
+    --c-concept:#7fa7ff; --c-aim:#6fd0a8; --c-goal:#6fd0a8; --c-source:#9aa39b; --c-question:#e0a34a;
+  }
+  [data-theme="light"]{
+    --bg:#ffffff; --panel:#fafaf8; --line:#e2e2de; --ink:#191917; --mut:#5b5b56;
+    --acc:#1a4fd6; --acc-bg:#edf1fd; --acc-line:#c8d4f6; --on-accent:#ffffff;
+    --ok:#0a6b3d; --ok-bg:#e8f4ee; --bad:#a11b1b; --bad-bg:#fbeaea; --bad-line:#eec7c7;
+    --lbl:#101010; --lbl-bg:#ffffff; --edge:#c6c6c1;
+    --c-concept:#1a4fd6; --c-aim:#047857; --c-goal:#047857; --c-source:#57534e; --c-question:#b45309;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    font:13px/1.45 "Space Grotesk",system-ui,sans-serif;color:var(--ink);background:var(--bg);
+    display:grid;grid-template-rows:48px 1fr;overflow:hidden;
+  }
+  .mono{font-family:"IBM Plex Mono",monospace;font-variant-numeric:tabular-nums}
+  button,input,select,textarea{font:inherit;color:inherit}
+  button{background:none;border:1px solid var(--line);border-radius:var(--r);cursor:pointer;
+    transition:background var(--t),border-color var(--t)}
+  button:hover{background:var(--panel)}
+  :focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+  kbd{font-family:"IBM Plex Mono",monospace;font-size:11px;border:1px solid var(--line);border-bottom-width:2px;
+    border-radius:3px;padding:0 4px;background:var(--panel);color:var(--mut)}
+  h1,h2,h3{font-weight:700;letter-spacing:-0.01em}
+
+  /* ── шапка / палитра ─────────────────────────────── */
+  header{display:flex;align-items:center;gap:16px;padding:0 16px;border-bottom:1px solid var(--line)}
+  .brand{font-weight:700;font-size:14px;white-space:nowrap}
+  .brand .mono{color:var(--mut);font-weight:400;font-size:12px}
+  .palette{position:relative;width:min(560px,100%)}
+  .palette input{width:100%;height:32px;padding:0 64px 0 10px;border:1px solid var(--line);
+    border-radius:var(--r);background:var(--panel)}
+  .palette .kb{position:absolute;right:8px;top:7px;pointer-events:none}
+  .sr{position:absolute;left:-9999px}
+  #suggest{position:absolute;top:36px;left:0;right:0;z-index:30;background:var(--bg);
+    border:1px solid var(--line);border-radius:var(--r);max-height:280px;overflow:auto;display:none}
+  #suggest[data-open="1"]{display:block}
+  #suggest button{display:flex;gap:8px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);
+    border-radius:0;padding:6px 10px;height:32px;align-items:center;white-space:nowrap;overflow:hidden}
+  #suggest .q{color:var(--acc);font-weight:700}
+  .hdr-keys{margin-left:auto;display:flex;gap:8px;align-items:center;color:var(--mut);font-size:12px}
+
+  /* ── каркас ──────────────────────────────────────── */
+  main{display:grid;grid-template-columns:200px 1fr;min-height:0}
+  main.with-insp{grid-template-columns:200px 1fr 300px}
+  nav{border-right:1px solid var(--line);padding:8px;display:flex;flex-direction:column;gap:2px;min-height:0;overflow:auto}
+  nav a{display:flex;align-items:center;gap:8px;height:32px;padding:0 8px;border-radius:var(--r);
+    text-decoration:none;color:var(--ink);border:1px solid transparent;transition:background var(--t)}
+  nav a:hover{background:var(--panel)}
+  nav a[aria-current="page"]{background:var(--acc-bg);border-color:var(--acc-line);color:var(--acc);font-weight:700}
+  nav a .num{margin-left:auto;color:var(--mut);font-size:11px}
+  nav .hint{margin-top:auto;border-top:1px solid var(--line);padding:8px 4px 0;display:grid;
+    grid-template-columns:auto 1fr;gap:4px 8px;font-size:11px;color:var(--mut)}
+  svg.ic{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:1.5}
+  section.content{min-height:0;overflow:auto;padding:16px}
+  aside.inspector{border-left:1px solid var(--line);padding:16px;min-height:0;overflow:auto}
+
+  /* ── общие детали ────────────────────────────────── */
+  .bar{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+  .bar h1{font-size:16px}
+  .grow{flex:1}
+  .badge{font-family:"IBM Plex Mono",monospace;font-size:11px;padding:1px 6px;border-radius:3px;
+    border:1px solid var(--line);background:var(--panel);color:var(--mut);white-space:nowrap}
+  .badge.acc{border-color:var(--acc-line);background:var(--acc-bg);color:var(--acc);font-weight:500}
+  .badge.ok{border-color:#bfe0cd;background:var(--ok-bg);color:var(--ok);font-weight:500}
+  .badge.bad{border-color:var(--bad-line);background:var(--bad-bg);color:var(--bad);font-weight:500}
+  .primary{background:var(--acc);border-color:var(--acc);color:var(--on-accent);font-weight:700;height:32px;padding:0 14px}
+  .primary:hover{background:#173fb0}
+  .state{border:1px solid var(--line);border-radius:var(--r);background:var(--panel);color:var(--mut);
+    padding:24px;text-align:center}
+  .state.error{border:1px solid #eec7c7;background:var(--bad-bg);color:var(--bad);text-align:left}
+  .state.error h2{margin-bottom:4px}
+
+  /* ── очередь ─────────────────────────────────────── */
+  .queue{border:1px solid var(--line);border-radius:var(--r)}
+  .queue .head,.qrow{display:grid;grid-template-columns:128px 1fr 110px 64px;gap:12px;align-items:center;padding:0 12px}
+  .queue .head{height:28px;border-bottom:1px solid var(--line);color:var(--mut);font-size:11px;background:var(--panel)}
+  .qrow{height:36px;border-bottom:1px solid var(--line);cursor:pointer;width:100%;text-align:left;border-radius:0;
+    border-left:0;border-right:0;border-top:0;white-space:nowrap;overflow:hidden}
+  .qrow:last-child{border-bottom:0}
+  .qrow .t{overflow:hidden;text-overflow:ellipsis}
+  .qrow[aria-selected="true"]{background:var(--acc-bg);box-shadow:inset 2px 0 0 var(--acc)}
+  .qrow .age{text-align:right;color:var(--mut);font-family:"IBM Plex Mono",monospace;font-variant-numeric:tabular-nums}
+  .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--line);margin-right:6px}
+  .dot.w{background:var(--acc)}
+
+  /* ── инспектор ───────────────────────────────────── */
+  aside.inspector h2{font-size:14px;margin-bottom:8px}
+  .kv{display:grid;grid-template-columns:96px 1fr;gap:4px 8px;font-size:12px;margin-bottom:12px}
+  .kv dt{font-family:"IBM Plex Mono",monospace;font-size:11px;color:var(--mut);margin-top:2px}
+  .kv dd{overflow-wrap:anywhere}
+  .actions{display:flex;gap:8px;flex-wrap:wrap}
+
+  /* ── урок / практика ─────────────────────────────── */
+  .aimbox{border:1px solid var(--line);border-left:3px solid var(--acc);border-radius:var(--r);
+    padding:8px 12px;margin-bottom:16px;background:var(--panel)}
+  .aimbox .k{font-family:"IBM Plex Mono",monospace;font-size:11px;color:var(--mut)}
+  .feed{border:1px solid var(--line);border-radius:var(--r);margin-bottom:16px}
+  .frow{display:grid;grid-template-columns:36px 72px 110px 1fr;gap:12px;align-items:baseline;
+    padding:8px 12px;border-bottom:1px solid var(--line);min-height:36px}
+  .frow:last-child{border-bottom:0}
+  .frow .seq{font-family:"IBM Plex Mono",monospace;font-size:11px;color:var(--mut)}
+  .frow .who{font-family:"IBM Plex Mono",monospace;font-size:11px;text-transform:uppercase;color:var(--mut)}
+  .frow.sys{background:var(--panel)}
+  .frow .txt{overflow-wrap:anywhere}
+  .why{color:var(--bad)} .why.ok{color:var(--ok)}
+  .check{border:1px solid var(--line);border-radius:var(--r);margin-bottom:12px}
+  .check .row{display:grid;grid-template-columns:96px 1fr;gap:12px;padding:8px 12px;border-bottom:1px solid var(--line)}
+  .check .row:last-child{border-bottom:0}
+  .check .k{font-family:"IBM Plex Mono",monospace;font-size:11px;color:var(--mut);padding-top:2px}
+  .opts{display:grid;gap:6px;width:100%}
+  .opts button{text-align:left;padding:6px 10px;height:auto;white-space:normal}
+  .opt{font-family:"IBM Plex Mono",monospace;font-size:12px;color:var(--ink);padding:1px 0}
+  input,select,textarea{background:var(--bg);color:var(--ink)}
+  textarea{border:1px solid var(--line);border-radius:var(--r);padding:8px;width:100%;min-height:56px;resize:vertical;
+    font-family:"IBM Plex Mono",monospace;font-size:12px}
+  .status{color:var(--acc);font-weight:500}
+
+  /* ── граф ────────────────────────────────────────── */
+  .graphbox{border:1px solid var(--line);border-radius:var(--r);background:var(--bg);margin-bottom:16px}
+  .graphbox svg{display:block;width:100%;height:500px}
+  .legend{display:flex;gap:16px;padding:8px 12px;border-top:1px solid var(--line);font-size:11px;color:var(--mut)}
+  .legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px}
+  svg text.lbl{font:13px "Space Grotesk",sans-serif;fill:var(--lbl);paint-order:stroke;stroke:var(--lbl-bg);
+    stroke-width:4px;stroke-linejoin:round;pointer-events:none}
+  svg g.node{cursor:pointer}
+  svg g.node.sel circle{stroke:var(--acc);stroke-width:3}
+  table.adj{width:100%;border-collapse:collapse;border:1px solid var(--line)}
+  .adj th{font-family:"IBM Plex Mono",monospace;font-size:11px;font-weight:400;color:var(--mut);text-align:left;
+    border-bottom:1px solid var(--line);padding:4px 10px;background:var(--panel)}
+  .adj td{border-bottom:1px solid var(--line);padding:4px 10px;height:28px;font-size:12px}
+  .adj td.mono{font-family:"IBM Plex Mono",monospace;font-size:11px;color:var(--mut);white-space:nowrap}
+
+  /* ── повторения / колоды ─────────────────────────── */
+  .card{border:1px solid var(--line);border-radius:var(--r);padding:12px;margin-bottom:12px}
+  .card h3{font-size:14px;margin-bottom:6px}
+  .card ul{margin:0 0 8px 18px;color:var(--mut)}
+  .scale{display:flex;gap:4px;align-items:center}
+  .scale button{width:32px;height:28px;font-family:"IBM Plex Mono",monospace}
+  .scale button[aria-pressed="true"]{background:var(--acc);border-color:var(--acc);color:var(--on-accent)}
+  .decklist{border:1px solid var(--line);border-radius:var(--r);margin-bottom:16px}
+  .deck{display:grid;grid-template-columns:1fr 96px 160px;gap:12px;align-items:center;height:40px;
+    border-bottom:1px solid var(--line);padding:0 12px}
+  .deck:last-child{border-bottom:0}
+
+  /* ── настройки ───────────────────────────────────── */
+  .settings{max-width:480px}
+  .settings h2{font-size:16px;margin-bottom:12px}
+  .grp{margin-bottom:20px}
+  .grp h3{font-family:"IBM Plex Mono",monospace;font-size:11px;font-weight:400;text-transform:uppercase;
+    letter-spacing:.08em;color:var(--mut);border-bottom:1px solid var(--line);margin-bottom:0;padding-bottom:4px}
+  .srow{display:flex;align-items:center;justify-content:space-between;gap:16px;height:36px;
+    border-bottom:1px solid var(--line)}
+  .srow .v{font-family:"IBM Plex Mono",monospace;font-variant-numeric:tabular-nums;color:var(--mut)}
+  .srow select{height:26px;border:1px solid var(--line);border-radius:var(--r);background:var(--bg);padding:0 4px}
+
+  .load{padding:24px;color:var(--mut)}
+  @media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
+  #notes{position:fixed;left:8px;bottom:8px;z-index:40}
+  #notes details{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);max-width:560px}
+  #notes summary{padding:4px 8px;font-size:11px;color:var(--mut);cursor:pointer}
+  #notes .body{padding:0 8px 8px 24px;font-size:11px;color:var(--mut)}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">LTH <span class="mono">/ пульт</span></div>
+  <div class="palette">
+    <label for="pal" class="sr">Палитра команд: поиск урока, узла, экрана</label>
+    <input id="pal" type="text" placeholder="Поиск урока, узла, экрана…" autocomplete="off"
+           aria-expanded="false" aria-controls="suggest">
+    <span class="kb"><kbd>⌘K</kbd></span>
+    <div id="suggest" role="listbox" aria-label="Подсказки палитры"></div>
+  </div>
+  <div class="hdr-keys"><kbd>↑</kbd><kbd>↓</kbd>&nbsp;ряд · <kbd>Enter</kbd>&nbsp;открыть · <kbd>1–7</kbd>&nbsp;экран</div>
+</header>
+<main id="frame">
+  <nav id="nav" aria-label="Навигация"></nav>
+  <section class="content" id="content" aria-live="polite"></section>
+  <aside class="inspector" id="inspector" aria-label="Инспектор"></aside>
+</main>
+<div id="notes">
+  <details>
+    <summary>notes — референсы</summary>
+    <div class="body">
+      <p><strong>refs/01-are-na-1440.png</strong> — взято: плоские поверхности без теней, hairline-разделители,
+      один акцент на первичном действии (тёмно-синяя кнопка «Sign up» → наш accent), узкая типографика-иерархия.
+      Не взято: маркетинговый лендинг, скруглённые «мягкие» панели, центрированный документ.</p>
+      <p><strong>refs/05-heptabase-com-1440.png</strong> — взято: компоновка «рабочее поле + узкая панель
+      инструментов слева + инспектор/справа-панель», палитра команд как поле с чипами-подсказками.
+      Не взято: фотогерой с градиентом, пастельные тона, крупные скругления, «AI-чат по центру» вместо очереди.</p>
+    </div>
+  </details>
+</div>
+<script>
+"use strict";
+const LTH = window.LTH || {sessions:[],feed:[],checks:[],nodes:[],edges:[],cards:[],decks:[]};
+const STATE = new URLSearchParams(location.search).get("state"); // ?state=error | ?state=empty
+const EMPTY = STATE === "empty";
+const DB = EMPTY ? {sessions:[],feed:[],checks:[],nodes:[],edges:[],cards:[],decks:[]} : LTH;
+// Демо-«сейчас»: самая свежая запись в данных, иначе все датыfuture-будущими.
+const NOW = DB.sessions.length ? Math.max(...DB.sessions.map(s => +new Date(s.at))) : Date.now();
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => { const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) { if (text instanceof Node) n.append(text); else n.textContent = text; }
+  return n; };
+const box = (tag, cls, ...kids) => { const n = el(tag, cls); kids.forEach(k => n.append(k)); return n; };
+const fmtAgo = (iso) => { const d = NOW - +new Date(iso), a = Math.abs(d);
+  const s = a < 6e4 ? "now" : a < 36e5 ? Math.round(a/6e4)+"m" : a < 864e5 ? Math.round(a/36e5)+"h" : Math.round(a/864e5)+"d";
+  return d < 0 ? "+"+s : s; };
+const sid = (id) => id ? id.slice(0,8)+"…"+id.slice(-3) : "—";
+const badge = (txt, mod) => el("span", "badge"+(mod?" "+mod:""), txt);
+const PHASE = {start:"старт", planned:"план", teaching:"учит", probing:"проверка", held:"пауза"};
+
+const ROUTES = [["list","Очередь","M2 3h12M2 6.5h12M2 10h12M2 13.5h8"],
+  ["lesson","Урок","M3 2.5h4v11H3zM9 2.5h4v11H9z"],
+  ["practice","Практика","M8 3a5 5 0 1 1 0 10a5 5 0 1 1 0-10M8 6.2a1.8 1.8 0 1 0 0 3.6a1.8 1.8 0 1 0 0-3.6"],
+  ["graph","Граф","M3 3.5 8 8m0 0 5-4.5M8 8v5.5"],
+  ["reviews","Повторения","M13 8a5 5 0 1 1-1.6-3.7M13.4 2.5v2.4h-2.4"],
+  ["decks","Колоды","M4 2.5h9v9H4zM2.5 5h1v8.5h9"],
+  ["settings","Настройки","M2 4.5h12M2 8h12M2 11.5h12M5.5 3v3M10.5 6.5v3M4 10v3"]];
+const icon = (d) => { const s = document.createElementNS("http://www.w3.org/2000/svg","svg");
+  s.setAttribute("viewBox","0 0 16 16"); s.setAttribute("aria-hidden","true"); s.setAttribute("class","ic");
+  const p = document.createElementNS("http://www.w3.org/2000/svg","path");
+  p.setAttribute("d", d); s.append(p); return s; };
+
+const COUNTS = { list: () => DB.sessions.length, lesson: () => DB.feed.length,
+  practice: () => DB.checks.length, graph: () => DB.nodes.length,
+  reviews: () => DB.cards.length, decks: () => DB.decks.length, settings: () => 0 };
+const S = { route: "list", selected: null, node: null, picked: {}, conf: {}, sent: {} };
+
+function buildNav(){
+  const nav = $("nav"); nav.textContent = "";
+  ROUTES.forEach(([r, label, d], i) => {
+    const a = document.createElement("a"); a.href = "#"+r; a.dataset.route = r;
+    a.append(icon(d), el("span", null, label));
+    const n = COUNTS[r](); if (n) a.append(el("span", "num mono", String(n)));
+    nav.append(a);
+  });
+  const hint = el("div", "hint");
+  [["⌘K","палитра"],["1–7","экраны"],["↑↓","ряд"],["Enter","открыть"]].forEach(([k, t]) => {
+    hint.append(el("kbd", null, k), el("span", null, t));
+  });
+  nav.append(hint);
+}
+
+/* ── палитра ─────────────────────────────────────────── */
+const pal = $("pal"), sug = $("suggest");
+function suggest(){
+  const q = pal.value.trim().toLowerCase();
+  sug.textContent = "";
+  const items = [];
+  for (const r of ROUTES) if (r[1].toLowerCase().includes(q)) items.push({label:"Экран: "+r[1], go:()=>{location.hash="#"+r[0];}});
+  for (const s of DB.sessions) if (!q || s.title.toLowerCase().includes(q))
+    items.push({sess:s, label:s.title, go:()=>{S.selected=s.id; location.hash="#lesson";}});
+  for (const n of DB.nodes) if (q && n.title.toLowerCase().includes(q))
+    items.push({label:"Узел: "+n.title, go:()=>{S.node=n.id; location.hash="#graph";}});
+  const top = items.slice(0, 7);
+  top.forEach((it) => {
+    const b = document.createElement("button"); b.type = "button"; b.role = "option";
+    if (it.sess && it.sess.waiting > 0) b.append(el("i", "dot w"));
+    b.append(el("span", "t", it.label));
+    if (it.sess) b.append(el("span", "mono", fmtAgo(it.sess.at)));
+    b.addEventListener("click", () => { it.go(); closeSug(); });
+    sug.append(b);
+  });
+  sug.dataset.open = top.length ? "1" : "0";
+  pal.setAttribute("aria-expanded", sug.dataset.open);
+}
+function closeSug(){ sug.dataset.open = "0"; pal.setAttribute("aria-expanded", "false"); }
+pal.addEventListener("input", suggest);
+pal.addEventListener("focus", suggest);
+pal.addEventListener("blur", () => setTimeout(closeSug, 120));
+pal.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") { const b = sug.querySelector("button"); if (b) b.click(); }
+  if (e.key === "Escape") { closeSug(); pal.blur(); }
+});
+document.addEventListener("keydown", (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); pal.focus(); pal.select(); }
+});
+
+/* ── маршруты и состояния ────────────────────────────── */
+function route(){ const h = location.hash.replace("#", ""); return ROUTES.some(r => r[0] === h) ? h : "list"; }
+function render(){
+  S.route = route();
+  document.querySelectorAll("nav a").forEach(a => {
+    if (a.dataset.route === S.route) a.setAttribute("aria-current", "page");
+    else a.removeAttribute("aria-current");
+  });
+  const c = $("content"), insp = $("inspector");
+  c.textContent = ""; insp.textContent = "";
+  $("frame").classList.toggle("with-insp", ["list","graph"].includes(S.route));
+  if (STATE === "error") { c.append(errorPanel(S.route)); $("frame").classList.remove("with-insp"); insp.textContent = ""; return; }
+  const screen = { list: screenList, lesson: (c) => screenLesson(c, false), practice: (c) => screenLesson(c, true),
+    graph: screenGraph, reviews: screenReviews, decks: screenDecks, settings: screenSettings }[S.route];
+  screen(c, insp);
+}
+function barEl(title, badges){
+  const bar = el("div", "bar"); bar.append(el("h1", null, title));
+  (badges || []).forEach(b => bar.append(b));
+  bar.append(el("span", "grow"));
+  bar.append(el("span", "mono", NOW ? new Date(NOW).toISOString().slice(0,10) : ""));
+  return bar;
+}
+function errorPanel(route){
+  const name = (ROUTES.find(r => r[0] === route) || ["","экран"])[1];
+  const box = el("div", "state error");
+  box.append(el("h2", null, "Сервер не отвечает"));
+  box.append(el("p", null, "Экран «"+name+"» не удалось загрузить: нет связи с сервером."));
+  box.append(el("p", "mono", "GET /api/"+route+" → timeout · данные не показаны, а не «пусто»"));
+  const retry = el("button", "primary", "Повторить");
+  retry.style.marginTop = "12px";
+  retry.addEventListener("click", () => { history.replaceState(null, "", location.pathname); render(); });
+  box.append(retry);
+  return box;
+}
+const emptyPanel = (what) => el("div", "state", what+" пусто — данные не пришли или их ещё нет.");
+
+/* ── #list: очередь + инспектор ──────────────────────── */
+const sessionById = (id) => DB.sessions.find(s => s.id === id) || null;
+function queueSorted(){
+  return [...DB.sessions].sort((a, b) => (b.waiting - a.waiting) || (+new Date(b.at) - +new Date(a.at)));
+}
+function screenList(c, insp){
+  c.append(barEl("Очередь", [badge(DB.sessions.length+" сессий"), badge(DB.sessions.filter(s=>s.waiting>0).length+" ждут ответа","acc")]));
+  if (!DB.sessions.length) { c.append(el("div","state","Очередь пуста: уроков ещё нет — начните новый через ⌘K.")); return; }
+  const q = el("div", "queue"); q.setAttribute("role","listbox"); q.setAttribute("aria-label","Очередь уроков");
+  const head = el("div", "head mono");
+  ["фаза","что сделать дальше","статус","возраст"].forEach(h => head.append(el("span", null, h)));
+  q.append(head);
+  if (!S.selected) S.selected = queueSorted()[0].id;
+  for (const s of queueSorted()) {
+    const row = el("button", "qrow"); row.type = "button"; row.role = "option";
+    row.setAttribute("aria-selected", String(s.id === S.selected));
+    const ph = el("span", null); ph.append(el("i", "dot"+(s.waiting?" w":"")), el("span","mono", PHASE[s.phase] || s.phase));
+    row.append(ph, el("span", "t", s.title),
+      s.waiting ? el("span", null, badge("ждёт ответа", "acc")) : el("span", null, badge(s.kind)),
+      el("span", "age", fmtAgo(s.at)));
+    row.addEventListener("click", () => { S.selected = s.id; render(); });
+    row.addEventListener("dblclick", () => { location.hash = "#lesson"; });
+    q.append(row);
+  }
+  c.append(q);
+  sessionInspector(insp, sessionById(S.selected));
+}
+function sessionInspector(box, s){
+  if (!s) { box.append(el("div","state","Ничего не выбрано.")); return; }
+  box.append(el("h2", null, s.title));
+  const kv = el("dl", "kv");
+  const add = (k, v, cls) => { kv.append(el("dt", null, k)); const d = el("dd", cls||null, v); kv.append(d); return d; };
+  add("id", sid(s.id)); add("фаза", PHASE[s.phase] || s.phase); add("тип", s.kind);
+  add("цель", s.aim || "—");
+  const w = add("ждёт ответа", String(s.waiting)); if (s.waiting) w.style.color = "var(--acc)";
+  add("возраст", fmtAgo(s.at));
+  box.append(kv);
+  const acts = el("div", "actions");
+  const open = el("button", "primary", "Открыть урок");
+  open.addEventListener("click", () => { location.hash = "#lesson"; });
+  acts.append(open);
+  const g = el("button", null, "Узел в графе");
+  g.addEventListener("click", () => { const n = DB.nodes.find(n => n.session === s.id); if (n) S.node = n.id; location.hash = "#graph"; });
+  acts.append(g);
+  box.append(acts);
+}
+/* ── #lesson / #practice ─────────────────────────────── */
+function learnerAnswerBefore(checkId){
+  const i = DB.feed.findIndex(f => f.type === "verdict" && f.check_id === checkId);
+  if (i < 0) return null;
+  for (let j = i - 1; j >= 0; j--) if (DB.feed[j].type === "say" && DB.feed[j].actor === "learner") return DB.feed[j].text;
+  return null;
+}
+function screenLesson(c, practice){
+  const sess = sessionById(LTH.session) || sessionById(S.selected) || DB.sessions[0];
+  if (!sess && !DB.feed.length) { c.append(barEl(practice ? "Практика" : "Урок", [])); c.append(emptyPanel(practice ? "Проверок в практике" : "Лента урока")); return; }
+  c.append(barEl(practice ? "Практика" : (sess ? sess.title : "Урок"),
+    [badge(practice ? "практика" : "урок", "acc"), badge(PHASE[sess && sess.phase] || "—"),
+     badge(practice ? DB.checks.length+" проверок" : DB.feed.length+" событий")]));
+  const aim = DB.feed.find(f => f.type === "aim");
+  if (aim) {
+    const box = el("div", "aimbox");
+    box.append(el("div", "k", "ЦЕЛЬ · ГОТОВА КОГДА"));
+    box.append(el("div", null, aim.aim));
+    box.append(el("div", "mono", aim.ready_when));
+    c.append(box);
+  } else c.append(el("div", "aimbox", "Цель урока ещё не заявлена."));
+  if (practice) practiceChecks(c); else lessonView(c);
+}
+function lessonView(c){
+  c.append(el("h2", "mono", "ТРАНЗАКЦИИ ПРОВЕРОК"));
+  if (!DB.checks.length) c.append(emptyPanel("Проверок урока"));
+  for (const chk of DB.checks) c.append(checkBlock(chk));
+  c.append(el("h2", "mono", "ЛЕНТА УРОКА"));
+  if (!DB.feed.length) { c.append(emptyPanel("Лента урока")); return; }
+  const feed = el("div", "feed"); feed.setAttribute("aria-label", "Лента урока");
+  const TYPE = {aim:"цель", say:"реплика", verdict:"вердикт", node:"узел", sidechat:"вопрос у поля",
+    tool_denied:"инструмент отклонён", turn_stopped:"ход остановлен", limit_hit:"лимит раундов",
+    phase:"смена фазы", card:"карточка"};
+  for (const f of DB.feed) {
+    const sys = f.actor === "server" && f.type !== "sidechat";
+    const row = el("div", "frow"+(sys ? " sys" : ""));
+    row.append(el("span", "seq", String(f.seq)), el("span", "who", f.actor), el("span", null, badge(TYPE[f.type] || f.type)));
+    const body = el("div", "txt");
+    if (f.type === "say" || f.type === "aim") body.append(el("span", null, f.text || f.aim));
+    else if (f.type === "verdict") {
+      const ok = f.verdict === "correct";
+      body.append(badge(ok ? "верно" : "неверно", ok ? "ok" : "bad"), " ",
+        el("span", "why"+(ok ? " ok" : ""), "почему: "+f.why));
+    }
+    else if (f.type === "node") body.append(el("span", null, "собран узел: "+f.title+" · ")+el("span","mono",f.node_id));
+    else if (f.type === "card") body.append(el("span", "mono", "карточка → "+f.node_id));
+    else if (f.type === "sidechat") body.append(el("span", null, "«"+f.quote+"» → "+f.question));
+    else if (f.type === "tool_denied") body.append(el("span", "why", f.tool+": "+f.why));
+    else if (f.type === "turn_stopped" || f.type === "limit_hit") body.append(el("span", "mono", "раунд "+f.round));
+    else if (f.type === "phase") body.append(el("span", "mono", "фаза обновлена"));
+    row.append(body);
+    feed.append(row);
+  }
+  c.append(feed);
+}
+function checkBlock(chk){
+  const v = DB.feed.find(f => f.type === "verdict" && f.check_id === chk.id);
+  const box = el("div", "check"); box.setAttribute("aria-label", "Проверка");
+  const r1 = el("div", "row"); r1.append(el("span", "k", "ВОПРОС"), el("div", null, chk.prompt));
+  box.append(r1);
+  const r2 = el("div", "row"); r2.append(el("span", "k", chk.kind === "choice" ? "ВАРИАНТЫ" : "ОТВЕТ"));
+  if (chk.kind === "choice") {
+    const opts = el("div", "opts");
+    chk.options.forEach((o, i) => opts.append(el("div", "opt", String.fromCharCode(65+i)+"  "+o)));
+    r2.append(opts);
+  } else r2.append(el("div", "mono", learnerAnswerBefore(chk.id) || "ответ ученика не найден в ленте"));
+  box.append(r2);
+  const r3 = el("div", "row"); r3.append(el("span", "k", "ВЕРДИКТ СЕРВЕРА"));
+  const vd = v || chk;
+  if (vd && vd.verdict) {
+    const ok = vd.verdict === "correct";
+    const line = el("div");
+    line.append(badge(ok ? "верно" : "неверно", ok ? "ok" : "bad"), " ",
+      el("span", "why"+(ok ? " ok" : ""), v ? v.why : "почему: см. ленту урока"), " ",
+      el("span", "mono", sid(chk.id)));
+    r3.append(line);
+  } else r3.append(el("div", "status", "вердикта нет — ждёт ответа"));
+  box.append(r3);
+  return box;
+}
+function practiceChecks(c){
+  if (!DB.checks.length) { c.append(emptyPanel("Проверок практики")); return; }
+  for (const chk of DB.checks) {
+    const box = el("div", "check"); box.setAttribute("aria-label", "Проверка "+sid(chk.id));
+    const head = el("div", "row"); head.append(el("span", "k", "ВОПРОС"), el("div", null, chk.prompt));
+    box.append(head);
+    const ans = el("div", "row"); ans.append(el("span", "k", "ОТВЕТ"));
+    const wrap = el("div");
+    if (chk.kind === "choice") {
+      const opts = el("div", "opts"); opts.setAttribute("role", "radiogroup"); opts.setAttribute("aria-label", chk.prompt);
+      chk.options.forEach((o, i) => {
+        const b = document.createElement("button"); b.type = "button";
+        b.textContent = String.fromCharCode(65+i)+"  "+o;
+        b.setAttribute("aria-pressed", String(S.picked[chk.id] === i));
+        if (S.picked[chk.id] === i) b.style.borderColor = "var(--acc)";
+        b.addEventListener("click", () => { S.picked[chk.id] = i; render(); });
+        opts.append(b);
+      });
+      wrap.append(opts);
+    } else {
+      const ta = document.createElement("textarea");
+      ta.id = "ans-"+chk.id; ta.placeholder = "Свободный ответ…";
+      ta.value = typeof S.picked[chk.id] === "string" ? S.picked[chk.id] : "";
+      ta.addEventListener("input", () => { S.picked[chk.id] = ta.value; });
+      const lab = el("label", "sr", "Свободный ответ"); lab.htmlFor = ta.id;
+      wrap.append(lab, ta);
+    }
+    const send = el("button", "primary", "Отправить на проверку");
+    send.style.marginTop = "8px";
+    send.addEventListener("click", () => { S.sent[chk.id] = true; render(); });
+    wrap.append(send);
+    if (S.sent[chk.id]) wrap.append(el("div", "status mono", "отправлено — вердикт ставит сервер, ждём…"));
+    ans.append(wrap);
+    box.append(ans);
+    c.append(box);
+  }
+}
+/* ── #graph ──────────────────────────────────────────── */
+const nodeById = (id) => DB.nodes.find(n => n.id === id) || null;
+const trunc = (s, n) => s.length > n ? s.slice(0, n-1)+"…" : s;
+function screenGraph(c, insp){
+  c.append(barEl("Граф знаний", [badge(DB.nodes.length+" узлов"), badge(DB.edges.length+" рёбер")]));
+  if (!DB.nodes.length) { c.append(emptyPanel("Графа")); return; }
+  if (!S.node) S.node = "nd_seed_01";
+  const box = el("div", "graphbox");
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", "Граф знаний: узлы по координатам из данных");
+  box.append(svg);
+  const lg = el("div", "legend");
+  [["concept","концепт"],["aim","цель"],["source","источник"],["question","вопрос"]].forEach(([k, t]) => {
+    const s = el("span"); s.append(el("i"), el("span", null, t));
+    s.style.setProperty("--k", k); s.querySelector("i").style.background = "var(--c-"+k+")";
+    lg.append(s);
+  });
+  const lg2 = el("span", "mono", "— supports · – – contradicts");
+  lg.append(lg2);
+  box.append(lg);
+  c.append(box);
+  drawGraph(svg);
+  c.append(el("h2", "mono", "ТАБЛИЦА СМЕЖНОСТИ · "+DB.edges.length+" РЁБЕР"));
+  const tb = el("table", "adj"); tb.setAttribute("aria-label", "Таблица смежности");
+  const thead = el("thead"); const hr = el("tr");
+  ["#", "from", "→", "to", "связь"].forEach(h => hr.append(el("th", null, h)));
+  thead.append(hr); tb.append(thead);
+  const tbody = el("tbody");
+  DB.edges.forEach((e, i) => {
+    const tr = el("tr");
+    const from = nodeById(e.from), to = nodeById(e.to);
+    tr.append(el("td", "mono", String(i+1)),
+      el("td", null, from ? trunc(from.title, 34) : e.from),
+      el("td", "mono", e.kind === "contradicts" ? "– –›" : "—›"),
+      el("td", null, to ? trunc(to.title, 34) : e.to),
+      el("td", "mono", e.kind));
+    tbody.append(tr);
+  });
+  tb.append(tbody);
+  c.append(tb);
+  nodeInspector(insp, nodeById(S.node));
+}
+function drawGraph(svg){
+  const W = svg.clientWidth || 820, H = svg.clientHeight || 500, P = 30;
+  const xs = DB.nodes.map(n => n.x), ys = DB.nodes.map(n => n.y);
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+  const sc = Math.min((W-2*P)/Math.max(1,maxX-minX), (H-2*P)/Math.max(1,maxY-minY));
+  const px = (n) => P + (n.x-minX)*sc, py = (n) => P + (n.y-minY)*sc;
+  svg.setAttribute("viewBox", "0 0 "+W+" "+H);
+  const placed = []; // занятые прямоугольники подписей [x1,y1,x2,y2]
+  for (const e of DB.edges) {
+    const a = nodeById(e.from), b = nodeById(e.to); if (!a || !b) continue;
+    const l = document.createElementNS("http://www.w3.org/2000/svg", "line");
+    l.setAttribute("x1", px(a)); l.setAttribute("y1", py(a));
+    l.setAttribute("x2", px(b)); l.setAttribute("y2", py(b));
+    l.setAttribute("stroke", "var(--edge)"); l.setAttribute("stroke-width", "1");
+    if (e.kind === "contradicts") l.setAttribute("stroke-dasharray", "4 3");
+    svg.append(l);
+  }
+  for (const n of DB.nodes) {
+    const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+    g.setAttribute("class", "node"+(n.id === S.node ? " sel" : ""));
+    g.setAttribute("tabindex", "0");
+    g.setAttribute("role", "button");
+    g.setAttribute("aria-label", "Узел: "+n.title);
+    const cir = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+    cir.setAttribute("cx", px(n)); cir.setAttribute("cy", py(n)); cir.setAttribute("r", n.id === S.node ? 7 : 5);
+    cir.setAttribute("fill", "var(--c-"+n.kind+")");
+    const title = trunc(n.title, 24);
+    const w = title.length*7.3+2, x = px(n), y = py(n);
+    // Подпись: из 8 сторон выбираем вариант без вылета за поля и с минимальным наложением уже занятых мест.
+    const cand = [[x+9,y+16,"start"],[x+9,y-8,"start"],[x-9,y+16,"end"],[x-9,y-8,"end"],
+                  [x+9,y+30,"start"],[x+9,y-22,"start"],[x-9,y+30,"end"],[x-9,y-22,"end"]];
+    let best = null, bestCost = Infinity;
+    for (const [cx, cy, anc] of cand) {
+      const left = anc === "end" ? cx-w : cx;
+      const r = [left-2, cy-13, left+w+2, cy+4];
+      let cost = 0;
+      if (r[0] < 4) cost += (4-r[0])*10; if (r[2] > W-4) cost += (r[2]-W+4)*10;
+      for (const p of placed) cost += Math.max(0, Math.min(r[2],p[2])-Math.max(r[0],p[0])) * Math.max(0, Math.min(r[3],p[3])-Math.max(r[1],p[1]));
+      if (cost < bestCost) { bestCost = cost; best = [cx, cy, anc, r]; }
+      if (cost === 0) break;
+    }
+    placed.push([best[0]-(best[2]==="end"?w:0)-2, best[1]-13, best[0]+(best[2]==="end"?0:w)+2, best[1]+4]);
+    const t = document.createElementNS("http://www.w3.org/2000/svg", "text");
+    t.setAttribute("x", best[0]); t.setAttribute("y", best[1]); t.setAttribute("text-anchor", best[2]);
+    t.setAttribute("class", "lbl");
+    t.textContent = title;
+    g.append(cir, t);
+    const pick = () => { S.node = n.id; render(); };
+    g.addEventListener("click", pick);
+    g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
+    svg.append(g);
+  }
+}
+function nodeInspector(box, n){
+  if (!n) { box.append(el("div", "state", "Узел не выбран — кликните узел на графе.")); return; }
+  box.append(el("h2", null, n.title));
+  box.append(badge(n.kind, n.kind === "question" ? "" : "acc"));
+  const kv = el("dl", "kv"); kv.style.marginTop = "12px";
+  const add = (k, v) => { kv.append(el("dt", null, k), el("dd", null, v)); };
+  add("id", n.id);
+  add("сумма", n.summary || "—");
+  add("рейтинг", n.rating+" / 5");
+  const due = +new Date(n.due) < NOW;
+  kv.append(el("dt", null, "срок"));
+  const dd = el("dd", "mono", (due ? "просрочено · " : "через ")+fmtAgo(n.due));
+  if (due) dd.style.color = "var(--acc)";
+  kv.append(dd);
+  const sess = sessionById(n.session);
+  add("сессия", sess ? sid(sess.id)+" · "+trunc(sess.title, 28) : "нет сессии");
+  box.append(kv);
+  if (sess) {
+    const acts = el("div", "actions");
+    const b = el("button", "primary", "Открыть урок");
+    b.addEventListener("click", () => { S.selected = sess.id; location.hash = "#lesson"; });
+    acts.append(b); box.append(acts);
+  }
+}
+
+/* ── #reviews ────────────────────────────────────────── */
+function parsePoints(p){ try { const v = JSON.parse(p); return Array.isArray(v) ? v : [String(v)]; } catch { return [p]; } }
+function screenReviews(c){
+  c.append(barEl("Повторения", [badge(DB.cards.length+" карточек"), badge("шкала 0–5")]));
+  if (!DB.cards.length) { c.append(emptyPanel("Карточек повторений")); return; }
+  DB.cards.forEach((card, i) => {
+    const box = el("div", "card"); box.setAttribute("aria-label", "Карточка "+(i+1));
+    box.append(el("h3", null, card.cue));
+    const ul = el("ul");
+    parsePoints(card.points).forEach(p => ul.append(el("li", null, p)));
+    box.append(ul);
+    box.append(el("div", "mono", "колода: "+card.deck+" · "+(card.result == null ? "нет результата" : card.result)));
+    const sc = el("div", "scale"); sc.style.marginTop = "8px";
+    sc.setAttribute("role", "group"); sc.setAttribute("aria-label", "Уверенность по карточке "+(i+1));
+    sc.append(el("span", "mono", "уверенность"));
+    for (let r = 0; r <= 5; r++) {
+      const b = el("button", null, String(r)); b.type = "button";
+      b.setAttribute("aria-pressed", String(S.conf[i] === r));
+      b.addEventListener("click", () => { S.conf[i] = r; render(); });
+      sc.append(b);
+    }
+    box.append(sc);
+    c.append(box);
+  });
+}
+
+/* ── #decks ──────────────────────────────────────────── */
+function screenDecks(c){
+  c.append(barEl("Колоды", [badge("колод: "+DB.decks.length), badge("карточек: "+DB.cards.length)]));
+  if (!DB.decks.length) { c.append(emptyPanel("Колод")); return; }
+  const list = el("div", "decklist"); list.setAttribute("aria-label", "Список колод");
+  for (const d of DB.decks) {
+    const row = el("div", "deck");
+    row.append(el("span", null, d.title), el("span", "mono", d.cards+" карточек"));
+    const acts = el("span");
+    const b = el("button", "primary", "Повторить");
+    b.style.height = "26px";
+    b.addEventListener("click", () => { location.hash = "#reviews"; });
+    acts.append(b); row.append(acts);
+    list.append(row);
+  }
+  c.append(list);
+  c.append(el("h2", "mono", "СОСТАВ"));
+  for (const card of DB.cards) {
+    const row = el("div", "deck");
+    row.append(el("span", null, card.cue), el("span", "mono", card.deck),
+      el("span", "mono", card.result == null ? "нет ответа" : card.result));
+    c.append(row);
+  }
+}
+
+/* ── #settings ───────────────────────────────────────── */
+function screenSettings(c){
+  c.append(barEl("Настройки", []));
+  const wrap = el("div", "settings");
+  const grp = (title, rows) => {
+    const g = el("div", "grp"); g.append(el("h3", null, title));
+    for (const [k, v] of rows) {
+      const r = el("div", "srow");
+      if (v instanceof Node) { const lab = el("label", null, k); lab.htmlFor = v.id; r.append(lab, v); }
+      else { r.append(el("span", "k", k), el("span", "v", v)); }
+      g.append(r);
+    }
+    wrap.append(g);
+  };
+  grp("Граф", [
+    ["Лимит узлов на графе", String(DB.nodes.length)],
+    ["Рёбер в таблице смежности", String(DB.edges.length)],
+  ]);
+  grp("Лента и очередь", [
+    ["Строк ленты урока", String(DB.feed.length)],
+    ["Рядов очереди на экране", String(DB.sessions.length)],
+    ["Высота ряда", "36px"],
+  ]);
+  const lang = el("select"); lang.id = "set-lang";
+  [["ru","Русский"],["en","English"]].forEach(([v, t]) => { const o = document.createElement("option"); o.value = v; o.textContent = t; lang.append(o); });
+  const theme = el("select"); theme.id = "set-theme";
+  [["dark","Тёмная"],["light","Светлая"]].forEach(([v, t]) => { const o = document.createElement("option"); o.value = v; o.textContent = t; theme.append(o); });
+  theme.value = document.documentElement.dataset.theme || "dark";
+  theme.onchange = () => {
+    document.documentElement.dataset.theme = theme.value;
+    try { localStorage.setItem("lth.concept.theme", theme.value); } catch (e) {}
+  };
+  grp("Интерфейс", [
+    ["Язык", lang],
+    ["Тема", theme],
+    ["Акцент", "#1a4fd6"],
+  ]);
+  grp("Синхронизация", [
+    ["Сервер", "офлайн-демо (file://)"],
+    ["Источник данных", "data.js · "+new Date(NOW).toISOString().slice(0,10)],
+  ]);
+  c.append(wrap);
+}
+
+/* ── клавиатура и запуск ─────────────────────────────── */
+document.addEventListener("keydown", (e) => {
+  if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.tagName === "SELECT") return;
+  if (e.key >= "1" && e.key <= "7" && ROUTES[+e.key - 1]) location.hash = "#"+ROUTES[+e.key - 1][0];
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    const q = queueSorted(); if (!q.length) return;
+    let i = q.findIndex(s => s.id === S.selected);
+    i = e.key === "ArrowDown" ? Math.min(q.length-1, i+1) : Math.max(0, i-1);
+    S.selected = q[i].id; render();
+  }
+  if (e.key === "Enter" && S.route === "list" && S.selected) location.hash = "#lesson";
+});
+window.addEventListener("hashchange", render);
+window.addEventListener("resize", () => { if (S.route === "graph") render(); });
+buildNav();
+$("content").append(el("div", "load", "Загрузка данных…"));
+// Данные применяются асинхронно: состояние «загрузка» реально существует в первом кадре.
+setTimeout(render, 60);
+</script>
+</body>
+</html>

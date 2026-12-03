@@ -27,3 +27,8 @@ polish/
 data/*.json
 data/app.db*
 data/app.db-backups/
+# концепты: кадры и референсы тяжёлые и переснимаются скриптом
+concepts/shots/
+concepts/refs/
+concepts/sheet-*.png
+concepts/.tmp/
