@@ -27,7 +27,9 @@ html[data-look="modern"][data-theme="dark-ink"] {
   --line-strong: #2a3348;
   --ink: #e9edf6;
   --ink-muted: #97a2ba;
-  --ink-faint: #6b7690;
+  /* faint carries 11.5px meta lines: it must clear 4.5:1 on every layer it can sit on
+     (bg / raised / sunken) — measured by scripts/ui-metrics.mjs, not by eye */
+  --ink-faint: #77829c;
   --accent: #7c9cff;
   --accent-ink: #0b0e14;
   --shadow-1: 0 1px 2px rgb(0 0 0 / 0.35);
@@ -42,7 +44,7 @@ html[data-look="modern"][data-theme="light-paper"] {
   --line-strong: #cfd6e6;
   --ink: #10131c;
   --ink-muted: #5b6478;
-  --ink-faint: #8891a6;
+  --ink-faint: #626b80;
   --accent: #3557e0;
   --accent-ink: #ffffff;
   --shadow-1: 0 1px 2px rgb(16 19 28 / 0.06);
