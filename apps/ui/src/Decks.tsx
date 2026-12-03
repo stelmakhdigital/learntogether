@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type DeckSummary, type ReviewStats } from "./api.ts";
+import { failureKind, failureText, type FailureState } from "./lib/failure.ts";
 import { StateScreen } from "./State.tsx";
 
 /** Deck table: the four numbers a learner decides with — what exists, how much
@@ -10,7 +11,7 @@ export function Decks(props: {
   onReview: (deckId: string, title: string) => void;
 }): React.ReactElement {
   const [decks, setDecks] = useState<DeckSummary[] | null>(null);
-  const [error, setError] = useState(false);
+  const [broken, setBroken] = useState<FailureState | null>(null);
   const [title, setTitle] = useState("");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState("");
@@ -19,11 +20,11 @@ export function Decks(props: {
   const importDeckId = useRef<string | null>(null);
 
   const load = useCallback((): void => {
-    setError(false);
+    setBroken(null);
     api
       .decks()
       .then((r) => setDecks(r.decks))
-      .catch(() => setError(true));
+      .catch((error: unknown) => setBroken(failureKind(error)));
   }, []);
 
   useEffect(load, [load]);
@@ -38,11 +39,11 @@ export function Decks(props: {
         setTitle("");
         load();
       })
-      .catch((error: unknown) => setFailed(String(error instanceof Error ? error.message : error)))
+      .catch((error: unknown) => setFailed(failureText(error, props.t)))
       .finally(() => setBusy(false));
   };
 
-  if (error) return <StateScreen state="error" t={props.t} onRetry={load} />;
+  if (broken !== null) return <StateScreen state={broken} t={props.t} onRetry={load} />;
   if (decks === null) return <StateScreen state="loading" t={props.t} />;
 
   return (
@@ -84,7 +85,7 @@ export function Decks(props: {
               setImportNote(`${props.t("decks.imported")}: ${r.created}${r.skipped > 0 ? ` · ${props.t("decks.skipped")} ${r.skipped}` : ""}`);
               load();
             })
-            .catch((error: unknown) => setFailed(String(error instanceof Error ? error.message : error)));
+            .catch((error: unknown) => setFailed(failureText(error, props.t)));
         }}
       />
       {decks.length === 0 ? (

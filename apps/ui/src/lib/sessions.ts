@@ -33,10 +33,14 @@ export function formatWhen(iso: string, nowMs: number): string {
 }
 
 /** What a data screen shows while it waits, fails, or holds rows. */
+/* The reason is the state itself: the banner says t("state." + reason), so a new
+ * reason only needs the string in the dictionary, not another branch here. */
+export type ScreenReason = "offline" | "auth" | "error";
+
 export type Screen =
   | { kind: "loading" }
-  | { kind: "error"; reason: "offline" | "auth" }
-  | { kind: "ready"; sessions: SessionRow[]; stale?: "offline" | "auth" };
+  | { kind: "error"; reason: ScreenReason }
+  | { kind: "ready"; sessions: SessionRow[]; stale?: ScreenReason };
 
 /** The list refreshes on a tick. With rows already on screen the refresh runs
  * behind them: flipping to «loading» would unmount the composer and steal the
@@ -47,6 +51,6 @@ export function startLoad(current: Screen): Screen {
 
 /** A failed refresh over retained rows stays a note on top of them. The error
  * neither hides under the data nor erases what the learner was reading. */
-export function loadFailed(current: Screen, reason: "offline" | "auth"): Screen {
+export function loadFailed(current: Screen, reason: ScreenReason): Screen {
   return current.kind === "ready" ? { ...current, stale: reason } : { kind: "error", reason };
 }

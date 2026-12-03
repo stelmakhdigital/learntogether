@@ -83,6 +83,18 @@ html[data-look="modern"] .tabs {
   gap: 2px;
 }
 
+/* `.tabs .tab` is more specific than the shared :focus-visible rule, so without
+   this line the tabs are the one control in the shell that swallows the ring. */
+/* the filter chips in the drawer are the same trap: `.tab-on` carries a shadow of its
+   own and is more specific than the shared ring, so the ring never reached them */
+html[data-look="modern"] .tabs .tab:focus-visible,
+html[data-look="modern"] .filters .tab:focus-visible {
+  outline: none;
+  box-shadow:
+    0 0 0 2px var(--bg),
+    0 0 0 4px color-mix(in srgb, var(--accent) 65%, transparent);
+}
+
 html[data-look="modern"] .tabs .tab {
   border: none;
   background: none;
