@@ -9,22 +9,29 @@ export type FeedItem =
   | { kind: "check"; checkId: string; prompt: string; options: string[]; free: boolean; seq: number }
   | { kind: "sidechat"; quote: string; question: string; answer: string; seq: number }
   | { kind: "verdict"; verdict: string; checkId: string; why: string; confidence: number; reference: string; seq: number }
-  | { kind: "refused"; reason: "tool_failed" | "tool_denied" | "limit_hit"; text: string; seq: number }
+  /** Причина отказа — закрытый список ключей, а не текст: как отказ назвать,
+   * решает словарь. `why` — то, что сказал сервер (данные), а не строка интерфейса. */
+  | { kind: "refused"; reason: RefusalReason; why: string; seq: number }
   | { kind: "thinking"; text: string; seq: number }
   | { kind: "material"; name: string; chars: number; preview: string; seq: number }
   | { kind: "job"; instruction: string; seq: number }
   | { kind: "cards_added"; created: number; skipped: number; seq: number }
+  /** An event type this build does not know yet. Shown on the quiet line with the
+   * type left readable, so a person comparing the sheet with the log can name it. */
+  | { kind: "unknown"; type: string; seq: number }
   /** A conflict, and its end. One item with a flag: the two lines are read
    * together, and a resolved conflict must stay visible where it happened. */
   | { kind: "contradiction"; between: [string, string]; why: string; resolved: boolean; seq: number };
 
-function refusalText(event: EventRow): string {
-  if (event.type === "limit_hit") return "бюджет хода";
+export type RefusalReason = "tool_failed" | "tool_denied" | "limit_hit" | "turn_stopped";
+
+/** Only what the server said rides along. Inventing a Russian word here would put
+ * a screen string into a pure function, where the i18n gate would never see it. */
+function refusalWhy(event: EventRow): string {
   const why = event.payload["why"];
+  if (typeof why === "string" && why !== "") return why;
   const tool = event.payload["tool"];
-  const toolName = typeof tool === "string" ? tool : "";
-  const reason = typeof why === "string" && why !== "" ? why : toolName;
-  return reason || event.type;
+  return typeof tool === "string" ? tool : "";
 }
 
 export function toFeed(events: readonly EventRow[]): FeedItem[] {
@@ -105,11 +112,14 @@ export function toFeed(events: readonly EventRow[]): FeedItem[] {
       // The phase rides in the lesson header forever; in the feed it is noise.
       continue;
     } else if (event.type === "turn_stopped") {
-      items.push({ kind: "refused", reason: "limit_hit", text: "ход остановлен", seq: event.seq });
+      items.push({ kind: "refused", reason: "turn_stopped", why: "", seq: event.seq });
     } else if (event.type === "tool_failed" || event.type === "tool_denied" || event.type === "limit_hit") {
-      items.push({ kind: "refused", reason: event.type, text: refusalText(event), seq: event.seq });
+      items.push({ kind: "refused", reason: event.type as RefusalReason, why: refusalWhy(event), seq: event.seq });
+    } else if (event.type === "card") {
+      // One card born is the same fact as a batch of cards added.
+      items.push({ kind: "cards_added", created: 1, skipped: 0, seq: event.seq });
     } else {
-      items.push({ kind: "say", actor: "teacher", text: `[${event.type}]`, seq: event.seq });
+      items.push({ kind: "unknown", type: event.type, seq: event.seq });
     }
   }
   // Identical refusals in a row are one line with a count: eight clones of the
@@ -117,7 +127,7 @@ export function toFeed(events: readonly EventRow[]): FeedItem[] {
   const collapsed: FeedItem[] = [];
   for (const item of items) {
     const last = collapsed[collapsed.length - 1];
-    if (item.kind === "refused" && last?.kind === "refused" && last.reason === item.reason && last.text === item.text) {
+    if (item.kind === "refused" && last?.kind === "refused" && last.reason === item.reason && last.why === item.why) {
       continue;
     }
     if (item.kind === "thinking" && last?.kind === "thinking") {

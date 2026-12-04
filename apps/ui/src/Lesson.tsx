@@ -718,9 +718,13 @@ function Feed(props: {
             </li>
           );
         }
+        /* Every kind above has its own shape; what is left is a refusal. Its name
+           comes from the dictionary, the reason from the server — the lib must not
+           invent screen text on the way. */
         return (
           <li key={item.seq} className="system-note">
-            {item.text}
+            {props.t(`feed.refused.${item.reason}`)}
+            {item.why !== "" && <span className="refusal-why"> — {item.why}</span>}
           </li>
         );
       })}

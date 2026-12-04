@@ -1,4 +1,6 @@
-export const REVIEWS_TITLE = "повторения";
+// The reviews ledger is not a lesson: the server names it, and we compare
+// against that name. Data, not screen text — hence the marker on the line.
+export const REVIEWS_TITLE = "повторения"; // i18n-ignore
 
 import type { SessionRow } from "../api.ts";
 

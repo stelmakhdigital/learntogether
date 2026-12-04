@@ -32,3 +32,27 @@ test("the screen-string gate falls on text living inside a component", () => {
   assert.match(run.stdout + run.stderr, /Bad\.tsx/);
   rmSync(root, { recursive: true, force: true });
 });
+
+test("the gate watches lib too, and lets through comments and marked data", () => {
+  const root = mkdtempSync(join(tmpdir(), "i18n-lib-"));
+  const src = join(root, "apps/demo/src/lib");
+  mkdirSync(src, { recursive: true });
+  // чистые: комментарий, блок-комментарий через строки, помеченные данные
+  writeFileSync(join(src, "Ok.ts"), [
+    "// журнал повторений — это не экранная строка",
+    "/* пусто / загрузка / ошибка / офлайн —",
+    "   проза в блоке на две строки */",
+    'export const LEDGER = "повторения"; // i18n-ignore',
+    "export const ok = 1;",
+    ""].join("\n"));
+  // словарь из коробки не проверяется
+  writeFileSync(join(src, "i18n.ts"), 'export const ru = { greeting: "Привет" };\n');
+  // грязный: экранная строка в чистой функции
+  writeFileSync(join(src, "feed.ts"), 'export const stop = () => "ход остановлен";\n');
+  const run = spawnSync(process.execPath, [GATE], { cwd: root, encoding: "utf8" });
+  const out = run.stdout + run.stderr;
+  assert.equal(run.status, 1, "кириллица в lib обязана ронять гейт");
+  assert.match(out, /feed\.ts/, "гейт назвал файл-виновника");
+  assert.doesNotMatch(out, /Ok\.ts|i18n\.ts/, "комментарии, словарь и помеченные данные не считаются");
+  rmSync(root, { recursive: true, force: true });
+});

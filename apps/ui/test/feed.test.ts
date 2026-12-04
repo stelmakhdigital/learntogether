@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mergeBySeq, openCheckId, toFeed } from "../src/lib/feed.ts";
+import { mergeBySeq, openCheckId, toFeed, type FeedItem } from "../src/lib/feed.ts";
 import type { EventRow } from "../src/api.ts";
 
 function event(seq: number, type: string, actor: string, payload: Record<string, unknown>): EventRow {
@@ -23,7 +23,7 @@ test("a row of identical refusals collapses into one line", () => {
   const spam = [1, 2, 3, 4, 5].map((n) => event(n, "tool_failed", "server", { why: "нужны два варианта" }));
   const feed = toFeed([...spam, event(6, "tool_failed", "server", { why: "ключ вне списка" })]);
   assert.deepEqual(
-    feed.flatMap((item) => (item.kind === "refused" ? [item.text] : [])),
+    feed.flatMap((item) => (item.kind === "refused" ? [item.why] : [])),
     ["нужны два варианта", "ключ вне списка"],
   );
 });
@@ -112,4 +112,15 @@ test("a conflict and its end arrive as full lines, not as ids", () => {
 
   const broken = toFeed([event(3, "contradiction", "learner", { between: "не массив", why: 42 })]);
   assert.deepEqual((broken[0] as { between: string[] }).between, ["", ""], "нестыковка не роняет ленту");
+});
+
+test("a born card is a named fact, an unknown type stays quiet and readable", () => {
+  const feed = toFeed([
+    event(1, "card", "server", { card_id: "cd_1", cue: "что энтропия считает?", points: ["число"] }),
+    event(2, "something_new", "server", { x: 1 }),
+  ]);
+  assert.deepEqual(feed.map((item) => item.kind), ["cards_added", "unknown"]);
+  const [card, unknown] = feed as [Extract<FeedItem, { kind: "cards_added" }>, Extract<FeedItem, { kind: "unknown" }>];
+  assert.equal(card.created, 1);
+  assert.equal(unknown.type, "something_new");
 });

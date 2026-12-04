@@ -1,8 +1,12 @@
 #!/usr/bin/env node
-// Screen-string gate: a .tsx file must not carry user-visible text. Every
-// screen string lives in the i18n dictionary; the component only names keys.
-// The check is Cyrillic-in-source: our interface language is Russian, so any
-// human word inside a component is a string that forgot its key.
+// Screen-string gate: no source file under apps/*/src may carry user-visible
+// text. Every screen string lives in the i18n dictionary; the code only names
+// keys. The check is Cyrillic-in-source: our interface language is Russian, so
+// any human word outside the dictionary is a string that forgot its key.
+// Why .ts too: a pure function in lib/ renders into the feed as surely as a
+// component does, and «ход остановлен» lived there for months unnoticed.
+// A line that carries real data (a title the server compares against) marks
+// itself with `i18n-ignore` and is left alone.
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 
@@ -11,7 +15,45 @@ function walk(dir, out = []) {
     const p = join(dir, entry);
     if (entry === "node_modules" || entry === "dist") continue;
     if (statSync(p).isDirectory()) walk(p, out);
-    else if (p.endsWith(".tsx")) out.push(p);
+    else if (p.endsWith(".tsx") || (p.endsWith(".ts") && !p.endsWith(".test.ts") && !p.endsWith("/i18n.ts"))) out.push(p);
+  }
+  return out;
+}
+
+/** Comments are prose, not screen text — and prose is where the rule would
+ * otherwise drown in false positives. Block comments span lines, so the state
+ * has to survive them. */
+function codeLines(source) {
+  const out = [];
+  let inBlock = false;
+  for (const raw of source.split("\n")) {
+    // The marker is read off the raw line: it lives in a comment, and comments
+    // are the first thing we throw away.
+    const ignore = /\bi18n-ignore\b/.test(raw);
+    let line = raw;
+    if (inBlock) {
+      const end = line.indexOf("*/");
+      if (end === -1) {
+        out.push({ code: "", ignore });
+        continue;
+      }
+      inBlock = false;
+      line = line.slice(end + 2);
+    }
+    let cut = line;
+    // strip every /* … */ pair, and open a block if one stays unclosed
+    for (;;) {
+      const start = cut.indexOf("/*");
+      if (start === -1) break;
+      const end = cut.indexOf("*/", start + 2);
+      if (end === -1) {
+        inBlock = true;
+        cut = cut.slice(0, start);
+        break;
+      }
+      cut = cut.slice(0, start) + cut.slice(end + 2);
+    }
+    out.push({ code: cut.replace(/\/\/.*$/, ""), ignore });
   }
   return out;
 }
@@ -31,11 +73,11 @@ for (const app of apps) {
     continue;
   }
   for (const file of files) {
-    const source = readFileSync(file, "utf8");
-    source.split("\n").forEach((line, index) => {
-      const stripped = line.replace(/\/\/.*$/, "").replace(/\/\*.*?\*\//g, "");
-      if (/[а-яёА-ЯЁ]/.test(stripped)) {
-        failures.push(`${file}:${index + 1}: экранный текст внутри компонента — заведи ключ в словаре`);
+    const lines = codeLines(readFileSync(file, "utf8"));
+    lines.forEach(({ code, ignore }, index) => {
+      if (ignore) return;
+      if (/[а-яёА-ЯЁ]/.test(code)) {
+        failures.push(`${file}:${index + 1}: экранный текст в исходнике — заведи ключ в словаре`);
       }
     });
   }

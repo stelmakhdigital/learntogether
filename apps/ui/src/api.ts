@@ -1,4 +1,4 @@
-import { translateCode, type Lang } from "./i18n.ts";
+import { translate, translateCode, type Lang } from "./i18n.ts";
 // The only door to the server. Token lives in sessionStorage: dev links carry
 // it in the query, the desktop shell injects it into the window URL.
 const TOKEN_KEY = "lth.token";
@@ -21,7 +21,11 @@ export class ApiError extends Error {
    * text stays as the fallback, the status only as the last resort. */
   constructor(status: number, serverText: string | null = null, code: string | null = null) {
     const lang = (globalThis.localStorage?.getItem("lth.lang") as Lang | null) ?? "ru";
-    super((code === null ? null : translateCode(lang, code)) ?? serverText ?? `сервер ответил ${status}`);
+    super(
+      (code === null ? null : translateCode(lang, code)) ??
+        serverText ??
+        translate(lang, "api.error_status", { status: String(status) }),
+    );
     this.status = status;
     this.code = code;
   }
