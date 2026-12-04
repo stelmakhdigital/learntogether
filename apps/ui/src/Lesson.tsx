@@ -630,18 +630,31 @@ function Feed(props: {
         }
         if (item.kind === "thinking") {
           return (
-            <details key={item.seq} className="thinking">
-              <summary>{props.t("feed.thinking")}</summary>
-              <pre className="thinking-text">{item.text}</pre>
-            </details>
+            // the feed is a real <ol>: every entry is an <li>, or a screen reader
+            // counts the list wrong around it
+            <li key={item.seq}>
+              <details className="thinking">
+                <summary>{props.t("feed.thinking")}</summary>
+                <pre className="thinking-text">{item.text}</pre>
+              </details>
+            </li>
           );
         }
         if (item.kind === "cards_added") {
           return (
-            <p key={`c${item.seq}`} className="node-note">
+            <li key={`c${item.seq}`} className="node-note">
               {props.t("feed.cards")}: {item.created}
               {item.skipped > 0 ? ` · ${props.t("feed.cards.skipped")} ${item.skipped}` : ""}
-            </p>
+            </li>
+          );
+        }
+        if (item.kind === "unknown") {
+          // Never a shout: an unmapped event is a quiet line, and it keeps its
+          // type so the sheet can be read against the server log.
+          return (
+            <li key={`u${item.seq}`} className="system-note">
+              {props.t("feed.unknown")}: <code>{item.type}</code>
+            </li>
           );
         }
         if (item.kind === "job") {
@@ -839,6 +852,15 @@ function SideChat(props: {
   const [answer, setAnswer] = useState<{ seq: number; text: string } | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const panel = useRef<HTMLElement>(null);
+  // The person just selected a fragment and asked about it: the panel opens in
+  // view, with the caret in the question. Programmatic focus on an explicit
+  // action — not autoFocus, which fires on every remount.
+  useEffect(() => {
+    panel.current?.scrollIntoView({ block: "nearest" });
+    input.current?.focus();
+  }, []);
   const ask = (): void => {
     if (question.trim() === "" || busy) return;
     setBusy(true);
@@ -850,9 +872,10 @@ function SideChat(props: {
       .finally(() => setBusy(false));
   };
   return (
-    <aside className="sidechat-panel" aria-label={props.t("sidechat.title")}>
+    <aside className="sidechat-panel" aria-label={props.t("sidechat.title")} ref={panel}>
       <p className="sidechat-quote">{props.quote}</p>
       <input
+        ref={input}
         value={question}
         placeholder={props.t("sidechat.question")}
         disabled={busy || answer !== null}

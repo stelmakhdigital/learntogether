@@ -460,6 +460,10 @@ main {
 }
 .conflict-form > summary {
   cursor: pointer;
+  /* a handle in the composer has to be hittable, not a line of text */
+  min-height: 24px;
+  display: flex;
+  align-items: center;
 }
 .conflict-fields {
   display: grid;
@@ -594,9 +598,14 @@ section.lesson-main {
   margin: 0 auto;
   padding: 0 0 var(--space-4);
   display: grid;
+  /* minmax(0, 1fr), not the default auto track: an auto track never shrinks below
+   * its items' min-content, so one long unbreakable line of teacher thought or code
+   * stretched the whole column past a 375px sheet and the sheet clipped it. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
   /* wide screens earn more measure; 72ch left ~200px dead gutters at 1700px */
   width: min(90ch, 100%);
+  min-inline-size: 0;
 }
 
 /* A new lesson event arrives with a short rise: state change, not decoration.
@@ -686,6 +695,33 @@ section.lesson-main {
   font-size: 11px;
   color: var(--ink-faint);
   letter-spacing: 0.04em;
+}
+
+/* The panel is a card of the reading column, not a strip across the sheet:
+ * it opens under the last line of the transcript, above the composer. */
+.sidechat-panel {
+  /* the measure of the feed, minus that column's focus-ring padding */
+  max-inline-size: 632px;
+  margin-inline: auto;
+  margin-block-end: var(--space-3);
+  display: grid;
+  gap: var(--space-2);
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  border-inline-start: 3px solid var(--accent);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-2);
+  padding: var(--space-4);
+}
+
+/* A quote of the material, not a line of the learner: the feed note keeps the
+ * display face and the gold rule, the panel must not mimic a spoken line. */
+.sidechat-panel .sidechat-quote {
+  font-family: var(--font-body);
+  font-style: normal;
+  font-size: 14px;
+  color: var(--ink-muted);
+  border-inline-start-color: var(--line-strong);
 }
 
 .sidechat-quote {
@@ -898,6 +934,9 @@ section.lesson-main {
 .thinking-text {
   margin-block-start: var(--space-2);
   white-space: pre-wrap;
+  /* a thought line without spaces breaks, it never widens the feed nor hides itself
+     behind a scroll a keyboard cannot reach */
+  overflow-wrap: anywhere;
   color: var(--ink-muted);
   font-size: 12.5px;
   line-height: 1.55;
