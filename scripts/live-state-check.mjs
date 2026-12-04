@@ -124,14 +124,14 @@ if (blind.length > 0) fails.push(`нет видимого фокуса: ${blind.
 // base `:hover` by specificity, which is exactly how this got lost once) ———
 const HOVER_SETS = [
   { hash: "", items: [
-    { sel: ".tabs .tab:not(.tab-on)", name: "таб шапки" },
+    { sel: ".drawer-link:not(.drawer-link-on)", name: "ссылку ящика" },
     { sel: ".rail-action", name: "кнопка ящика" },
     { sel: ".session-link", name: "строка списка" },
   ] },
   // controls that only exist over the map need the sheet open to be in the frame
   { hash: "#lessons", items: [
     { sel: ".sheet-close", name: "закрытие листа" },
-    { sel: ".sheet-step", name: "высоту листа" },
+    { sel: ".seg button", name: "состояние листа" },
   ] },
 ];
 const stone = [];

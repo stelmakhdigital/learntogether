@@ -42,7 +42,9 @@ async function probe(sel, hash, { placeholder = false, openNode = false } = {}) 
   await page.waitForTimeout(200);
   if (openNode) {
     /* the dock only exists for a selected node: the connections list is the one
-       handle a script can trust to select one */
+       handle a script can trust to select one. It lives inside the notes pill,
+       so the pill opens first — a closed disclosure has nothing to click. */
+    if (await page.locator(".map-notes > summary").count()) await page.locator(".map-notes > summary").click();
     await page.locator(".graph-list summary").click();
     await page.waitForTimeout(200);
     await page.locator(".graph-list li button").first().click();
@@ -106,15 +108,17 @@ async function probe(sel, hash, { placeholder = false, openNode = false } = {}) 
    session, which is only known once the drawer has listed them — <lesson> is filled in below. */
 const probes = {
   "graph label": [".graph-labels span", "#graph"],
-  "graph legend": [".graph-legend", "#graph"],
-  "graph hint": [".graph-hint", "#graph"],
-  "graph list": [".graph-list-links", "#graph"],
+  /* Легенда и список связей ушли под раскрывающуюся пилюлю заметок: за меркой
+     нужно было бы её раскрывать, а мерить закрытый блок нельзя. За заголовок
+     пилюли держим — он тот же текст, что человек видит на карте. */
+  "map notes": [".map-notes > summary", "#graph"],
   "node dock link": [".node-link-kind", "#graph", { openNode: true }],
   "drawer title": [".session-title", ""],
   "drawer meta": [".session-meta", ""],
-  tab: [".tabs .tab", ""],
+  "drawer link": [".drawer-link", ""],
   "sheet title": [".sheet-title", "#lessons"],
-  "sheet step": [".sheet-step", "#lessons"],
+  "sheet state": ['.seg button[aria-pressed="true"]', "#lessons"],
+  "capsule": [".capsule-search", "#graph"],
   "lessons form": [".desk textarea", "#lessons"],
   "review cue": [".review-cue", "#reviews"],
   "review summary": [".reviews-summary", "#reviews"],

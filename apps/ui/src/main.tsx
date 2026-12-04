@@ -53,7 +53,7 @@ function useLang(): [Lang, (lang: Lang) => void] {
 }
 
 function useTheme(): [string, (theme: string) => void] {
-  const [theme, setTheme] = useState<string>(localStorage.getItem("lth.theme") ?? "dark-ink");
+  const [theme, setTheme] = useState<string>(localStorage.getItem("lth.theme") ?? "coal-paper");
   useEffect(() => {
     document.documentElement.dataset["theme"] = theme;
   }, [theme]);
@@ -169,6 +169,10 @@ function App(): React.ReactElement {
   const [draft, setDraft] = useState("");
   const [newKind, setNewKind] = useState<"teach" | "practice">("teach");
   const [helpOpen, setHelpOpen] = useState(false);
+  // The capsule owns node search; the map only receives «focus this node».
+  const [nodeQuery, setNodeQuery] = useState("");
+  const [nodeHits, setNodeHits] = useState<{ id: string; title: string }[] | null>(null);
+  const [focusOn, setFocusOn] = useState<{ id: string; nonce: number } | undefined>(undefined);
   // the keydown listener is mounted once and must still see the current answer
   const helpOpenRef = useRef(false);
   helpOpenRef.current = helpOpen;
@@ -320,64 +324,54 @@ function App(): React.ReactElement {
 
   return (
     <div className="shell map-shell">
-      <header className="topbar">
+      {/* One pill over the map: find a node, and a handle to the list of lessons.
+          The band of chrome that used to sit across the top lived here — the map
+          is the screen, so the chrome floats over it or goes into the drawer. */}
+      <div className="capsule" role="search">
+        <span className="capsule-icon" aria-hidden="true">
+          {"⌕"}
+        </span>
+        <input
+          className="capsule-search"
+          type="search"
+          value={nodeQuery}
+          placeholder={t("graph.search")}
+          aria-label={t("graph.search")}
+          autoComplete="off"
+          onChange={(event) => {
+            const q = event.target.value;
+            setNodeQuery(q);
+            setNodeHits(null);
+            if (q.trim() === "") setNodeHits([]);
+            else void api.search(q).then((r) => setNodeHits(r.results ?? [])).catch(() => setNodeHits([]));
+          }}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter") return;
+            const first = (nodeHits ?? [])[0];
+            if (first === undefined) return;
+            // Enter walks the camera to the strongest hit — the map answers, the
+            // screen does not change.
+            setFocusOn({ id: first.id, nonce: Date.now() });
+          }}
+        />
+        <span className="capsule-hits" aria-live="polite">
+          {nodeQuery.trim() !== "" && nodeHits !== null
+            ? nodeHits.length === 0
+              ? t("graph.search.none")
+              : t("graph.search.hits", { count: String(nodeHits.length) })
+            : ""}
+        </span>
         <button
-          className="sidebar-toggle btn-ghost"
+          type="button"
+          className="icon-btn capsule-menu"
           aria-label={t("nav.menu")}
           aria-expanded={shell.drawer}
           onClick={() => mutate((current) => setDrawer(current, !current.drawer))}
         >
-          {t("nav.menu")}
+          {"☰"}
         </button>
-        <h1 className="brand">{t("app.title")}</h1>
-        <nav className="tabs" aria-label={t("app.title")}>
-          <button className={active === "lessons" ? "tab tab-on" : "tab"} aria-current={active === "lessons" ? "page" : undefined} onClick={() => mutate((c) => openShell(c, "lessons"))}>
-            {t("nav.lessons")}
-          </button>
-          <button className={active === "graph" ? "tab tab-on" : "tab"} aria-current={active === "graph" ? "page" : undefined} onClick={() => mutate((c) => setDrawer(closeShell(c), false))}>
-            {t("nav.graph")}
-          </button>
-          <button className={active === "decks" ? "tab tab-on" : "tab"} aria-current={active === "decks" ? "page" : undefined} onClick={() => mutate((c) => openShell(c, "decks"))}>
-            {t("nav.decks")}
-          </button>
-          <button
-            className={active === "reviews" ? "tab tab-on" : "tab"}
-            aria-current={active === "reviews" ? "page" : undefined}
-            onClick={() => {
-              setReviewDeck(null);
-              mutate((c) => openShell(c, "reviews"));
-            }}
-          >
-            {t("nav.reviews")}
-            {dueReviews > 0 && <span className="tab-badge">{dueReviews}</span>}
-          </button>
-        </nav>
-        <div className="tools">
-          <label className="tool-label">
-            <select className="tool-select" aria-label={t("lang.label")} value={lang} onChange={(event) => setLang(event.target.value as Lang)}>
-              {LANG_OPTIONS.map((option) => (
-                <option key={option.code} value={option.code}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="tool-label tool-theme">
-            <select className="tool-select" aria-label={t("theme.label")} value={theme} onChange={(event) => setTheme(event.target.value)}>
-              <option value="dark-ink">dark-ink</option>
-              <option value="light-paper">light-paper</option>
-              <option value="high-contrast">high-contrast</option>
-              <option value="sepia">sepia</option>
-              {presets.map((preset) => (
-                <option key={preset.name} value={`custom:${preset.name}`}>
-                  {preset.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button onClick={() => mutate((c) => openShell(c, "settings"))}>{t("settings.title")}</button>
-        </div>
-      </header>
+      </div>
+
       {helpOpen && <ShortcutsOverlay t={t} onClose={() => setHelpOpen(false)} />}
       <div className="stage">
       {/* The map never unmounts: camera, zoom and the chosen region survive every sheet.
@@ -390,12 +384,68 @@ function App(): React.ReactElement {
             </p>
           }
         >
-          <Graph lang={lang} theme={theme} />
+          {/* exactOptionalPropertyTypes: no focus request is «undefined», it is absent. */}
+          <Graph lang={lang} theme={theme} {...(focusOn === undefined ? {} : { focusOn })} />
         </Boundary>
       </main>
 
       <Sidebar
         drawerOpen={shell.drawer}
+        menu={(
+          <>
+            <h1 className="brand">{t("app.title")}</h1>
+            <nav className="drawer-nav" aria-label={t("app.title")}>
+              <button className={active === "lessons" ? "drawer-link drawer-link-on" : "drawer-link"} aria-current={active === "lessons" ? "page" : undefined} onClick={() => mutate((c) => openShell(c, "lessons"))}>
+                {t("nav.lessons")}
+              </button>
+              <button className={active === "graph" ? "drawer-link drawer-link-on" : "drawer-link"} aria-current={active === "graph" ? "page" : undefined} onClick={() => mutate((c) => setDrawer(closeShell(c), false))}>
+                {t("nav.graph")}
+              </button>
+              <button className={active === "decks" ? "drawer-link drawer-link-on" : "drawer-link"} aria-current={active === "decks" ? "page" : undefined} onClick={() => mutate((c) => openShell(c, "decks"))}>
+                {t("nav.decks")}
+              </button>
+              <button
+                className={active === "reviews" ? "drawer-link drawer-link-on" : "drawer-link"}
+                aria-current={active === "reviews" ? "page" : undefined}
+                onClick={() => {
+                  setReviewDeck(null);
+                  mutate((c) => openShell(c, "reviews"));
+                }}
+              >
+                {t("nav.reviews")}
+                {dueReviews > 0 && <span className="tab-badge">{dueReviews}</span>}
+              </button>
+            </nav>
+            <div className="drawer-tools">
+              <label className="tool-label">
+                <select className="tool-select" aria-label={t("lang.label")} value={lang} onChange={(event) => setLang(event.target.value as Lang)}>
+                  {LANG_OPTIONS.map((option) => (
+                    <option key={option.code} value={option.code}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="tool-label tool-theme">
+                <select className="tool-select" aria-label={t("theme.label")} value={theme} onChange={(event) => setTheme(event.target.value)}>
+                  <option value="coal-paper">coal-paper</option>
+                  <option value="dark-ink">dark-ink</option>
+                  <option value="light-paper">light-paper</option>
+                  <option value="high-contrast">high-contrast</option>
+                  <option value="sepia">sepia</option>
+                  {presets.map((preset) => (
+                    <option key={preset.name} value={`custom:${preset.name}`}>
+                      {preset.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button className="btn-ghost" onClick={() => mutate((c) => openShell(c, "settings"))}>
+                {t("settings.title")}
+              </button>
+            </div>
+          </>
+        )}
         onCollapse={() => mutate((c) => setDrawer(c, false))}
         t={t}
         onStart={startFrom}
@@ -419,8 +469,11 @@ function App(): React.ReactElement {
           key={shell.surface}
           label={sheetLabel}
           closeLabel={t("keys.close")}
-          raiseLabel={t("sheet.state.full")}
-          lowerLabel={t("sheet.state.peek")}
+          stateLabels={{
+            peek: t("sheet.state.peek"),
+            half: t("sheet.state.half"),
+            full: t("sheet.state.full"),
+          }}
           state={shell.sheet}
           compact={shell.surface === "lesson"}
           onState={(state) => mutate((c) => setSheet(c, state))}
@@ -490,6 +543,9 @@ function App(): React.ReactElement {
 
 type SidebarProps = {
   drawerOpen: boolean;
+  /** Brand, sections, language and theme: whatever used to be a band across the
+   * top of the screen now rides at the head of the drawer. */
+  menu: React.ReactNode;
   onCollapse: () => void;
   t: (key: string) => string;
   onStart: (kind: "teach" | "practice") => void;
@@ -563,6 +619,7 @@ function Sidebar(props: SidebarProps): React.ReactElement {
   const t = props.t;
   return (
     <aside className={props.drawerOpen ? "sidebar sidebar-open" : "sidebar"}>
+      {props.menu}
       <div className="rail-actions">
         <button className="rail-action" onClick={() => props.onStart("teach")}>
           {"+"} {t("kind.teach")}
@@ -1555,6 +1612,9 @@ function PromptsSection(props: { t: (key: string) => string }): React.ReactEleme
 }
 
 const BUILT_IN_THEMES: readonly { key: string; mode: string }[] = [
+  // Sheets are paper over a dark map — the sheet is what a person reads, so the
+  // swatch speaks paper.
+  { key: "coal-paper", mode: "LIGHT" },
   { key: "dark-ink", mode: "DARK" },
   { key: "light-paper", mode: "LIGHT" },
   { key: "high-contrast", mode: "CONTRAST" },

@@ -21,17 +21,6 @@
 
 /* ---------- top bar: three aligned groups ---------- */
 
-.topbar {
-  display: flex;
-  align-items: center;
-  gap: var(--space-6);
-  flex-wrap: wrap;
-  row-gap: var(--space-2);
-  padding: var(--space-3) var(--space-6);
-  border-block-end: 1px solid var(--line);
-  background: var(--bg-raised);
-}
-
 .brand {
   font-family: var(--font-display);
   font-size: 20px;
@@ -530,8 +519,10 @@ main {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--font-display);
-  font-size: 17px;
-  line-height: 1.3;
+  font-size: 22px;
+  font-weight: 400;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
 }
 
 .lesson-head .aim {
@@ -544,9 +535,16 @@ main {
   white-space: nowrap;
 }
 
+/* a cap, like the kind chip in the dock: the phase is a state of the lesson,
+   not a piece of code */
 .phase {
-  font-family: var(--font-mono);
   font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  background: var(--bg-sunken);
+  border-radius: var(--r-pill);
+  padding: 3px 9px;
   border: 1px solid var(--line-strong);
   border-radius: var(--r-pill);
   padding: 2px var(--space-2);
@@ -653,8 +651,10 @@ section.lesson-main {
 }
 
 .node-note,
+/* A rule line is spoken by the teacher, not dumped by a terminal: mono made the
+   quietest lines of the lesson the loudest type on the sheet. */
 .system-note {
-  font-family: var(--font-mono);
+  font-size: 12.5px;
   font-size: 11px;
   color: var(--ink-faint);
   display: flex;
@@ -1087,75 +1087,22 @@ section.lesson-main {
 
 .graph-labels span {
   position: absolute;
-  transform: translate(11px, -9px);
+  /* the plate hangs under the node and is centered on it — see labelRect;
+     `top` already carries the node radius */
+  transform: translateX(-50%);
   /* 13px is the floor for reading over edges — no theme may go below it */
-  font-size: 13px;
-  line-height: 1.35;
-  color: var(--ink);
-  background: color-mix(in srgb, var(--bg) 94%, transparent);
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-  padding: 1px 6px;
+  font: 600 13px/1.35 var(--font-body);
+  color: var(--map-plate-ink);
+  background: var(--map-plate);
+  border-radius: 6px;
+  padding: 2px 7px;
   white-space: nowrap;
   max-width: 240px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-/* Floating panels over the canvas: translucent + blur, with a solid fallback
- * under prefers-reduced-transparency (tokens.css). */
-.graph-overlay-box {
-  background: color-mix(in srgb, var(--bg-raised) 88%, transparent);
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  box-shadow: var(--shadow-1);
-  backdrop-filter: blur(8px);
-}
-
-.graph-search {
-  position: absolute;
-  top: var(--space-4);
-  inset-inline-start: var(--space-4);
-  width: 280px;
-  z-index: 2;
-  display: grid;
-  gap: var(--space-1);
-}
-
-.graph-search input {
-  background: var(--bg-raised);
-  border-radius: var(--r-md);
-}
-
-.search-results {
-  list-style: none;
-  margin: 0;
-  padding: var(--space-1);
-  max-height: 260px;
-  overflow: auto;
-}
-
-.search-results button {
-  width: 100%;
-  text-align: start;
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  background: none;
-  border: none;
-  border-radius: var(--r-sm);
-}
-
-.search-results button:hover {
-  background: var(--bg-hover);
-  box-shadow: none;
-}
-
 .graph-legend {
-  position: absolute;
-  bottom: var(--space-4);
-  inset-inline-start: var(--space-4);
   display: flex;
   gap: var(--space-3);
   padding: var(--space-1) var(--space-3);
@@ -1184,46 +1131,25 @@ section.lesson-main {
   clip-path: polygon(50% 0, 100% 100%, 0 100%);
 }
 
+/* While a node is open the dock owns the right edge, so the map key steps out
+   of its column instead of hiding behind it. */
+.graph-wrap:has(.node-panel) .graph-minimap {
+  inset-inline-end: calc(376px + var(--space-4) * 2);
+}
+
 .graph-minimap {
   position: absolute;
   right: var(--space-4);
   bottom: var(--space-4);
   width: 160px;
   height: 120px;
-  background: color-mix(in srgb, var(--bg-raised) 88%, transparent);
-  border: 1px solid var(--line);
+  /* a plate of the same dark as the label plates: it lies on the map, so it
+     cannot be a paper card — dots draw in --graph-node, light over dark */
+  background: var(--map-plate);
   border-radius: var(--r-md);
   box-shadow: var(--shadow-1);
   backdrop-filter: blur(8px);
   cursor: crosshair;
-}
-
-.graph-hint {
-  position: absolute;
-  top: var(--space-4);
-  inset-inline-end: var(--space-4);
-  font-size: 11px;
-  color: var(--ink-faint);
-  padding: 2px var(--space-2);
-}
-
-/* Narrow: the search and the hint both claim the top strip and land on each other. */
-@media (max-width: 620px) {
-  .graph-search {
-    inline-size: min(280px, 66vw);
-  }
-  .graph-hint {
-    top: 62px;
-    inset-inline: var(--space-4) var(--space-4);
-  }
-}
-
-/* Without hover there is no wheel and no drag: the hint would describe a device
-   this person is not holding. Gestures are covered by the shortcuts screen. */
-@media (hover: none) {
-  .graph-hint {
-    display: none;
-  }
 }
 
 /* A refresh failed while the rows stayed on screen: keep them, say it out loud,
@@ -1257,14 +1183,16 @@ section.lesson-main {
 /* ---------- node panel ---------- */
 
 .node-panel {
+  /* the concept's dock: a paper column on the right, from under the capsule to
+     the bottom edge — it never overlaps the pill that found the node */
   position: absolute;
-  top: var(--space-4);
+  top: 80px;
   inset-inline-end: var(--space-4);
-  width: 320px;
-  max-height: calc(100% - var(--space-6) * 2);
+  inset-block-end: var(--space-4);
+  width: min(376px, calc(100vw - 2 * var(--space-4)));
   overflow: auto;
-  background: color-mix(in srgb, var(--bg-raised) 92%, transparent);
-  border: 1px solid var(--line);
+  padding: var(--space-6);
+  background: var(--bg-raised);
   border-radius: var(--r-lg);
   box-shadow: var(--shadow-2);
   backdrop-filter: blur(8px);
@@ -1280,18 +1208,38 @@ section.lesson-main {
   }
 }
 
-.node-panel h3 {
+/* the cap above the name: what kind of thing this is */
+.node-kind {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-muted);
+  background: var(--bg-sunken);
+  border-radius: var(--r-pill);
+  padding: 3px 9px;
+}
+
+/* the name itself is the loudest thing in the dock — serif, like a heading */
+.node-panel-head strong {
   font-family: var(--font-display);
-  font-size: 17px;
-  line-height: 1.35;
-  margin: 0;
+  font-size: 26px;
+  font-weight: 400;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+.node-summary {
+  font-size: 15px;
+  line-height: 1.55;
 }
 
 .node-panel-head {
   display: flex;
   justify-content: space-between;
   gap: var(--space-2);
-  align-items: flex-start;
+  align-items: baseline;
 }
 
 .node-meta {
@@ -1302,12 +1250,11 @@ section.lesson-main {
   font-size: 12px;
 }
 
+/* a plain line, not a plate: a box around every number turns a dock into a
+   dashboard */
 .node-calibration {
   color: var(--ink-muted);
-  font-size: 12px;
-  background: var(--bg-sunken);
-  border-radius: var(--r-sm);
-  padding: var(--space-1) var(--space-2);
+  font-size: 12.5px;
 }
 
 .node-links {
@@ -1339,6 +1286,10 @@ section.lesson-main {
 
 .node-link-kind {
   display: block;
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
   color: var(--ink-faint);
   font-size: 11px;
 }

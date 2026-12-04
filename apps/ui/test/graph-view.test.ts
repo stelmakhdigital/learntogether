@@ -9,6 +9,8 @@ import {
   labelCandidates,
   miniToWorld,
   nodeRadius,
+  nodeWorldRadius,
+  showsLabel,
   nodeShape,
   screenToWorld,
   visibleBounds,
@@ -16,7 +18,7 @@ import {
   type GraphNode,
 } from "../src/lib/graph-view.ts";
 
-const node = (id: string, x: number, y: number, rating = 0): GraphNode => ({ id, title: id, x, y, rating });
+const node = (id: string, x: number, y: number, rating = 0, kind = "concept"): GraphNode => ({ id, kind, title: id, x, y, rating });
 
 test("the camera sees exactly the world it promises", () => {
   const bounds = visibleBounds({ x: 100, y: -50, zoom: 2 }, 800, 600);
@@ -43,10 +45,12 @@ test("pointer math is a round trip", () => {
 test("a click picks the node under the pointer, empty space picks nothing", () => {
   const camera = { x: 10, y: 5, zoom: 2 };
   const size = { w: 200, h: 100 };
-  const nodes = [{ id: "a", x: 10, y: 5, rating: 3 }, { id: "b", x: 50, y: 5, rating: 3 }];
+  // b стоит далеко: проба у края a не должна перепрыгнуть на соседний узел,
+  // когда радиусы выросли до мировых размеров.
+  const nodes = [{ id: "a", kind: "concept", x: 10, y: 5, rating: 3 }, { id: "b", kind: "concept", x: 90, y: 5, rating: 3 }];
   // node a sits at screen center (100, 50).
   assert.equal(hitTest(nodes, { x: 100, y: 50 }, camera, size)?.id, "a");
-  assert.equal(hitTest(nodes, { x: 100 + nodeRadius(3, 2) + 3, y: 50 }, camera, size)?.id, "a", "зазор в 4px прощает неточный тычок");
+  assert.equal(hitTest(nodes, { x: 100 + nodeRadius("concept", 3, 2) + 3, y: 50 }, camera, size)?.id, "a", "зазор в 4px прощает неточный тычок");
   assert.equal(hitTest(nodes, { x: 5, y: 95 }, camera, size), null);
 });
 
@@ -73,7 +77,9 @@ test("labels that collide yield to the stronger node", async () => {
 
 test("a label pushed off the viewport is not placed", async () => {
   const { placeLabels } = await import("../src/lib/graph-view.ts");
-  const off = { id: "x", title: "за краем", sx: 1195, sy: 50, rating: 5 };
+  // Плашка центрируется под узлом, так что «за краем» — это узел, уехавший
+  // целиком: узел на 1250 при вьюпорте 1200 не даёт подписи.
+  const off = { id: "x", title: "за краем", sx: 1250, sy: 50, rating: 5 };
   assert.deepEqual(placeLabels([off], 1200, 800), []);
 });
 
@@ -93,9 +99,9 @@ test("dragging a node moves its chunk; a whole hairball moves one node", async (
 
 test("a node's kind decides its shape, and every kind gets its own", () => {
   assert.equal(nodeShape("concept"), "circle");
-  assert.equal(nodeShape("aim"), "diamond");
+  assert.equal(nodeShape("aim"), "octagon");
   assert.equal(nodeShape("source"), "square");
-  assert.equal(nodeShape("question"), "triangle");
+  assert.equal(nodeShape("question"), "crossed-octagon");
   assert.equal(nodeShape("что-то-новое"), "circle", "незнакомый род не должен исчезать с карты");
   assert.equal(new Set(["concept", "aim", "source", "question"].map(nodeShape)).size, 4,
     "четыре рода — четыре силуэта, иначе форма ничего не сообщает");
@@ -149,4 +155,18 @@ test("adjacency caps what a person has to read", () => {
   assert.ok(hub, "самый связный узел — первым");
   assert.equal(hub.links.length, 3, "на строку — три связи, остальное — счётчиком");
   assert.equal(hub.more, 47);
+});
+
+test("size and label visibility are the concept's numbers, not the eye's", () => {
+  assert.equal(nodeWorldRadius("aim", 0), 26, "цель — landmark, она не растёт с рейтингом");
+  assert.equal(nodeWorldRadius("source", 5), 15, "источник остаётся маленьким квадратом");
+  assert.equal(nodeWorldRadius("question", 2), 17);
+  assert.equal(nodeWorldRadius("concept", 3), 18.6, "концепт растёт с рейтинтом");
+  assert.equal(nodeRadius("aim", 0, 2), 52, "экран = мир × зум, линейно");
+
+  assert.equal(showsLabel("concept", 0, false, 0.5), false, "далеко карта без подписей");
+  assert.equal(showsLabel("concept", 2, false, 0.5), true, "удержанное понятие называется всегда");
+  assert.equal(showsLabel("aim", 0, false, 0.3), true, "цель называется всегда");
+  assert.equal(showsLabel("concept", 0, true, 0.3), true, "выбранный узел называется всегда");
+  assert.equal(showsLabel("concept", 0, false, 0.73), true, "подошёл близко — читаем всё");
 });

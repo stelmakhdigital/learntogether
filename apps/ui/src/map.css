@@ -14,6 +14,162 @@
   min-height: 0;
 }
 
+/* The only chrome over the map: one pill, centered, floating. It owns node
+   search and the handle to the list; everything else went into the drawer.
+   The width leaves the dock's column free (376 + 16 + 40) so a searched node
+   is never centered under the panel that explains it. */
+.capsule {
+  position: fixed;
+  inset-block-start: var(--space-4);
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  inline-size: min(560px, calc(100vw - 432px));
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  background: color-mix(in srgb, var(--bg) 93%, transparent);
+  backdrop-filter: blur(10px);
+  border-radius: var(--r-pill);
+  box-shadow: var(--shadow-2);
+}
+.capsule-icon {
+  color: var(--ink-muted);
+  flex: none;
+}
+.capsule-search {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: none;
+  padding: var(--space-1) 0;
+  font: inherit;
+  color: var(--ink);
+}
+.capsule-search::placeholder {
+  color: var(--ink-faint);
+}
+.capsule-hits {
+  font-size: 12px;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+.capsule-menu {
+  flex: none;
+  inline-size: 32px;
+  block-size: 32px;
+  border-radius: var(--r-pill);
+  display: grid;
+  place-items: center;
+  color: var(--ink-muted);
+}
+.capsule-menu:hover {
+  background: var(--bg-sunken);
+  color: var(--ink);
+}
+/* Under a dock's width the pill takes the row: the dock is not on screen there. */
+@media (max-width: 900px) {
+  .capsule {
+    inline-size: calc(100vw - 2 * var(--space-4));
+  }
+}
+
+/* What used to be a band across the top now rides at the head of the drawer. */
+.drawer-nav {
+  display: grid;
+  gap: 2px;
+  margin-block: var(--space-4);
+}
+.drawer-link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  text-align: start;
+  padding: 10px var(--space-4);
+  border-radius: var(--r-md);
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+.drawer-link:hover {
+  background: var(--bg-sunken);
+  color: var(--ink);
+}
+.drawer-link-on {
+  background: var(--bg-sunken);
+  color: var(--ink);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.drawer-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  padding-block: var(--space-3);
+  border-block-start: 1px solid var(--line);
+}
+.drawer .brand {
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 400;
+  margin: 0;
+}
+
+/* The text alternative to a canvas: legend, list of links, hint — one quiet
+   pill in the corner, not a strip of chrome over the picture. */
+/* as wide as its words when closed, as wide as a list when open */
+.map-notes {
+  position: fixed;
+  inset-inline-start: var(--space-2);
+  inset-block-end: var(--space-2);
+  z-index: 2;
+  inline-size: auto;
+  max-inline-size: min(420px, calc(100vw - 2 * var(--space-4)));
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--r-md);
+  background: var(--map-plate);
+  color: var(--map-plate-ink);
+  font-size: 12.5px;
+}
+/* Both disclosures in the pill (the legend and the list of links) are finger
+   targets, not lines of text — the inner one is the narrower of the two. */
+.map-notes summary {
+  cursor: pointer;
+  font-weight: 600;
+  min-height: 24px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.map-notes .graph-legend {
+  position: static;
+  font-size: inherit;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-block-start: var(--space-2);
+  color: inherit;
+  background: none;
+  border: none;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+.map-notes .graph-list {
+  margin-block-start: var(--space-2);
+  color: inherit;
+}
+.map-notes .graph-list summary {
+  color: inherit;
+}
+.map-notes .graph-list .muted {
+  color: inherit;
+  opacity: 0.75;
+}
+.map-hint {
+  margin: var(--space-2) 0 0;
+  opacity: 0.75;
+}
+
 /* the map layer: never unmounts, so the camera survives every sheet */
 .map-home {
   position: absolute;
@@ -26,29 +182,41 @@
   inset: 0;
   flex: none;
 }
-/* dimming: the background must not pull attention out of the working surface */
+/* Dimming: the background must not pull attention out of the working surface.
+   A filter, not opacity — mixing the coal map with the paper behind it turns the
+   strip above the sheet taupe, while the concept keeps it coal, only darker. */
 .stage:has(.sheet) .map-home {
-  opacity: 0.45;
+  filter: brightness(0.5) saturate(0.9);
 }
 
 /* the lesson drawer — one width, so the map overlays can step aside by exactly it */
 .map-shell {
-  --drawer-w: min(320px, 86vw);
+  --drawer-w: min(352px, 86vw);
 }
 .map-shell .sidebar {
   position: absolute;
   inset-block: 0;
   inset-inline-start: 0;
-  z-index: 2;
+  z-index: 5;
   width: var(--drawer-w);
   overflow-y: auto;
+  padding: var(--space-6);
   background: var(--bg-raised, var(--bg));
+  border-radius: 0 var(--r-lg) var(--r-lg) 0;
+  box-shadow: var(--shadow-2);
   transform: translateX(-100%);
-  transition: transform 200ms ease;
+  transition: transform var(--motion-base) var(--ease-drawer);
 }
 .map-shell .sidebar.sidebar-open {
   transform: none;
-  box-shadow: 24px 0 48px rgba(0, 0, 0, 0.42);
+}
+
+/* The sheet takes focus when it opens, and the shared focus ring at offset +2
+   floats above its edge and reads as a gold rule across the screen. The ring
+   stays — it is the only sign that the keyboard is inside the sheet — it just
+   hugs the surface instead of floating over the map. */
+.sheet:focus-visible {
+  outline-offset: -3px;
 }
 
 /* a surface sheet over the map */
@@ -59,29 +227,44 @@
   inset-block-end: 0;
   z-index: 3;
   height: var(--sheet-full);
+  /* full width, like the concept: the measure is capped by the content
+     (.lesson-main keeps the reading column), not by clipping the sheet */
   margin-inline: auto;
-  max-inline-size: min(100%, 1120px); /* a wide screen must not stretch a document into a banner */
   display: flex;
   flex-direction: column;
   background: var(--bg-raised, var(--bg));
-  border: 1px solid var(--line-strong);
-  border-block-end: 0;
-  border-radius: 14px 14px 0 0;
+  /* no border: a sheet is lifted off the map by its shadow, not outlined */
+  border-radius: var(--r-lg) var(--r-lg) 0 0;
+  box-shadow: var(--shadow-2);
   overflow: hidden;
-  transition: height 200ms ease;
+  transition: height var(--motion-base) var(--ease-drawer);
 }
+/* Half is the concept's visible height (a 74vh sheet shifted by 30% of itself),
+   said as a height because this sheet scrolls its own body. */
 .sheet-half {
-  height: 46vh;
+  height: 52vh;
 }
 .sheet-peek {
   height: 96px;
+}
+
+/* the bar that says «the sheet lifts»: decoration, the states are the segment */
+.grabber {
+  position: absolute;
+  inset-block-start: 8px;
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  inline-size: 48px;
+  block-size: 5px;
+  border-radius: var(--r-pill);
+  background: var(--line-strong);
 }
 
 .sheet-head {
   display: flex;
   align-items: center;
   gap: var(--space-4);
-  padding: var(--space-3) var(--space-6);
+  padding: var(--space-4) var(--space-6) var(--space-3);
   border-block-end: 1px solid var(--line);
   flex: none;
 }
@@ -90,28 +273,42 @@
   min-width: 0;
   margin: 0;
   font-family: var(--font-display);
-  font-size: 20px;
-  font-weight: 500;
-  line-height: 1.3;
+  font-size: 28px;
+  font-weight: 400;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.sheet-step {
-  width: 28px;
-  height: 26px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: none;
-  color: var(--ink-muted);
-  cursor: pointer;
-  font-size: 13px;
-  line-height: 1;
+/* all three heights at once, the current one raised out of the tray */
+.seg {
+  display: flex;
+  gap: 4px;
   flex: none;
+  padding: 4px;
+  border-radius: var(--r-pill);
+  background: var(--bg-sunken);
 }
-.sheet-step:hover {
+.seg button {
+  padding: 6px 14px;
+  border: none;
+  border-radius: var(--r-pill);
+  background: none;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-muted);
+  min-height: 0;
+}
+.seg button:hover {
   color: var(--ink);
-  border-color: var(--line-strong);
+  background: none;
+  box-shadow: none;
+}
+.seg button[aria-pressed="true"] {
+  background: var(--bg-raised);
+  color: var(--ink);
+  box-shadow: 0 1px 3px rgb(34 28 22 / 18%);
 }
 .sheet-close {
   flex: none;
@@ -143,8 +340,13 @@
 .sheet-body > .lesson {
   flex: 1;
   min-height: 0;
-  /* the reading measure belongs to the feed (.feed caps itself); capping the whole
-     lesson squeezed the header until the model picker dropped to a second row */
+  /* Auto margins (above) size a flex item to its own content instead of stretching
+     it — with a percentage measure inside (.feed: min(90ch, 100%)) the lesson asked
+     for 90ch at any width and the sheet clipped the right side at 375px. The lesson
+     fills the sheet; the reading measure is the feed's business. */
+  margin-inline: 0;
+  inline-size: 100%;
+  min-inline-size: 0;
 }
 .sheet-body > .decks {
   padding: 0; /* the body already breathes — two paddings stack into a moat */
@@ -180,19 +382,30 @@
   inset-block-start: var(--space-3);
   z-index: 2;
   gap: 4px;
-  padding: 3px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--bg-raised, var(--bg));
+  padding: 3px 4px;
+  border-radius: var(--r-pill);
+  background: var(--bg-sunken);
+  box-shadow: var(--shadow-1);
+}
+/* inside the pill the segment is the pill: no second tray behind it */
+.sheet-compact .seg {
+  background: none;
+  padding: 0;
+}
+.sheet-compact .seg button {
+  padding: 5px 10px;
 }
 .sheet-compact .sheet-body > .lesson > .lesson-head {
   /* the reserve is the pill width plus a gap; smaller and it lands on the model picker */
-  padding-inline-end: 112px;
+  padding-inline-end: 172px;
 }
 @media (max-width: 860px) {
   .sheet-compact .sheet-body > .lesson > .lesson-head {
     padding-inline-end: 0;
     padding-block-end: var(--space-8);
+  }
+  .seg button {
+    padding: 6px 10px;
   }
 }
 

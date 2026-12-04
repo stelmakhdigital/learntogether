@@ -10,9 +10,8 @@ import type { SheetState } from "./lib/shell.ts";
 type Props = {
   label: string;
   closeLabel: string;
-  /** two wordings for one button: at the top it lowers, at peek it raises */
-  raiseLabel: string;
-  lowerLabel: string;
+  /** names of the three heights; the segment shows glyphs, these say them out */
+  stateLabels: Record<SheetState, string>;
   state: SheetState;
   /** true — the content brings its own dense header (a lesson): the sheet title
    * folds into the accessible name and the controls become a corner pill. */
@@ -34,19 +33,26 @@ export function Sheet(props: Props): React.ReactElement {
       aria-label={props.label}
       tabIndex={-1}
     >
+      {/* The grabber says «this sheet lifts», and it is decoration: the states
+          are the segment, which shows all three heights at once instead of
+          hiding them behind one button you have to press blind (docs/shell.md). */}
+      <span className="grabber" aria-hidden="true" />
       <div className="sheet-head">
         <h2 className={props.compact === true ? "sheet-title visually-hidden" : "sheet-title"}>{props.label}</h2>
-        {/* One button walks the states: ↑ from peek/half, ↓ from full.
-            All three stay reachable from the keyboard too (docs/shell.md). */}
-        <button
-          type="button"
-          className="sheet-step"
-          aria-label={props.state === "full" ? props.lowerLabel : props.raiseLabel}
-          title={props.state === "full" ? props.lowerLabel : props.raiseLabel}
-          onClick={() => props.onState(props.state === "full" ? "half" : props.state === "peek" ? "half" : "full")}
-        >
-          {props.state === "full" ? "↓" : "↑"}
-        </button>
+        <div className="seg" role="group" aria-label={props.label}>
+          {(["peek", "half", "full"] as const).map((state) => (
+            <button
+              key={state}
+              type="button"
+              aria-label={props.stateLabels[state]}
+              title={props.stateLabels[state]}
+              aria-pressed={props.state === state}
+              onClick={() => props.onState(state)}
+            >
+              {state === "peek" ? "↓" : state === "half" ? "▣" : "↑"}
+            </button>
+          ))}
+        </div>
         <button type="button" className="sheet-close btn-ghost" aria-label={props.closeLabel} onClick={props.onClose}>
           {"✕"}
         </button>

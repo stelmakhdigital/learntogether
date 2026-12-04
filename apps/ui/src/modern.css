@@ -1,6 +1,8 @@
-/* modern — the current design language of the app. One humanist grotesque
- * (self-hosted Inter), layered surfaces without borders, soft depth, one
- * accent that glows where it is touched. This is the default look. */
+/* modern — the current design language of the app. One grotesque for the shell
+ * (self-hosted Manrope, cyrillic included), a serif for anything that is words
+ * to read, layered surfaces without borders, soft depth, one accent.
+ * Geometry (radii, ladder) belongs to the theme — see tokens.css; this file
+ * carries voice and the surfaces that a theme cannot express. */
 /* The serif voice is part of the design, not a hope about the reader's OS:
    a clean Linux box has no Georgia, and the lesson silently loses its voice.
    Only the two subsets the interface actually writes in (latin, cyrillic). */
@@ -8,19 +10,19 @@
 @import "@fontsource/source-serif-4/cyrillic-400.css";
 @import "@fontsource/source-serif-4/latin-600.css";
 @import "@fontsource/source-serif-4/cyrillic-600.css";
-@import "@fontsource/inter/400.css";
-@import "@fontsource/inter/500.css";
-@import "@fontsource/inter/600.css";
-@import "@fontsource/inter/700.css";
+@import "@fontsource/manrope/latin-400.css";
+@import "@fontsource/manrope/cyrillic-400.css";
+@import "@fontsource/manrope/latin-600.css";
+@import "@fontsource/manrope/cyrillic-600.css";
+@import "@fontsource/manrope/latin-800.css";
+@import "@fontsource/manrope/cyrillic-800.css";
 
 html[data-look="modern"] {
   /* Shell speaks Inter; anything that is words to read speaks the editorial
    * serif. One ladder: 32 / 22 / 17 / 15 / 11.5 — the jump is the hierarchy. */
   --font-display: "Source Serif 4", "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, serif;
-  --font-body: "Inter", system-ui, "Segoe UI", sans-serif;
+  --font-body: "Manrope", system-ui, "Segoe UI", sans-serif;
   --font-serif: var(--font-display);
-  --r-md: 10px;
-  --r-lg: 16px;
   font-size: 15px;
   letter-spacing: -0.006em;
 }
@@ -288,6 +290,35 @@ html[data-look="modern"] select {
   font-size: 14px;
 }
 
+/* Exceptions to the field box above: the search inside the capsule is the pill
+   itself, and the rows of the drawer are links, not buttons. Focus keeps the
+   shared glow (it is a box-shadow, and this block touches neither). */
+/* The model and thinking pickers live in a heading, not in a form: they carry a
+   hairline instead of a field box, so the topic stays the loudest thing in the
+   lesson head. */
+html[data-look="modern"] .model-picker select {
+  background: transparent;
+  border-color: transparent var(--line) var(--line) var(--line);
+  border-radius: var(--r-sm);
+  padding: 5px 8px;
+  font-size: 13px;
+}
+
+html[data-look="modern"] .capsule-search,
+html[data-look="modern"] .drawer-link,
+html[data-look="modern"] .capsule-menu {
+  background: transparent;
+  border-color: transparent;
+}
+html[data-look="modern"] .capsule-search {
+  padding: 9px 0;
+  font-size: 15px;
+}
+html[data-look="modern"] .drawer-link {
+  min-height: 40px;
+  padding: 10px 16px;
+}
+
 /* segmented: sunken tray, raised pill */
 html[data-look="modern"] .filters {
   background: var(--bg-sunken);
@@ -513,17 +544,10 @@ html[data-look="modern"] .settings-tab.active {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
 }
 
-/* graph overlays ride the glass */
-html[data-look="modern"] .graph-overlay-box {
-  background: color-mix(in srgb, var(--bg-raised) 80%, transparent);
-  backdrop-filter: blur(10px);
-  border: none;
-  border-radius: 12px;
-  box-shadow: var(--shadow-2);
-}
-
 html[data-look="modern"] .graph-labels span {
-  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  /* plates are cut out of the map's dark, not sheets of paper: labels sit over
+     the coal canvas and must read as part of it */
+  background: var(--map-plate);
   backdrop-filter: blur(4px);
   border-radius: 6px;
   padding: 2px 7px;
@@ -531,8 +555,7 @@ html[data-look="modern"] .graph-labels span {
   letter-spacing: 0;
 }
 
-html[data-look="modern"] .graph-legend,
-html[data-look="modern"] .graph-hint {
+html[data-look="modern"] .graph-legend {
   font-size: 12px;
   letter-spacing: 0;
 }

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, type GraphData, type NodeScreen, type SearchResult } from "./api.ts";
+import { api, type GraphData, type NodeScreen } from "./api.ts";
 import {
   adjacency,
   fitMiniMap,
@@ -7,17 +7,68 @@ import {
   hitTest,
   labelBudget,
   labelCandidates,
+  nodeRadius,
   nodeShape,
+  showsLabel,
   miniToWorld,
   placeLabels,
   visibleBounds,
+  type NodeShape,
   worldToMini,
   type Camera,
 } from "./lib/graph-view.ts";
 import { translate } from "./i18n.ts";
 import type { Lang } from "./i18n.ts";
 
-type Props = { lang: Lang; theme: string };
+type Props = {
+  lang: Lang;
+  theme: string;
+  /** «Focus this node» from the capsule — a nonce, so the same node twice still
+   * walks the camera back to it. */
+  focusOn?: { id: string; nonce: number };
+};
+
+/**
+ * Silhouettes of the concept: an aim is a wide-cornered landmark, a question is
+ * the same outline crossed. Both stay readable without colour and without a label.
+ */
+function traceShape(ctx: CanvasRenderingContext2D, shape: NodeShape, x: number, y: number, r: number): void {
+  ctx.beginPath();
+  if (shape === "square") {
+    ctx.rect(x - r, y - r, r * 2, r * 2);
+    return;
+  }
+  if (shape === "circle") {
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    return;
+  }
+  // Corner pull: an aim is cut wider (a landmark reads as a solid stone), a
+  // question keeps almost straight sides so the cross inside stays legible.
+  const k = shape === "crossed-octagon" ? 0.87 : 0.62;
+  ctx.moveTo(x, y - r);
+  ctx.lineTo(x + r * k, y - r * k);
+  ctx.lineTo(x + r, y);
+  ctx.lineTo(x + r * k, y + r * k);
+  ctx.lineTo(x, y + r);
+  ctx.lineTo(x - r * k, y + r * k);
+  ctx.lineTo(x - r, y);
+  ctx.lineTo(x - r * k, y - r * k);
+  ctx.closePath();
+  if (shape === "crossed-octagon") {
+    ctx.moveTo(x, y - r);
+    ctx.lineTo(x + r, y);
+    ctx.lineTo(x, y + r);
+    ctx.lineTo(x - r, y);
+    ctx.closePath();
+  }
+}
+
+// The dock covers the right edge, so a searched node is centred a little to the
+// left of it — otherwise the answer lands behind the panel that explains it.
+const DOCK_NUDGE = 200;
+// The text alternative to the map is a list, and a list without a ceiling is a
+// wall: rows and links per row are budgeted, and the budget is locked by tests.
+const ADJACENCY_ROWS = 40;
 
 function cssVar(el: Element | null, name: string): string {
   return getComputedStyle(el ?? document.documentElement).getPropertyValue(name).trim() || "#888";
@@ -28,7 +79,7 @@ function cssVar(el: Element | null, name: string): string {
  * picture, DOM for labels — one coordinate system for both, so a node and its
  * label cannot disagree. WebGL is a wave 3 perf spike, not a v0 requirement.
  */
-export function Graph({ lang, theme }: Props): React.ReactElement {
+export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const [data, setData] = useState<GraphData | null>(null);
   const [error, setError] = useState(false);
@@ -83,16 +134,25 @@ export function Graph({ lang, theme }: Props): React.ReactElement {
 
   const labels = useMemo(() => {
     if (data === null || size.w === 0) return [];
-    const candidates = labelCandidates(data.nodes, visibleBounds(camera, size.w, size.h), labelBudget(size.w, size.h)).map((node) => ({
-      id: node.id,
-      title: node.title,
-      rating: node.rating,
-      sx: (node.x - camera.x) * camera.zoom + size.w / 2,
-      sy: size.h / 2 - (node.y - camera.y) * camera.zoom,
-    }));
+    // A plate is a chip of the screen, so it is spent on what a person can read:
+    // the selected node, landmarks and held concepts, or anything once the camera
+    // has come close enough to walk the map.
+    const candidates = labelCandidates(data.nodes, visibleBounds(camera, size.w, size.h), labelBudget(size.w, size.h))
+      .filter((node) => showsLabel(node.kind, node.rating, node.id === selected, camera.zoom))
+      .map((node) => {
+        const r = nodeRadius(node.kind, node.rating, camera.zoom);
+        return {
+          id: node.id,
+          title: node.title,
+          rating: node.rating,
+          r,
+          sx: (node.x - camera.x) * camera.zoom + size.w / 2,
+          sy: size.h / 2 - (node.y - camera.y) * camera.zoom + r,
+        };
+      });
     // Overlap is resolved where it happens — in screen space.
     return placeLabels(candidates, size.w, size.h);
-  }, [data, camera, size]);
+  }, [data, camera, size, selected]);
 
   // One paint pass draws the whole picture in css pixels; the label layer uses
   // the identical transform, so the two layers always agree.
@@ -103,37 +163,58 @@ export function Graph({ lang, theme }: Props): React.ReactElement {
     if (ctx === null) return;
     const dpr = window.devicePixelRatio || 1;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = cssVar(el, "--bg");
+    ctx.fillStyle = cssVar(el, "--map-bg");
     ctx.fillRect(0, 0, size.w, size.h);
+
+    // Dot grid: the map is a place, not a void. The dots stop when they would
+    // stand closer than 14px apart — at that density they are noise, not scale.
+    const grid = 96 * camera.zoom;
+    if (grid > 14) {
+      ctx.fillStyle = cssVar(el, "--map-grid");
+      const phase = (value: number): number => ((value % grid) + grid) % grid;
+      for (let gx = phase(-camera.x * camera.zoom + size.w / 2); gx < size.w; gx += grid) {
+        for (let gy = phase(-camera.y * camera.zoom + size.h / 2); gy < size.h; gy += grid) {
+          ctx.fillRect(gx - 1, gy - 1, 2, 2);
+        }
+      }
+    }
 
     const sx = (x: number) => (x - camera.x) * camera.zoom + size.w / 2;
     // World y grows up (layouts, math); screen y grows down.
     const sy = (y: number) => size.h / 2 - (y - camera.y) * camera.zoom;
 
     const byId = new Map(data.nodes.map((node) => [node.id, node]));
-    // An open conflict is drawn apart from support lines: it is the one edge kind
-    // the learner is meant to notice and settle, and a settled one never reaches
-    // this list at all (M-22).
-    // The theme's own refusal colour, not a new token: an open conflict and a
-    // rejected action are the same kind of news on screen.
-    const conflict = cssVar(el, "--bad");
+    // Edges bow sideways so two parallel edges between nearby nodes stay tellable
+    // apart, and each kind carries its own dash: an open conflict is the one line
+    // the learner is meant to notice and settle (M-22), a settled one never
+    // reaches this list at all.
+    const edgeStyle: Record<string, { color: string; dash: number[] }> = {
+      supports: { color: cssVar(el, "--graph-edge"), dash: [] },
+      requires: { color: cssVar(el, "--graph-edge"), dash: [1, 3] },
+      contradicts: { color: cssVar(el, "--graph-conflict"), dash: [6, 5] },
+      relates: { color: cssVar(el, "--graph-relates"), dash: [2, 4] },
+    };
+    ctx.lineWidth = 1.6;
     for (const edge of data.edges) {
       const a = byId.get(edge.from_node);
       const b = byId.get(edge.to_node);
       if (a === undefined || b === undefined) continue;
-      const opposed = edge.kind === "contradicts";
-      ctx.strokeStyle = opposed ? conflict : cssVar(el, "--graph-edge");
-      ctx.lineWidth = opposed ? 1.5 : 1;
-      ctx.globalAlpha = opposed ? 0.95 : 0.7;
-      ctx.setLineDash(opposed ? [5, 3] : []);
+      const px = sx(a.x);
+      const py = sy(a.y);
+      const qx = sx(b.x);
+      const qy = sy(b.y);
+      const style = edgeStyle[edge.kind] ?? edgeStyle["relates"]!;
+      const bowX = (px + qx) / 2 + (qy - py) * 0.09;
+      const bowY = (py + qy) / 2 - (qx - px) * 0.09;
+      ctx.strokeStyle = style.color;
+      ctx.setLineDash(style.dash);
       ctx.beginPath();
-      ctx.moveTo(sx(a.x), sy(a.y));
-      ctx.lineTo(sx(b.x), sy(b.y));
+      ctx.moveTo(px, py);
+      ctx.quadraticCurveTo(bowX, bowY, qx, qy);
       ctx.stroke();
     }
     ctx.setLineDash([]);
 
-    ctx.globalAlpha = 1;
     // Color carries meaning: kind is a fact about the node, an id hash is noise.
     const colors: Record<string, string> = {
       concept: cssVar(el, "--graph-node"),
@@ -141,31 +222,32 @@ export function Graph({ lang, theme }: Props): React.ReactElement {
       source: cssVar(el, "--graph-source"),
       question: cssVar(el, "--graph-question"),
     };
+    const outline = cssVar(el, "--map-outline");
+    const ring = cssVar(el, "--map-ring");
     for (const node of data.nodes) {
-      ctx.fillStyle = colors[node.kind] ?? colors["concept"]!;
-      const r = (5 + node.rating) * Math.min(Math.max(camera.zoom, 0.5), 2);
       const cx = sx(node.x);
       const cy = sy(node.y);
-      // Kind is readable in the silhouette too: color is the first channel, not the only one.
-      ctx.beginPath();
+      if (cx < -60 || cx > size.w + 60 || cy < -60 || cy > size.h + 60) continue;
+      // Size is world-space: an aim is a landmark at any zoom, a concept grows
+      // with the rating it earned. Zooming in must not shrink the hierarchy.
+      const r = nodeRadius(node.kind, node.rating, camera.zoom);
       const shape = nodeShape(node.kind);
-      if (shape === "circle") ctx.arc(cx, cy, r, 0, Math.PI * 2);
-      else if (shape === "square") ctx.rect(cx - r * 0.9, cy - r * 0.9, r * 1.8, r * 1.8);
-      else if (shape === "diamond") {
-        ctx.moveTo(cx, cy - r * 1.2);
-        ctx.lineTo(cx + r * 1.2, cy);
-        ctx.lineTo(cx, cy + r * 1.2);
-        ctx.lineTo(cx - r * 1.2, cy);
-        ctx.closePath();
-      } else {
-        ctx.moveTo(cx, cy - r * 1.25);
-        ctx.lineTo(cx + r * 1.15, cy + r * 0.9);
-        ctx.lineTo(cx - r * 1.15, cy + r * 0.9);
-        ctx.closePath();
+      if (node.id === selected) {
+        ctx.strokeStyle = ring;
+        ctx.lineWidth = 3.5;
+        traceShape(ctx, shape, cx, cy, r + 6);
+        ctx.stroke();
       }
+      traceShape(ctx, shape, cx, cy, r);
+      ctx.fillStyle = colors[node.kind] ?? colors["concept"]!;
       ctx.fill();
+      // Every node is outlined against the map: paper-coloured concepts would
+      // otherwise disappear on a light theme's canvas.
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 2;
+      ctx.stroke();
     }
-  }, [data, camera, size, theme]);
+  }, [data, camera, size, theme, selected]);
 
   // Minimap: the whole graph in a corner box, the viewport as a rectangle.
   // A click there moves the camera — jumping around a big graph stays cheap.
@@ -200,47 +282,21 @@ export function Graph({ lang, theme }: Props): React.ReactElement {
     );
   }, [data, camera, size, map, theme]);
 
-  const [query, setQuery] = useState("");
-  const [results, setResults] = useState<SearchResult[] | null>(null);
-  const jumpTo = (id: string): void => {
-    const node = data?.nodes.find((n) => n.id === id);
-    if (node !== undefined) {
-      userMoved.current = true;
-      setCamera((c) => ({ ...c, x: node.x, y: node.y }));
-    }
-    setSelected(id);
-    setResults(null);
-    setQuery("");
-  };
+  // The search field lives in the capsule over the map, not in this component:
+  // the map is the whole screen, and one pill cannot belong to two owners. It
+  // arrives here as «focus this node» and the camera walks there, nudged left so
+  // the node does not hide behind the dock.
+  useEffect(() => {
+    if (focusOn === undefined || data === null) return;
+    const node = data.nodes.find((n) => n.id === focusOn.id);
+    if (node === undefined) return;
+    userMoved.current = true;
+    setCamera((c) => ({ ...c, x: node.x + DOCK_NUDGE / c.zoom, y: node.y }));
+    setSelected(node.id);
+  }, [focusOn, data]);
 
   return (
     <div className="graph-wrap view-in">
-      <div className="graph-search">
-        <input
-          type="search"
-          value={query}
-          placeholder={translate(lang, "graph.search")}
-          aria-label={translate(lang, "graph.search")}
-          onChange={(event) => {
-            const q = event.target.value;
-            setQuery(q);
-            if (q.trim() === "") setResults(null);
-            else void api.search(q).then((r) => setResults(r.results ?? [])).catch(() => setResults([]));
-          }}
-        />
-        {results !== null && (
-          <ul className="search-results graph-overlay-box" role="listbox" aria-label={translate(lang, "graph.search")}>
-            {results.length === 0 && <li className="muted">{translate(lang, "graph.search.none")}</li>}
-            {results.map((hit) => (
-              <li key={hit.id}>
-                <button onClick={() => jumpTo(hit.id)}>
-                  <span className="node-link-kind">{translate(lang, `node.kind.${hit.kind}`)}</span> {hit.title}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
       <canvas
         ref={canvas}
         className="graph-canvas"
@@ -339,52 +395,45 @@ export function Graph({ lang, theme }: Props): React.ReactElement {
           }}
         />
       )}
-      {data !== null && data.nodes.length > 0 && (
-        <div className="graph-legend graph-overlay-box" aria-hidden="true">
-          <span className="chip" data-shape="circle">{translate(lang, "node.kind.concept")}</span>
-          <span className="chip" data-shape="diamond" style={{ ["--chip-color"]: "var(--graph-aim)" } as React.CSSProperties}>{translate(lang, "node.kind.aim")}</span>
+      {/* The map is a canvas: everything a person could read off it has to exist
+          as text somewhere too. The legend and the list of links live in one
+          quiet pill at the bottom-left instead of a strip of chrome. */}
+      <details className="map-notes">
+        <summary>{translate(lang, "graph.notes")}</summary>
+        <div className="graph-legend">
+          <span className="chip" data-shape="circle" style={{ ["--chip-color"]: "var(--graph-node)" } as React.CSSProperties}>{translate(lang, "node.kind.concept")}</span>
+          <span className="chip" data-shape="octagon" style={{ ["--chip-color"]: "var(--graph-aim)" } as React.CSSProperties}>{translate(lang, "node.kind.aim")}</span>
           <span className="chip" data-shape="square" style={{ ["--chip-color"]: "var(--graph-source)" } as React.CSSProperties}>{translate(lang, "node.kind.source")}</span>
-          <span className="chip" data-shape="triangle" style={{ ["--chip-color"]: "var(--graph-question)" } as React.CSSProperties}>{translate(lang, "node.kind.question")}</span>
+          <span className="chip" data-shape="crossed-octagon" style={{ ["--chip-color"]: "var(--graph-question)" } as React.CSSProperties}>{translate(lang, "node.kind.question")}</span>
         </div>
-      )}
-      {data !== null && data.nodes.length > 0 && (
-        <div className="graph-hint graph-overlay-box" aria-hidden="true">
-          {translate(lang, "graph.hint")}
-        </div>
-      )}
-      {/* Words for the same edges the canvas paints: a canvas gives a screen
-          reader nothing and a keyboard no handle. Closed by default — the map is
-          the point of this screen, the list is the way out of it. */}
-      {data !== null && data.nodes.length > 0 && (
-        <details className="graph-list graph-overlay-box">
-          <summary>{translate(lang, "graph.list.toggle")}</summary>
-          <ul>
-            {adjacency(data.nodes, data.edges).map((row) => (
-              <li key={row.id}>
-                <button type="button" onClick={() => jumpTo(row.id)}>{row.title}</button>
-                {row.links.length === 0 ? (
-                  <span className="graph-list-links muted"> {translate(lang, "graph.node.lonely")}</span>
-                ) : (
-                  <span className="graph-list-links">
-                    {row.links.map((link, index) => (
-                      <span key={index}>
-                        {index > 0 ? " · " : ""}
-                        {translate(lang, `link.${link.kind}.${link.direction}`)} {link.title}
-                      </span>
-                    ))}
-                    {row.more > 0 && (
-                      <span className="muted">
-                        {" · "}
-                        {translate(lang, "graph.list.more", { n: String(row.more) })}
-                      </span>
-                    )}
-                  </span>
-                )}
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
+        {data !== null && (
+          <details className="graph-list">
+            <summary>{translate(lang, "graph.list.toggle")}</summary>
+            <ul>
+              {adjacency(data.nodes, data.edges).slice(0, ADJACENCY_ROWS).map((row) => (
+                <li key={row.id}>
+                  <button className="graph-list-title" onClick={() => setSelected(row.id)}>
+                    {row.title}
+                  </button>
+                  {row.links.length === 0 ? (
+                    <span className="graph-list-links muted"> {translate(lang, "graph.node.lonely")}</span>
+                  ) : (
+                    <span className="graph-list-links">
+                      {row.links.map((link, index) => (
+                        <span key={`${link.kind}-${link.direction}-${index}`}>
+                          {translate(lang, `link.${link.kind}.${link.direction}`)} {link.title}
+                          {" · "}
+                        </span>
+                      ))}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+        <p className="map-hint">{translate(lang, "graph.hint")}</p>
+      </details>
       {selected !== null && <NodePanel id={selected} t={(k, vars) => translate(lang, k, vars)} onClose={() => setSelected(null)} />}
       <div className="graph-labels" aria-hidden="true">
         {labels.map((node) => (
@@ -419,6 +468,11 @@ function NodePanel(props: { id: string; t: (key: string, vars?: Record<string, s
   }, [props.id]);
   return (
     <aside className="node-panel" aria-label={props.t("graph.node.panel")}>
+      {/* Read top-down like the concept: what kind of thing this is, its name,
+          how well it is held, then what it says. */}
+      {screen !== null && (
+        <span className="node-kind">{props.t(`node.kind.${screen.node.kind}`)}</span>
+      )}
       <div className="node-panel-head">
         <strong>{screen?.node.title ?? props.t("graph.loading")}</strong>
         <button onClick={props.onClose} aria-label={props.t("graph.node.close")}>
@@ -428,18 +482,18 @@ function NodePanel(props: { id: string; t: (key: string, vars?: Record<string, s
       {failed && <p className="state state-error">{props.t("graph.error")}</p>}
       {screen !== null && (
         <>
-          {screen.node.summary !== "" && <p>{screen.node.summary}</p>}
           <p className="node-meta">
-            <span>{props.t(`node.kind.${screen.node.kind}`)}</span>
             <span>
               {props.t("graph.node.rating")} {screen.node.rating}/5
             </span>
+            {screen.node.due_at !== null && <span aria-hidden="true">·</span>}
             {screen.node.due_at !== null && (
               <span>
                 {props.t("graph.node.due")} {screen.node.due_at.slice(0, 10)}
               </span>
             )}
           </p>
+          {screen.node.summary !== "" && <p className="node-summary">{screen.node.summary}</p>}
           {/* Confidence against reality — the number the learner argued with. */}
           {screen.calibration !== null ? (
             <p className="node-calibration">
