@@ -768,7 +768,9 @@ function CheckCard(props: {
               disabled={props.disabled}
               onClick={() => setPicked(index)}
             >
-              {option}
+              {/* an option is usually `res := add(1, 2)` — code, and it has to
+                  read as code, not as a run of letters with ticks in it */}
+              <MathText text={option} />
             </button>
           ))}
         </div>

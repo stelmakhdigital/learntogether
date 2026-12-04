@@ -1,18 +1,27 @@
 import katex from "katex";
 import type { ReactNode } from "react";
-import { segmentMath } from "./lib/math.ts";
+import { segmentText } from "./lib/math.ts";
 
-/** Text with formulas rendered into real DOM by KaTeX's own API — no HTML
- * strings anywhere. A formula the parser refuses stays visible as typed:
- * a broken formula must not swallow the sentence around it. */
+/** Speech with formulas and code, rendered into real DOM: KaTeX's own API for
+ * math, `<code>` for code — no HTML strings anywhere, so a lesson that talks
+ * about `<div>` cannot inject one. A formula the parser refuses stays visible
+ * as typed: a broken formula must not swallow the sentence around it.
+ *
+ * Code parts are phrasing elements styled as blocks on purpose: the same text
+ * lands in a paragraph, in a list item, in a `<button>` of an option and in a
+ * `<span>` of the aim card, and a `<pre>` would be illegal in half of those. */
 export function MathText({ text }: { text: string }): ReactNode {
-  return segmentMath(text).map((part, index) =>
-    part.kind === "text" ? (
-      <span key={index}>{part.value}</span>
-    ) : (
-      <MathSpan key={index} tex={part.value} block={part.kind === "math-block"} />
-    ),
-  );
+  return segmentText(text).map((part, index) => {
+    if (part.kind === "text") return <span key={index}>{part.value}</span>;
+    if (part.kind === "code") return <code key={index} className="code-inline">{part.value}</code>;
+    if (part.kind === "code-block")
+      return (
+        <span key={index} className="code-wrap" {...(part.lang === undefined ? {} : { ["data-lang"]: part.lang })}>
+          <code className="code-block">{part.value}</code>
+        </span>
+      );
+    return <MathSpan key={index} tex={part.value} block={part.kind === "math-block"} />;
+  });
 }
 
 

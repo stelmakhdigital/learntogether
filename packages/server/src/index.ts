@@ -13,7 +13,7 @@ import {
 import { summarizeCalibration } from "@lth/domain";
 import { capField, costFor, parseCardPairs, parseExtractedPairs, parseFsrsSettings, parseThemePresetList, type Clock } from "@lth/domain";
 import { openaiCompatible, type ChatRequest, type Message, type Transport } from "@lth/models";
-import { answerCheck, backgroundBriefing, carrySideChat, MATERIAL_LIMIT, readGraph, runTurn, sideChat, teacherBriefing, transcriptMessages, TOOLS } from "./teach.ts";
+import { answerCheck, backgroundBriefing, carrySideChat, MATERIAL_LIMIT, OUTPUT_BRIEFING, readGraph, runTurn, sideChat, teacherBriefing, transcriptMessages, TOOLS } from "./teach.ts";
 import { DEFAULT_PROMPTS, PROMPT_ROLES, promptFor, PROMPT_MAX, setPromptOverride, type PromptRole } from "./teach/prompts.ts";
 import { contextFor, installPlugin, pluginContributions, removePlugin, runPluginTool, scanPlugins, type Plugin } from "./plugins.ts";
 import { answerReview } from "./teach/review.ts";
@@ -949,7 +949,7 @@ export function startServer(options: ServerOptions): RunningServer {
           content: `${promptFor(db, "teacher")} ${(() => { const lesson = getLesson(db, sessionId); return teacherBriefing(lesson.phase, lesson.kind); })()} ${(() => {
             const nodes = listPracticeNodes(db, sessionId);
             return nodes.length === 0 ? "" : `Узлы практики: ${nodes.map((n) => n.title).join("; ")}.`;
-          })()} ${coverageBriefing(sessionId)}`,
+          })()} ${coverageBriefing(sessionId)} ${OUTPUT_BRIEFING}`,
         },
         ...transcriptMessages(events, getLesson(db, sessionId)),
       ];

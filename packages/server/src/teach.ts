@@ -343,6 +343,13 @@ export function backgroundBriefing(kind: string, instruction: string): string {
   return `${task} Опиши итог одним-двумя сообщениями (say) — лента урока есть единственный способ достучаться до человека. Проверок не открывай, фазу не двигай, карточек не заводи: этих прав у тебя нет.`;
 }
 
+/** How the app reads what the teacher writes: code fences become code blocks,
+ * backticks become inline code, $…$ becomes a formula — all parsed into real
+ * elements, never into HTML. Said at the seam (not in the voice prefix), so a
+ * stored override of the teacher's words cannot drop it. */
+export const OUTPUT_BRIEFING =
+  "Как читать твой текст: код давай блоком в ``` (с языком) или `костями` внутри строки, формулы — $…$ (отдельная формула — $$…$$); HTML не пиши.";
+
 /** What the teacher is told about the current phase — short, per-phase, and
  * always true because the tools enforce the same rules. */
 export function teacherBriefing(phase: Phase, kind: LessonKind = "teach"): string {

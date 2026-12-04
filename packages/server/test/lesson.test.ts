@@ -290,3 +290,16 @@ test("material joins the transcript whole and shows the model its head", async (
   assert.ok(messages[0]!.content.startsWith("[материал: лекция.md]\nначало лекции"));
   assert.ok(messages[0]!.content.length < big.length + 40, "в контекст едет шапка, не весь том");
 });
+
+test("the teacher is told how the app reads its text — code fences and formulas", async () => {
+  const s = server([{ ...call_("say", { text: "разберём" }), }, "готово"]);
+  const id = await s.newSession();
+  await s.call("POST", `/v1/sessions/${id}/turn`);
+  const system = s.transport.asked[0]!.messages.find((m: { role: string }) => m.role === "system");
+  assert.ok(system !== undefined, "системное сообщение отправлено");
+  // Приложение разбирает ``` в блок кода, `кости` в inline-код, $…$ в формулу.
+  assert.match(system.content, /```/, "сказано, что код дают блоком в заборе");
+  assert.match(system.content, /\$…\$/, "сказано, что формулы — в долларах");
+  assert.match(system.content, /HTML не пиши/, "HTML запрещён: вывод модели — данные, не разметка");
+  await s.close();
+});

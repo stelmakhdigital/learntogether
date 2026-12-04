@@ -619,11 +619,15 @@ section.lesson-main {
   font-size: 17px;
   line-height: 1.65;
   white-space: pre-wrap;
+  /* `anywhere`, not break-word: only it counts toward min-content, so one long
+   * token cannot widen the reading column past the sheet */
+  overflow-wrap: anywhere;
   margin: 0;
 }
 
 .say-learner {
   color: var(--ink-muted);
+  white-space: pre-wrap;
   border-inline-start: 2px solid var(--line-strong);
   padding-inline-start: var(--space-3);
   margin: 0;
@@ -725,6 +729,57 @@ section.lesson-main {
   font-size: 17px;
   line-height: 1.55;
   margin: 0;
+  /* the question quotes code: its line breaks are the question, and a long token
+   * still has to fit the column */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Inline code and code blocks: the lesson talks about `sum(s...)` and pastes
+ * `func div(a, b int)`. Both are quoted speech, so they get their own face and
+ * their own ground — never a black terminal tile over paper. */
+.code-inline {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  background: var(--bg-sunken);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 1px 5px;
+  /* a long token must wrap inside the sheet, not push the page wide */
+  overflow-wrap: anywhere;
+}
+.code-wrap {
+  display: block;
+  margin-block: var(--space-3);
+}
+.code-wrap[data-lang]::before {
+  content: attr(data-lang);
+  display: block;
+  font-family: var(--font-body);
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--ink-faint);
+  padding-inline-start: var(--space-3);
+  padding-block-end: var(--space-1);
+}
+.code-block {
+  display: block;
+  /* code wraps instead of scrolling: a horizontal scroller inside the sheet hides
+   * the rest of a line behind a gesture nobody announces, and axe is right that a
+   * keyboard cannot reach it. Indentation survives — pre-wrap keeps leading spaces. */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: var(--space-3) var(--space-4);
+  background: var(--bg-sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--ink);
+  tab-size: 2;
 }
 
 .check .options {
@@ -737,6 +792,8 @@ section.lesson-main {
   text-align: start;
   background: var(--bg-sunken);
   border-color: var(--line);
+  /* «A) add(a: 1, b: 2)» — an option is code, and its line is its own */
+  white-space: pre-wrap;
 }
 
 .check .options button:hover:not(:disabled) {
@@ -909,6 +966,8 @@ section.lesson-main {
 .verdict-reference {
   flex: 1 0 100%;
   font-size: 14px;
+  /* the reference answer is the text the learner argued with — lines matter */
+  white-space: pre-wrap;
 }
 
 .verdict-reference summary {
