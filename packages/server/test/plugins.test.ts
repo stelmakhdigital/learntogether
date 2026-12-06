@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { InjectOptions, LightMyRequestResponse } from "fastify";
@@ -42,7 +42,7 @@ test("a valid plugin is seen, an invalid one is not", () => {
   mkdirSync(join(root, "broken"));
   writeFileSync(join(root, "broken", "plugin.json"), "{ это не json");
   mkdirSync(join(root, "echo"), { recursive: true });
-  execFileSync("cp", ["-r", `${good}/.`, join(root, "echo")]);
+  cpSync(good, join(root, "echo"), { recursive: true });
   const plugins = scanPlugins(root);
   assert.equal(plugins.length, 1, "сломанный манифест не попадает в хост");
   assert.equal(plugins[0]!.manifest.name, "local.echo");

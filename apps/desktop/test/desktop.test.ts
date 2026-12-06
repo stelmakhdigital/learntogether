@@ -2,11 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 // The package contract is checked from the files that make it: what the shell
 // is allowed to do, and what must be inside the archive. Running a real
 // AppImage belongs to the smoke scripts and to CI; lying here is cheaper.
-const here = new URL(".", import.meta.url).pathname;
+const here = fileURLToPath(new URL(".", import.meta.url));
 const root = join(here, "..", "..", "..");
 const desktop = join(root, "apps", "desktop");
 const pkg = JSON.parse(readFileSync(join(desktop, "package.json"), "utf8")) as {

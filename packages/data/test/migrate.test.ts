@@ -32,6 +32,7 @@ test("migrations apply once, and a changed applied file is a loud refusal", () =
   const first = join(migrations, "001_init.sql");
   writeFileSync(first, `${readFileSync(first, "utf8")}\n-- quietly edited after the fact\n`);
   assert.throws(() => migrate(db, migrations, file), /изменена после применения/);
+  db.close();
   rmSync(dir, { recursive: true, force: true });
 });
 
@@ -39,6 +40,7 @@ test("a database that journals files missing from the catalogue refuses to start
   const { db, file, dir, migrations } = migrated();
   db.prepare("insert into _migration (name, checksum, applied_at) values ('009_ghost.sql', 'x', 'now')").run();
   assert.throws(() => migrate(db, migrations, file), /нет в каталоге/);
+  db.close();
   rmSync(dir, { recursive: true, force: true });
 });
 
@@ -53,6 +55,7 @@ test("events append with dense seq and keep their payload", () => {
   const rows = listEvents(db, id, { afterSeq: 1 });
   assert.equal(rows.length, 1);
   assert.deepEqual(rows[0]!.payload, { text: "расскажи" });
+  db.close();
   rmSync(dir, { recursive: true, force: true });
 });
 
@@ -65,5 +68,6 @@ test("a data-bearing base is copied before a migration run touches it", () => {
   migrate(db, migrations, file);
   const backups = readdirSync(join(dir, "app.db-backups"));
   assert.equal(backups.length, 1, "копия взята ровно одна");
+  db.close();
   rmSync(dir, { recursive: true, force: true });
 });

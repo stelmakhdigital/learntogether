@@ -1,7 +1,7 @@
 import Sqlite from "better-sqlite3";
 import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { newId, systemClock, type Clock } from "@lth/domain";
 
 export type Db = Sqlite.Database;
@@ -86,7 +86,7 @@ export function migrate(db: Db, dir: string, file: string, now: Clock = systemCl
 export function backupCopy(file: string, reason: string, now: Clock = systemClock): string | null {
   if (file === ":memory:") return null;
   const stamp = now().toISOString().replaceAll(":", "-").slice(0, 19);
-  const backupDir = join(dirname(file), `${file.split("/").pop() ?? "db"}-backups`);
+  const backupDir = join(dirname(file), `${basename(file)}-backups`);
   mkdirSync(backupDir, { recursive: true });
   const target = join(backupDir, `${stamp}-${reason}.db`);
   copyFileSync(file, target);

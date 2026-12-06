@@ -4,6 +4,7 @@
 // real UI and a live v1 call inside it.
 import { spawn } from "node:child_process";
 import { writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 const PORT = 8899;
 const CDP = 9333;
@@ -15,12 +16,12 @@ const timeout = (ms, what) => {
   return () => clearTimeout(timer);
 };
 
-const here = new URL(".", import.meta.url).pathname;
+const here = fileURLToPath(new URL(".", import.meta.url));
 const electronBin = process.env.LTH_ELECTRON ?? `${here}../apps/desktop/node_modules/.bin/electron`;
 // --no-sandbox only for the headless smoke: the SUID helper needs root chown,
 // which a dev box does not do. The shipped app keeps the sandbox.
 const child = spawn("xvfb-run", ["-a", electronBin, ".", "--no-sandbox", `--remote-debugging-port=${CDP}`], {
-  cwd: new URL("../apps/desktop/", import.meta.url).pathname,
+  cwd: fileURLToPath(new URL("../apps/desktop/", import.meta.url)),
   env: { ...process.env, LTH_PORT: String(PORT), LTH_DB: "/tmp/lth-smoke/app.db" },
   stdio: ["ignore", "inherit", "inherit"],
   // own process group: the electron tree spawns a node server; killing the
