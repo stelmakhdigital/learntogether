@@ -61,13 +61,7 @@ export function migrate(db: Db, dir: string, file: string, now: Clock = systemCl
       (db.prepare("select count(*) as n from event").get() as { n: number }).n > 0
     );
   })();
-  if (hasData && file !== ":memory:") {
-    const stamp = now().toISOString().replaceAll(":", "-").slice(0, 19);
-    const backupDir = join(dirname(file), `${file.split("/").pop() ?? "db"}-backups`);
-    mkdirSync(backupDir, { recursive: true });
-    const target = join(backupDir, `${stamp}.db`);
-    copyFileSync(file, target);
-  }
+  if (hasData) backupCopy(file, "before-migration", now);
 
   const applied: string[] = [];
   for (const name of files) {
@@ -84,6 +78,28 @@ export function migrate(db: Db, dir: string, file: string, now: Clock = systemCl
     applied.push(name);
   }
   return applied;
+}
+
+/** A whole-file copy of the database next to itself, in a side folder, under a
+ * stamp and a reason. One place writes copies so that «where is my copy» has
+ * one answer, and a name that says which act needed it. */
+export function backupCopy(file: string, reason: string, now: Clock = systemClock): string | null {
+  if (file === ":memory:") return null;
+  const stamp = now().toISOString().replaceAll(":", "-").slice(0, 19);
+  const backupDir = join(dirname(file), `${file.split("/").pop() ?? "db"}-backups`);
+  mkdirSync(backupDir, { recursive: true });
+  const target = join(backupDir, `${stamp}-${reason}.db`);
+  copyFileSync(file, target);
+  return target;
+}
+
+/** The schema stamp a dump carries: the number of the last applied migration.
+ * A file from a newer app can carry columns this build does not have — writing
+ * it in would drop data quietly, row by row. */
+export function schemaVersion(db: Db): number {
+  const row = db.prepare("select max(name) as name from _migration").get() as { name: string | null } | undefined;
+  const digits = /^0*(\d+)/.exec(row?.name ?? "")?.[1];
+  return digits === undefined ? 0 : Number(digits);
 }
 
 export function freshSession(db: Db, title: string, now: Clock = systemClock): { id: string } {

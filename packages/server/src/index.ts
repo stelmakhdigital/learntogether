@@ -9,7 +9,7 @@ import {
   coverage,
   FEED_PAGE,
   getNodeByTitle,
-  linkContradiction, activePreset, getFsrsSettings, headSeq, LEGACY_ID, listProviders, nodeFragments, providerKey, recordMaterial, saveProviders, setProviderKey, listPracticeNodes, removePracticeNode, claimQueuedJob, createCard, createDeck, dueCardCount, dueCards, ensureLesson, enqueueJob, finishJob, freshSession, getDeck, getLesson, getProvider, importDump, listJobs, reviewStats, getSetting, deleteSession, listDecks, listEvents, migrate, renameSession, nodeNeighbors, nodeObservations, openDb, savePositions, getNode, searchNodes, setModel, setProvider, setSetting, tailSeq, upsertNode, type Db, type ProviderConfig } from "@lth/data";
+  linkContradiction, activePreset, getFsrsSettings, headSeq, LEGACY_ID, listProviders, nodeFragments, providerKey, recordMaterial, saveProviders, setProviderKey, listPracticeNodes, removePracticeNode, claimQueuedJob, createCard, createDeck, dueCardCount, dueCards, ensureLesson, enqueueJob, finishJob, freshSession, getDeck, getLesson, getProvider, backupCopy, ImportError, importDump, schemaVersion, listJobs, reviewStats, getSetting, deleteSession, listDecks, listEvents, migrate, renameSession, nodeNeighbors, nodeObservations, openDb, savePositions, getNode, searchNodes, setModel, setProvider, setSetting, tailSeq, upsertNode, type Db, type ProviderConfig } from "@lth/data";
 import { summarizeCalibration } from "@lth/domain";
 import { capField, costFor, newId, outboundPlan, parseCardPairs, parseExtractedPairs, parseFsrsSettings, parseThemePresetList, PRESET_ID_RE, PRESET_LIMIT, PRESET_NAME_MAX, presetError, type Clock, type ProviderPreset } from "@lth/domain";
 import { openaiCompatible, type ChatRequest, type Message, type Transport } from "@lth/models";
@@ -148,7 +148,9 @@ export function startServer(options: ServerOptions): RunningServer {
     }
   });
 
-  app.get("/health", () => ({ ok: true }));
+  // The screen names a version and a schema: a copy of the base and a file from
+  // «another machine» both mean something only against a named version.
+  app.get("/health", () => ({ ok: true, version: APP_VERSION, schema: schemaVersion(db) }));
 
   if (options.uiDist !== undefined) {
     // Fastify defers plugin registration until listen: sync call, async effect.
@@ -270,7 +272,7 @@ export function startServer(options: ServerOptions): RunningServer {
   // provider value is stripped: an export must never carry a key home.
   app.get("/v1/export", (_request, reply) => {
     const tables = ["session", "event", "node", "edge", "lesson", "check_item", "card", "deck", "layout", "job", "setting"];
-    const dump: Record<string, unknown> = { exported_at: new Date().toISOString() };
+    const dump: Record<string, unknown> = { app: "learntogether", schema: schemaVersion(db), exported_at: new Date().toISOString() };
     for (const table of tables) {
       const rows = db.prepare(`select * from ${table}`).all() as Record<string, unknown>[];
       dump[table] =
@@ -284,11 +286,21 @@ export function startServer(options: ServerOptions): RunningServer {
     return dump;
   });
 
-  app.post("/v1/import", async (request, reply) => {
+  // ?dry=1 answers «what would this file add» and writes nothing: a person
+  // reads the count before the base changes, not after.
+  app.post<{ Querystring: { dry?: string } }>("/v1/import", async (request, reply) => {
     try {
-      const report = importDump(db, request.body);
-      return await reply.send({ report });
+      const dry = request.query.dry === "1";
+      // Writing somebody else's file into the base is the one act on this screen
+      // that cannot be undone by pressing the same button again — so the base is
+      // copied first, and the copy's path is named on the screen.
+      const backup = dry ? null : backupCopy(options.dbFile, "before-import");
+      const result = importDump(db, request.body, { dryRun: dry });
+      return await reply.send({ ...result, backup });
     } catch (error) {
+      if (error instanceof ImportError) {
+        return await reply.code(400).send({ error: error.message, code: error.code });
+      }
       return await reply.code(400).send({ error: error instanceof Error ? error.message : String(error), code: "import_bad" });
     }
   });

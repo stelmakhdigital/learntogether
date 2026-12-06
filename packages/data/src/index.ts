@@ -1,5 +1,5 @@
-export { migrate, openDb, freshSession, type Db } from "./migrate.ts";
-export { importDump, type ImportTable } from "./repos/import.ts";
+export { backupCopy, migrate, openDb, freshSession, schemaVersion, type Db } from "./migrate.ts";
+export { ImportError, importDump, type ImportTable, type ImportReport } from "./repos/import.ts";
 
 export {
   getFsrsSettings,
