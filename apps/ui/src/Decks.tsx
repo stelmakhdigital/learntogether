@@ -147,7 +147,7 @@ function StatsPanel(props: { t: (key: string) => string }): React.ReactElement {
       .then(setStats)
       .catch(() => setFailed(true));
   }, []);
-  if (failed) return <p className="state">{props.t("reviews.offline")}</p>;
+  if (failed) return <p className="state">{props.t("state.offline")}</p>;
   if (stats === null) return <p className="state">{props.t("settings.loading")}</p>;
   const max = Math.max(1, ...stats.forecast.map((d) => d.count));
   return (
@@ -165,7 +165,7 @@ function StatsPanel(props: { t: (key: string) => string }): React.ReactElement {
           <div
             key={day.day}
             className="stats-bar"
-            title={`${day.day === 0 ? props.t("stats.today") : `+${day.day}`}: ${day.count}`}
+            title={`${day.day === 0 ? props.t("stats.dueToday") : `+${day.day}`}: ${day.count}`}
             style={{ height: `${Math.round((day.count / max) * 100)}%` }}
           />
         ))}

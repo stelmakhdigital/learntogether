@@ -977,7 +977,7 @@ function FsrsSection(props: { t: (key: string) => string }): React.ReactElement 
     return (
       <div className="plugins-section">
         <h3>{props.t("fsrs.title")}</h3>
-        <p className="state">{note === "offline" ? props.t("reviews.offline") : props.t("settings.loading")}</p>
+        <p className="state">{note === "offline" ? props.t("state.offline") : props.t("settings.loading")}</p>
       </div>
     );
   }

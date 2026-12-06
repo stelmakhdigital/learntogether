@@ -474,7 +474,7 @@ function NodePanel(props: { id: string; t: (key: string, vars?: Record<string, s
         <span className="node-kind">{props.t(`node.kind.${screen.node.kind}`)}</span>
       )}
       <div className="node-panel-head">
-        <strong>{screen?.node.title ?? props.t("graph.loading")}</strong>
+        <strong>{screen?.node.title ?? props.t("state.loading")}</strong>
         <button onClick={props.onClose} aria-label={props.t("graph.node.close")}>
           ×
         </button>
