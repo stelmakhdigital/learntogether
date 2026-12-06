@@ -104,5 +104,8 @@ test("a file-backed base is copied before an import writes into it", async () =>
   assert.equal(copy, path.join(dir, "app.db-backups", "2026-05-05T05-05-05-before-import.db"));
   assert.ok(fs.existsSync(copy ?? ""));
   assert.equal(backupCopy(":memory:", "before-import"), null, "в памяти копировать нечего");
+  // окно закрыто до удаления: на Windows занятый файл не отдаётся, и тест
+  // падал на уборке, а не на проверке
+  handle.close();
   fs.rmSync(dir, { recursive: true, force: true });
 });
