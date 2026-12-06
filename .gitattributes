@@ -1,0 +1,16 @@
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.ico binary
+*.icns binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.db binary
+*.AppImage binary
+*.deb binary
+*.rpm binary
+*.exe binary
+*.dmg binary
+*.zip binary
+*.blockmap binary

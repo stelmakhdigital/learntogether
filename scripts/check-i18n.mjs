@@ -10,14 +10,29 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 
+/** Path tests are written against one separator and run on two: `join` gives
+ * backslashes on Windows, and then the dictionary itself stopped being exempt —
+ * the release job on Windows spent its whole log telling the learner's own
+ * strings to «go define a key». Compare paths in one separator. */
+const posix = (path) => path.split("\\").join("/");
+
 function walk(dir, out = []) {
   for (const entry of readdirSync(dir)) {
     const p = join(dir, entry);
     if (entry === "node_modules" || entry === "dist") continue;
     if (statSync(p).isDirectory()) walk(p, out);
-    else if (p.endsWith(".tsx") || (p.endsWith(".ts") && !p.endsWith(".test.ts") && !p.endsWith("/i18n.ts"))) out.push(p);
+    else if (isScreen(p)) out.push(p);
   }
   return out;
+}
+
+/** Screen files: components and the plain modules that render into them. Not
+ * tests, not the dictionary that is allowed to hold words. */
+function isScreen(path) {
+  const file = posix(path);
+  if (file.endsWith(".tsx")) return true;
+  if (!file.endsWith(".ts")) return false;
+  return !file.endsWith(".test.ts") && !file.endsWith("/i18n.ts");
 }
 
 /** Comments are prose, not screen text — and prose is where the rule would
@@ -26,7 +41,11 @@ function walk(dir, out = []) {
 function codeLines(source) {
   const out = [];
   let inBlock = false;
-  for (const raw of source.split("\n")) {
+  // CRLF first: `.` does not match \r, so on a Windows checkout the `// …`
+  // stripper silently stopped stripping and every Russian comment in the tree
+  // looked like screen text. The line endings belong to the checkout, not to us.
+  for (const crlf of source.split("\n")) {
+    const raw = crlf.replace(/\r$/, "");
     // The marker is read off the raw line: it lives in a comment, and comments
     // are the first thing we throw away.
     const ignore = /\bi18n-ignore\b/.test(raw);

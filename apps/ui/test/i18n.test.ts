@@ -33,6 +33,25 @@ test("the screen-string gate falls on text living inside a component", () => {
   rmSync(root, { recursive: true, force: true });
 });
 
+test("the gate reads a Windows checkout the same way as a Linux one", () => {
+  // Windows CI spent its release job failing here: `join` gives backslashes, so
+  // the dictionary stopped being exempt, and `.` refusing to match \r made the
+  // `// …` stripper miss every Russian comment in the tree.
+  const root = mkdtempSync(join(tmpdir(), "i18n-crlf-"));
+  const src = join(root, "apps/demo/src");
+  mkdirSync(src, { recursive: true });
+  const crlf = (text: string): string => text.replaceAll("\n", "\r\n");
+  writeFileSync(join(src, "i18n.ts"), crlf('export const ru = { greeting: "Привет" };\n'));
+  writeFileSync(join(src, "shell.ts"), crlf(["// настройки читаются построчно — проза", "export const x = 1;", ""].join("\n")));
+  assert.equal(spawnSync(process.execPath, [GATE], { cwd: root, encoding: "utf8" }).status, 0, "CRLF не меняет вердикта");
+
+  writeFileSync(join(src, "Bad.ts"), crlf('export const bad = () => "строка на экране";\n'));
+  const run = spawnSync(process.execPath, [GATE], { cwd: root, encoding: "utf8" });
+  assert.equal(run.status, 1, "и не прячет настоящую экранную строку");
+  assert.match(run.stdout + run.stderr, /Bad\.ts/);
+  rmSync(root, { recursive: true, force: true });
+});
+
 test("the gate watches lib too, and lets through comments and marked data", () => {
   const root = mkdtempSync(join(tmpdir(), "i18n-lib-"));
   const src = join(root, "apps/demo/src/lib");
