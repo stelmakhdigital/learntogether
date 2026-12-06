@@ -61,8 +61,13 @@ export type RunningServer = {
 
 const MIGRATIONS = fileURLToPath(new URL("../../data/migrations", import.meta.url));
 
-/** Shipped version. Release packaging is allowed to rewrite it. */
-export const APP_VERSION = "0.0.0";
+declare const __APP_VERSION__: string | undefined;
+
+/** The app's own number, stamped by the release bundle (`LTH_VERSION` in
+ * scripts/dist.mjs). Under a plain `node` run the define is absent, and the
+ * answer says so — a dev build claiming a shipped version is how a person
+ * ends up trusting a number that never existed. */
+export const APP_VERSION = typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "0.0.0-dev";
 
 
 

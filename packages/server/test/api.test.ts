@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import type { InjectOptions, LightMyRequestResponse } from "fastify";
 import { scriptedTransport } from "@lth/models";
-import { startServer } from "../src/index.ts";
+import { APP_VERSION, startServer } from "../src/index.ts";
 
 function server() {
   const s = startServer({ dbFile: ":memory:", token: "тестовый-токен" });
@@ -604,4 +604,14 @@ test("a long lesson opens at its end, and history is asked for rather than assum
     "живой читатель забирает ровно то, что пропустил",
   );
   await s.app.close();
+});
+
+test("the app names its own version, and the number has a shape", async () => {
+  const s = server();
+  const health = (await s.call("GET", "/health", { token: null })).json<{ ok: boolean; version: string; schema: number }>();
+  // Дефолт запуска без сборки честный: не «0.0.0», а «это dev».
+  assert.match(health.version, /^\d+\.\d+\.\d+(-[\w.]+)?$/);
+  assert.equal(health.version, APP_VERSION);
+  assert.ok(health.schema >= 18, "схема базы называется числом последней миграции");
+  await s.close();
 });

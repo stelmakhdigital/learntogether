@@ -10,6 +10,9 @@ const here = new URL(".", import.meta.url).pathname;
 const root = join(here, "..", "..", "..");
 const desktop = join(root, "apps", "desktop");
 const pkg = JSON.parse(readFileSync(join(desktop, "package.json"), "utf8")) as {
+  /** Absent on purpose: the release build stamps it (extraMetadata), so a
+   * second copy of the number in the tree is the bug, not the missing field. */
+  version?: string;
   scripts: Record<string, string>;
   dependencies: Record<string, string>;
   devDependencies: Record<string, string>;
@@ -79,4 +82,15 @@ test("the release pipeline cannot ship a stale interface or leave the repo on th
   for (const target of ["linux", "win", "mac"]) {
     assert.equal(pkg.scripts[`dist:${target}`], `node ../../scripts/dist.mjs --${target}`, `${target} идёт через один конвейер`);
   }
+});
+
+test("the app's number has one home, and the build is what stamps it", () => {
+  const rootPkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { version?: string };
+  assert.match(rootPkg.version ?? "", /^\d+\.\d+\.\d+$/, "номер живёт в корневом package.json и только там");
+  assert.equal(pkg.version, undefined, "в пакете стола номера нет: его вставляет сборка");
+  const pipeline = readFileSync(join(root, "scripts", "dist.mjs"), "utf8");
+  assert.match(pipeline, /extraMetadata\.version=/, "артефакты и about-экран получают номер из одного места");
+  assert.match(pipeline, /тег \$\{tag\} не совпадает/, "тег обязан совпасть с номером, иначе сборка падает");
+  const bundle = readFileSync(join(root, "apps", "desktop", "scripts", "bundle-server.mjs"), "utf8");
+  assert.match(bundle, /__APP_VERSION__[\s\S]*LTH_VERSION/, "сервер в бандле получает тот же номер, а не свою строку");
 });

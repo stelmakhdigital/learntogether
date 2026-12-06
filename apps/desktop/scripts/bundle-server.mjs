@@ -10,6 +10,9 @@ await build({
   format: "esm",
   target: "node22",
   outfile: "dist/server.mjs",
+  // The release pipeline passes the app's number in; a bare `bundle` run says
+  // it is a dev build rather than claiming a version it was never given.
+  define: { __APP_VERSION__: JSON.stringify(process.env.LTH_VERSION ?? "0.0.0-dev") },
   // Bundled CJS deps call require("node:..."); in an ESM output that needs a shim.
   banner: { js: 'import { createRequire as __lthCR } from "node:module"; const require = __lthCR(import.meta.url);' },
   logLevel: "warning",
