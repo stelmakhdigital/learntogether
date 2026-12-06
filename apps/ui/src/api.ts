@@ -142,6 +142,9 @@ export const api = {
   testProvider: (): Promise<{ ok: true; stop: string }> => request("POST", "/v1/settings/provider/test"),
   // Presets (D-006). A key goes one way only: written on save, never read back —
   // `hasKey` is all the screen gets, and an empty field means «keep the stored».
+  /** Which build answered. A copy of the base and a file «from another
+   * machine» only mean something against a named version and schema. */
+  health: (): Promise<{ ok: true; version: string; schema: number }> => request<{ ok: true; version: string; schema: number }>("GET", "/health"),
   providers: (): Promise<{ active: string; presets: PresetView[] }> => request("GET", "/v1/providers"),
   saveProviders: (
     active: string,
@@ -164,8 +167,10 @@ export const api = {
   removePlugin: (name: string): Promise<{ ok: true }> => request("DELETE", `/v1/plugins/${encodeURIComponent(name)}`),
   /** Whole database as one file. The token cannot ride a download link, so the
    * header request reads the body and hands it over as a real file. */
-  importDump: (dump: unknown): Promise<{ report: { table: string; inserted: number; skipped: number }[] }> =>
-    request("POST", "/v1/import", dump),
+  /** A dump is counted before it is written: `?dry=1` runs the same rules and
+   * rolls the transaction back, so the preview cannot drift from the real act. */
+  importPreview: (dump: unknown): Promise<ImportReport> => request("POST", "/v1/import?dry=1", dump),
+  importDump: (dump: unknown): Promise<ImportReport> => request("POST", "/v1/import", dump),
   extract: (id: string, deck?: string): Promise<{ job_id: string }> =>
     request("POST", `/v1/sessions/${encodeURIComponent(id)}/extract`, deck === undefined ? {} : { deck }),
   updatesCheck: (url: string): Promise<{ current: string; available: string; updateAvailable: boolean }> =>
@@ -332,6 +337,16 @@ export type PresetView = ProviderView & { id: string; name: string };
  * the server names, so a new thing leaving the app shows up as a row, not as a
  * silent gap between two lists kept in step by hand. */
 export type OutboundView = { parts: { part: string; count: number; chars: number }[]; chars: number };
+
+export type ImportTable = { table: string; inserted: number; skipped: number };
+export type ImportReport = {
+  report: ImportTable[];
+  applied: boolean;
+  schema: number;
+  /** Where the base was copied before the file was written into it (null when
+   * there is no file to copy, or when nothing was written). */
+  backup: string | null;
+};
 
 export type SearchResult = { id: string; kind: string; title: string };
 

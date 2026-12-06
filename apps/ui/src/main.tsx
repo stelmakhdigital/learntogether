@@ -17,7 +17,7 @@ import { Graph } from "./Graph.tsx";
 import { Reviews } from "./Reviews.tsx";
 import { Decks } from "./Decks.tsx";
 import { OutboundSection, ProvidersSection } from "./Providers.tsx";
-import type { FsrsSettings, JobView, PluginView, PromptView, ThemePreset } from "./api.ts";
+import type { FsrsSettings, ImportTable, JobView, PluginView, PromptView, ThemePreset } from "./api.ts";
 import { presetCss } from "./lib/theme.ts";
 import { appearanceCss, loadAppearance, OVERRIDE_TOKENS, saveAppearance, type Appearance } from "./lib/appearance.ts";
 import { keyAction } from "./lib/keys.ts";
@@ -1070,13 +1070,68 @@ function PrivacySection(props: { t: (key: string) => string }): React.ReactEleme
   );
 }
 
-function DataSection(props: { t: (key: string) => string }): React.ReactElement {
+/** The learner owns the file both ways. Import is a two-step act: the file is
+ * read and counted first (`?dry=1` writes nothing), the person sees what would
+ * be added, and only then does it land. An instant import makes a downloaded
+ * JSON as powerful as a deliberate act. */
+function DataSection(props: { t: (key: string, vars?: Record<string, string>) => string }): React.ReactElement {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<{ name: string; dump: unknown; report: ImportTable[] } | null>(null);
   const importRef = useRef<HTMLInputElement>(null);
+  /** Which build answered. A copy of the base and a file «from another machine»
+   * only mean something against a named version — and a missing answer is said,
+   * not hidden. */
+  const [about, setAbout] = useState<string | null>(null);
+  useEffect(() => {
+    api
+      .health()
+      .then((health) => setAbout(props.t("data.about", { version: health.version, schema: String(health.schema) })))
+      .catch((error: unknown) => setAbout(failureText(error, props.t)));
+  }, [props]);
+
+  const read = (file: File): void => {
+    setBusy(true);
+    setNote("");
+    setPending(null);
+    void file
+      .text()
+      .then((text) => {
+        let dump: unknown;
+        try {
+          dump = JSON.parse(text);
+        } catch {
+          setNote(props.t("data.import.bad"));
+          return null;
+        }
+        return api.importPreview(dump).then((r) => setPending({ name: file.name, dump, report: r.report }));
+      })
+      .catch((error: unknown) => setNote(failureText(error, props.t)))
+      .finally(() => setBusy(false));
+  };
+
+  const apply = (): void => {
+    if (pending === null) return;
+    setBusy(true);
+    api
+      .importDump(pending.dump)
+      .then((r) => {
+        const sum = (pick: (row: ImportTable) => number): number => r.report.reduce((acc, row) => acc + pick(row), 0);
+        const counts = `${props.t("data.import.result")}: ${sum((row) => row.inserted)} · ${sum((row) => row.skipped)}`;
+        // The copy is named where it was written: «undo» for an import means
+        // restoring that file, and a path nobody can read is no undo at all.
+        setNote(r.backup === null ? counts : `${counts} · ${props.t("data.import.backup", { path: r.backup })}`);
+        setPending(null);
+      })
+      .catch((error: unknown) => setNote(failureText(error, props.t)))
+      .finally(() => setBusy(false));
+  };
+
+  const added = pending === null ? [] : pending.report.filter((row) => row.inserted > 0);
   return (
     <div className="plugins-section">
       <h3>{props.t("data.title")}</h3>
+      {about !== null && <p className="section-note">{about}</p>}
       <div className="deck-create">
         <button
           className="btn-ghost"
@@ -1103,31 +1158,45 @@ function DataSection(props: { t: (key: string) => string }): React.ReactElement 
           onChange={(event) => {
             const file = event.target.files?.[0];
             event.target.value = "";
-            if (file === undefined) return;
-            setBusy(true);
-            setNote("");
-            void file
-              .text()
-              .then((text) => {
-                let dump: unknown;
-                try {
-                  dump = JSON.parse(text);
-                } catch {
-                  setNote(props.t("data.import.bad"));
-                  return null;
-                }
-                return api.importDump(dump).then((r) => {
-                  const sum = (pick: (row: { inserted: number; skipped: number }) => number): number =>
-                    r.report.reduce((acc, row) => acc + pick(row), 0);
-                  setNote(`${props.t("data.import.result")}: ${sum((x) => x.inserted)} · ${sum((x) => x.skipped)}`);
-                });
-              })
-              .catch((error: unknown) => setNote(failureText(error, props.t)))
-              .finally(() => setBusy(false));
+            if (file !== undefined) read(file);
           }}
         />
       </div>
-      {note !== "" && <p className="plugin-note">{note}</p>}
+
+      {pending !== null && (
+        <div className="import-preview">
+          <p className="section-note">
+            {props.t("data.preview.title", { name: pending.name })}
+          </p>
+          {added.length === 0 ? (
+            <p className="state">{props.t("data.preview.nothing")}</p>
+          ) : (
+            <ul className="import-rows">
+              {added.map((row) => (
+                <li key={row.table}>
+                  <span className="import-table">{row.table}</span>
+                  <span className="import-count">+{row.inserted}</span>
+                  <span className="import-skipped">{props.t("data.preview.skipped", { count: String(row.skipped) })}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="modal-actions">
+            <button className="btn-ghost" disabled={busy} onClick={() => setPending(null)}>
+              {props.t("data.preview.cancel")}
+            </button>
+            <button className="btn-primary" disabled={busy || added.length === 0} onClick={apply}>
+              {props.t("data.preview.apply")}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {note !== "" && (
+        <p className="modal-status" role="status" aria-live="polite">
+          {note}
+        </p>
+      )}
     </div>
   );
 }

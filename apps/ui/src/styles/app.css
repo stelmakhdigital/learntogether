@@ -2103,6 +2103,45 @@ section.lesson-main {
   border-block-end: 0;
 }
 
+/* The preview of a file about to be applied: the counts are the argument, so
+ * they sit where the eye lands, and the destructive act is one deliberate
+ * button away, never the act of choosing a file. */
+.import-preview {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  background: var(--bg-raised);
+}
+
+.import-rows {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.import-rows li {
+  display: flex;
+  gap: var(--space-2);
+  font-size: 13px;
+}
+
+.import-table {
+  font-family: var(--font-mono);
+}
+
+.import-count {
+  color: var(--ok);
+}
+
+.import-skipped {
+  color: var(--ink-faint);
+}
+
 /* A wrapped number is not a number: digits keep one line at any width, and the
  * label column is the one allowed to break. */
 .outbound-table th[scope="col"]:not(:first-child),
