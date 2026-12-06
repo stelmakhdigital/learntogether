@@ -140,6 +140,18 @@ export const api = {
   setModel: (id: string, model: string | null, thinking: string | null): Promise<{ model: string | null; thinking: string | null }> =>
     request("POST", `/v1/sessions/${id}/model`, { model, thinking }),
   testProvider: (): Promise<{ ok: true; stop: string }> => request("POST", "/v1/settings/provider/test"),
+  // Presets (D-006). A key goes one way only: written on save, never read back —
+  // `hasKey` is all the screen gets, and an empty field means «keep the stored».
+  providers: (): Promise<{ active: string; presets: PresetView[] }> => request("GET", "/v1/providers"),
+  saveProviders: (
+    active: string,
+    presets: { id?: string; name: string; base: string; model: string; cheap?: string; priceIn?: number; priceOut?: number; apiKey?: string | null }[],
+  ): Promise<{ active: string; presets: PresetView[] }> => request("PUT", "/v1/providers", { active, presets }),
+  testPreset: (id: string): Promise<{ ok: true; stop: string }> =>
+    request("POST", `/v1/providers/${encodeURIComponent(id)}/test`),
+  /** Counts of the next call for one lesson; without a lesson there is nothing
+   * to count, and the screen says that instead of showing zeroes. */
+  outbound: (sessionId: string): Promise<OutboundView> => request("GET", `/v1/sessions/${encodeURIComponent(sessionId)}/outbound`),
   jobs: (): Promise<{ jobs: JobView[] }> => request("GET", "/v1/jobs"),
   research: (id: string, instruction = ""): Promise<{ job: { id: string; status: string } }> =>
     request("POST", `/v1/sessions/${id}/research`, { instruction }),
@@ -312,6 +324,14 @@ export type ProviderView = {
   priceOut: number;
   hasKey: boolean;
 };
+
+export type PresetView = ProviderView & { id: string; name: string };
+
+/** What the next teacher call would carry, counted by the server from the very
+ * builders that assemble it. Parts are a closed list: the screen iterates what
+ * the server names, so a new thing leaving the app shows up as a row, not as a
+ * silent gap between two lists kept in step by hand. */
+export type OutboundView = { parts: { part: string; count: number; chars: number }[]; chars: number };
 
 export type SearchResult = { id: string; kind: string; title: string };
 

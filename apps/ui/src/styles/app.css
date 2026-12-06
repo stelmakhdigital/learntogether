@@ -1977,6 +1977,140 @@ section.lesson-main {
   gap: var(--space-2);
 }
 
+/* Endpoints (D-006). A preset is a card the learner recognizes by its own
+ * name; the key shows as a fact («задан»), never as a value in a field. */
+.section-note {
+  margin: 0;
+  color: var(--ink-faint);
+  font-size: 13px;
+}
+
+.presets {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+
+.preset {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--bg-raised);
+}
+
+.preset-pick {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  cursor: pointer;
+}
+
+.preset-name {
+  font-weight: 600;
+}
+
+.preset-base,
+.preset-models {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--ink-muted);
+  /* One long host name must not widen the pane: an address that pushes the
+   * layout is an address nobody can read to the end. */
+  overflow-wrap: anywhere;
+}
+
+.preset-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-faint);
+}
+
+.preset-key.set {
+  color: var(--ok);
+}
+
+.preset-actions,
+.preset-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.preset-form {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r-md);
+}
+
+/* The lesson the numbers were counted for is named by a picker, not by a
+ * banner across the pane. */
+.outbound-pick {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.outbound-pick select {
+  inline-size: min(42ch, 100%);
+}
+
+/* Outbound counts are a table: three numbers per row mean nothing without the
+ * column they answer, and «count» of nodes is not «count» of characters. */
+.outbound-table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.outbound-table caption {
+  padding-block-end: var(--space-1);
+  color: var(--ink-faint);
+  font-size: 13px;
+  text-align: start;
+}
+
+.outbound-table th,
+.outbound-table td {
+  padding: var(--space-1);
+  border-block-end: 1px solid var(--line);
+  text-align: end;
+  font-weight: 400;
+}
+
+.outbound-table thead th {
+  color: var(--ink-faint);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.outbound-table th[scope="row"] {
+  text-align: start;
+}
+
+.outbound-total th,
+.outbound-total td {
+  border-block-end: 0;
+}
+
+/* A wrapped number is not a number: digits keep one line at any width, and the
+ * label column is the one allowed to break. */
+.outbound-table th[scope="col"]:not(:first-child),
+.outbound-table td {
+  inline-size: 1%;
+  white-space: nowrap;
+}
+
 /* Theme cards: the swatch reads the live tokens through a data-theme on the
  * card itself, so the preview is the theme, not a picture of it. */
 .theme-grid {

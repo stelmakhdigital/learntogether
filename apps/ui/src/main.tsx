@@ -16,6 +16,7 @@ import { Lesson } from "./Lesson.tsx";
 import { Graph } from "./Graph.tsx";
 import { Reviews } from "./Reviews.tsx";
 import { Decks } from "./Decks.tsx";
+import { OutboundSection, ProvidersSection } from "./Providers.tsx";
 import type { FsrsSettings, JobView, PluginView, PromptView, ThemePreset } from "./api.ts";
 import { presetCss } from "./lib/theme.ts";
 import { appearanceCss, loadAppearance, OVERRIDE_TOKENS, saveAppearance, type Appearance } from "./lib/appearance.ts";
@@ -1374,7 +1375,7 @@ function UpdatesSection(props: { t: (key: string) => string }): React.ReactEleme
   );
 }
 
-const SETTINGS_PANES = ["provider", "appearance", "prompts", "dictation", "repetitions", "plugins", "jobs", "privacy", "data"] as const;
+const SETTINGS_PANES = ["providers", "prompts", "appearance", "dictation", "repetitions", "plugins", "jobs", "privacy", "outbound", "data"] as const;
 type SettingsPane = (typeof SETTINGS_PANES)[number];
 
 function SettingsPanel(props: {
@@ -1388,54 +1389,7 @@ function SettingsPanel(props: {
   look: string;
   setLook: (look: string) => void;
 }): React.ReactElement {
-  const [pane, setPane] = useState<SettingsPane>("provider");
-  const [base, setBase] = useState("");
-  const [model, setModel] = useState("");
-  const [cheap, setCheap] = useState("");
-  const [priceIn, setPriceIn] = useState(0);
-  const [priceOut, setPriceOut] = useState(0);
-  const [key, setKey] = useState("");
-  const [hasKey, setHasKey] = useState(false);
-  const [note, setNote] = useState("");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    api
-      .provider()
-      .then((r) => {
-        if (r.provider !== null) {
-          setBase(r.provider.base);
-          setModel(r.provider.model);
-          setCheap(r.provider.cheap);
-          setPriceIn(r.provider.priceIn);
-          setPriceOut(r.provider.priceOut);
-          setHasKey(r.provider.hasKey);
-        }
-      })
-      .catch(() => setError(props.t("settings.load.error")));
-  }, [props]);
-  const save = (): void => {
-    setBusy(true);
-    setError("");
-    api
-      .saveProvider(base.trim(), model.trim(), key.trim(), cheap.trim(), priceIn, priceOut)
-      .then(() => {
-        setHasKey(key.trim() !== "" || hasKey);
-        setKey("");
-        setNote(props.t("settings.saved"));
-      })
-      .catch((error: unknown) => setError(failureText(error, props.t)))
-      .finally(() => setBusy(false));
-  };
-  const test = (): void => {
-    setBusy(true);
-    setError("");
-    api
-      .testProvider()
-      .then((r) => setNote(`${props.t("settings.test.ok")}: ${r.stop}`))
-      .catch((error: unknown) => setError(`${props.t("settings.test.fail")}: ${String(error instanceof Error ? error.message : error)}`))
-      .finally(() => setBusy(false));
-  };
+  const [pane, setPane] = useState<SettingsPane>("providers");
   return (
     <div className="settings-body">
   <nav className="settings-nav" aria-label={props.t("settings.title")}>
@@ -1451,66 +1405,8 @@ function SettingsPanel(props: {
     ))}
   </nav>
   <div className="settings-pane">
-    {pane === "provider" && (
-      <>
-        <label>
-          {props.t("settings.base")}
-          <input value={base} onChange={(event) => setBase(event.target.value)} placeholder="http://127.0.0.1:8000/v1" />
-        </label>
-        <label>
-          {props.t("settings.model")}
-          <input value={model} onChange={(event) => setModel(event.target.value)} />
-        </label>
-        <label>
-          {props.t("settings.cheap")}
-          <input
-            value={cheap}
-            placeholder={props.t("settings.cheap.placeholder")}
-            onChange={(event) => setCheap(event.target.value)}
-          />
-        </label>
-        <label>
-          {props.t("settings.price.in")}
-          <input
-            type="number"
-            min={0}
-            step="0.01"
-            value={priceIn}
-            onChange={(event) => setPriceIn(Math.max(0, Number(event.target.value) || 0))}
-          />
-        </label>
-        <label>
-          {props.t("settings.price.out")}
-          <input
-            type="number"
-            min={0}
-            step="0.01"
-            value={priceOut}
-            onChange={(event) => setPriceOut(Math.max(0, Number(event.target.value) || 0))}
-          />
-        </label>
-        <label>
-          {props.t("settings.key")}
-          <input
-            type="password"
-            value={key}
-            placeholder={hasKey ? props.t("settings.key.set") : props.t("settings.key.unset")}
-            onChange={(event) => setKey(event.target.value)}
-          />
-        </label>
-        <p className={`modal-status ${error !== "" ? "bad" : note !== "" ? "ok" : ""}`} role="status" aria-live="polite">
-          {error !== "" ? error : note}
-        </p>
-        <div className="modal-actions">
-          <button disabled={busy} onClick={test}>
-            {props.t("settings.test")}
-          </button>
-          <button className="btn-primary" disabled={busy || base.trim() === "" || model.trim() === ""} onClick={save}>
-            {props.t("settings.save")}
-          </button>
-        </div>
-      </>
-    )}
+    {pane === "providers" && <ProvidersSection t={props.t} />}
+    {pane === "outbound" && <OutboundSection t={props.t} />}
     {pane === "appearance" && (
       <>
         <LookSection t={props.t} look={props.look} setLook={props.setLook} />
