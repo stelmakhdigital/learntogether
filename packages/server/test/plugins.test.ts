@@ -48,6 +48,22 @@ test("a valid plugin is seen, an invalid one is not", () => {
   assert.equal(plugins[0]!.manifest.name, "local.echo");
 });
 
+test("a manifest may not point the host outside its own directory", () => {
+  // Проверка владения путём пишется через relative(), а не через «строка
+  // начинается с корня + слеш»: на Windows разрешённый путь приходит с
+  // обратными косыми и диском, и тогда отказывают всем плагинам подряд.
+  const root = mkdtempSync(join(tmpdir(), "lth-escape-"));
+  const dir = join(root, "echo");
+  mkdirSync(join(dir, "sub"), { recursive: true });
+  writeFileSync(join(dir, "plugin.json"), JSON.stringify({ ...ECHO_MANIFEST, entry: "../outside.js" }));
+  writeFileSync(join(root, "outside.js"), ECHO_WORKER);
+  assert.equal(scanPlugins(root).length, 0, "выход за каталог плагина не проходит");
+
+  writeFileSync(join(dir, "plugin.json"), JSON.stringify({ ...ECHO_MANIFEST, entry: "./worker.js" }));
+  writeFileSync(join(dir, "worker.js"), ECHO_WORKER);
+  assert.equal(scanPlugins(root).length, 1, "а обычный относительный путь проходит");
+});
+
 test("the worker answers through the host, silence and hangs become refusals", async () => {
   const dir = pluginDir(ECHO_MANIFEST, ECHO_WORKER);
   const plugin = scanPlugins(join(dir, ".."))[0]!;

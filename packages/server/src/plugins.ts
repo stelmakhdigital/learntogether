@@ -5,7 +5,7 @@
 // tool_failed line in the feed, never a dead lesson.
 import { execFile } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { Worker } from "node:worker_threads";
 import { promisify } from "node:util";
 import { parseThemePresetList, type ThemePreset } from "@lth/domain";
@@ -65,9 +65,12 @@ function validateManifest(raw: unknown, dir: string): { manifest: PluginManifest
   if (!Array.isArray(m.requires) || !m.requires.every((r) => typeof r === "string")) return null;
   const description = typeof m.description === "object" && m.description !== null ? m.description : {};
   // The entry must live inside the plugin directory — a manifest may not
-  // point the host at arbitrary files.
+  // point the host at arbitrary files. Containment is `relative`, not a string
+  // prefix: a prefix check written with "/" rejects every plugin on Windows,
+  // where resolved paths come back with backslashes and a drive letter.
   const entryPath = resolve(dir, m.entry);
-  if (!entryPath.startsWith(resolve(dir) + "/")) return null;
+  const inside = relative(resolve(dir), entryPath);
+  if (inside === "" || inside === ".." || inside.startsWith(`..${sep}`) || isAbsolute(inside)) return null;
   if (!existsSync(entryPath)) return null;
   return {
     manifest: {
