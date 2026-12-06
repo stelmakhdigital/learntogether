@@ -30,10 +30,19 @@ if (tag.startsWith("v") && tag !== `v${version}`) {
 }
 
 const run = (command, args, cwd = ROOT, extraEnv = {}) => {
-  const result = spawnSync(command, args, { cwd, stdio: "inherit", shell: false, env: { ...process.env, ...extraEnv } });
+  const result = spawnSync(command, args, { cwd, stdio: "inherit", env: { ...process.env, ...extraEnv } });
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(`${command} ${args.join(" ")} → ${result.status}`);
 };
+
+/** `pnpm` and every `node_modules/.bin` shim are .cmd files on Windows, and a
+ * spawn without a shell cannot see them: the Windows release job died with
+ * `spawnSync pnpm ENOENT` while the same script packed Linux happily. pnpm
+ * names its own entry file, so we run that file with this node binary — the
+ * route scripts/sqlite-abi.mjs already takes. */
+const shim = process.env.npm_execpath ?? "";
+const pnpmRunner = shim.endsWith(".cjs") ? { cmd: process.execPath, pre: [shim] } : { cmd: "pnpm", pre: [] };
+const pnpm = (args, cwd = ROOT, extraEnv = {}) => run(pnpmRunner.cmd, [...pnpmRunner.pre, ...args], cwd, extraEnv);
 
 const runBuilder = () => {
   // cwd = the desktop package: every relative path in its build config is
@@ -41,12 +50,14 @@ const runBuilder = () => {
   const desktop = join(ROOT, "apps", "desktop");
   // extraMetadata writes the version into the packaged app's own package.json,
   // which is what artifact names (`${version}`) and the about screen read.
-  run(join(desktop, "node_modules", ".bin", "electron-builder"), [...targets, `--config.extraMetadata.version=${version}`], desktop);
+  // `pnpm exec` resolves the builder itself: on Windows the .bin entry is a
+  // .cmd shim, and calling it by path needs a shell we would rather not have.
+  pnpm(["exec", "electron-builder", ...targets, `--config.extraMetadata.version=${version}`], desktop);
 };
 
 try {
-  run("pnpm", ["--filter", "@lth/ui", "build"]);
-  run("pnpm", ["--filter", "@lth/desktop", "bundle"], ROOT, { LTH_VERSION: version });
+  pnpm(["--filter", "@lth/ui", "build"]);
+  pnpm(["--filter", "@lth/desktop", "bundle"], ROOT, { LTH_VERSION: version });
   run("node", [join(ROOT, "scripts", "sqlite-abi.mjs"), "electron"]);
   runBuilder();
 } finally {

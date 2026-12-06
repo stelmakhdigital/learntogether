@@ -85,6 +85,16 @@ test("the release pipeline cannot ship a stale interface or leave the repo on th
   }
 });
 
+test("the release script calls the package manager the way Windows can hear", () => {
+  // На Windows `pnpm` и всё в `.bin` — .cmd-обёртки: spawn без оболочки их не
+  // видит, и релиз умирал как `spawnSync pnpm ENOENT` ровно тогда, когда на
+  // Linux тот же скрипт уже упаковал приложение.
+  const pipeline = readFileSync(join(root, "scripts", "dist.mjs"), "utf8");
+  assert.match(pipeline, /npm_execpath/, "pnpm вызывается через свой entry file, а не по имени");
+  assert.doesNotMatch(pipeline, /run\("pnpm"/, "голого `pnpm` в spawn нет");
+  assert.match(pipeline, /"exec", "electron-builder"/, "билдер находится тем же путём");
+});
+
 test("the app's number has one home, and the build is what stamps it", () => {
   const rootPkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { version?: string };
   assert.match(rootPkg.version ?? "", /^\d+\.\d+\.\d+$/, "номер живёт в корневом package.json и только там");
