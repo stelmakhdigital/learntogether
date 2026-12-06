@@ -91,3 +91,19 @@ test("free checks keep points as the key and only the evaluator grades them", ()
   assert.equal(graded.verdict, "correct");
   assert.throws(() => gradeFreeCheck(db, check.id, "incorrect"), /уже оценена/);
 });
+
+test("the open check is the newest question the learner was shown", () => {
+  // Экран включает ответ на последний вопрос (apps/ui/src/lib/feed.ts). Если
+  // репозиторий считает открытым старейший, второй вопрос неотвечаем: сервер
+  // отказывает «эта проверка не открыта» карточке, которую сам же нарисовал.
+  const { db, sessionId } = migrated();
+  ensureLesson(db, sessionId);
+  const first = createCheck(db, { sessionId, prompt: "первый вопрос", options: ["а", "б"], correctIndex: 0, reference: "эталон" });
+  const second = createCheck(db, { sessionId, prompt: "второй вопрос", options: ["а", "б"], correctIndex: 1, reference: "эталон" });
+  const open = openCheckOf(db, sessionId);
+  assert.equal(open?.id, second.id, "открыт последний по времени вопрос");
+  assert.equal(open?.correctIndex, 1, "и ключ именно к нему");
+  assert.equal(gradeCheck(db, second.id, 1).verdict, "correct", "отвечается то, что на экране");
+  assert.equal(openCheckOf(db, sessionId)?.id, first.id, "старый вопрос остаётся открытым, а не испаряется");
+  void first;
+});

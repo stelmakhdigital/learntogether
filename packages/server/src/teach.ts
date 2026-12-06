@@ -278,6 +278,12 @@ export const TOOLS: Record<string, Tool> = {
         // Wave 2: the question without a reference is a test, not a lesson.
         const reference = capField(str(args.reference), MODEL_FIELD_LIMITS.reference);
         if (reference === "") return { ok: false, message: "проверка без эталона объяснения не задаётся" };
+        // One question waits at a time. A second check on top of an unanswered
+        // one leaves the learner staring at a card the server treats as history
+        // — the pile grows, and answering becomes a coin toss.
+        if (openCheckOf(db, sessionId) !== undefined) {
+          return { ok: false, message: "проверка уже ждёт ответа: сначала разбери ответ ученика" };
+        }
         const check = args.kind === "free"
           ? createCheck(db, {
               sessionId,

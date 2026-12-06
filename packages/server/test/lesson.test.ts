@@ -77,6 +77,28 @@ test("a tool the phase forbids is refused and recorded, the model learns why", a
   await s.close();
 });
 
+test("while a question waits for an answer, the teacher may not stack a second one", async () => {
+  // Гора открытых вопросов делала ответ рулеткой: экран включает последний,
+  // а сервер считал открытым первый — ученик получал «эта проверка не
+  // открыта» на карточке, которую видел перед собой.
+  const s = server([
+    call_("phase_set", { phase: "probing" }),
+    call_("check_ask", { prompt: "первый", options: ["а", "б"], correct_index: 0, reference: "эталон" }),
+    call_("check_ask", { prompt: "второй", options: ["а", "б"], correct_index: 0, reference: "эталон" }),
+    "",
+  ]);
+  const id = await s.newSession();
+  await s.call("POST", `/v1/sessions/${id}/turn`);
+  const feed = (await s.call("GET", `/v1/sessions/${id}/events`)).json<{ events: { type: string; payload: { tool?: string; check_id?: string } }[] }>();
+  assert.deepEqual(feed.events.map((e) => e.type), ["phase", "check", "tool_failed"], "повтор не заводится, и модель видит почему");
+
+  const checkId = feed.events[1]?.payload.check_id;
+  assert.ok(checkId !== undefined, "единственный вопрос заведён");
+  const answered = await s.call("POST", `/v1/sessions/${id}/answer`, { body: { check_id: checkId, answer: 0 } });
+  assert.equal(answered.statusCode, 200, "единственный открытый вопрос отвечаетается");
+  await s.close();
+});
+
 test("a teacher who answers in prose instead of a tool call still reaches the learner", async () => {
   // Живая модель (квантованная, локальная) нередко отвечает текстом и не зовёт
   // ни один инструмент. Раньше такой ход молча пропадал: на экране оставалась
