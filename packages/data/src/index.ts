@@ -10,6 +10,14 @@ export {
   type ProviderConfig,
 } from "./repos/setting.ts";
 export {
+  activePreset,
+  LEGACY_ID,
+  listProviders,
+  providerKey,
+  saveProviders,
+  setProviderKey,
+} from "./repos/providers.ts";
+export {
   coverage,
   listFragments,
   markCovered,

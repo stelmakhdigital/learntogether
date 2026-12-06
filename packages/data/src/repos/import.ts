@@ -51,7 +51,9 @@ export function importDump(db: Db, dump: unknown): ImportTable[] {
       let inserted = 0;
       let skipped = 0;
       for (const raw of rows as Record<string, unknown>[]) {
-        if (table === "setting" && raw["key"] === "provider") continue;
+        // Provider secrets never come back from a file: the single provider row
+        // and every per-preset key row are skipped by name.
+        if (table === "setting" && (raw["key"] === "provider" || String(raw["key"]).startsWith("provider.key."))) continue;
         const cols = Object.keys(raw).filter((f) => allowed.includes(f));
         const result = db
           .prepare(`insert or ignore into ${table} (${cols.join(", ")}) values (${cols.map(() => "?").join(", ")})`)

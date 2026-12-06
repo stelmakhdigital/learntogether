@@ -28,6 +28,21 @@ export {
   type FragmentSeed,
 } from "./material.ts";
 export { parseThemePreset, parseThemePresetList, presetCss, type ThemePreset } from "./themes.ts";
+export {
+  isBaseUrl,
+  outboundPlan,
+  OUTBOUND_PARTS,
+  parsePreset,
+  parseProviderList,
+  PRESET_ID_RE,
+  PRESET_LIMIT,
+  PRESET_NAME_MAX,
+  presetError,
+  type OutboundCount,
+  type OutboundPart,
+  type ProviderList,
+  type ProviderPreset,
+} from "./providers.ts";
 export { parseCardPairs, parseExtractedPairs, CARD_FILE_LIMIT, type ParsedPair } from "./cardsfile.ts";
 export { computeLayout, type LayoutEdge, type LayoutNode, type Point } from "./layout.ts";
 

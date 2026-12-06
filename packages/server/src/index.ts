@@ -9,9 +9,9 @@ import {
   coverage,
   FEED_PAGE,
   getNodeByTitle,
-  linkContradiction, getFsrsSettings, headSeq, nodeFragments, recordMaterial, listPracticeNodes, removePracticeNode, claimQueuedJob, createCard, createDeck, dueCardCount, dueCards, ensureLesson, enqueueJob, finishJob, freshSession, getDeck, getLesson, getProvider, importDump, listJobs, reviewStats, getSetting, deleteSession, listDecks, listEvents, migrate, renameSession, nodeNeighbors, nodeObservations, openDb, savePositions, getNode, searchNodes, setModel, setProvider, setSetting, tailSeq, upsertNode, type Db, type ProviderConfig } from "@lth/data";
+  linkContradiction, activePreset, getFsrsSettings, headSeq, LEGACY_ID, listProviders, nodeFragments, providerKey, recordMaterial, saveProviders, setProviderKey, listPracticeNodes, removePracticeNode, claimQueuedJob, createCard, createDeck, dueCardCount, dueCards, ensureLesson, enqueueJob, finishJob, freshSession, getDeck, getLesson, getProvider, importDump, listJobs, reviewStats, getSetting, deleteSession, listDecks, listEvents, migrate, renameSession, nodeNeighbors, nodeObservations, openDb, savePositions, getNode, searchNodes, setModel, setProvider, setSetting, tailSeq, upsertNode, type Db, type ProviderConfig } from "@lth/data";
 import { summarizeCalibration } from "@lth/domain";
-import { capField, costFor, parseCardPairs, parseExtractedPairs, parseFsrsSettings, parseThemePresetList, type Clock } from "@lth/domain";
+import { capField, costFor, newId, outboundPlan, parseCardPairs, parseExtractedPairs, parseFsrsSettings, parseThemePresetList, PRESET_ID_RE, PRESET_LIMIT, PRESET_NAME_MAX, presetError, type Clock, type ProviderPreset } from "@lth/domain";
 import { openaiCompatible, type ChatRequest, type Message, type Transport } from "@lth/models";
 import { answerCheck, backgroundBriefing, carrySideChat, MATERIAL_LIMIT, OUTPUT_BRIEFING, readGraph, runTurn, sideChat, teacherBriefing, transcriptMessages, TOOLS } from "./teach.ts";
 import { DEFAULT_PROMPTS, PROMPT_ROLES, promptFor, PROMPT_MAX, setPromptOverride, type PromptRole } from "./teach/prompts.ts";
@@ -110,15 +110,35 @@ export function startServer(options: ServerOptions): RunningServer {
   }
   syncPlugins();
 
+  const buildTransport = (c: ProviderConfig): Transport =>
+    (options.makeTransport ?? ((x) => openaiCompatible({ baseUrl: x.base, model: x.model, ...(x.apiKey === "" ? {} : { apiKey: x.apiKey }) })))(c);
+
+  // One answer to «what does the app call now»: the active preset (D-006), with
+  // the single saved provider still answering until a list is saved. Cost lines
+  // and model lists read the same thing the transport does — a price next to a
+  // different endpoint than the one used is a wrong number on screen.
+  function activeTransportConfig(): ProviderConfig | null {
+    const preset = activePreset(db);
+    if (preset === null) return getProvider(db);
+    return {
+      base: preset.base,
+      model: preset.model,
+      cheap: preset.cheap,
+      apiKey: providerKey(db, preset.id),
+      priceIn: preset.priceIn,
+      priceOut: preset.priceOut,
+    };
+  }
+
   // The teacher is either wired at start (tests, dev) or built from the saved
   // provider setting; the setting wins nothing — an explicit transport does.
   function resolveTransport(role: ModelRole = "teacher", modelOverride?: string): Transport | undefined {
     if (options.transport !== undefined) return options.transport;
-    const provider = getProvider(db);
+    const provider = activeTransportConfig();
     if (provider === null) return undefined;
     let effective = role === "cheap" && provider.cheap !== "" ? { ...provider, model: provider.cheap } : provider;
     if (role === "teacher" && modelOverride !== undefined && modelOverride !== "") effective = { ...effective, model: modelOverride };
-    return (options.makeTransport ?? ((c) => openaiCompatible({ baseUrl: c.base, model: c.model, ...(c.apiKey === "" ? {} : { apiKey: c.apiKey }) })))(effective);
+    return buildTransport(effective);
   }
   app.addHook("onRequest", async (request, reply) => {
     if (token === "") return; // loopback dev: the person at this keyboard is the boundary
@@ -255,7 +275,9 @@ export function startServer(options: ServerOptions): RunningServer {
       const rows = db.prepare(`select * from ${table}`).all() as Record<string, unknown>[];
       dump[table] =
         table === "setting"
-          ? rows.filter((row) => row["key"] !== "provider").map((row) => ({ key: row["key"], value: row["value"] }))
+          ? rows
+              .filter((row) => row["key"] !== "provider" && !String(row["key"]).startsWith("provider.key."))
+              .map((row) => ({ key: row["key"], value: row["value"] }))
           : rows;
     }
     reply.type("application/json");
@@ -478,6 +500,21 @@ export function startServer(options: ServerOptions): RunningServer {
         priceOut: price(request.body?.priceOut, previous?.priceOut ?? 0),
       };
       setProvider(db, saved);
+      // Once a preset list exists it is the only thing a call is built from:
+      // the old row keeps answering nothing unless the legacy preset is kept in
+      // step. Writing one and reading the other is how a saved address silently
+      // stops being the address in use.
+      const list = listProviders(db);
+      const legacy = list.presets.find((preset) => preset.id === LEGACY_ID);
+      if (legacy !== undefined) {
+        saveProviders(db, {
+          ...list,
+          presets: list.presets.map((preset) =>
+            preset.id === LEGACY_ID ? { ...preset, base: saved.base, model: saved.model, cheap: saved.cheap, priceIn: saved.priceIn, priceOut: saved.priceOut } : preset,
+          ),
+        });
+        setProviderKey(db, LEGACY_ID, saved.apiKey);
+      }
       return {
         provider: {
           base,
@@ -500,6 +537,115 @@ export function startServer(options: ServerOptions): RunningServer {
     } catch (error) {
       return reply.code(502).send({ ok: false, error: String(error instanceof Error ? error.message : error), code: "provider_unreachable" });
     }
+  });
+
+  // Presets (D-006): named endpoints kept side by side, one active. A key never
+  // rides the wire in either direction — presence is all a screen may show, and
+  // an empty field keeps the stored key (clearing is its own explicit act).
+  const presetView = (preset: ProviderPreset) => ({
+    ...preset,
+    hasKey: providerKey(db, preset.id) !== "",
+  });
+
+  app.get("/v1/providers", () => {
+    const list = listProviders(db);
+    return { active: list.active, presets: list.presets.map(presetView) };
+  });
+
+  app.put<{ Body: { active?: unknown; presets?: unknown } }>("/v1/providers", (request, reply) => {
+    const incoming = Array.isArray(request.body?.presets) ? request.body.presets : null;
+    if (incoming === null) return reply.code(400).send({ error: "нужен список пресетов", code: "preset_args" });
+    if (incoming.length > PRESET_LIMIT)
+      return reply.code(400).send({ error: `держим ${PRESET_LIMIT} пресетов`, code: "preset_limit" });
+    const before = listProviders(db);
+    const kept: ProviderPreset[] = [];
+    for (const raw of incoming) {
+      if (typeof raw !== "object" || raw === null) continue;
+      const r = raw as Record<string, unknown>;
+      const text = (value: unknown, max: number): string => (typeof value === "string" ? value.trim().slice(0, max) : "");
+      const id = typeof r.id === "string" && PRESET_ID_RE.test(r.id) ? r.id : newId("prv");
+      const draft = { name: text(r.name, PRESET_NAME_MAX), base: text(r.base, 400), model: text(r.model, 200) };
+      const bad = presetError(draft);
+      if (bad !== null) return reply.code(400).send({ error: `пресет: не указан ${bad}`, code: `preset_${bad}` });
+      const price = (value: unknown, keep: number): number =>
+        typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : keep;
+      const previous = before.presets.find((p) => p.id === id);
+      const preset: ProviderPreset = {
+        id,
+        name: draft.name === "" ? draft.model : draft.name,
+        base: draft.base,
+        model: draft.model,
+        cheap: text(r.cheap, 200),
+        priceIn: price(r.priceIn, previous?.priceIn ?? 0),
+        priceOut: price(r.priceOut, previous?.priceOut ?? 0),
+      };
+      if (!kept.some((p) => p.id === id)) kept.push(preset);
+      // A string writes the key, null clears it, anything else leaves it alone.
+      setProviderKey(db, id, typeof r.apiKey === "string" ? r.apiKey : r.apiKey === null ? "" : null);
+    }
+    if (kept.length === 0) return reply.code(400).send({ error: "нужен хотя бы один пресет", code: "preset_args" });
+    const wanted = new Set(kept.map((p) => p.id));
+    const asked = typeof request.body?.active === "string" ? request.body.active : "";
+    const active = wanted.has(asked)
+      ? asked
+      : wanted.has(before.active)
+        ? before.active
+        : (kept[0]?.id ?? "");
+    saveProviders(db, { active, presets: kept });
+    // A key dies with its preset: an orphan secret under a deleted id is a
+    // secret nobody can look at or remove from the screen.
+    for (const gone of before.presets) if (!wanted.has(gone.id)) setProviderKey(db, gone.id, "");
+    return { active, presets: kept.map(presetView) };
+  });
+
+  // «Check» names the endpoint it probes — the one under the button, not the
+  // active one, or the test would prove nothing about what the learner typed.
+  app.post<{ Params: { id: string } }>("/v1/providers/:id/test", async (request, reply) => {
+    const preset = listProviders(db).presets.find((p) => p.id === request.params.id);
+    if (preset === undefined) return reply.code(404).send({ error: "нет такого пресета", code: "preset_missing" });
+    try {
+      const answer = await buildTransport({
+        base: preset.base,
+        model: preset.model,
+        cheap: "",
+        apiKey: providerKey(db, preset.id),
+        priceIn: 0,
+        priceOut: 0,
+      }).chat({ messages: [{ role: "user", content: "ping" }], tools: [] });
+      return { ok: true, stop: answer.stop };
+    } catch (error) {
+      return reply.code(502).send({ ok: false, error: String(error instanceof Error ? error.message : error), code: "provider_unreachable" });
+    }
+  });
+
+  // What the next teacher call would carry, measured from the very builders
+  // that assemble it. A number on screen names its source; a zero line stays
+  // visible, because «the map rides as 0 nodes» is a promise, while a missing
+  // row is only silence.
+  app.get<{ Params: { id: string } }>("/v1/sessions/:id/outbound", (request, reply) => {
+    let lesson;
+    try {
+      lesson = ensureLesson(db, request.params.id);
+    } catch {
+      return reply.code(404).send({ error: "нет такого урока", code: "no_session" });
+    }
+    const messages = transcriptMessages(listEvents(db, request.params.id, { afterSeq: 0 }), {
+      aim: lesson.aim,
+      ready_when: lesson.ready_when,
+      phase: lesson.phase,
+    });
+    const charsOf = (list: readonly string[]): number => list.reduce((sum, text) => sum + text.length, 0);
+    const { nodes, edges } = readGraph(db);
+    return outboundPlan({
+      protocolEvents: messages.length,
+      protocolChars: charsOf(messages.map((message) => message.content)),
+      aim: lesson.aim ?? "",
+      graphNodes: nodes.length,
+      graphEdges: edges.length,
+      graphChars: charsOf(nodes.map((node) => `${node.title}${node.summary}`)) + charsOf(edges.map((edge) => edge.kind)),
+      quoteChars: charsOf(messages.filter((message) => message.content.startsWith("[материал:")).map((message) => message.content)),
+      briefingChars: teacherBriefing(lesson.phase, lesson.kind).length + OUTPUT_BRIEFING.length,
+    });
   });
 
   app.post<{ Params: { id: string }; Body: { model?: unknown; thinking?: unknown } }>(
@@ -556,7 +702,7 @@ export function startServer(options: ServerOptions): RunningServer {
   });
 
   app.get("/v1/settings/models", async (_request, reply) => {
-    const provider = getProvider(db);
+    const provider = activeTransportConfig();
     if (provider === null) return reply.code(503).send({ error: "провайдер не настроен", code: "no_provider" });
     try {
       const response = await fetch(`${provider.base}/models`, {
@@ -881,7 +1027,7 @@ export function startServer(options: ServerOptions): RunningServer {
     });
     try {
       const result = await runTurn(db, transport, sessionId, transcriptRequest(sessionId), turn.signal);
-      const pricing = getProvider(db);
+      const pricing = activeTransportConfig();
       return await reply.send({
         ...result,
         cost:
