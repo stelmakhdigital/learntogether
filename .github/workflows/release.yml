@@ -14,8 +14,10 @@ jobs:
             script: dist:linux
           - os: windows-latest
             script: dist:win
-          - os: macos-14
-            script: dist:mac
+          # macOS в матрице нет: приватному репозиторию на этом плане GitHub
+          # раннера не даёт, задача висит в очереди и отменяется — это не падение
+          # сборки. Под mac собирается на своём железе: pnpm dist:mac (иконка и
+          # конфиг там же, путь тот же).
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
