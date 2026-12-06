@@ -32,8 +32,13 @@ jobs:
         run: pnpm --filter @lth/desktop ${{ matrix.script }}
       - uses: actions/upload-artifact@v4
         with:
+          # `deb` тут не случаен: путь установки dpkg — основной для Linux, и
+          # проверка «ставится и запускается» без файла в релизе невозможна.
+          # Первый публичный релиз вышел без него именно потому, что здесь его
+          # не перечислили.
           name: learntogether-${{ matrix.os }}
           path: |
             apps/desktop/release/*.AppImage
+            apps/desktop/release/*.deb
             apps/desktop/release/*.dmg
             apps/desktop/release/*.exe
