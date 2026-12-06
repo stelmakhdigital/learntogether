@@ -451,7 +451,22 @@ export async function runTurn(
         payload: { text: capField(reply.reasoning, MODEL_FIELD_LIMITS.thinking) },
       });
     }
-    if (reply.toolCalls.length === 0) break;
+    if (reply.toolCalls.length === 0) {
+      // The final channel is the teacher's own words. A model that answers in
+      // prose and calls nothing must still reach the learner: dropping this text
+      // was a silent press — «Продолжить» burned three thousand tokens and the
+      // screen gained one collapsed row of reasoning. Text that rides alongside
+      // a tool call stays out: that is chatter around an act, not the act.
+      if (reply.text !== "") {
+        appendEvent(db, {
+          sessionId,
+          type: "say",
+          actor: "teacher",
+          payload: { text: capField(reply.text, MODEL_FIELD_LIMITS.reference) },
+        });
+      }
+      break;
+    }
 
     messages.push({ role: "assistant", content: reply.text, toolCalls: reply.toolCalls });
     for (const call of reply.toolCalls) {

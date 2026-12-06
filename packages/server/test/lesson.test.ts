@@ -47,10 +47,12 @@ test("a turn runs tools under phase rights and writes the transcript", async () 
   assert.equal(turn.statusCode, 200);
   const result = turn.json<{ tail: number; limitHit: boolean }>();
   assert.equal(result.limitHit, false);
-  assert.equal(result.tail, 3, "say + aim + phase — три события");
+  // Финальная проза хода («готов спросить») — это слова учителя, они едут в
+  // ленту: без них нажатие «Продолжить» остаётся молчаливым.
+  assert.equal(result.tail, 4, "say + aim + phase и финальный текст хода");
 
   const feed = (await s.call("GET", `/v1/sessions/${id}/events`)).json<{ events: { type: string }[] }>();
-  assert.deepEqual(feed.events.map((e) => e.type), ["say", "aim", "phase"]);
+  assert.deepEqual(feed.events.map((e) => e.type), ["say", "aim", "phase", "say"], "финальный текст хода доходит до ленты");
   await s.close();
 });
 
@@ -62,12 +64,39 @@ test("a tool the phase forbids is refused and recorded, the model learns why", a
   const id = await s.newSession();
   await s.call("POST", `/v1/sessions/${id}/turn`);
   const feed = (await s.call("GET", `/v1/sessions/${id}/events`)).json<{ events: { type: string }[] }>();
-  assert.deepEqual(feed.events.map((e) => e.type), ["tool_denied"], "в start проверка не задаётся");
+  assert.deepEqual(
+    feed.events.map((e) => e.type),
+    ["tool_denied", "say"],
+    "в start проверка не задаётся, а чем модель закончила ход — читается",
+  );
 
   const asked = s.transport.asked[0] as ChatRequest;
   const names = (asked.tools as { function: { name: string } }[]).map((t) => t.function.name);
   assert.ok(!names.includes("check_ask"), "схема недоступного инструмента не доезжает до модели");
   assert.ok(names.includes("say") && !names.includes("check_ask"), "схемы приходят по правам фазы");
+  await s.close();
+});
+
+test("a teacher who answers in prose instead of a tool call still reaches the learner", async () => {
+  // Живая модель (квантованная, локальная) нередко отвечает текстом и не зовёт
+  // ни один инструмент. Раньше такой ход молча пропадал: на экране оставалась
+  // одна свёрнутая строка рассуждения, а 3.2k входных токенов сгорали.
+  const s = server(["Ответ: 5 — последний индекс это длина минус один."]);
+  const id = await s.newSession();
+  const turn = await s.call("POST", `/v1/sessions/${id}/turn`);
+  assert.equal(turn.statusCode, 200);
+  const feed = (await s.call("GET", `/v1/sessions/${id}/events`)).json<{ events: { type: string; actor: string; payload: { text?: string } }[] }>();
+  assert.deepEqual(feed.events.map((e) => [e.type, e.actor]), [["say", "teacher"]], "текст финального канала — реплика учителя");
+  assert.equal(feed.events[0]!.payload.text, "Ответ: 5 — последний индекс это длина минус один.");
+  await s.close();
+});
+
+test("text alongside a tool call is chatter and stays out of the feed", async () => {
+  const s = server([{ text: "сейчас спрошу", toolCalls: [{ id: "c1", name: "say", args: { text: "Что такое энтропия?" } }], stop: "unknown" }, ""]);
+  const id = await s.newSession();
+  await s.call("POST", `/v1/sessions/${id}/turn`);
+  const feed = (await s.call("GET", `/v1/sessions/${id}/events`)).json<{ events: { type: string; payload: { text?: string } }[] }>();
+  assert.deepEqual(feed.events.map((e) => e.payload.text), ["Что такое энтропия?"], "в ленте только то, что учитель сказал инструментом");
   await s.close();
 });
 
