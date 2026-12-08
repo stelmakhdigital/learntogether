@@ -1,0 +1,30 @@
+[
+ {
+  "step": "select-opens-panel",
+  "panel": 1,
+  "focus": "INPUT."
+ },
+ {
+  "step": "empty-question-disabled",
+  "disabled": true
+ },
+ {
+  "step": "ask-answer",
+  "answer": "Жду"
+ },
+ {
+  "step": "reselect-open-panel",
+  "panels": 1,
+  "quote": "Параллельно"
+ },
+ {
+  "step": "close",
+  "panels": 0,
+  "notesAfterClose": 0
+ },
+ {
+  "step": "unknown-flow",
+  "note": "no open check on seeded lesson"
+ }
+]
+ERRORS: 

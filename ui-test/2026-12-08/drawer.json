@@ -1,0 +1,226 @@
+[
+ {
+  "step": "root",
+  "state": {
+   "hash": "",
+   "drawerVisible": true,
+   "drawerWidth": 292,
+   "menuExpanded": "true",
+   "hits": "",
+   "badge": "0"
+  }
+ },
+ {
+  "step": "after-menu-click",
+  "state": {
+   "hash": "#graph",
+   "drawerVisible": false,
+   "drawerWidth": 292,
+   "menuExpanded": "false",
+   "hits": "",
+   "badge": "0"
+  }
+ },
+ {
+  "step": "after-menu-click2",
+  "state": {
+   "hash": "",
+   "drawerVisible": true,
+   "drawerWidth": 292,
+   "menuExpanded": "true",
+   "hits": "",
+   "badge": "0"
+  }
+ },
+ {
+  "step": "after-collapse",
+  "state": {
+   "hash": "#graph",
+   "drawerVisible": false,
+   "drawerWidth": 292,
+   "menuExpanded": "false",
+   "hits": "",
+   "badge": "0"
+  }
+ },
+ {
+  "step": "after-reexpand",
+  "state": {
+   "hash": "",
+   "drawerVisible": true,
+   "drawerWidth": 292,
+   "menuExpanded": "true",
+   "hits": "",
+   "badge": "0"
+  }
+ },
+ {
+  "step": "search-empty",
+  "hits": "",
+  "netTail": "GET /v1/strings → 200; GET /v1/settings/themes → 200; GET /v1/sessions → 200"
+ },
+ {
+  "step": "search-one-char",
+  "hits": "",
+  "netTail": "GET /v1/strings → 200; GET /v1/settings/themes → 200; GET /v1/sessions → 200"
+ },
+ {
+  "step": "search-script",
+  "hits": "",
+  "netTail": "GET /v1/strings → 200; GET /v1/settings/themes → 200; GET /v1/sessions → 200"
+ },
+ {
+  "step": "search-sqli",
+  "hits": "",
+  "netTail": "GET /v1/settings/themes → 200; GET /v1/sessions → 200; GET /v1/sessions → 200"
+ },
+ {
+  "step": "search-script-no-exec",
+  "alertTextInDom": false,
+  "dialogCount": 0
+ },
+ {
+  "step": "search-enter",
+  "sameSurface": true,
+  "probe": {
+   "hash": "",
+   "h1": "Учимся вместе",
+   "dialogs": [],
+   "ariaCurrent": [
+    "Граф"
+   ],
+   "pressed": [],
+   "expanded": [
+    {
+     "el": "Меню",
+     "v": "true"
+    },
+    {
+     "el": "Фоновые агенты0",
+     "v": "true"
+    }
+   ],
+   "title": "Учимся вместе"
+  }
+ },
+ {
+  "step": "lesson-filters",
+  "filters": [
+   {
+    "text": "Все",
+    "cls": "tab tab-on",
+    "pressed": null,
+    "role": null
+   },
+   {
+    "text": "Ждут",
+    "cls": "tab",
+    "pressed": null,
+    "role": null
+   },
+   {
+    "text": "Практика",
+    "cls": "tab",
+    "pressed": null,
+    "role": null
+   }
+  ]
+ },
+ {
+  "step": "due-badge",
+  "badge": "0",
+  "queueLen": {
+   "cards": [
+    {
+     "id": "cd_seed_4",
+     "node_id": "nd_seed_13",
+     "cue": "Чем неустойка отличается от убытков в споре с поставщиком?",
+     "variants": [],
+     "points": [
+      "неустойка по договору",
+      "убытки сверх неустойки",
+      "бремя доказывания"
+     ],
+     "deck_id": "deck_default",
+     "due_at": "2026-12-01T21:14:57.910Z",
+     "node_title": "Договорная ответственность: неустойка и убытки",
+     "rating": 2,
+     "reps": 0,
+     "reason": "due"
+    },
+    {
+     "id": "cd_avge4aotf6afhvuyhlqu3hlz",
+     "node_id": "nd_seed_01",
+     "cue": "Одним предложением: что энтропия считает?",
+     "variants": [],
+     "points": [
+      "число микросостояний",
+      "связь с вероятностью макросостояния"
+     ],
+     "deck_id": "deck_default",
+     "due_at": "2026-12-02T18:50:57.940Z",
+     "node_title": "Энтропия — мера числа микросостояний",
+     "rating": 3,
+     "reps": 5,
+     "reason": "due"
+    },
+    {
+     "id": "cd_7whi7na0qz0oz8hreydelfn4",
+     "node_id": "nd_seed_03",
+     "cue": "Собери скелет свободного ответа на любой вопрос.",
+     "variants": [],
+     "points": [
+      "спорный тезис",
+      "опоры разных родов",
+      "вывод возвращает к тезису"
+     ],
+     "deck_id": "deck_default",
+     "due_at": "2026-12-02T18:50:57.940Z",
+     "node_title": "Свободный ответ: тезис → опоры → вывод",
+     "rating": 4,
+     "reps": 5,
+     "reason": "due"
+    },
+    {
+     "id": "cd_qimg79c1xem98dnllnbgxrkb",
+     "node_id": "nd_bktr8xj4wkcze8vuw8kqk6t4",
+     "cue": "Что означают `len` и `cap` у слайса в Go и что даёт `make([]int, 2, 5)`?",
+     "variants": [
+      "Чем len слайса отличается от cap и какое соотношение между ними?",
+      "Если у слайса len=2, cap=5, что это говорит о базовом массиве?"
+     ],
+     "points": [
+      "len — сколько элементов слайса доступно сейчас по индексу",
+      "cap — сколько элементов есть от начала окна слайса до конца базового массива, то есть до какого размера можно расти без нового выделения",
+      "make([]int, 2, 5) даёт len=2, cap=5",
+      "len всегда <= cap"
+     ],
+     "deck_id": "deck_default",
+     "due_at": "2026-12-03T22:49:53.708Z",
+     "node_title": "```go\ns := make([]int, 2, 5)\n```\n\nЧему равны `len(s)` и `cap(s)`?",
+     "rating": 2,
+     "reps": 1,
+     "reason": "due"
+    }
+   ]
+  }
+ },
+ {
+  "step": "stale-banner",
+  "banner": {
+   "banner": [
+    {
+     "cls": "refresh-error",
+     "text": "Не получилось загрузитьПовторить"
+    }
+   ],
+   "rows": 245
+  },
+  "shot": "shots/stale-banner.png"
+ },
+ {
+  "step": "stale-banner-retry-button",
+  "has": true
+ }
+]
+ERRORS: Failed to load resource: the server responded with a status of 500 (Internal Server Error)

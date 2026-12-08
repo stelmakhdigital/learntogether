@@ -1,0 +1,52 @@
+[
+ {
+  "step": "focus-return-plus-urok",
+  "focusWhileOpen": "",
+  "afterClose": {
+   "cls": "",
+   "text": "⌕☰Обозначения картып"
+  }
+ },
+ {
+  "step": "key-n",
+  "hash": "#lessons",
+  "focus": {
+   "tag": "TEXTAREA",
+   "cls": ""
+  }
+ },
+ {
+  "step": "overlay-open",
+  "ov": {
+   "name": "Клавиатура",
+   "modal": "true",
+   "rows": 6,
+   "text": "Клавиатура\nCtrl / Cmd + Enter\tОтправить ответ или продолжить урок\nEnter\tОтправить, когда курсор в поле\n↑ ↓\tПоднять или опустить лист\n?\tЭтот список\nn\tНовая тема\nEsc\tЗакрыть\nЗакрыть"
+  }
+ },
+ {
+  "step": "overlay-tab-trap",
+  "staysInside": false
+ },
+ {
+  "step": "overlay-close",
+  "closedByEsc": true,
+  "closedByBackdrop": true
+ },
+ {
+  "step": "typing-ignores-hotkeys",
+  "value": "n?n",
+  "overlay": false,
+  "hash": ""
+ },
+ {
+  "step": "ru-layout-n",
+  "hashAfterKeyТ": "(no hash = not fired)"
+ },
+ {
+  "step": "ctrl-enter-creates",
+  "count": 1,
+  "id": "ses_45g5rpfyvm0yv6bpbnw3axhh"
+ }
+]
+ERRORS: 

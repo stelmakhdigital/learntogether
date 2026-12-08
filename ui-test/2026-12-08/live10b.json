@@ -1,0 +1,45 @@
+[
+ {
+  "step": "graded-now",
+  "outcomes": [
+   "Неверно"
+  ],
+  "rightKeys": 1,
+  "wrongMarks": 1,
+  "why": 0,
+  "confRead": 1,
+  "referenceShown": true
+ },
+ {
+  "step": "sidechat-mouse",
+  "panel": null
+ },
+ {
+  "step": "attach-empty-msg",
+  "err": "В файле нет текста",
+  "materials": 1
+ },
+ {
+  "step": "attach-wrong-ext",
+  "setInputOk": true,
+  "err": null,
+  "mats": 2
+ },
+ {
+  "step": "attach-too-big",
+  "err": "Материал больше 200 000 знаков — приложите часть",
+  "mats": 2,
+  "lastReqs": [
+   "GET /v1/sessions/ses_ss8lvftbqhl90ut5r0rfx1ql/events?afterSeq=24 → 200",
+   "GET /v1/sessions/ses_ss8lvftbqhl90ut5r0rfx1ql/events?afterSeq=24 → 200"
+  ]
+ },
+ {
+  "step": "wire-correct-index",
+  "openNow": {
+   "checkHasCorrect": false,
+   "verdictHasCorrect": true
+  }
+ }
+]
+ERRORS: 

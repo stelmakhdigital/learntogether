@@ -1,0 +1,26 @@
+[
+ {
+  "step": "ask",
+  "changed": true,
+  "tail": "даёт развилку: следующий шаг урока зависит от твоего ответа. Кэш такой развилки не создаёт — он просто быстрее отдаёт заранее готовое.\n\nПеренести в урок\nЗакрыть"
+ },
+ {
+  "step": "carry",
+  "beforeN": 2,
+  "afterN": 2,
+  "req": [
+   "GET /v1/sessions/ses_ss8lvftbqhl90ut5r0rfx1ql/coverage → 200",
+   "GET /v1/sessions/ses_ss8lvftbqhl90ut5r0rfx1ql/events?afterSeq=27 → 200"
+  ]
+ },
+ {
+  "step": "unknown-available",
+  "got": 1
+ },
+ {
+  "step": "unknown-verdict",
+  "outcomes": [],
+  "honestLine": false
+ }
+]
+ERRORS: 

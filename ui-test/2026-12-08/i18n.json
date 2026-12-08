@@ -1,0 +1,127 @@
+[
+ {
+  "step": "lang-persist",
+  "afterF5": {
+   "stored": "en",
+   "selected": "en"
+  }
+ },
+ {
+  "tag": "EN:root",
+  "rawKeys": [],
+  "bad": [],
+  "textLen": 2902
+ },
+ {
+  "tag": "EN:graph",
+  "rawKeys": [],
+  "bad": [],
+  "textLen": 2902
+ },
+ {
+  "tag": "EN:lessons",
+  "rawKeys": [],
+  "bad": [],
+  "textLen": 3196
+ },
+ {
+  "tag": "EN:reviews",
+  "rawKeys": [],
+  "bad": [],
+  "textLen": 3086
+ },
+ {
+  "tag": "EN:decks",
+  "rawKeys": [],
+  "bad": [],
+  "textLen": 3061
+ },
+ {
+  "tag": "EN:lesson",
+  "rawKeys": [],
+  "bad": [],
+  "textLen": 4500
+ },
+ {
+  "tag": "EN:settings:Endpoints",
+  "rawKeys": [],
+  "bad": [],
+  "textLen": 3284
+ },
+ {
+  "tag": "EN:settings:Prompts",
+  "rawKeys": [],
+  "bad": [],
+  "textLen": 3266
+ },
+ {
+  "tag": "EN:settings:Appearance",
+  "rawKeys": [],
+  "bad": [],
+  "textLen": 3611
+ },
+ {
+  "tag": "EN:settings:Dictation",
+  "rawKeys": [],
+  "bad": [],
+  "textLen": 3102
+ },
+ {
+  "tag": "EN:settings:Repetitions",
+  "rawKeys": [],
+  "bad": [],
+  "textLen": 3205
+ },
+ {
+  "tag": "EN:settings:Plugins",
+  "rawKeys": [],
+  "bad": [],
+  "textLen": 3286
+ },
+ {
+  "tag": "EN:settings:Background jobs",
+  "rawKeys": [],
+  "bad": [],
+  "textLen": 3241
+ },
+ {
+  "tag": "EN:settings:Privacy",
+  "rawKeys": [],
+  "bad": [],
+  "textLen": 3545
+ },
+ {
+  "tag": "EN:settings:What leaves",
+  "rawKeys": [],
+  "bad": [],
+  "textLen": 4529
+ },
+ {
+  "tag": "EN:settings:Data",
+  "rawKeys": [],
+  "bad": [],
+  "textLen": 3279
+ },
+ {
+  "step": "settings-panes-en",
+  "panes": [
+   "Endpoints",
+   "Prompts",
+   "Appearance",
+   "Dictation",
+   "Repetitions",
+   "Plugins",
+   "Background jobs",
+   "Privacy",
+   "What leaves",
+   "Data"
+  ]
+ },
+ {
+  "tag": "RU:settings-first",
+  "rawKeys": [],
+  "bad": [],
+  "textLen": 3342
+ }
+]
+ERRORS: 

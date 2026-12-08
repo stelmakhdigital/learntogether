@@ -1,0 +1,54 @@
+[
+ {
+  "step": "prompts-override-label",
+  "overrides": 2,
+  "saved": true
+ },
+ {
+  "step": "prompts-cleared",
+  "overrides": 2,
+  "defaults": 5
+ },
+ {
+  "step": "override-added",
+  "style": ":root{--bg-sunken:#ff0000}"
+ },
+ {
+  "step": "override-persist",
+  "style": ":root{--bg-sunken:#ff0000}"
+ },
+ {
+  "step": "override-remove",
+  "style": ":root{--bg-sunken:#ff0000}"
+ },
+ {
+  "step": "override-reset",
+  "style": ""
+ },
+ {
+  "step": "themes-export",
+  "name": "learntogether-themes.json",
+  "valid": true,
+  "hasZz": true
+ },
+ {
+  "step": "broken-note",
+  "note": null,
+  "bodyHas": [
+   "живёт только на этой машине; учится не меняется от вида",
+   "Expected property name or '}' in JSON at position 2 (line 1 column 3)"
+  ]
+ },
+ {
+  "step": "nontoken-note",
+  "lines": [
+   "живёт только на этой машине; учится не меняется от вида",
+   "пресет не проходит проверку"
+  ]
+ },
+ {
+  "step": "themes-cleaned",
+  "left": []
+ }
+]
+ERRORS: Failed to load resource: the server responded with a status of 400 (Bad Request)

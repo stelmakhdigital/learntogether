@@ -1,0 +1,104 @@
+[
+ {
+  "step": "autofocus",
+  "focus": {
+   "tag": "TEXTAREA",
+   "cls": ""
+  },
+  "scrollY": 0,
+  "sendDisabledEmpty": true
+ },
+ {
+  "step": "shift-enter",
+  "value": "\"zz-qa-строка1\\nстрока2\"",
+  "created": false
+ },
+ {
+  "step": "enter-creates",
+  "count": 1,
+  "reqs": [
+   "POST /v1/sessions → 201"
+  ]
+ },
+ {
+  "step": "draft-cleared-after-create",
+  "value": ""
+ },
+ {
+  "step": "spaces-disabled",
+  "sendDisabled": true
+ },
+ {
+  "step": "draft-after-surface-switch",
+  "value": "zz-qa-черновик"
+ },
+ {
+  "step": "draft-after-F5",
+  "value": ""
+ },
+ {
+  "step": "practice-bar",
+  "has": 2,
+  "text": "Уроки\n↓\n▣\n↑\n✕\nК списку\nначало\nМодель \nкак в настройках\nQwen3.8-Flash-Next-NVFP4\nДумать \nкак в модели\noff\nlow\nmedium\nhigh\nВыбрать узлы\n\nУрок начнётся с вашего ответа на пару вопросов\n\nНачать урок\nИсследовать тему\nМатериал\nПротиворечие\nОтветить"
+ },
+ {
+  "step": "kind-picker-aria",
+  "grp": "group"
+ },
+ {
+  "step": "created-hostile",
+  "titles": [
+   "zz-qa-дубль(11)",
+   "zz-qa-дубль(11)",
+   "zz-qa-<img src=x one(34)",
+   "zz-qa-🚀 эмодзи ✅(17)",
+   "zz-qa-практика(14)",
+   "zz-qa-desk-enter(16)"
+  ],
+  "alerted": false
+ },
+ {
+  "step": "injection-renders-as-text",
+  "imgInSheet": 0,
+  "alertTextPresent": false,
+  "alerted": false,
+  "sheetLabel": "Уроки",
+  "headerTitle": "Уроки"
+ },
+ {
+  "step": "long-title-row",
+  "clipped": {
+   "overflow": "clip",
+   "scroll": true
+  }
+ },
+ {
+  "step": "direct-empty-title",
+  "status": 400,
+  "body": "{\"error\":\"название не может быть пустым\",\"code\":\"title_empty\"}"
+ },
+ {
+  "step": "double-submit",
+  "delta": 1,
+  "dubs": 1
+ },
+ {
+  "step": "waiting-list",
+  "waiting": [
+   "Слайсы: длина против ёмкости в Go",
+   "противоречие",
+   "проверка доставки",
+   "Энтропия и свободный ответ",
+   "Тысяча и одно исключение из правил переноса"
+  ]
+ },
+ {
+  "step": "waiting-click-opens",
+  "hash": "#ses_9os81uroaxj0j3yzx5ls96iz"
+ },
+ {
+  "step": "cleanup",
+  "deleted": 9
+ }
+]
+ERRORS: 

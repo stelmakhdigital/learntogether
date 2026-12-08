@@ -1,0 +1,111 @@
+[
+ {
+  "step": "outbound",
+  "rowsZero": true,
+  "dash": true,
+  "lessonNamed": "zz-qa-живой урок",
+  "hasSource": false
+ },
+ {
+  "step": "outbound-live",
+  "text": "Эндпоинты\nПромпты\nВнешний вид\nДиктовка\nПовторения\nПлагины\nФоновые работы\nПриватность\nЧто уходит\nДанные\nУрок\nповторения\nzz-qa-живой урок\nzz-qa-живой урок\nдддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддд\nПроверка отправки ответа\nСлайсы: длина против ёмкости в Go\nпроверка доставки\nпротиворечие\nпокрытие: материал\nпокрытие: пусто\nпротиворечие\nпроверка доставки\nпокрытие: материал\nпокрытие: пусто\nпроверка доставки\nпокрытие: материал\nпокрытие: пусто\nпротиворечие\nпротиворечие\nпротиворечие\nпротиворечие\nпротиворечие\nпротиворечие\nпротиворечие\nпроверка до"
+ },
+ {
+  "step": "looks-buttons",
+  "pressed": [
+   "Модерн",
+   "Aacoal-paperLIGHT"
+  ]
+ },
+ {
+  "step": "zoom-bounds",
+  "min": "80",
+  "max": "160"
+ },
+ {
+  "step": "appearance-junk-css",
+  "hasRed": false,
+  "hasEvil": false,
+  "sample": ""
+ },
+ {
+  "step": "override-controls",
+  "selects": 1,
+  "colors": 1,
+  "addBtn": 0
+ },
+ {
+  "step": "theme-object",
+  "note": "Файл не похож на пресет темы",
+  "presets": []
+ },
+ {
+  "step": "theme-array",
+  "note": "Файл не похож на пресет темы",
+  "presets": []
+ },
+ {
+  "step": "theme-presets-list",
+  "presets": []
+ },
+ {
+  "step": "theme-broken",
+  "presets": []
+ },
+ {
+  "step": "theme-non-token",
+  "note": "Файл не похож на пресет темы",
+  "presets": []
+ },
+ {
+  "step": "theme-dup-overwrite",
+  "note": "Файл не похож на пресет темы",
+  "presets": []
+ },
+ {
+  "step": "theme-selector",
+  "zz": [
+   "zzQaListed"
+  ]
+ },
+ {
+  "step": "theme-delete-btn",
+  "has": 1
+ },
+ {
+  "step": "appearance-persist",
+  "ls": {
+   "look": null,
+   "theme": null,
+   "app": true
+  }
+ },
+ {
+  "step": "prompts",
+  "textareas": 3,
+  "maxLength": [
+   8000,
+   8000,
+   8000
+  ],
+  "labels": [
+   "по умолчанию",
+   "по умолчанию",
+   "по умолчанию",
+   "по умолчанию"
+  ]
+ },
+ {
+  "step": "prompts-saved",
+  "clearBtn": 1
+ },
+ {
+  "step": "prompt-default-view",
+  "has": true
+ },
+ {
+  "step": "prompts-cleared",
+  "label": 5
+ }
+]
+ERRORS: 

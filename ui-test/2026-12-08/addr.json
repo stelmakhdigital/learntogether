@@ -1,0 +1,422 @@
+{
+ "out": [
+  {
+   "addr": "",
+   "first": {
+    "hash": "",
+    "h1": "Учимся вместе",
+    "dialogs": [],
+    "ariaCurrent": [
+     "Граф"
+    ],
+    "pressed": [],
+    "expanded": [
+     {
+      "el": "Меню",
+      "v": "true"
+     },
+     {
+      "el": "Фоновые агенты0",
+      "v": "true"
+     }
+    ],
+    "title": "Учимся вместе"
+   },
+   "afterReload": {
+    "hash": "",
+    "h1": "Учимся вместе",
+    "dialogs": [],
+    "ariaCurrent": [
+     "Граф"
+    ],
+    "pressed": [],
+    "expanded": [
+     {
+      "el": "Меню",
+      "v": "true"
+     },
+     {
+      "el": "Фоновые агенты0",
+      "v": "true"
+     }
+    ],
+    "title": "Учимся вместе"
+   },
+   "same": true
+  },
+  {
+   "addr": "#graph",
+   "first": {
+    "hash": "#graph",
+    "h1": "Учимся вместе",
+    "dialogs": [],
+    "ariaCurrent": [
+     "Граф"
+    ],
+    "pressed": [],
+    "expanded": [
+     {
+      "el": "Меню",
+      "v": "false"
+     },
+     {
+      "el": "Фоновые агенты0",
+      "v": "true"
+     }
+    ],
+    "title": "Учимся вместе"
+   },
+   "afterReload": {
+    "hash": "#graph",
+    "h1": "Учимся вместе",
+    "dialogs": [],
+    "ariaCurrent": [
+     "Граф"
+    ],
+    "pressed": [],
+    "expanded": [
+     {
+      "el": "Меню",
+      "v": "false"
+     },
+     {
+      "el": "Фоновые агенты0",
+      "v": "true"
+     }
+    ],
+    "title": "Учимся вместе"
+   },
+   "same": true
+  },
+  {
+   "addr": "#lessons",
+   "first": {
+    "hash": "#lessons",
+    "h1": "Учимся вместе",
+    "dialogs": [
+     {
+      "name": "Уроки",
+      "cls": "sheet sheet-half"
+     }
+    ],
+    "ariaCurrent": [
+     "Уроки"
+    ],
+    "pressed": [
+     "Половина листа"
+    ],
+    "expanded": [
+     {
+      "el": "Меню",
+      "v": "false"
+     },
+     {
+      "el": "Фоновые агенты0",
+      "v": "true"
+     }
+    ],
+    "title": "Учимся вместе"
+   },
+   "afterReload": {
+    "hash": "#lessons",
+    "h1": "Учимся вместе",
+    "dialogs": [
+     {
+      "name": "Уроки",
+      "cls": "sheet sheet-half"
+     }
+    ],
+    "ariaCurrent": [
+     "Уроки"
+    ],
+    "pressed": [
+     "Половина листа"
+    ],
+    "expanded": [
+     {
+      "el": "Меню",
+      "v": "false"
+     },
+     {
+      "el": "Фоновые агенты0",
+      "v": "true"
+     }
+    ],
+    "title": "Учимся вместе"
+   },
+   "same": true
+  },
+  {
+   "addr": "#reviews",
+   "first": {
+    "hash": "#reviews",
+    "h1": "Учимся вместе",
+    "dialogs": [
+     {
+      "name": "Повторения",
+      "cls": "sheet sheet-half"
+     }
+    ],
+    "ariaCurrent": [
+     "Повторения4"
+    ],
+    "pressed": [
+     "Половина листа"
+    ],
+    "expanded": [
+     {
+      "el": "Меню",
+      "v": "false"
+     },
+     {
+      "el": "Фоновые агенты0",
+      "v": "true"
+     }
+    ],
+    "title": "Учимся вместе"
+   },
+   "afterReload": {
+    "hash": "#reviews",
+    "h1": "Учимся вместе",
+    "dialogs": [
+     {
+      "name": "Повторения",
+      "cls": "sheet sheet-half"
+     }
+    ],
+    "ariaCurrent": [
+     "Повторения4"
+    ],
+    "pressed": [
+     "Половина листа"
+    ],
+    "expanded": [
+     {
+      "el": "Меню",
+      "v": "false"
+     },
+     {
+      "el": "Фоновые агенты0",
+      "v": "true"
+     }
+    ],
+    "title": "Учимся вместе"
+   },
+   "same": true
+  },
+  {
+   "addr": "#decks",
+   "first": {
+    "hash": "#decks",
+    "h1": "Учимся вместе",
+    "dialogs": [
+     {
+      "name": "Колоды",
+      "cls": "sheet sheet-half"
+     }
+    ],
+    "ariaCurrent": [
+     "Колоды"
+    ],
+    "pressed": [
+     "Половина листа"
+    ],
+    "expanded": [
+     {
+      "el": "Меню",
+      "v": "false"
+     },
+     {
+      "el": "Фоновые агенты0",
+      "v": "true"
+     }
+    ],
+    "title": "Учимся вместе"
+   },
+   "afterReload": {
+    "hash": "#decks",
+    "h1": "Учимся вместе",
+    "dialogs": [
+     {
+      "name": "Колоды",
+      "cls": "sheet sheet-half"
+     }
+    ],
+    "ariaCurrent": [
+     "Колоды"
+    ],
+    "pressed": [
+     "Половина листа"
+    ],
+    "expanded": [
+     {
+      "el": "Меню",
+      "v": "false"
+     },
+     {
+      "el": "Фоновые агенты0",
+      "v": "true"
+     }
+    ],
+    "title": "Учимся вместе"
+   },
+   "same": true
+  },
+  {
+   "addr": "#settings",
+   "first": {
+    "hash": "#settings",
+    "h1": "Учимся вместе",
+    "dialogs": [
+     {
+      "name": "Настройки",
+      "cls": "sheet sheet-full"
+     }
+    ],
+    "ariaCurrent": [
+     "Эндпоинты"
+    ],
+    "pressed": [
+     "Развернуть лист"
+    ],
+    "expanded": [
+     {
+      "el": "Меню",
+      "v": "false"
+     },
+     {
+      "el": "Фоновые агенты0",
+      "v": "true"
+     }
+    ],
+    "title": "Учимся вместе"
+   },
+   "afterReload": {
+    "hash": "#settings",
+    "h1": "Учимся вместе",
+    "dialogs": [
+     {
+      "name": "Настройки",
+      "cls": "sheet sheet-full"
+     }
+    ],
+    "ariaCurrent": [
+     "Эндпоинты"
+    ],
+    "pressed": [
+     "Развернуть лист"
+    ],
+    "expanded": [
+     {
+      "el": "Меню",
+      "v": "false"
+     },
+     {
+      "el": "Фоновые агенты0",
+      "v": "true"
+     }
+    ],
+    "title": "Учимся вместе"
+   },
+   "same": true
+  },
+  {
+   "addr": "#ses_cbpf12scgxqkb14nim6rk8t8",
+   "first": {
+    "hash": "#ses_cbpf12scgxqkb14nim6rk8t8",
+    "h1": "Учимся вместе",
+    "dialogs": [
+     {
+      "name": "Проверка отправки ответа",
+      "cls": "sheet sheet-full sheet-compact"
+     }
+    ],
+    "ariaCurrent": [
+     "Уроки"
+    ],
+    "pressed": [
+     "Развернуть лист"
+    ],
+    "expanded": [
+     {
+      "el": "Меню",
+      "v": "false"
+     },
+     {
+      "el": "Фоновые агенты0",
+      "v": "true"
+     }
+    ],
+    "title": "Учимся вместе"
+   },
+   "afterReload": {
+    "hash": "#ses_cbpf12scgxqkb14nim6rk8t8",
+    "h1": "Учимся вместе",
+    "dialogs": [
+     {
+      "name": "Проверка отправки ответа",
+      "cls": "sheet sheet-full sheet-compact"
+     }
+    ],
+    "ariaCurrent": [
+     "Уроки"
+    ],
+    "pressed": [
+     "Развернуть лист"
+    ],
+    "expanded": [
+     {
+      "el": "Меню",
+      "v": "false"
+     },
+     {
+      "el": "Фоновые агенты0",
+      "v": "true"
+     }
+    ],
+    "title": "Учимся вместе"
+   },
+   "same": true
+  },
+  {
+   "addr": "back-from-settings",
+   "back": {
+    "hash": "#lessons",
+    "h1": "Учимся вместе",
+    "dialogs": [
+     {
+      "name": "Уроки",
+      "cls": "sheet sheet-half"
+     }
+    ],
+    "ariaCurrent": [
+     "Уроки"
+    ],
+    "pressed": [
+     "Половина листа"
+    ],
+    "expanded": [
+     {
+      "el": "Меню",
+      "v": "false"
+     },
+     {
+      "el": "Фоновые агенты0",
+      "v": "true"
+     }
+    ],
+    "title": "Учимся вместе"
+   }
+  },
+  {
+   "addr": "new-tab-#decks",
+   "probe": {
+    "hash": "#decks",
+    "dialogs": [
+     "Колоды"
+    ]
+   }
+  }
+ ],
+ "errors": []
+}

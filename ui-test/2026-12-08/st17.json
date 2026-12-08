@@ -1,0 +1,23 @@
+{"step":"kb-open","at":22,"cur":{"tag":"BUTTON","cls":"session-link","txt":"Слайсы: длина против ёмкости в","ring":true,"href":""}}
+{"step":"kb-walk","steps":22,"openedByKb":true,"noRingCount":1,"noRing":["BODY.:⌕☰Обозначения картыпонятиецель"],"first10":["BUTTON:Урок","BUTTON:Практика","BODY:⌕☰Обозначения картыпонятиецель","INPUT:Поиск по узлам карты","BUTTON:☰","SUMMARY:Обозначения карты","BUTTON:Уроки","BUTTON:Граф","BUTTON:Колоды","BUTTON:Повторения"]}
+{"step":"axe-graph","violations":["serious:scrollable-region-focusable×1"]}
+{"step":"axe-lessons","violations":["serious:scrollable-region-focusable×1"]}
+{"step":"axe-reviews","violations":["serious:scrollable-region-focusable×1"]}
+{"step":"axe-decks","violations":["serious:scrollable-region-focusable×1"]}
+{"step":"axe-settings","violations":["serious:scrollable-region-focusable×1"]}
+{"step":"axe-lesson","violations":["serious:scrollable-region-focusable×1"]}
+{"step":"width-375-graph","hOverflow":false,"wide":["SPAN."]}
+{"step":"width-375-lessons","hOverflow":false,"wide":["SPAN."]}
+{"step":"width-375-lesson","hOverflow":false,"wide":["SPAN.","DIV.composer-chips","DETAILS.conflict-form"]}
+{"step":"width-375-settings","hOverflow":false,"wide":["SPAN."]}
+{"step":"reduced-motion","durations":["1e-05s/1e-05s"]}
+node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+page.evaluate: Target page, context or browser has been closed
+    at /home/arka/CODE/learntogether/ui-test/2026-12-08/17-cross.mjs:84:12 {
+  log: []
+}
+
+Node.js v22.23.5

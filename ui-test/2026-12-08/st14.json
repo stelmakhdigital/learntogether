@@ -1,0 +1,79 @@
+[
+ {
+  "step": "nav-default",
+  "current": "Эндпоинты",
+  "ariaCurrent": 1
+ },
+ {
+  "step": "presets-list",
+  "radios": 1,
+  "text": "Эндпоинты\nПромпты\nВнешний вид\nДиктовка\nПовторения\nПлагины\nФоновые работы\nПриватность\nЧто уходит\nДанные\n\nАдрес, модель и ключ живут здесь. Ключ не уезжает наружу ни в одном ответе сервера — экран видит только «задан / не задан».\n\nАктивный эндпоинт\nQwen3.8-Flash-Next-NVFP4\n\nhttp://192.168.1.114:8000/v"
+ },
+ {
+  "step": "form-required",
+  "note": "Модель оценщика (дешёвая, необязательно)",
+  "formStill": 1,
+  "url": "http://127.0.0.1:4200/#settings"
+ },
+ {
+  "step": "addr-junk",
+  "note": "Адрес, модель и ключ живут здесь. Ключ не уезжает наружу ни в одном ответе сервера — экран видит только «задан / не задан»."
+ },
+ {
+  "step": "preset-created",
+  "names": [
+   "Qwen3.8-Flash-Next-NVFP4",
+   "zz-qa-model"
+  ],
+  "keyFieldsInGet": false
+ },
+ {
+  "step": "key-save-reqs",
+  "reqs": [
+   "PUT /v1/providers"
+  ]
+ },
+ {
+  "step": "key-never-on-wire",
+  "leak": false
+ },
+ {
+  "step": "preset-limit-at",
+  "i": 10,
+  "status": 400,
+  "body": "{\"error\":\"держим 12 пресетов\",\"code\":\"preset_limit\"}"
+ },
+ {
+  "step": "preset-cap",
+  "count": 12
+ },
+ {
+  "step": "delete-disabled-reason",
+  "disabled": true,
+  "title": null,
+  "aria": null
+ },
+ {
+  "step": "test-per-preset",
+  "reqs": [
+   "POST /v1/providers/prv_legacy/test → 200"
+  ],
+  "outcome": "Адрес, модель и ключ живут здесь. Ключ не уезжает наружу ни в одном ответе сервера — экран видит только «задан / не задан»."
+ },
+ {
+  "step": "privacy-lists",
+  "text": "Эндпоинты\nПромпты\nВнешний вид\nДиктовка\nПовторения\nПлагины\nФоновые работы\nПриватность\nЧто уходит\nДанные\nЧто уходит наружу\nпротокол урока с проверками и ответами — на указанный адрес модели\nматериал урока: в контекст едет шапка до 6 000 знаков, целиком остаётся здесь\nвыделенный фрагмент и вопрос side-chat — на адрес модели\nсписок моделей: приложение спрашивает его у эндпоинта, когда открываешь урок\n"
+ },
+ {
+  "step": "provider-get-shape",
+  "keys": [
+   "provider"
+  ],
+  "hasKey": false
+ },
+ {
+  "step": "updates",
+  "note": "updates panel not found in data pane"
+ }
+]
+ERRORS: Failed to load resource: the server responded with a status of 400 (Bad Request)
