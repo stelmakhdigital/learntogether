@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, type CoverageView, type EventRow, type LessonRow, type TurnResult } from "./api.ts";
 import { failureText } from "./lib/failure.ts";
-import { confidenceLevel, mergeBySeq, openCheckId, toFeed, type FeedItem } from "./lib/feed.ts";
+import { checkState, confidenceLevel, mergeBySeq, toFeed, type FeedItem } from "./lib/feed.ts";
 import { keyAction } from "./lib/keys.ts";
 import { MathText } from "./MathText.tsx";
 import { translate, type Lang } from "./i18n.ts";
@@ -182,7 +182,7 @@ export function Lesson(props: {
   onBack: () => void;
 }): React.ReactElement {
   const t = useCallback(
-    (key: string, vars?: Record<string, string>) => translate(props.lang, key, vars ?? {}),
+    (key: string, vars?: Record<string, string>): string => translate(props.lang, key, vars ?? {}),
     [props.lang],
   );
   const [screen, setScreen] = useState<Screen>({ kind: "loading" });
@@ -191,6 +191,7 @@ export function Lesson(props: {
   const turnAbort = useRef<AbortController | null>(null);
   const [answerError, setAnswerError] = useState("");
   const [turnError, setTurnError] = useState("");
+  const [sendError, setSendError] = useState("");
   const [attachError, setAttachError] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState("");
@@ -336,7 +337,7 @@ export function Lesson(props: {
         setTurnError("");
       } catch (error) {
         // A failed turn is a line in the feed with a retry, not a silent dead button.
-        setTurnError(error instanceof Error ? error.message : String(error));
+        setTurnError(failureText(error, t));
       }
     });
 
@@ -361,10 +362,21 @@ export function Lesson(props: {
   const onSay = () => {
     const text = draft.trim();
     if (text === "") return;
-    setDraft("");
     void run(async () => {
-      await api.say(props.sessionId, text);
-      setLastTurn(await api.turn(props.sessionId));
+      // The draft is let go only when the message is accepted: a dead
+      // connection must not swallow what the learner typed (F1).
+      await api.say(props.sessionId, text).catch((error: unknown) => {
+        setSendError(failureText(error, t));
+        throw error;
+      });
+      setSendError("");
+      setDraft("");
+      try {
+        setLastTurn(await api.turn(props.sessionId));
+        setTurnError("");
+      } catch (error) {
+        setTurnError(failureText(error, t));
+      }
     });
   };
 
@@ -490,6 +502,11 @@ export function Lesson(props: {
             <button onClick={onTurn}>{t("sessions.retry")}</button>
           </p>
         )}
+        {sendError !== "" && (
+          <p className="feed-error" role="status">
+            <span>{sendError}</span>
+          </p>
+        )}
         {attachError !== "" && (
           <p className="feed-error" role="status">
             <span>{attachError}</span>
@@ -605,11 +622,15 @@ function Feed(props: {
   onAnswer: ((checkId: string, answer: number | string, meta?: { reasoning?: string; confidence?: number }) => void) | null;
   t: (key: string) => string;
 }): React.ReactElement {
-  const open = openCheckId(props.feed);
+  // Words the learner wrote as reasoning live under the card they were about.
+  const claimed = new Set(
+    props.feed.flatMap((item) => (item.kind === "verdict" && item.reasoningSeq !== null ? [item.reasoningSeq] : [])),
+  );
   return (
     <ol className="feed">
       {props.feed.map((item) => {
         if (item.kind === "say") {
+          if (item.actor === "learner" && claimed.has(item.seq)) return null;
           return (
             <li key={item.seq} className={`say say-${item.actor}`}>
               <MathText text={item.text} />
@@ -695,11 +716,13 @@ function Feed(props: {
           );
         }
         if (item.kind === "check") {
+          const settled = props.feed.find((other) => other.kind === "verdict" && other.checkId === item.checkId);
           return (
             <CheckCard
               key={item.seq}
               item={item}
-              disabled={item.checkId !== open || props.onAnswer === null}
+              verdict={settled?.kind === "verdict" ? settled : null}
+              state={props.onAnswer === null ? "history" : checkState(props.feed, item.checkId)}
               t={props.t}
               onSubmit={(answer, meta) => props.onAnswer?.(item.checkId, answer, meta)}
             />
@@ -716,20 +739,9 @@ function Feed(props: {
           );
         }
         if (item.kind === "verdict") {
-          return (
-            <li key={item.seq} className={`verdict verdict-${item.verdict}`}>
-              <span className="verdict-chip">{props.t(`verdict.${item.verdict}`)}</span>
-              {item.confidence > 0 && <span className="verdict-confidence">{props.t("lesson.confidence")} {item.confidence}/5</span>}
-              {item.why !== "" && <span className="verdict-why">{item.why}</span>}
-              {/* The reference was written before the question; it shows only now. */}
-              {item.reference !== "" && (
-                <details className="verdict-reference">
-                  <summary>{props.t("verdict.reference")}</summary>
-                  <MathText text={item.reference} />
-                </details>
-              )}
-            </li>
-          );
+          /* A verdict is not a line of its own: it is the outcome of an answer,
+             and it is read where the choice was made — on the card. */
+          return null;
         }
         /* Every kind above has its own shape; what is left is a refusal. Its name
            comes from the dictionary, the reason from the server — the lib must not
@@ -749,7 +761,12 @@ function Feed(props: {
  * and how they reasoned — the raw material of wave 4 calibration. */
 function CheckCard(props: {
   item: Extract<FeedItem, { kind: "check" }>;
-  disabled: boolean;
+  /** The verdict for this check, when it has already been graded: the card
+   * reads the graded picture from the transcript, so a restart shows it too. */
+  verdict: Extract<FeedItem, { kind: "verdict" }> | null;
+  /** open — an answer form; graded — the outcome of an answer; history — a
+   * question that never got one (it stays readable, but it takes no input). */
+  state: "open" | "graded" | "history";
   t: (key: string) => string;
   onSubmit: (answer: number | string, meta?: { reasoning?: string; confidence?: number }) => void;
 }): React.ReactElement {
@@ -757,6 +774,8 @@ function CheckCard(props: {
   const [text, setText] = useState("");
   const [percent, setPercent] = useState(0);
   const [reasoning, setReasoning] = useState("");
+  const interactive = props.state === "open";
+  const graded = props.state === "graded" ? props.verdict : null;
   const meta = () => {
     const level = confidenceLevel(percent);
     return {
@@ -764,77 +783,160 @@ function CheckCard(props: {
       ...(reasoning.trim() !== "" ? { reasoning: reasoning.trim() } : {}),
     };
   };
-  const sendReady = (props.item.free ? text.trim() !== "" : picked !== null) && !props.disabled;
+  const sendReady = (props.item.free ? text.trim() !== "" : picked !== null) && interactive;
+  /* A graded card answers back: green is the key, red is what was picked, the
+     rest fades. The learner must see the outcome without opening anything. */
+  const mark = (index: number): { cls: string; glyph: string; note: string | null } => {
+    if (graded === null) return { cls: "option", glyph: "", note: null };
+    const chosen = typeof graded.answer === "number" ? graded.answer : null;
+    if (chosen === index) {
+      return chosen === graded.correct
+        ? { cls: "option option-right", glyph: "✓", note: props.t("check.pick.right") }
+        : { cls: "option option-wrong", glyph: "✗", note: props.t("check.pick.wrong") };
+    }
+    if (graded.correct === index) return { cls: "option option-right", glyph: "✓", note: props.t("check.key") };
+    return { cls: "option option-pale", glyph: "", note: null };
+  };
+  const settled = graded !== null || props.state === "history";
+  const row = (option: string, index: number): React.ReactElement => {
+    const m = mark(index);
+    const body = (
+      <>
+        {m.glyph === "" ? null : (
+          <span className="option-mark" aria-hidden="true">
+            {m.glyph}
+          </span>
+        )}
+        {m.note === null ? null : <span className="visually-hidden">{m.note}</span>}
+        <MathText text={option} />
+      </>
+    );
+    return settled ? (
+      <p key={index} className={m.cls}>
+        {body}
+      </p>
+    ) : (
+      <button key={index} className={picked === index ? "option option-on" : "option"} onClick={() => setPicked(index)}>
+        {body}
+      </button>
+    );
+  };
   return (
-    <li className="check">
-      <p className="check-prompt"><MathText text={props.item.prompt} /></p>
+    <li
+      className={`check${graded !== null ? ` check-${graded.verdict}` : ""}${props.state === "history" ? " check-history" : ""}`}
+    >
+      <div className="check-head">
+        <span className="check-kind">{props.t("check.kind")}</span>
+        {graded !== null && (
+          <span className={`check-outcome outcome-${graded.verdict}`}>{props.t(`verdict.${graded.verdict}`)}</span>
+        )}
+      </div>
+      <p className="check-prompt">
+        <MathText text={props.item.prompt} />
+      </p>
       {props.item.free ? (
-        <textarea
-          value={text}
-          rows={4}
-          disabled={props.disabled}
-          placeholder={props.t("lesson.answer.free")}
-          onChange={(event) => setText(event.target.value)}
-        />
+        graded !== null && typeof graded.answer === "string" && graded.answer !== "unknown" && graded.answer !== "pass" ? (
+          <p className="verdict-free-answer">
+            <MathText text={graded.answer} />
+          </p>
+        ) : interactive ? (
+          <textarea
+            value={text}
+            rows={4}
+            placeholder={props.t("lesson.answer.free")}
+            onChange={(event) => setText(event.target.value)}
+          />
+        ) : null
       ) : (
-        <div className="options" role="group" aria-label={props.item.prompt}>
-          {props.item.options.map((option, index) => (
-            <button
-              key={index}
-              className={picked === index ? "option option-on" : "option"}
-              disabled={props.disabled}
-              onClick={() => setPicked(index)}
-            >
-              {/* an option is usually `res := add(1, 2)` — code, and it has to
-                  read as code, not as a run of letters with ticks in it */}
-              <MathText text={option} />
-            </button>
-          ))}
+        <div className={settled ? "options options-settled" : "options"} role="group" aria-label={props.item.prompt}>
+          {props.item.options.map(row)}
         </div>
       )}
-      <div className="answer-meta">
-        <div className="confidence" role="group" aria-label={props.t("lesson.confidence")}>
-          <label className="confidence-slider">
-            <span>{props.t("lesson.confidence")}</span>
+      {graded !== null ? (
+        <>
+          {/* Confidence rides as the level the learner set, drawn as a bar: the
+              number stays theirs, the bar is only where to look. */}
+          {graded.confidence > 0 && (
+            <div className="confidence-read">
+              <span>{props.t("lesson.confidence")}</span>
+              <span
+                className="confidence-bar"
+                role="img"
+                aria-label={`${props.t("lesson.confidence")} ${graded.confidence}/5`}
+              >
+                <span className="confidence-fill" style={{ width: `${(graded.confidence / 5) * 100}%` }} />
+              </span>
+              <output>{graded.confidence}/5</output>
+            </div>
+          )}
+          {graded.reasoning !== "" && (
+            <details className="check-thinking">
+              <summary>{props.t("check.thinking")}</summary>
+              <MathText text={graded.reasoning} />
+            </details>
+          )}
+          {graded.why !== "" && (
+            <p className="check-why">
+              <MathText text={graded.why} />
+            </p>
+          )}
+          {/* The reference was written before the question; it shows only now. */}
+          {graded.reference !== "" && (
+            <details className="verdict-reference">
+              <summary>{props.t("verdict.reference")}</summary>
+              <MathText text={graded.reference} />
+            </details>
+          )}
+        </>
+      ) : props.state === "history" ? (
+        <p className="check-stale">{props.t("check.stale")}</p>
+      ) : (
+        <>
+          <div className="answer-meta">
+            <div className="confidence" role="group" aria-label={props.t("lesson.confidence")}>
+              <label className="confidence-slider">
+                <span>{props.t("lesson.confidence")}</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={5}
+                  value={percent}
+                  onChange={(event) => setPercent(Number(event.target.value))}
+                />
+                <output aria-live="polite">
+                  {percent === 0 ? props.t("lesson.confidence.none") : `${percent}%`}
+                </output>
+              </label>
+            </div>
             <input
-              type="range"
-              min={0}
-              max={100}
-              step={5}
-              value={percent}
-              disabled={props.disabled}
-              onChange={(event) => setPercent(Number(event.target.value))}
+              value={reasoning}
+              placeholder={props.t("lesson.reasoning")}
+              onChange={(event) => setReasoning(event.target.value)}
             />
-            <output aria-live="polite">{percent === 0 ? props.t("lesson.confidence.none") : `${percent}%`}</output>
-          </label>
-        </div>
-        <input
-          value={reasoning}
-          disabled={props.disabled}
-          placeholder={props.t("lesson.reasoning")}
-          onChange={(event) => setReasoning(event.target.value)}
-        />
-      </div>
-      <div className="check-actions">
-        <button
-          className="btn-primary"
-          disabled={!sendReady}
-          onClick={() => {
-            const answer = props.item.free ? text.trim() : picked;
-            if (answer === null) return;
-            const m = meta();
-            props.onSubmit(answer, Object.keys(m).length > 0 ? m : undefined);
-          }}
-        >
-          {props.t("lesson.answer.send")}
-        </button>
-        <button className="btn-unknown" disabled={props.disabled} onClick={() => props.onSubmit("unknown")}>
-          {props.t("lesson.answer.unknown")}
-        </button>
-        <button className="btn-ghost" disabled={props.disabled} onClick={() => props.onSubmit("pass")}>
-          {props.t("lesson.answer.pass")}
-        </button>
-      </div>
+          </div>
+          <div className="check-actions">
+            <button
+              className="btn-primary"
+              disabled={!sendReady}
+              onClick={() => {
+                const answer = props.item.free ? text.trim() : picked;
+                if (answer === null) return;
+                const m = meta();
+                props.onSubmit(answer, Object.keys(m).length > 0 ? m : undefined);
+              }}
+            >
+              {props.t("lesson.answer.send")}
+            </button>
+            <button className="btn-unknown" onClick={() => props.onSubmit("unknown")}>
+              {props.t("lesson.answer.unknown")}
+            </button>
+            <button className="btn-ghost" onClick={() => props.onSubmit("pass")}>
+              {props.t("lesson.answer.pass")}
+            </button>
+          </div>
+        </>
+      )}
     </li>
   );
 }

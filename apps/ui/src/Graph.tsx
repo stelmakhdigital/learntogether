@@ -79,6 +79,15 @@ function cssVar(el: Element | null, name: string): string {
  * picture, DOM for labels — one coordinate system for both, so a node and its
  * label cannot disagree. WebGL is a wave 3 perf spike, not a v0 requirement.
  */
+/** The screen names the date in the way a person reads it — DD.MM.YYYY HH:mm
+ * in their own timezone — not the ISO stamp of the machine that wrote it. */
+export function dueWhen(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso.slice(0, 10);
+  const p = (n: number): string => String(n).padStart(2, "0");
+  return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
 export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const [data, setData] = useState<GraphData | null>(null);
@@ -489,7 +498,7 @@ function NodePanel(props: { id: string; t: (key: string, vars?: Record<string, s
             {screen.node.due_at !== null && <span aria-hidden="true">·</span>}
             {screen.node.due_at !== null && (
               <span>
-                {props.t("graph.node.due")} {screen.node.due_at.slice(0, 10)}
+                {props.t("graph.node.due")} {dueWhen(screen.node.due_at)}
               </span>
             )}
           </p>

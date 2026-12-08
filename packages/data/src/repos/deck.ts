@@ -49,3 +49,13 @@ export function listDecks(db: Db, now: Clock = systemClock): DeckSummary[] {
 export function getDeck(db: Db, id: string): DeckRow | undefined {
   return db.prepare("select id, title from deck where id = ?").get(id) as DeckRow | undefined;
 }
+
+/** A deck is a box, not knowledge: when it goes, its cards move to the default
+ * box and keep their FSRS history. The default box cannot go anywhere — there
+ * is no box to receive its cards. */
+export function deleteDeck(db: Db, id: string): boolean {
+  if (id === DEFAULT_DECK_ID || getDeck(db, id) === undefined) return false;
+  db.prepare("update card set deck_id = ? where deck_id = ?").run(DEFAULT_DECK_ID, id);
+  db.prepare("delete from deck where id = ?").run(id);
+  return true;
+}

@@ -186,7 +186,7 @@
    A filter, not opacity — mixing the coal map with the paper behind it turns the
    strip above the sheet taupe, while the concept keeps it coal, only darker. */
 .stage:has(.sheet) .map-home {
-  filter: brightness(0.5) saturate(0.9);
+  filter: brightness(0.45) saturate(0.9);
 }
 
 /* the lesson drawer — one width, so the map overlays can step aside by exactly it */
@@ -239,10 +239,10 @@
   overflow: hidden;
   transition: height var(--motion-base) var(--ease-drawer);
 }
-/* Half is the concept's visible height (a 74vh sheet shifted by 30% of itself),
-   said as a height because this sheet scrolls its own body. */
+/* Half is the contract's visible height (docs/shell.md: half 46vh), said as a
+   height because this sheet scrolls its own body. */
 .sheet-half {
-  height: 52vh;
+  height: 46vh;
 }
 .sheet-peek {
   height: 96px;

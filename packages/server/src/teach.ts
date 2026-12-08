@@ -3,6 +3,7 @@ import {
   appendEvent,
   createCheck,
   ensureLesson,
+  getCheck,
   type LessonKind,
   getLesson,
   listEvents,
@@ -521,6 +522,37 @@ export async function runTurn(
   return { tail: tailSeq(db, sessionId), usage, stop, limitHit, source: transport.label };
 }
 
+/** Verdicts written before the pick and the key rode along carry neither. The
+ * key still sits on the check row, and a graded check is exactly the moment the
+ * learner is allowed to see it — so the graded card is completed at read time
+ * rather than by rewriting an append-only transcript. */
+export function revealGradedKeys(db: Db, events: readonly EventRow[]): EventRow[] {
+  type GradedCheck = { kind?: string; verdict?: string | null; options?: string[]; correctIndex?: number };
+  const cache = new Map<string, number | null>();
+  const shownKey = (checkId: string): number | null => {
+    if (cache.has(checkId)) return cache.get(checkId) ?? null;
+    const row = getCheck(db, checkId, true) as GradedCheck | undefined;
+    let key = -1;
+    if (row !== undefined && row.verdict != null && row.kind === "choice") {
+      const options = row.options;
+      const correct = row.correctIndex;
+      if (Array.isArray(options) && typeof correct === "number") {
+        // the key is stored in creation order; the card shows the shuffled one
+        key = shownOrder(checkId, options.length).indexOf(correct);
+      }
+    }
+    cache.set(checkId, key >= 0 ? key : null);
+    return key >= 0 ? key : null;
+  };
+  return events.map((event) => {
+    if (event.type !== "verdict") return event;
+    const payload = event.payload as Record<string, unknown>;
+    if (typeof payload["correct"] === "number" || typeof payload["check_id"] !== "string") return event;
+    const key = shownKey(payload["check_id"]);
+    return key === null ? event : { ...event, payload: { ...payload, correct: key } };
+  });
+}
+
 /** The learner answers an open check; the verdict is computed here (M-02).
  * Free text goes through an evaluator model, and its prose is parsed into
  * strict JSON before it may touch the database. */
@@ -544,35 +576,41 @@ export async function answerCheck(
       if (typeof answer !== "string" || answer.trim() === "") {
         return { ok: false, status: 400, error: "для свободной проверки нужен текст ответа" };
       }
-      if (evaluator === undefined) {
+      // «Не знаю» and «пропустить» are the learner's honest acts, not text to be
+      // graded: sent on, the evaluator would be scoring the literal word
+      // "unknown" — the choice branch has treated them as acts all along.
+      if (answer === "unknown" || answer === "pass") {
+        graded = gradeFreeCheck(db, checkId, answer === "unknown" ? "unknown_admitted" : "no_answer");
+      } else if (evaluator === undefined) {
         return { ok: false, status: 503, error: "оценщик не настроен" };
-      }
-      const reply = await evaluator.chat({
-        messages: [
-          {
-            role: "system",
-            content:
-              'Ты оценщик ответа ученика. Сопоставь ответ с пунктами. Ответь строго JSON вида {"ok": true|false, "why": "одно предложение"} — ок только если покрыты все пункты.',
-          },
-          {
-            role: "user",
-            content: `Вопрос: ${open.prompt}\nПункты: ${open.options.join("; ")}\nОтвет ученика: ${answer}`,
-          },
-        ],
-      });
-      const parsed = parseEvaluatorVerdict(reply.text);
-      if (parsed === undefined) {
-        // An unparsable verdict leaves the check open: silence is not a grade.
-        appendEvent(db, {
-          sessionId,
-          type: "tool_failed",
-          actor: "server",
-          payload: { tool: "evaluator", why: "оценщик ответил не-JSON" },
+      } else {
+        const reply = await evaluator.chat({
+          messages: [
+            {
+              role: "system",
+              content:
+                'Ты оценщик ответа ученика. Сопоставь ответ с пунктами. Ответь строго JSON вида {"ok": true|false, "why": "одно предложение"} — ок только если покрыты все пункты.',
+            },
+            {
+              role: "user",
+              content: `Вопрос: ${open.prompt}\nПункты: ${open.options.join("; ")}\nОтвет ученика: ${answer}`,
+            },
+          ],
         });
-        return { ok: false, status: 503, error: "оценщик ответил непонятно, проверка осталась открытой" };
+        const parsed = parseEvaluatorVerdict(reply.text);
+        if (parsed === undefined) {
+          // An unparsable verdict leaves the check open: silence is not a grade.
+          appendEvent(db, {
+            sessionId,
+            type: "tool_failed",
+            actor: "server",
+            payload: { tool: "evaluator", why: "оценщик ответил не-JSON" },
+          });
+          return { ok: false, status: 503, error: "оценщик ответил непонятно, проверка осталась открытой" };
+        }
+        why = parsed.why;
+        graded = gradeFreeCheck(db, checkId, parsed.verdict);
       }
-      why = parsed.why;
-      graded = gradeFreeCheck(db, checkId, parsed.verdict);
     } else {
       if (typeof answer === "string" && answer !== "pass" && answer !== "unknown") {
         return { ok: false, status: 400, error: "для проверки выбора нужен индекс, pass или unknown" };
@@ -582,6 +620,11 @@ export async function answerCheck(
   } catch (error) {
     return { ok: false, status: 400, error: errMessage(error) };
   }
+  // What the learner pointed at, in the order it was shown, rides with the
+  // verdict: the card must show the graded picture after a restart too, when
+  // component state is long gone. The key is revealed only now — same moment
+  // the reference is.
+  const shown = open.kind === "choice" ? shownOrder(checkId, open.options.length) : null;
   // Confidence and reasoning are the learner's own words about the answer —
   // they feed wave 4 calibration, so they belong in the transcript as is.
   const learnerSay =
@@ -595,6 +638,9 @@ export async function answerCheck(
     payload: {
       check_id: checkId,
       verdict: graded.verdict,
+      ...(shown === null
+        ? { answer: typeof answer === "string" ? capField(answer, MODEL_FIELD_LIMITS.option) : answer }
+        : { answer, correct: shown.indexOf(open.correctIndex) }),
       ...(why === "" ? {} : { why }),
       ...(meta?.confidence === undefined ? {} : { confidence: meta.confidence }),
       ...(meta?.reasoning === undefined || meta.reasoning === "" ? {} : { reasoning_of: learnerSay }),

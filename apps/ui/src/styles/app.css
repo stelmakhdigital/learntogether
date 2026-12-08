@@ -469,7 +469,7 @@ main {
   display: grid;
   gap: var(--space-2);
   margin-block-start: var(--space-2);
-  max-inline-size: 46ch;
+  max-inline-size: min(46ch, 100%);
 }
 .conflict-fields label {
   display: grid;
@@ -824,10 +824,14 @@ section.lesson-main {
   gap: var(--space-1);
 }
 
-.check .options button {
+/* A settled card renders its options as lines, not as buttons nobody can press:
+   the same tile, two elements — so both are styled by the row, not the tag. */
+.check .options > * {
   text-align: start;
   background: var(--bg-sunken);
-  border-color: var(--line);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  margin: 0;
   /* «A) add(a: 1, b: 2)» — an option is code, and its line is its own */
   white-space: pre-wrap;
 }
@@ -841,6 +845,157 @@ section.lesson-main {
   box-shadow: inset 0 0 0 1px var(--accent);
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 10%, var(--bg-sunken));
+}
+
+/* The graded card answers back: green is the key, red is what was picked. */
+/* Under the row rule above, a bare class would lose on specificity — the marks
+ * name the row's own place to stay readable. */
+.check .options .option-right {
+  border-color: var(--ok);
+  background: color-mix(in srgb, var(--ok) 12%, var(--bg-sunken));
+}
+
+.check .options .option-wrong {
+  border-color: var(--bad);
+  background: color-mix(in srgb, var(--bad) 12%, var(--bg-sunken));
+}
+
+/* Which line is which: the mark speaks, the rest of the row stands down. */
+.option-mark {
+  font-weight: 700;
+  margin-inline-end: var(--space-2);
+}
+
+.option-right .option-mark {
+  color: var(--ok);
+}
+
+.option-wrong .option-mark {
+  color: var(--bad);
+}
+
+.check .options .option-pale {
+  opacity: 0.55;
+}
+
+/* Card head: the kind of the question and, once graded, its outcome. */
+.check-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.check-kind {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+
+.check-outcome {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid currentcolor;
+}
+
+.outcome-correct {
+  color: var(--ok);
+}
+
+.outcome-incorrect {
+  color: var(--bad);
+}
+
+.outcome-unknown_admitted,
+.outcome-no_answer {
+  color: var(--warn);
+}
+
+/* Confidence after the answer: the level the learner set, as a bar and a number. */
+.confidence-read {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 12px;
+  color: var(--faint);
+}
+
+.confidence-bar {
+  display: block;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--bg-sunken);
+  overflow: hidden;
+}
+
+.confidence-fill {
+  display: block;
+  height: 100%;
+  background: var(--warn);
+}
+
+.check-correct .confidence-fill {
+  background: var(--ok);
+}
+
+.check-incorrect .confidence-fill {
+  background: var(--bad);
+}
+
+.check-thinking {
+  font-size: 14px;
+  color: var(--ink-dim);
+}
+
+.check-thinking summary {
+  cursor: pointer;
+  color: var(--faint);
+}
+
+.check-thinking > :not(summary) {
+  margin-block-start: var(--space-1);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.check-why {
+  margin: 0;
+  font-size: 14px;
+  color: var(--ink-dim);
+  overflow-wrap: anywhere;
+}
+
+/* A question nobody answered stays in the transcript, quiet: it is history, and
+   it does not dress up as a form waiting for input. */
+.check-history {
+  background: transparent;
+  border-style: dashed;
+  box-shadow: none;
+  opacity: 0.75;
+}
+
+.check-stale {
+  margin: 0;
+  font-size: 12px;
+  color: var(--faint);
+}
+
+/* The learner's free answer stays on the card after grading — the transcript,
+ * not a textarea that lost its state. */
+.verdict-free-answer {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--bg-sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 14px;
 }
 
 .free-answer textarea {
@@ -1064,6 +1219,8 @@ section.lesson-main {
   display: flex;
   align-items: center;
   gap: var(--space-1);
+  /* narrow screens: chips wrap instead of pushing the composer past the edge */
+  flex-wrap: wrap;
 }
 
 .composer-chips .btn-ghost {

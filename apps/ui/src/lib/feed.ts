@@ -8,7 +8,25 @@ export type FeedItem =
   | { kind: "node"; title: string; seq: number }
   | { kind: "check"; checkId: string; prompt: string; options: string[]; free: boolean; seq: number }
   | { kind: "sidechat"; quote: string; question: string; answer: string; seq: number }
-  | { kind: "verdict"; verdict: string; checkId: string; why: string; confidence: number; reference: string; seq: number }
+  | {
+      kind: "verdict";
+      verdict: string;
+      checkId: string;
+      why: string;
+      confidence: number;
+      reference: string;
+      /** What the learner pointed at, in shown order — number for a choice,
+       * the free text, or pass/unknown. Older transcripts carry nothing. */
+      answer: number | string | null;
+      /** The key in the same shown order; revealed only with the verdict. */
+      correct: number | null;
+      /** The learner's own words about the answer, carried by `reasoning_of`. */
+      reasoning: string;
+      /** The transcript line those words came from, so the feed does not show
+       * the same sentence twice — once bare, once under the card. */
+      reasoningSeq: number | null;
+      seq: number;
+    }
   /** Причина отказа — закрытый список ключей, а не текст: как отказ назвать,
    * решает словарь. `why` — то, что сказал сервер (данные), а не строка интерфейса. */
   | { kind: "refused"; reason: RefusalReason; why: string; seq: number }
@@ -23,7 +41,7 @@ export type FeedItem =
    * together, and a resolved conflict must stay visible where it happened. */
   | { kind: "contradiction"; between: [string, string]; why: string; resolved: boolean; seq: number };
 
-export type RefusalReason = "tool_failed" | "tool_denied" | "limit_hit" | "turn_stopped";
+export type RefusalReason = "tool_failed" | "tool_denied" | "limit_hit" | "turn_stopped" | "turn_failed";
 
 /** Only what the server said rides along. Inventing a Russian word here would put
  * a screen string into a pure function, where the i18n gate would never see it. */
@@ -36,6 +54,14 @@ function refusalWhy(event: EventRow): string {
 
 export function toFeed(events: readonly EventRow[]): FeedItem[] {
   const items: FeedItem[] = [];
+  // The reasoning behind an answer is its own line in the transcript; the card
+  // needs it too, so the seq it was written under is looked up, not copied.
+  const said = new Map<number, string>();
+  for (const event of events) {
+    if (event.type === "say" && event.actor === "learner" && typeof event.payload["text"] === "string") {
+      said.set(event.seq, event.payload["text"]);
+    }
+  }
   const asText = (value: unknown): string =>
     typeof value === "string" ? value : value === undefined ? "" : JSON.stringify(value) ?? "";
   for (const event of events) {
@@ -59,6 +85,16 @@ export function toFeed(events: readonly EventRow[]): FeedItem[] {
         why: asText(event.payload["why"]),
         confidence: typeof event.payload["confidence"] === "number" ? event.payload["confidence"] : 0,
         reference: asText(event.payload["reference"]),
+        answer:
+          typeof event.payload["answer"] === "number"
+            ? event.payload["answer"]
+            : asText(event.payload["answer"]) || null,
+        correct: typeof event.payload["correct"] === "number" ? event.payload["correct"] : null,
+        reasoningSeq: typeof event.payload["reasoning_of"] === "number" ? event.payload["reasoning_of"] : null,
+        reasoning:
+          typeof event.payload["reasoning_of"] === "number"
+            ? said.get(event.payload["reasoning_of"]) ?? ""
+            : "",
         seq: event.seq,
       });
     } else if (event.type === "sidechat") {
@@ -113,6 +149,9 @@ export function toFeed(events: readonly EventRow[]): FeedItem[] {
       continue;
     } else if (event.type === "turn_stopped") {
       items.push({ kind: "refused", reason: "turn_stopped", why: "", seq: event.seq });
+    } else if (event.type === "turn_failed") {
+      // A turn the model never answered: its own line, visible after a reload too.
+      items.push({ kind: "refused", reason: "turn_failed", why: asText(event.payload["why"]), seq: event.seq });
     } else if (event.type === "tool_failed" || event.type === "tool_denied" || event.type === "limit_hit") {
       items.push({ kind: "refused", reason: event.type as RefusalReason, why: refusalWhy(event), seq: event.seq });
     } else if (event.type === "card") {
@@ -145,6 +184,17 @@ export function toFeed(events: readonly EventRow[]): FeedItem[] {
 export function confidenceLevel(percent: number): number {
   if (percent <= 0) return 0;
   return Math.min(5, Math.max(1, Math.round(percent / 20)));
+}
+
+/** What a check card looks like: an answer form, a graded echo, or history.
+ * Decided from the transcript, so a reload shows the same card it showed before
+ * — the picture of an answer must not live in component state. */
+export function checkState(
+  feed: readonly FeedItem[],
+  checkId: string,
+): "graded" | "open" | "history" {
+  if (feed.some((item) => item.kind === "verdict" && item.checkId === checkId)) return "graded";
+  return openCheckId(feed) === checkId ? "open" : "history";
 }
 
 /** Only the newest unanswered check takes input — older cards are history. */

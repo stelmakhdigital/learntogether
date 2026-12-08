@@ -9,11 +9,24 @@ import {
   coverage,
   FEED_PAGE,
   getNodeByTitle,
-  linkContradiction, activePreset, getFsrsSettings, headSeq, LEGACY_ID, listProviders, nodeFragments, providerKey, recordMaterial, saveProviders, setProviderKey, listPracticeNodes, removePracticeNode, claimQueuedJob, createCard, createDeck, dueCardCount, dueCards, ensureLesson, enqueueJob, finishJob, freshSession, getDeck, getLesson, getProvider, backupCopy, ImportError, importDump, schemaVersion, listJobs, reviewStats, getSetting, deleteSession, listDecks, listEvents, migrate, renameSession, nodeNeighbors, nodeObservations, openDb, savePositions, getNode, searchNodes, setModel, setProvider, setSetting, tailSeq, upsertNode, type Db, type ProviderConfig } from "@lth/data";
+  linkContradiction, activePreset, getFsrsSettings, headSeq, LEGACY_ID, listProviders, nodeFragments, providerKey, recordMaterial, saveProviders, setProviderKey, listPracticeNodes, removePracticeNode, claimQueuedJob, createCard, createDeck, deleteDeck, DEFAULT_DECK_ID, dueCardCount, dueCards, ensureLesson, enqueueJob, finishJob, freshSession, getDeck, getLesson, getProvider, backupCopy, ImportError, importDump, schemaVersion, listJobs, reviewStats, getSetting, deleteSession, listDecks, listEvents, migrate, renameSession, nodeNeighbors, nodeObservations, openDb, savePositions, getNode, searchNodes, setModel, setProvider, setSetting, tailSeq, upsertNode, type Db, type ProviderConfig } from "@lth/data";
 import { summarizeCalibration } from "@lth/domain";
 import { capField, costFor, newId, outboundPlan, parseCardPairs, parseExtractedPairs, parseFsrsSettings, parseThemePresetList, PRESET_ID_RE, PRESET_LIMIT, PRESET_NAME_MAX, presetError, type Clock, type ProviderPreset } from "@lth/domain";
 import { openaiCompatible, type ChatRequest, type Message, type Transport } from "@lth/models";
-import { answerCheck, backgroundBriefing, carrySideChat, MATERIAL_LIMIT, OUTPUT_BRIEFING, readGraph, runTurn, sideChat, teacherBriefing, transcriptMessages, TOOLS } from "./teach.ts";
+import {
+  answerCheck,
+  backgroundBriefing,
+  carrySideChat,
+  MATERIAL_LIMIT,
+  OUTPUT_BRIEFING,
+  readGraph,
+  revealGradedKeys,
+  runTurn,
+  sideChat,
+  teacherBriefing,
+  transcriptMessages,
+  TOOLS,
+} from "./teach.ts";
 import { DEFAULT_PROMPTS, PROMPT_ROLES, promptFor, PROMPT_MAX, setPromptOverride, type PromptRole } from "./teach/prompts.ts";
 import { contextFor, installPlugin, pluginContributions, removePlugin, runPluginTool, scanPlugins, type Plugin } from "./plugins.ts";
 import { answerReview } from "./teach/review.ts";
@@ -246,13 +259,15 @@ export function startServer(options: ServerOptions): RunningServer {
       const events = wantLast
         ? listEvents(db, sessionId, { last: true, limit: FEED_PAGE, ...(beforeSeq > 0 ? { beforeSeq } : {}) })
         : listEvents(db, sessionId, { afterSeq, limit: FEED_PAGE });
+      // Old verdicts never carried the key; the graded card still has to show it.
+      const shown = revealGradedKeys(db, events);
       const head = headSeq(db, sessionId);
       return {
-        events,
+        events: shown,
         tail: tailSeq(db, sessionId),
         head,
         // A page is not the whole lesson: the screen has to say so out loud.
-        truncated: (events[0]?.seq ?? head) > head,
+        truncated: (shown[0]?.seq ?? head) > head,
       };
     },
   );
@@ -762,6 +777,17 @@ export function startServer(options: ServerOptions): RunningServer {
     return { deck: createDeck(db, capField(title, 200)) };
   });
 
+  // A deck is a box, not knowledge: its cards survive into the default box.
+  // The default box itself is undeletable — there is nowhere to put its cards.
+  app.delete<{ Params: { id: string } }>("/v1/decks/:id", (request, reply) => {
+    if (request.params.id === DEFAULT_DECK_ID) {
+      return reply.code(400).send({ error: "основную колоду не удаляют", code: "deck_default" });
+    }
+    return deleteDeck(db, request.params.id)
+      ? { ok: true }
+      : reply.code(404).send({ error: "колоды нет", code: "deck_missing" });
+  });
+
   app.post<{ Body: { card_id?: unknown; answer?: unknown; confidence?: unknown } }>(
     "/v1/reviews/answer",
     async (request, reply) => {
@@ -867,8 +893,8 @@ export function startServer(options: ServerOptions): RunningServer {
       const response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
       if (!response.ok) return reply.code(502).send({ error: `отказал ${response.status}`, code: "updates_answered" });
       body = await response.json();
-    } catch (error) {
-      return reply.code(502).send({ error: String(error instanceof Error ? error.message : error), code: "updates_unreachable" });
+    } catch {
+      return reply.code(502).send({ error: "список обновлений не отвечает", code: "updates_unreachable" });
     }
     const version = typeof (body as { version?: unknown })?.version === "string" ? String((body as { version: string }).version) : "";
     if (!/^[\w.+-]{1,40}$/.test(version)) return reply.code(502).send({ error: "в ответе нет понятной версии", code: "updates_answered" });
@@ -1052,6 +1078,25 @@ export function startServer(options: ServerOptions): RunningServer {
             ? null
             : costFor(result.usage, pricing.priceIn, pricing.priceOut),
       });
+    } catch (error) {
+      // A stop is a stop, not a failure: the learner's stop belongs to the
+      // transcript as turn_stopped, even when the model call died mid-flight.
+      if (turn.signal.aborted) {
+        appendEvent(db, { sessionId, type: "turn_stopped", actor: "server", payload: { round: 0 } });
+        return await reply.code(409).send({ error: "ход остановлен", code: "turn_stopped" });
+      }
+      // A turn that never reached the model is a fact of the lesson too: the
+      // transcript says so out loud instead of leaving a silent dead button.
+      // node fetch says «fetch failed» and hides the reason in .cause — without
+      // it the transcript row tells nobody that the endpoint was dead.
+      const why =
+        error instanceof Error
+          ? [error.message, error.cause instanceof Error ? error.cause.message : typeof error.cause === "string" ? error.cause : ""]
+              .filter((s) => s !== "")
+              .join(": ")
+          : String(error);
+      appendEvent(db, { sessionId, type: "turn_failed", actor: "server", payload: { why } });
+      return await reply.code(502).send({ error: "ход не записан", code: "turn_failed" });
     } finally {
       inFlight.delete(sessionId);
     }

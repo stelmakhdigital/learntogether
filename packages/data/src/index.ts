@@ -96,6 +96,7 @@ export {
 export {
   DEFAULT_DECK_ID,
   createDeck,
+  deleteDeck,
   getDeck,
   listDecks,
   type DeckRow,

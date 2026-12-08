@@ -122,6 +122,25 @@ export function Decks(props: {
                   >
                     {props.t("decks.import")}
                   </button>
+                  {deck.id !== "deck_default" && (
+                    <button
+                      className="btn-ghost"
+                      disabled={busy}
+                      onClick={() => {
+                        // The box goes, the knowledge stays: the server moves the
+                        // cards to the default box — say that before asking.
+                        if (!window.confirm(`${props.t("decks.delete.ask")}: ${deck.title}?`)) return;
+                        setBusy(true);
+                        api
+                          .deleteDeck(deck.id)
+                          .then(load)
+                          .catch((error: unknown) => setFailed(failureText(error, props.t)))
+                          .finally(() => setBusy(false));
+                      }}
+                    >
+                      {props.t("decks.delete")}
+                    </button>
+                  )}
                 </td>
               </tr>
             ))}

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mergeBySeq, openCheckId, toFeed, type FeedItem } from "../src/lib/feed.ts";
+import { checkState, mergeBySeq, openCheckId, toFeed, type FeedItem } from "../src/lib/feed.ts";
 import type { EventRow } from "../src/api.ts";
 
 function event(seq: number, type: string, actor: string, payload: Record<string, unknown>): EventRow {
@@ -26,6 +26,24 @@ test("a row of identical refusals collapses into one line", () => {
     feed.flatMap((item) => (item.kind === "refused" ? [item.why] : [])),
     ["нужны два варианта", "ключ вне списка"],
   );
+});
+
+test("the verdict carries the pick and the key in shown order; old ones carry nothing", () => {
+  const feed = toFeed([
+    event(1, "check", "teacher", { check_id: "chk_a", prompt: "p", options: ["б", "а"] }),
+    event(2, "verdict", "server", { check_id: "chk_a", verdict: "incorrect", answer: 0, correct: 1 }),
+    event(3, "check", "teacher", { check_id: "chk_b", prompt: "p", options: ["а"] }),
+    event(4, "verdict", "server", { check_id: "chk_b", verdict: "correct" }),
+  ]);
+  const graded = feed[1];
+  assert.equal(graded?.kind, "verdict");
+  if (graded?.kind === "verdict") {
+    assert.equal(graded.answer, 0, "выбор ученика в порядке показа");
+    assert.equal(graded.correct, 1, "ключ в порядке показа");
+  }
+  const old = feed[3];
+  assert.equal(old?.kind === "verdict" && old.answer, null, "старые транскрипты без выбора не ломают карточку");
+  assert.equal(old?.kind === "verdict" && old.correct, null);
 });
 
 test("only the newest unanswered check is open", () => {
@@ -123,4 +141,45 @@ test("a born card is a named fact, an unknown type stays quiet and readable", ()
   const [card, unknown] = feed as [Extract<FeedItem, { kind: "cards_added" }>, Extract<FeedItem, { kind: "unknown" }>];
   assert.equal(card.created, 1);
   assert.equal(unknown.type, "something_new");
+});
+
+test("a card knows whether it is an answer form, an outcome, or history", () => {
+  // After a restart the picture must be the same: the answered card is not a
+  // form again, and a question nobody answered does not dress up as one either.
+  const feed = toFeed([
+    event(1, "check", "teacher", { check_id: "chk_old", prompt: "p", options: ["а"] }),
+    event(2, "check", "teacher", { check_id: "chk_open", prompt: "p", options: ["а"] }),
+    event(3, "check", "teacher", { check_id: "chk_done", prompt: "p", options: ["а", "б"] }),
+    event(4, "verdict", "server", { check_id: "chk_done", verdict: "incorrect", answer: 1, correct: 0 }),
+  ]);
+  assert.equal(checkState(feed, "chk_done"), "graded", "оценённая карточка — итог");
+  assert.equal(checkState(feed, "chk_open"), "open", "отвечается последний без ответа");
+  assert.equal(checkState(feed, "chk_old"), "history", "старый вопрос — история, а не форма");
+});
+
+test("the verdict carries the learner's own reasoning to the card", () => {
+  const feed = toFeed([
+    event(1, "say", "learner", { text: "выбрал по размеру" }),
+    event(2, "verdict", "server", { check_id: "chk_a", verdict: "correct", reasoning_of: 1 }),
+    event(3, "verdict", "server", { check_id: "chk_b", verdict: "correct" }),
+  ]);
+  const withWhy = feed[1];
+  assert.equal(withWhy?.kind, "verdict");
+  if (withWhy?.kind === "verdict") {
+    assert.equal(withWhy.reasoning, "выбрал по размеру", "свои слова подъезжают по seq");
+    assert.equal(withWhy.reasoningSeq, 1, "и называют линию, откуда они");
+  }
+  const bare = feed[2];
+  assert.equal(bare?.kind === "verdict" && bare.reasoning, "", "без причины — пустая строка");
+  assert.equal(bare?.kind === "verdict" && bare.reasoningSeq, null);
+});
+
+test("a failed turn is its own visible line, not raw JSON noise", () => {
+  const feed = toFeed([
+    event(1, "say", "learner", { text: "давай разберём" }),
+    event(2, "turn_failed", "server", { why: "connect ECONNREFUSED" }),
+  ]);
+  const failed = feed.find((item) => item.kind === "refused");
+  assert.ok(failed && failed.kind === "refused" && failed.reason === "turn_failed");
+  assert.equal(failed.why, "connect ECONNREFUSED");
 });

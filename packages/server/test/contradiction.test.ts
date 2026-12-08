@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createCheck, linkNodes, upsertNode } from "@lth/data";
+import { shownOrder } from "@lth/domain";
 import { startServer } from "../src/index.ts";
 
 async function lesson() {
@@ -78,7 +79,7 @@ test("a defended side settles the conflict, and the transcript records it (M-22)
     method: "POST",
     url: `/v1/sessions/${id}/answer`,
     headers: auth,
-    payload: { check_id: check.id, answer: 0 },
+    payload: { check_id: check.id, answer: shownOrder(check.id, 2).indexOf(0) },
   });
   assert.equal(answered.statusCode, 200);
 

@@ -27,6 +27,11 @@ const call_ = (name: string, args: Record<string, unknown>): ScriptedReply => ({
   stop: "unknown",
 });
 
+/** The learner answers in the shown (id-seeded shuffled) order; the key sits in
+ * creation order — the test picks the on-screen position of the correct text. */
+const shownKey = (feed: { events: { type: string; payload: Record<string, unknown> }[] }) =>
+  (feed.events.find((e) => e.type === "check")!.payload["options"] as string[]).indexOf("мера состояний");
+
 test("a correct answer births a graph node, the graph comes back positioned", async () => {
   const s = server([
     call_("phase_set", { phase: "probing" }),
@@ -40,7 +45,7 @@ test("a correct answer births a graph node, the graph comes back positioned", as
   }>();
   const checkId = feed.events.find((e) => e.type === "check")!.payload["check_id"] as string;
 
-  const answered = await s.call("POST", `/v1/sessions/${id}/answer`, { body: { check_id: checkId, answer: 0 } });
+  const answered = await s.call("POST", `/v1/sessions/${id}/answer`, { body: { check_id: checkId, answer: shownKey(feed) } });
   assert.equal(answered.json<{ verdict: string }>().verdict, "correct");
 
   const graph = (await s.call("GET", "/v1/graph")).json<{
@@ -75,7 +80,7 @@ test("the node screen answers what holds the node without downloading the graph"
     events: { type: string; payload: Record<string, unknown> }[];
   }>();
   const checkId = feed.events.find((e) => e.type === "check")!.payload["check_id"] as string;
-  await s.call("POST", `/v1/sessions/${id}/answer`, { body: { check_id: checkId, answer: 0 } });
+  await s.call("POST", `/v1/sessions/${id}/answer`, { body: { check_id: checkId, answer: shownKey(feed) } });
 
   const graph = (await s.call("GET", "/v1/graph")).json<{ nodes: { id: string; kind: string; title: string }[] }>();
   const concept = graph.nodes.find((n) => n.kind === "concept")!;
@@ -104,7 +109,7 @@ test("node search finds by title prefix and refuses an empty query", async () =>
     events: { type: string; payload: Record<string, unknown> }[];
   }>();
   const checkId = feed.events.find((e) => e.type === "check")!.payload["check_id"] as string;
-  await s.call("POST", `/v1/sessions/${id}/answer`, { body: { check_id: checkId, answer: 0 } });
+  await s.call("POST", `/v1/sessions/${id}/answer`, { body: { check_id: checkId, answer: shownKey(feed) } });
 
   const found = (await s.call("GET", "/v1/search?q=энтроп*")).json<{ results: { title: string }[] }>();
   assert.equal(found.results.length, 1, "поиск по началу слова видит узел");
@@ -127,7 +132,7 @@ test("a verdict sets the node rating and the review date the scheduler promised"
     events: { type: string; payload: Record<string, unknown> }[];
   }>();
   const checkId = feed.events.find((e) => e.type === "check")!.payload["check_id"] as string;
-  await s.call("POST", `/v1/sessions/${id}/answer`, { body: { check_id: checkId, answer: 0 } });
+  await s.call("POST", `/v1/sessions/${id}/answer`, { body: { check_id: checkId, answer: shownKey(feed) } });
 
   const graph = (await s.call("GET", "/v1/graph")).json<{
     nodes: { title: string; rating: number; due_at: string | null }[];
@@ -168,7 +173,7 @@ test("cards wait for the node due date and the review answer moves the schedule"
     events: { type: string; payload: Record<string, unknown> }[];
   }>();
   const checkId = feed.events.find((e) => e.type === "check")!.payload["check_id"] as string;
-  await s.call("POST", `/v1/sessions/${id}/answer`, { body: { check_id: checkId, answer: 0 } });
+  await s.call("POST", `/v1/sessions/${id}/answer`, { body: { check_id: checkId, answer: shownKey(feed) } });
   await s.call("POST", `/v1/sessions/${id}/turn`);
   const cardFeed = (await s.call("GET", `/v1/sessions/${id}/events`)).json<{
     events: { type: string; payload: Record<string, unknown> }[];
@@ -220,7 +225,7 @@ test("the node screen tells confidence against reality, or says there is no data
   const concept = before.nodes.find((n) => n.kind === "concept");
   assert.equal(concept, undefined, "до верного ответа узла нет");
 
-  await s.call("POST", `/v1/sessions/${id}/answer`, { body: { check_id: checkId, answer: 0, confidence: 5 } });
+  await s.call("POST", `/v1/sessions/${id}/answer`, { body: { check_id: checkId, answer: shownKey(feed), confidence: 5 } });
   const graph = (await s.call("GET", "/v1/graph")).json<{ nodes: { id: string; kind: string }[] }>();
   const node = graph.nodes.find((n) => n.kind === "concept")!;
   const screen = (await s.call("GET", `/v1/nodes/${node.id}`)).json<{

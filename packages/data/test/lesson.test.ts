@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  appendEvent,
   createCheck,
   ensureLesson,
   freshSession,
@@ -11,7 +12,10 @@ import {
   setPhase,
   migrate,
   openDb,
+  recordMaterial,
+  deleteSession,
 } from "../src/index.ts";
+import { shownOrder } from "@lth/domain";
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -64,10 +68,25 @@ test("the check key never leaves the repository, the verdict counts on the serve
   const open = openCheckOf(db, sessionId);
   assert.equal(open?.correctIndex, 0, "серверный оценщик ключ видит");
 
-  const graded = gradeCheck(db, created.id, 1);
+  const graded = gradeCheck(db, created.id, shownOrder(created.id, 3).indexOf(1));
   assert.equal(graded.verdict, "incorrect");
   assert.throws(() => gradeCheck(db, created.id, 0), /уже оценена/);
   assert.equal(openCheckOf(db, sessionId), undefined, "оценённая проверка больше не открыта");
+});
+
+test("the answer counts in the shown order: the shuffled key still grades true", () => {
+  const { db, sessionId } = migrated();
+  ensureLesson(db, sessionId);
+  const created = createCheck(db, {
+    sessionId,
+    prompt: "Что растёт в замкнутой системе?",
+    options: ["энтропия", "порядок", "энергия"],
+    correctIndex: 2,
+    reference: "эталон",
+  });
+  // the learner points at the position on screen; the key sits in creation order
+  const graded = gradeCheck(db, created.id, shownOrder(created.id, 3).indexOf(2));
+  assert.equal(graded.verdict, "correct");
 });
 
 test("honest ignorance and silence are their own verdicts (M-05)", () => {
@@ -98,12 +117,26 @@ test("the open check is the newest question the learner was shown", () => {
   // отказывает «эта проверка не открыта» карточке, которую сам же нарисовал.
   const { db, sessionId } = migrated();
   ensureLesson(db, sessionId);
-  const first = createCheck(db, { sessionId, prompt: "первый вопрос", options: ["а", "б"], correctIndex: 0, reference: "эталон" });
-  const second = createCheck(db, { sessionId, prompt: "второй вопрос", options: ["а", "б"], correctIndex: 1, reference: "эталон" });
+  const tick = (ms: number) => () => new Date(Date.UTC(2026, 0, 1, 0, 0, 0, ms));
+  const first = createCheck(db, { sessionId, prompt: "первый вопрос", options: ["а", "б"], correctIndex: 0, reference: "эталон" }, tick(0));
+  const second = createCheck(db, { sessionId, prompt: "второй вопрос", options: ["а", "б"], correctIndex: 1, reference: "эталон" }, tick(1));
   const open = openCheckOf(db, sessionId);
   assert.equal(open?.id, second.id, "открыт последний по времени вопрос");
   assert.equal(open?.correctIndex, 1, "и ключ именно к нему");
-  assert.equal(gradeCheck(db, second.id, 1).verdict, "correct", "отвечается то, что на экране");
+  assert.equal(gradeCheck(db, second.id, shownOrder(second.id, 2).indexOf(1)).verdict, "correct", "отвечается то, что на экране");
   assert.equal(openCheckOf(db, sessionId)?.id, first.id, "старый вопрос остаётся открытым, а не испаряется");
   void first;
+});
+
+test("deleting a lesson that carried material takes the fragments with it", () => {
+  // F3: material and fragment were not in the wipe, so deleting such a lesson
+  // died on a foreign key and the lesson became undeletable forever.
+  const { db, sessionId } = migrated();
+  const seq = appendEvent(db, { sessionId, type: "material", actor: "learner", payload: { name: "конспект.txt", text: "раз\n\nдва" } }).seq;
+  recordMaterial(db, { sessionId, seq, name: "конспект.txt", text: "раз\n\nдва" });
+  deleteSession(db, sessionId);
+  const material = db.prepare("select count(*) c from material where session_id = ?").get(sessionId) as { c: number };
+  const fragments = db.prepare("select count(*) c from fragment where session_id = ?").get(sessionId) as { c: number };
+  assert.equal(material.c, 0, "материал удалён вместе с уроком");
+  assert.equal(fragments.c, 0, "фрагменты больше не держат урок");
 });

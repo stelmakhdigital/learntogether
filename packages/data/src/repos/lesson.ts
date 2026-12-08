@@ -1,4 +1,4 @@
-import { newId, systemClock, canMove, gradeChoice, type Phase, type Verdict } from "@lth/domain";
+import { newId, systemClock, canMove, gradeChoice, shownOrder, type Phase, type Verdict } from "@lth/domain";
 import type { Db } from "../migrate.ts";
 
 export type LessonKind = "teach" | "practice";
@@ -142,7 +142,11 @@ export function gradeCheck(
   if (open === undefined) throw new Error(`проверки ${checkId} нет`);
   if (open.verdict !== null) throw new Error("проверка уже оценена");
   if (open.kind === "free") throw new Error("свободный ответ оценивает оценщик, не индекс");
-  const verdict = gradeChoice({ correctIndex: open.correctIndex, options: open.options }, answer);
+  // The learner points at a position in the shown (id-seeded shuffled) order;
+  // the key is stored in creation order. Grade the mapped position, or every
+  // non-identity shuffle flips correct and incorrect.
+  const stored = typeof answer === "number" ? (shownOrder(checkId, open.options.length)[answer] ?? answer) : answer;
+  const verdict = gradeChoice({ correctIndex: open.correctIndex, options: open.options }, stored);
   db.prepare("update check_item set verdict = ?, graded_at = ? where id = ?").run(verdict, now().toISOString(), checkId);
   return getCheck(db, checkId) as CheckRow & { verdict: Verdict };
 }
@@ -207,6 +211,8 @@ export function deleteSession(db: Db, sessionId: string): void {
     for (const sql of [
       "delete from job where session_id = ?",
       "delete from check_item where session_id = ?",
+      "delete from fragment where session_id = ?",
+      "delete from material where session_id = ?",
       "delete from event where session_id = ?",
       "delete from lesson where session_id = ?",
       "delete from session where id = ?",

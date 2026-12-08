@@ -108,8 +108,9 @@ function LookSection(props: { t: (key: string) => string; look: string; setLook:
   );
 }
 
-function describeError(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+function describeError(error: unknown, t: (key: string) => string): string {
+  // Raw English statuses are for logs; the person gets the state they are in.
+  return failureText(error, t);
 }
 
 function App(): React.ReactElement {
@@ -283,7 +284,7 @@ function App(): React.ReactElement {
     api
       .renameSession(id, title.trim())
       .then(() => setReload((n) => n + 1))
-      .catch((error: unknown) => window.alert(describeError(error)));
+      .catch((error: unknown) => window.alert(describeError(error, t)));
   };
 
   const remove = (id: string, title: string): void => {
@@ -294,7 +295,7 @@ function App(): React.ReactElement {
         if (opened === id) open(null);
         setReload((n) => n + 1);
       })
-      .catch((error: unknown) => window.alert(describeError(error)));
+      .catch((error: unknown) => window.alert(describeError(error, t)));
   };
 
   const open = (id: string | null): void => {
@@ -597,7 +598,7 @@ function AgentsPanel(props: { t: (key: string) => string }): React.ReactElement 
         </span>
       </button>
       {open && (
-        <ul className="agents-list">
+        <ul className="agents-list" tabIndex={0} aria-label={props.t("agents.title")}>
           {(jobs ?? []).slice(0, 5).map((job) => (
             <li key={job.id} className={`agent-row agent-${job.status}`}>
               <span className="plugin-name">{job.session_title ?? job.instruction}</span>
@@ -642,14 +643,26 @@ function Sidebar(props: SidebarProps): React.ReactElement {
         placeholder={props.t("sessions.search")}
         onChange={(event) => props.setQuery(event.target.value)}
       />
-      <div className="filters" role="group" aria-label={props.t("sessions.search")}>
-        <button className={props.filter === "all" ? "tab tab-on" : "tab"} onClick={() => props.setFilter("all")}>
+      <div className="filters" role="group" aria-label={props.t("sessions.filters")}>
+        <button
+          className={props.filter === "all" ? "tab tab-on" : "tab"}
+          aria-pressed={props.filter === "all"}
+          onClick={() => props.setFilter("all")}
+        >
           {props.t("sessions.filter.all")}
         </button>
-        <button className={props.filter === "waiting" ? "tab tab-on" : "tab"} onClick={() => props.setFilter("waiting")}>
+        <button
+          className={props.filter === "waiting" ? "tab tab-on" : "tab"}
+          aria-pressed={props.filter === "waiting"}
+          onClick={() => props.setFilter("waiting")}
+        >
           {props.t("sessions.filter.waiting")}
         </button>
-        <button className={props.filter === "practice" ? "tab tab-on" : "tab"} onClick={() => props.setFilter("practice")}>
+        <button
+          className={props.filter === "practice" ? "tab tab-on" : "tab"}
+          aria-pressed={props.filter === "practice"}
+          onClick={() => props.setFilter("practice")}
+        >
           {props.t("sessions.filter.practice")}
         </button>
       </div>
@@ -864,7 +877,15 @@ function ThemesSection(props: {
           void file
             .text()
             .then((text) => {
-              const raw: unknown = JSON.parse(text);
+              let raw: unknown;
+              try {
+                raw = JSON.parse(text) as unknown;
+              } catch {
+                // A parser's native English sentence in a Russian screen teaches
+                // nothing: the file simply is not a theme preset.
+                setNote(props.t("themes.bad"));
+                return;
+              }
               const candidates: unknown[] = Array.isArray(raw)
                 ? raw
                 : typeof raw === "object" && raw !== null && "presets" in raw
@@ -1296,6 +1317,23 @@ function ShortcutsOverlay(props: { t: (key: string) => string; onClose: () => vo
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
       if (event.key === "Escape") props.onClose();
+      if (event.key !== "Tab" || modal.current === null) return;
+      // aria-modal promises the keyboard stays inside; without a trap that
+      // promise is a lie to the one person using only the keyboard.
+      const focusable = modal.current.querySelectorAll<HTMLElement>(
+        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+      );
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (first === undefined || last === undefined) return;
+      if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      } else if (event.shiftKey && (document.activeElement === first || document.activeElement === modal.current)) {
+        event.preventDefault();
+        last.focus();
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -1564,7 +1602,22 @@ function PromptsSection(props: { t: (key: string) => string }): React.ReactEleme
               {props.t("prompts.save")}
             </button>
             {(drafts[row.role] ?? "").trim() !== "" && (
-              <button className="btn-ghost" onClick={() => setDrafts({ ...drafts, [row.role]: "" })}>
+              <button
+                className="btn-ghost"
+                onClick={() => {
+                  // «Clear» means the override is gone from the server, not just
+                  // from the field: leaving an override behind while the box looks
+                  // empty is how «по умолчанию» becomes a lie on screen.
+                  setDrafts({ ...drafts, [row.role]: "" });
+                  api
+                    .setPrompt(row.role, "")
+                    .then(() => {
+                      load();
+                      setNote(props.t("prompts.cleared"));
+                    })
+                    .catch((error: unknown) => setNote(error instanceof Error ? error.message : String(error)));
+                }}
+              >
                 {props.t("prompts.clear")}
               </button>
             )}

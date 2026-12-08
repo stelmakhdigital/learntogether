@@ -32,6 +32,11 @@ export class ApiError extends Error {
 }
 
 async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  // A half-dead server (dev proxy included) can hold a socket open forever.
+  // Reads are idempotent, so they carry a deadline: a hung poll that never
+  // dies eats one of the six browser sockets, and six of them freeze the
+  // whole screen — the feed stops following and «Стоп» outlives the server.
+  const readSignal = method === "GET" && signal === undefined ? AbortSignal.timeout(15_000) : signal;
   const token = sessionStorage.getItem(TOKEN_KEY) ?? "";
   const response = await fetch(path, {
     method,
@@ -40,7 +45,7 @@ async function request<T>(method: string, path: string, body?: unknown, signal?:
       ...(body === undefined ? {} : { "content-type": "application/json" }),
       ...(token === "" ? {} : { authorization: `Bearer ${token}` }),
     },
-    ...(signal === undefined ? {} : { signal }),
+    ...(readSignal === undefined ? {} : { signal: readSignal }),
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   if (!response.ok) {
@@ -255,6 +260,8 @@ export const api = {
     request("POST", `/v1/decks/${encodeURIComponent(deckId)}/cards/import`, { text }),
   createDeck: (title: string): Promise<{ deck: { id: string; title: string } }> =>
     request("POST", "/v1/decks", { title }),
+  deleteDeck: (deckId: string): Promise<{ ok: boolean }> =>
+    request("DELETE", `/v1/decks/${encodeURIComponent(deckId)}`),
   reviewAnswer: (cardId: string, answer: string, meta?: { confidence?: number }): Promise<{ verdict: string }> =>
     request("POST", "/v1/reviews/answer", { card_id: cardId, answer, ...meta }),
   reviewCount: (): Promise<{ due: number }> => request("GET", "/v1/reviews/count"),

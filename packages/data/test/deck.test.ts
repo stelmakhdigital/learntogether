@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { createCard, dueCards, DEFAULT_DECK_ID, listDecks } from "../src/index.ts";
-import { createDeck } from "../src/repos/deck.ts";
+import { createDeck, deleteDeck } from "../src/repos/deck.ts";
 import { reviewNode, upsertNode } from "../src/repos/graph.ts";
 import { migrate, openDb } from "../src/index.ts";
 
@@ -84,4 +84,16 @@ test("a card carries up to four extra wordings of its question", () => {
   assert.equal(overflow.variants.length, 4);
   const again = createCard(db, { nodeId: node, cue: "базовая", points: ["мера"] });
   assert.deepEqual(again.variants, []);
+});
+
+test("deleting a deck moves its cards to the default box; the default box stays", () => {
+  const db = freshDb();
+  const deck = createDeck(db, "История");
+  const node = upsertNode(db, { title: "НЭП" });
+  const card = createCard(db, { nodeId: node.id, cue: "Что это", points: ["новская экономическая политика"] , deckId: deck.id });
+  assert.equal(deleteDeck(db, deck.id), true);
+  const moved = db.prepare("select deck_id from card where id = ?").get(card.id) as { deck_id: string };
+  assert.equal(moved.deck_id, DEFAULT_DECK_ID, "карточка переехала, а не погибла");
+  assert.equal(deleteDeck(db, DEFAULT_DECK_ID), false, "основную колоду не удаляют");
+  assert.equal(deleteDeck(db, "dk_нет"), false, "нет колоды — нет успеха");
 });

@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import type { InjectOptions, LightMyRequestResponse } from "fastify";
 import { scriptedTransport, type ChatRequest, type ScriptedReply } from "@lth/models";
+import { shownOrder } from "@lth/domain";
 import { startServer } from "../src/index.ts";
 
 function server(replies: (string | ScriptedReply)[] = []) {
@@ -90,7 +91,11 @@ test("while a question waits for an answer, the teacher may not stack a second o
   const id = await s.newSession();
   await s.call("POST", `/v1/sessions/${id}/turn`);
   const feed = (await s.call("GET", `/v1/sessions/${id}/events`)).json<{ events: { type: string; payload: { tool?: string; check_id?: string } }[] }>();
-  assert.deepEqual(feed.events.map((e) => e.type), ["phase", "check", "tool_failed"], "повтор не заводится, и модель видит почему");
+  assert.deepEqual(
+    feed.events.map((e) => e.type),
+    ["phase", "check", "tool_failed", "turn_failed"],
+    "повтор не заводится, и модель видит почему; сорванный ход — строка в ленте",
+  );
 
   const checkId = feed.events[1]?.payload.check_id;
   assert.ok(checkId !== undefined, "единственный вопрос заведён");
@@ -118,7 +123,8 @@ test("text alongside a tool call is chatter and stays out of the feed", async ()
   const id = await s.newSession();
   await s.call("POST", `/v1/sessions/${id}/turn`);
   const feed = (await s.call("GET", `/v1/sessions/${id}/events`)).json<{ events: { type: string; payload: { text?: string } }[] }>();
-  assert.deepEqual(feed.events.map((e) => e.payload.text), ["Что такое энтропия?"], "в ленте только то, что учитель сказал инструментом");
+  const said = feed.events.filter((e) => e.type === "say").map((e) => e.payload.text);
+  assert.deepEqual(said, ["Что такое энтропия?"], "в ленте только то, что учитель сказал инструментом");
   await s.close();
 });
 
@@ -137,7 +143,8 @@ test("the learner answer is graded on the server, the wire never carries the key
   assert.equal("correctIndex" in checkEvent.payload, false);
 
   const wrong = await s.call("POST", `/v1/sessions/${id}/answer`, {
-    body: { check_id: checkEvent.payload["check_id"], answer: 1 },
+    // shown position of «порядок» (stored index 1): the learner answers on screen
+    body: { check_id: checkEvent.payload["check_id"], answer: shownOrder(checkEvent.payload["check_id"] as string, 2).indexOf(1) },
   });
   assert.equal(wrong.statusCode, 200);
   assert.equal(wrong.json<{ verdict: string }>().verdict, "incorrect");
@@ -160,7 +167,7 @@ test("probing closes only over a graded check — words do not open planned", as
   const feed = (await s.call("GET", `/v1/sessions/${id}/events`)).json<{ events: { type: string }[] }>();
   assert.deepEqual(
     feed.events.map((e) => e.type),
-    ["phase", "tool_failed", "say"],
+    ["phase", "tool_failed", "say", "turn_failed"],
     "ход в planned без вердикта не случился, и отказ записан",
   );
   await s.close();

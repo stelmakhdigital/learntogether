@@ -200,14 +200,17 @@ test("a deleted lesson leaves its cards and nodes standing", async () => {
   await s.app.inject({ method: "POST", url: `/v1/sessions/${id}/turn`, headers: auth });
   const feed = (
     await s.app.inject({ method: "GET", url: `/v1/sessions/${id}/events`, headers: auth })
-  ).json<{ events: { type: string; payload: { check_id?: string } }[] }>();
-  const checkId = feed.events.find((e) => e.type === "check")?.payload.check_id ?? "";
+  ).json<{ events: { type: string; payload: { check_id?: string; options?: string[] } }[] }>();
+  const checkEvent = feed.events.find((e) => e.type === "check");
+  const checkId = checkEvent?.payload.check_id ?? "";
   assert.ok(checkId !== "", "проверка заведена");
+  // the learner answers in the shown order: the on-screen position of «энтропия»
+  const shownKey = checkEvent?.payload.options?.indexOf("энтропия") ?? 0;
   const graded = await s.app.inject({
     method: "POST",
     url: `/v1/sessions/${id}/answer`,
     headers: auth,
-    payload: { check_id: checkId, answer: 0 },
+    payload: { check_id: checkId, answer: shownKey },
   });
   assert.equal(graded.statusCode, 200);
   const before = (await s.app.inject({ method: "GET", url: "/v1/graph", headers: auth })).json<{ nodes: unknown[] }>();
