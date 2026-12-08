@@ -160,13 +160,13 @@ export function ProvidersSection(props: { t: Translator }): React.ReactElement {
                 )}
               </p>
               <div className="preset-actions">
-                <button disabled={busy} onClick={() => test(preset)}>
+                <button className="btn-ghost" disabled={busy} onClick={() => test(preset)}>
                   {t("providers.test")}
                 </button>
                 <button disabled={busy} onClick={() => setDraft(draftOf(preset))}>
                   {t("providers.edit")}
                 </button>
-                <button disabled={busy || list.presets.length < 2} onClick={() => remove(preset)}>
+                <button className="btn-danger" disabled={busy || list.presets.length < 2} onClick={() => remove(preset)}>
                   {t("providers.remove")}
                 </button>
               </div>
@@ -176,7 +176,7 @@ export function ProvidersSection(props: { t: Translator }): React.ReactElement {
       )}
 
       {draft === null ? (
-        <button className="preset-add" disabled={busy} onClick={() => setDraft(emptyDraft())}>
+        <button className="btn-ghost preset-add" disabled={busy} onClick={() => setDraft(emptyDraft())}>
           {t("providers.add")}
         </button>
       ) : (
@@ -237,10 +237,10 @@ export function ProvidersSection(props: { t: Translator }): React.ReactElement {
             />
           </label>
           <div className="modal-actions">
-            <button type="button" disabled={busy} onClick={() => setDraft(null)}>
+            <button type="button" className="btn-ghost" disabled={busy} onClick={() => setDraft(null)}>
               {t("providers.cancel")}
             </button>
-            <button type="submit" disabled={busy || draft.base.trim() === "" || draft.model.trim() === ""}>
+            <button type="submit" className="btn-primary" disabled={busy || draft.base.trim() === "" || draft.model.trim() === ""}>
               {t("providers.save")}
             </button>
           </div>

@@ -61,7 +61,7 @@ export function Decks(props: {
           aria-label={props.t("decks.placeholder")}
           onChange={(event) => setTitle(event.target.value)}
         />
-        <button type="submit" disabled={busy || title.trim() === ""}>
+        <button type="submit" className="btn-primary" disabled={busy || title.trim() === ""}>
           {props.t("decks.create")}
         </button>
       </form>
@@ -124,7 +124,7 @@ export function Decks(props: {
                   </button>
                   {deck.id !== "deck_default" && (
                     <button
-                      className="btn-ghost"
+                      className="btn-danger"
                       disabled={busy}
                       onClick={() => {
                         // The box goes, the knowledge stays: the server moves the

@@ -121,8 +121,8 @@ html[data-look="modern"] .tabs .tab {
   padding: 6px 14px;
   min-height: 32px;
   transition:
-    background-color var(--motion-fast) var(--ease),
-    color var(--motion-fast) var(--ease);
+    background-color var(--motion-fast) var(--ease-out),
+    color var(--motion-fast) var(--ease-out);
 }
 
 html[data-look="modern"] .tabs .tab::after {
@@ -179,8 +179,8 @@ html[data-look="modern"] .session-link {
   padding: 10px 12px;
   box-shadow: var(--shadow-1);
   transition:
-    transform var(--motion-fast) var(--ease),
-    box-shadow var(--motion-fast) var(--ease);
+    transform var(--motion-fast) var(--ease-out),
+    box-shadow var(--motion-fast) var(--ease-out);
 }
 
 html[data-look="modern"] .session-link:hover {
@@ -245,10 +245,12 @@ html[data-look="modern"] button {
   font-weight: 550;
   letter-spacing: -0.01em;
   transition:
-    background-color var(--motion-fast) var(--ease),
-    border-color var(--motion-fast) var(--ease),
-    box-shadow var(--motion-fast) var(--ease),
-    transform var(--motion-fast) var(--ease);
+    background-color var(--motion-fast) var(--ease-out),
+    border-color var(--motion-fast) var(--ease-out),
+    box-shadow var(--motion-fast) var(--ease-out),
+    /* press is felt at press duration; a fast transform makes the scale land
+       after the finger already lifted — «strange behaviour» of the old buttons */
+    transform var(--motion-press) var(--ease-out);
 }
 
 html[data-look="modern"] .btn-sm,
@@ -265,9 +267,11 @@ html[data-look="modern"] .btn-primary {
   box-shadow: 0 8px 20px -10px color-mix(in srgb, var(--accent) 70%, transparent);
 }
 
-html[data-look="modern"] .btn-primary:hover:not(:disabled) {
-  transform: translateY(-1px);
-  box-shadow: 0 12px 26px -10px color-mix(in srgb, var(--accent) 80%, transparent);
+@media (hover: hover) and (pointer: fine) {
+  html[data-look="modern"] .btn-primary:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow: 0 12px 26px -10px color-mix(in srgb, var(--accent) 80%, transparent);
+  }
 }
 
 html[data-look="modern"] button:focus-visible,
@@ -317,6 +321,13 @@ html[data-look="modern"] .capsule-search {
 html[data-look="modern"] .drawer-link {
   min-height: 40px;
   padding: 10px 16px;
+}
+
+/* the active row is a quiet pill; an inset bar under a rounded corner bends
+   into a crescent — an indicator that reads as a rendering glitch */
+html[data-look="modern"] .drawer-link-on {
+  background: var(--bg-active);
+  box-shadow: none;
 }
 
 /* segmented: sunken tray, raised pill */
@@ -432,7 +443,7 @@ html[data-look="modern"] .composer {
   border-radius: 18px;
   padding: var(--space-3);
   box-shadow: var(--shadow-2);
-  transition: box-shadow var(--motion) var(--ease);
+  transition: box-shadow var(--motion-base) var(--ease-out);
 }
 
 html[data-look="modern"] .desk:focus-within,
@@ -539,9 +550,9 @@ html[data-look="modern"] .settings-tab {
 }
 
 html[data-look="modern"] .settings-tab.active {
-  background: color-mix(in srgb, var(--accent) 12%, var(--bg-raised));
+  background: var(--bg-active);
   color: var(--ink);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
+  box-shadow: none;
 }
 
 html[data-look="modern"] .graph-labels span {

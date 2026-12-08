@@ -204,6 +204,15 @@
   --overlay: rgb(58 47 29 / 45%);
 }
 
+/* A button that owns a raised face cannot hover to a translucent overlay:
+   `background: var(--bg-active)` would replace the face and the map would show
+   through the button — the «unfinished, weird» hover. Overlay tokens are for
+   transparent bases (ghost, rows); opaque faces mix the tint into themselves. */
+:root {
+  --btn-hover: color-mix(in srgb, var(--ink) 8%, var(--bg-raised));
+  --btn-pressed: color-mix(in srgb, var(--ink) 14%, var(--bg-raised));
+}
+
 * {
   box-sizing: border-box;
 }

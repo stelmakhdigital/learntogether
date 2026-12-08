@@ -109,6 +109,9 @@ button {
   border: 1px solid var(--line-strong);
   border-radius: var(--r-md);
   padding: var(--space-2) var(--space-3);
+  /* one line height for the button family: mixed 24/34/38 in one row is the
+     main reason panels read as unfinished — smaller controls lower this */
+  min-height: 34px;
   font: inherit;
   font-weight: 500;
   cursor: pointer;
@@ -121,12 +124,14 @@ button {
 }
 
 button:hover:not(:disabled) {
-  background: var(--bg-active);
+  background: var(--btn-hover);
 }
 
-/* Press is felt, not watched: a tight scale at press duration on everything. */
+/* Press is felt, not watched: a tight scale at press duration, and the face
+   darkens with it — a press that only moves the outline reads as lag. */
 button:active:not(:disabled) {
   transform: scale(0.97);
+  background: var(--btn-pressed);
 }
 
 /* Disabled keeps its identity: the button dims as a whole, the label stays
@@ -158,9 +163,27 @@ button:disabled {
   background: var(--bg-hover);
 }
 
+.btn-ghost:active:not(:disabled) {
+  background: var(--bg-active);
+}
+
 .btn-sm {
   padding: 2px var(--space-2);
   font-size: 12px;
+  min-height: 26px;
+}
+
+/* A destructive verb arrives looking destructive — in the trigger and in the
+   confirm, per the token-by-meaning rule; it never borrows the accent color. */
+.btn-danger {
+  background: none;
+  border-color: transparent;
+  color: var(--bad);
+}
+
+.btn-danger:hover:not(:disabled) {
+  color: var(--bad);
+  background: color-mix(in srgb, var(--bad) 14%, transparent);
 }
 
 select,
@@ -236,7 +259,7 @@ textarea:focus-visible {
   padding: var(--space-4);
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-2);
   overflow-y: auto;
   background: var(--bg);
 }
@@ -891,7 +914,7 @@ section.lesson-main {
   font-size: 11px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--faint);
+  color: var(--ink-faint);
 }
 
 .check-outcome {
@@ -922,7 +945,7 @@ section.lesson-main {
   align-items: center;
   gap: var(--space-2);
   font-size: 12px;
-  color: var(--faint);
+  color: var(--ink-faint);
 }
 
 .confidence-bar {
@@ -949,12 +972,12 @@ section.lesson-main {
 
 .check-thinking {
   font-size: 14px;
-  color: var(--ink-dim);
+  color: var(--ink-muted);
 }
 
 .check-thinking summary {
   cursor: pointer;
-  color: var(--faint);
+  color: var(--ink-faint);
 }
 
 .check-thinking > :not(summary) {
@@ -966,7 +989,7 @@ section.lesson-main {
 .check-why {
   margin: 0;
   font-size: 14px;
-  color: var(--ink-dim);
+  color: var(--ink-muted);
   overflow-wrap: anywhere;
 }
 
@@ -982,7 +1005,7 @@ section.lesson-main {
 .check-stale {
   margin: 0;
   font-size: 12px;
-  color: var(--faint);
+  color: var(--ink-faint);
 }
 
 /* The learner's free answer stays on the card after grading — the transcript,
@@ -2017,8 +2040,8 @@ section.lesson-main {
   background: var(--bg-raised);
   color: var(--ink-muted);
   border-radius: var(--r-sm);
-  min-width: 1.6rem;
-  min-height: 24px;
+  min-width: 1.8rem;
+  min-height: 28px;
   padding: 0.05rem 0.3rem;
   cursor: pointer;
   font: inherit;

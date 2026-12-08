@@ -1060,7 +1060,7 @@ function FsrsSection(props: { t: (key: string) => string }): React.ReactElement 
         />
       </label>
       <div className="deck-create">
-        <button onClick={save}>{props.t("fsrs.save")}</button>
+        <button className="btn-primary" onClick={save}>{props.t("fsrs.save")}</button>
       </div>
       <p className="state" aria-live="polite">
         {note === "saved" ? props.t("fsrs.saved") : note !== "" && note !== "offline" ? note : props.t("fsrs.hint")}
@@ -1589,6 +1589,7 @@ function PromptsSection(props: { t: (key: string) => string }): React.ReactEleme
           </details>
           <div className="deck-create">
             <button
+              className="btn-primary"
               onClick={() => {
                 api
                   .setPrompt(row.role, drafts[row.role] ?? "")

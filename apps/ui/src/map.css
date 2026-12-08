@@ -217,6 +217,9 @@
    hugs the surface instead of floating over the map. */
 .sheet:focus-visible {
   outline-offset: -3px;
+  /* the full-strength ring at 2px around a full-width surface reads as a gold
+     frame, not as focus; a tinted inset line keeps it visible and quiet */
+  outline-color: color-mix(in srgb, var(--focus-ring) 60%, transparent);
 }
 
 /* a surface sheet over the map */
@@ -308,7 +311,7 @@
 .seg button[aria-pressed="true"] {
   background: var(--bg-raised);
   color: var(--ink);
-  box-shadow: 0 1px 3px rgb(34 28 22 / 18%);
+  box-shadow: var(--shadow-1);
 }
 .sheet-close {
   flex: none;
