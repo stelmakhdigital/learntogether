@@ -31,7 +31,9 @@ import {
 } from "@lth/data";
 import {
   capField,
+  clampParams,
   computeLayout,
+  type LayoutParams,
   MODEL_FIELD_LIMITS,
   canRunInBackground,
   canUse,
@@ -716,16 +718,33 @@ export function readGraph(db: Db, limit?: number) {
   return graphWindow(db, limit);
 }
 
-/** Rebuild the whole picture at another spacing. Nothing is saved here: the
+/** Rebuild the whole picture at another spacing and by another physics. The
  * screen asks for a preview on every slider notch and only an explicit apply
  * overwrites the world — dragged nodes included, which the caption says out
- * loud instead of letting a person lose their arrangement by surprise. */
-export function relayout(db: Db, spread: number): { id: string; x: number; y: number }[] {
+ * loud instead of letting a person lose their arrangement by surprise.
+ * Out-of-range dials are clamped, never refused: a slider in flight may land
+ * between two notches. */
+export function relayout(
+  db: Db,
+  spread: number,
+  raw: Partial<LayoutParams> = {},
+): { id: string; x: number; y: number }[] {
   const { nodes, edges } = graphWindow(db, 20_000);
-  return computeLayout(nodes, edges.map((edge) => ({ from: edge.from_node, to: edge.to_node })), {
-    spread,
-    seedText: nodes.map((node) => node.id).join("|"),
-  });
+  // Nodes born in one lesson pull together — the cluster is the lesson, not a
+  // made-up topic. Nodes with no lesson stay unclustered.
+  const born = db
+    .prepare("select id, source_session from node")
+    .all() as { id: string; source_session: string | null }[];
+  const clusterOf = new Map(born.map((row) => [row.id, row.source_session]));
+  return computeLayout(
+    nodes.map((node) => ({ ...node, cluster: clusterOf.get(node.id) ?? null })),
+    edges.map((edge) => ({ from: edge.from_node, to: edge.to_node })),
+    {
+      spread,
+      seedText: nodes.map((node) => node.id).join("|"),
+      ...clampParams(raw),
+    },
+  );
 }
 
 /** A learner's file is admitted whole up to this; the model sees the head. */

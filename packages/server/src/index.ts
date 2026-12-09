@@ -1093,7 +1093,14 @@ export function startServer(options: ServerOptions): RunningServer {
     if (!Number.isFinite(spread) || spread < 120 || spread > 2400) {
       return await reply.code(400).send({ error: "разнесение: 120…2400", code: "spread_bad" });
     }
-    const points = relayout(db, spread);
+    // physics dials ride along; clampParams inside relayout is the only judge
+    const raw = (request.body?.params ?? {}) as Record<string, unknown>;
+    const params: Record<string, number> = {};
+    for (const key of ["repulsion", "attraction", "edgeLength", "centerPull", "clusterPull", "friction"] as const) {
+      const value = Number(raw[key]);
+      if (Number.isFinite(value)) params[key] = value;
+    }
+    const points = relayout(db, spread, params);
     if (request.body?.apply === true && points.length > 0) {
       savePositions(
         db,

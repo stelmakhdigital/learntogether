@@ -170,14 +170,15 @@ export function contradictionsOf(
 /** The window is capped by rule, not by hope: the client gets at most this many nodes. */
 export const GRAPH_WINDOW_LIMIT = 20_000;
 
-export function graphWindow(db: Db, limit = GRAPH_WINDOW_LIMIT): { nodes: (NodeRow & { x: number; y: number })[]; edges: EdgeRow[] } {
+export function graphWindow(db: Db, limit = GRAPH_WINDOW_LIMIT): { nodes: (NodeRow & { x: number; y: number; session: string })[]; edges: EdgeRow[] } {
   const capped = Math.max(1, Math.min(limit, GRAPH_WINDOW_LIMIT));
   const nodes = db
     .prepare(
-      `select n.id, n.kind, n.title, n.summary, n.rating, n.due_at, coalesce(l.x, 0) as x, coalesce(l.y, 0) as y
+      `select n.id, n.kind, n.title, n.summary, n.rating, n.due_at, coalesce(l.x, 0) as x, coalesce(l.y, 0) as y,
+         coalesce(n.source_session, '') as session
        from node n left join layout l on l.node_id = n.id order by n.created_at limit ?`,
     )
-    .all(capped) as (NodeRow & { x: number; y: number })[];
+    .all(capped) as (NodeRow & { x: number; y: number; session: string })[];
   const ids = new Set(nodes.map((n) => n.id));
   // Settled disputes are off the map (M-22): a red line that can never go away
   // teaches the learner that contradictions are permanent.

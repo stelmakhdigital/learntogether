@@ -92,15 +92,72 @@ export function dueWhen(iso: string): string {
 /** Knobs of the picture (a device taste, kept in this browser) plus the
  * spacing of the world (a fact about the graph, applied only on request). */
 type GraphView = {
+  // render dials: this browser's taste, kept in localStorage
   scale: number;
+  edgeWidth: number;
   edgeAlpha: number;
   glow: boolean;
+  halos: boolean;
   labelSize: number;
   labelEarly: boolean;
+  labelUntil: number;
+  // physics dials: the server computes the picture from these numbers
   spread: number;
+  repulsion: number;
+  attraction: number;
+  edgeLength: number;
+  centerPull: number;
+  clusterPull: number;
+  friction: number;
 };
 
-const VIEW_DEFAULT: GraphView = { scale: 1, edgeAlpha: 0.85, glow: true, labelSize: 12, labelEarly: false, spread: 480 };
+const VIEW_DEFAULT: GraphView = {
+  scale: 1,
+  edgeWidth: 0.4,
+  edgeAlpha: 0.85,
+  glow: true,
+  halos: true,
+  labelSize: 12,
+  labelEarly: false,
+  labelUntil: 1,
+  spread: 480,
+  repulsion: -224,
+  attraction: 0.87,
+  edgeLength: 40,
+  centerPull: 0.12,
+  clusterPull: 0.15,
+  friction: 0.4,
+};
+
+const PHYSICS_KEYS = ["repulsion", "attraction", "edgeLength", "centerPull", "clusterPull", "friction"] as const;
+
+function physicsOf(view: GraphView): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const key of PHYSICS_KEYS) out[key] = view[key];
+  return out;
+}
+
+/** One tuning line: name left, current number right, the dial under both —
+ * the same three-line grammar for every knob so the panel is scanned, not read. */
+function Row(props: { label: string; value: string; children: React.ReactNode }): React.ReactElement {
+  return (
+    <label className="gt-row">
+      <span className="gt-line">
+        <span>{props.label}</span>
+        <span className="gt-value">{props.value}</span>
+      </span>
+      {props.children}
+    </label>
+  );
+}
+
+// one hue per lesson, stable across repaints: the cluster halo and its labels
+// share it, so color alone answers «which lesson grew this cloud»
+function lessonHue(session: string): number {
+  let h = 0;
+  for (let i = 0; i < session.length; i += 1) h = (h * 31 + session.charCodeAt(i)) >>> 0;
+  return h % 360;
+}
 
 function readView(): GraphView {
   try {
@@ -142,14 +199,16 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
     api.graph().then(setData).catch(() => setError(true));
   }, [reloadTick]);
 
-  // the sliders ask the server to rebuild the picture at another spacing;
-  // only the Apply button lets that answer overwrite the stored world
-  const askSpread = (spread: number, apply: boolean): void => {
+  // every physics slider asks the server to rebuild the picture from the whole
+  // set of dials; only the Apply button lets that answer overwrite the stored
+  // world. The preview answers in ~200ms; a slider in flight is debounced.
+  const askLayout = (patch: Partial<GraphView>, apply = false): void => {
     window.clearTimeout(previewTimer.current);
-    setView((v) => ({ ...v, spread }));
+    const next = { ...view, ...patch };
+    setView(next);
     previewTimer.current = window.setTimeout(() => {
       void api
-        .relayout(spread, apply)
+        .relayout(next.spread, apply, physicsOf(next))
         .then((r) => {
           if (apply) {
             setPreview(null);
@@ -214,7 +273,9 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
     // the selected node, landmarks and held concepts, or anything once the camera
     // has come close enough to walk the map.
     const candidates = labelCandidates(rendered.nodes, visibleBounds(camera, size.w, size.h), labelBudget(size.w, size.h))
-      .filter((node) => showsLabel(node.kind, node.rating, node.id === selected, view.labelEarly ? 99 : camera.zoom))
+      .filter((node) =>
+        showsLabel(node.kind, node.rating, node.id === selected, view.labelEarly || camera.zoom >= view.labelUntil ? 99 : camera.zoom),
+      )
       .map((node) => {
         const r = nodeRadius(node.kind, node.rating, camera.zoom) * view.scale;
         return {
@@ -228,7 +289,7 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       });
     // Overlap is resolved where it happens — in screen space.
     return placeLabels(candidates, size.w, size.h);
-  }, [rendered, camera, size, selected, view.scale, view.labelEarly]);
+  }, [rendered, camera, size, selected, view.scale, view.labelEarly, view.labelUntil]);
 
   // One paint pass draws the whole picture in css pixels; the label layer uses
   // the identical transform, so the two layers always agree.
@@ -260,6 +321,45 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
     const sy = (y: number) => size.h / 2 - (y - camera.y) * camera.zoom;
 
     const byId = new Map(rendered.nodes.map((node) => [node.id, node]));
+    // Lesson halos: one soft cloud per lesson behind the lines. Color is the
+    // cheapest channel that says «these nodes were learned together», and it
+    // stays a background — no hit-testing, no labels lean on it.
+    if (view.halos) {
+      const clouds = new Map<string, { x: number; y: number; r: number }>();
+      for (const node of rendered.nodes) {
+        if (node.session === "") continue;
+        const c = clouds.get(node.session) ?? { x: 0, y: 0, r: 0 };
+        c.x += node.x;
+        c.y += node.y;
+        clouds.set(node.session, c);
+      }
+      const seen = new Map<string, number>();
+      for (const node of rendered.nodes) {
+        if (node.session === "") continue;
+        seen.set(node.session, (seen.get(node.session) ?? 0) + 1);
+      }
+      for (const [session, c] of clouds) {
+        const n = seen.get(session) ?? 1;
+        c.x /= n;
+        c.y /= n;
+        let r = 0;
+        for (const node of rendered.nodes) {
+          if (node.session !== session) continue;
+          r = Math.max(r, Math.hypot(node.x - c.x, node.y - c.y));
+        }
+        const sr = (r + 90) * camera.zoom;
+        const cxp = (c.x - camera.x) * camera.zoom + size.w / 2;
+        const cyp = size.h / 2 - (c.y - camera.y) * camera.zoom;
+        const grad = ctx.createRadialGradient(cxp, cyp, sr * 0.1, cxp, cyp, sr);
+        const hue = lessonHue(session);
+        grad.addColorStop(0, `hsla(${hue}, 55%, 55%, ${0.22 * view.edgeAlpha})`);
+        grad.addColorStop(1, "hsla(0, 0%, 0%, 0)");
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(cxp, cyp, sr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
     // Edges bow sideways so two parallel edges between nearby nodes stay tellable
     // apart, and each kind carries its own dash: an open conflict is the one line
     // the learner is meant to notice and settle (M-22), a settled one never
@@ -270,7 +370,7 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       contradicts: { color: cssVar(el, "--graph-conflict"), dash: [6, 5] },
       relates: { color: cssVar(el, "--graph-relates"), dash: [2, 4] },
     };
-    ctx.lineWidth = 1.6;
+    ctx.lineWidth = view.edgeWidth * 4;
     ctx.globalAlpha = view.edgeAlpha;
     for (const edge of rendered.edges) {
       const a = byId.get(edge.from_node);
@@ -548,33 +648,59 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       </button>
       {tuning && (
         <div className="graph-tune" role="group" aria-label={translate(lang, "graph.tune")}>
-          <label>
-            {translate(lang, "graph.tune.scale")} {view.scale.toFixed(2)}
+          <p className="graph-tune-section">{translate(lang, "graph.tune.render")}</p>
+          <Row label={translate(lang, "graph.tune.scale")} value={view.scale.toFixed(2)}>
             <input type="range" min="0.5" max="2" step="0.05" value={view.scale} onChange={(e) => setView((v) => ({ ...v, scale: Number(e.target.value) }))} />
-          </label>
-          <label>
-            {translate(lang, "graph.tune.alpha")} {Math.round(view.edgeAlpha * 100)}%
+          </Row>
+          <Row label={translate(lang, "graph.tune.edgeWidth")} value={view.edgeWidth.toFixed(2)}>
+            <input type="range" min="0.1" max="2" step="0.05" value={view.edgeWidth} onChange={(e) => setView((v) => ({ ...v, edgeWidth: Number(e.target.value) }))} />
+          </Row>
+          <Row label={translate(lang, "graph.tune.alpha")} value={view.edgeAlpha.toFixed(2)}>
             <input type="range" min="0" max="1" step="0.05" value={view.edgeAlpha} onChange={(e) => setView((v) => ({ ...v, edgeAlpha: Number(e.target.value) }))} />
-          </label>
-          <label>
-            {translate(lang, "graph.tune.labels")} {view.labelSize}px
+          </Row>
+          <Row label={translate(lang, "graph.tune.labels")} value={`${view.labelSize}px`}>
             <input type="range" min="9" max="16" step="1" value={view.labelSize} onChange={(e) => setView((v) => ({ ...v, labelSize: Number(e.target.value) }))} />
-          </label>
+          </Row>
+          <Row label={translate(lang, "graph.tune.labelUntil")} value={`${view.labelUntil.toFixed(1)}\u00d7`}>
+            <input type="range" min="0.5" max="3" step="0.1" value={view.labelUntil} onChange={(e) => setView((v) => ({ ...v, labelUntil: Number(e.target.value) }))} />
+          </Row>
           <label className="graph-tune-check">
             <input type="checkbox" checked={view.glow} onChange={(e) => setView((v) => ({ ...v, glow: e.target.checked }))} />
             {translate(lang, "graph.tune.glow")}
           </label>
           <label className="graph-tune-check">
+            <input type="checkbox" checked={view.halos} onChange={(e) => setView((v) => ({ ...v, halos: e.target.checked }))} />
+            {translate(lang, "graph.tune.halos")}
+          </label>
+          <label className="graph-tune-check">
             <input type="checkbox" checked={view.labelEarly} onChange={(e) => setView((v) => ({ ...v, labelEarly: e.target.checked }))} />
             {translate(lang, "graph.tune.early")}
           </label>
-          <label>
-            {translate(lang, "graph.tune.spread")} {view.spread}
-            <input type="range" min="160" max="1600" step="20" value={view.spread} onChange={(e) => askSpread(Number(e.target.value), false)} />
-          </label>
+          <p className="graph-tune-section">{translate(lang, "graph.tune.physics")}</p>
+          <Row label={translate(lang, "graph.tune.spread")} value={String(view.spread)}>
+            <input type="range" min="160" max="1600" step="20" value={view.spread} onChange={(e) => askLayout({ spread: Number(e.target.value) })} />
+          </Row>
+          <Row label={translate(lang, "graph.tune.repulsion")} value={String(view.repulsion)}>
+            <input type="range" min="-900" max="-20" step="8" value={view.repulsion} onChange={(e) => askLayout({ repulsion: Number(e.target.value) })} />
+          </Row>
+          <Row label={translate(lang, "graph.tune.attraction")} value={view.attraction.toFixed(2)}>
+            <input type="range" min="0" max="2" step="0.01" value={view.attraction} onChange={(e) => askLayout({ attraction: Number(e.target.value) })} />
+          </Row>
+          <Row label={translate(lang, "graph.tune.edgeLength")} value={String(view.edgeLength)}>
+            <input type="range" min="10" max="240" step="5" value={view.edgeLength} onChange={(e) => askLayout({ edgeLength: Number(e.target.value) })} />
+          </Row>
+          <Row label={translate(lang, "graph.tune.centerPull")} value={view.centerPull.toFixed(2)}>
+            <input type="range" min="0" max="1" step="0.01" value={view.centerPull} onChange={(e) => askLayout({ centerPull: Number(e.target.value) })} />
+          </Row>
+          <Row label={translate(lang, "graph.tune.clusterPull")} value={view.clusterPull.toFixed(2)}>
+            <input type="range" min="0" max="1" step="0.01" value={view.clusterPull} onChange={(e) => askLayout({ clusterPull: Number(e.target.value) })} />
+          </Row>
+          <Row label={translate(lang, "graph.tune.friction")} value={view.friction.toFixed(2)}>
+            <input type="range" min="0" max="0.95" step="0.05" value={view.friction} onChange={(e) => askLayout({ friction: Number(e.target.value) })} />
+          </Row>
           <p className="graph-tune-note">{translate(lang, "graph.tune.spread.note")}</p>
           <div className="graph-tune-actions">
-            <button className="btn-primary btn-sm" onClick={() => askSpread(view.spread, true)}>
+            <button className="btn-primary btn-sm" onClick={() => askLayout({}, true)}>
               {translate(lang, "graph.tune.apply")}
             </button>
             <button

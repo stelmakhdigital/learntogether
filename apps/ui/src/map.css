@@ -597,14 +597,18 @@
 }
 .graph-tune {
   position: absolute;
-  inset-block-start: calc(56px + var(--space-4));
+  inset-block: calc(56px + var(--space-4)) var(--space-4);
   inset-inline-end: var(--space-4);
   z-index: 2;
   inline-size: min(280px, calc(100% - 2 * var(--space-4)));
+  overflow-y: auto;
+  overscroll-behavior: contain;
   display: grid;
   gap: var(--space-2);
+  align-content: start;
   padding: var(--space-3);
-  background: var(--bg-raised, var(--bg));
+  background: color-mix(in srgb, var(--bg-raised, var(--bg)) 92%, transparent);
+  backdrop-filter: blur(8px);
   border: 1px solid var(--line);
   box-shadow: var(--shadow-2);
   font-size: 11px;
@@ -612,6 +616,27 @@
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--ink-dim);
+}
+.graph-tune-section {
+  margin: var(--space-2) 0 0;
+  font-size: 9.5px;
+  letter-spacing: 0.18em;
+  color: var(--ink-dim);
+}
+.gt-row {
+  display: grid;
+  gap: 4px;
+}
+.gt-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+.gt-value {
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  text-transform: none;
 }
 .graph-tune label {
   display: grid;
@@ -621,7 +646,7 @@
   inline-size: 100%;
   accent-color: var(--accent);
 }
-.graph-tune-check {
+.graph-tune label.graph-tune-check {
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -675,7 +700,7 @@
   font-weight: 700;
   letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: var(--ink-faint);
+  color: var(--ink-muted);
 }
 
 .drawer-nav {

@@ -337,3 +337,16 @@ test("an executed tool writes its own line into the transcript", async () => {
   assert.equal(trace.payload["tool"], "aim_set");
   await s.close();
 });
+
+test("relayout obeys the physics dials and clamps what is out of bounds", async () => {
+  const { s } = await twoNodes();
+  const body = { spread: 480, params: { repulsion: -900, attraction: 1.5, edgeLength: 90, centerPull: 0.5, clusterPull: 0.4, friction: 0.6 } };
+  const first = (await s.call("POST", "/v1/graph/relayout", { body })).json<{ positions: { id: string; x: number; y: number }[] }>();
+  assert.equal(first.positions.length, 2);
+  assert.notEqual(JSON.stringify(first), "{}");
+  // a garbage number is clamped by the domain, never trusted and never refused
+  const junk = await s.call("POST", "/v1/graph/relayout", { body: { spread: 480, params: { repulsion: -1e9, friction: "x" } } });
+  assert.equal(junk.statusCode, 200);
+  assert.equal(junk.json<{ positions: unknown[] }>().positions.length, 2);
+  await s.close();
+});

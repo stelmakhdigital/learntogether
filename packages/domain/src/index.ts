@@ -44,7 +44,16 @@ export {
   type ProviderPreset,
 } from "./providers.ts";
 export { parseCardPairs, parseExtractedPairs, CARD_FILE_LIMIT, type ParsedPair } from "./cardsfile.ts";
-export { computeLayout, type LayoutEdge, type LayoutNode, type Point } from "./layout.ts";
+export {
+  clampParams,
+  computeLayout,
+  LAYOUT_DEFAULTS,
+  LAYOUT_LIMITS,
+  type LayoutEdge,
+  type LayoutNode,
+  type LayoutParams,
+  type Point,
+} from "./layout.ts";
 
 export { brierScore, summarizeCalibration, type Observation } from "./calibration.ts";
 

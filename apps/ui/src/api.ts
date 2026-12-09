@@ -78,7 +78,7 @@ export type TurnResult = {
   cost: { in: number; out: number } | null;
 };
 export type GraphData = {
-  nodes: { id: string; kind: string; title: string; summary: string; rating: number; due_at: string | null; x: number; y: number }[];
+  nodes: { id: string; kind: string; title: string; summary: string; rating: number; due_at: string | null; x: number; y: number; session: string }[];
   edges: { id: string; from_node: string; to_node: string; kind: string; weight: number }[];
 };
 
@@ -119,8 +119,12 @@ export const api = {
   graph: (): Promise<GraphData> => request("GET", "/v1/graph"),
   graphPositions: (positions: { id: string; x: number; y: number }[]): Promise<{ ok: boolean }> =>
     request("POST", "/v1/graph/positions", { positions }),
-  relayout: (spread: number, apply = false): Promise<{ positions: { id: string; x: number; y: number }[]; applied: boolean }> =>
-    request("POST", "/v1/graph/relayout", { spread, apply }),
+  relayout: (
+    spread: number,
+    apply = false,
+    params: Record<string, number> = {},
+  ): Promise<{ positions: { id: string; x: number; y: number }[]; applied: boolean }> =>
+    request("POST", "/v1/graph/relayout", { spread, apply, params }),
   node: (id: string): Promise<NodeScreen> => request("GET", `/v1/nodes/${encodeURIComponent(id)}`),
   chains: (): Promise<{ chains: ChainRow[] }> => request("GET", "/v1/chains"),
   /** Coverage comes from the server's rows: the number and the uncovered list
