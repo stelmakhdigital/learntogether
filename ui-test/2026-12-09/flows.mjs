@@ -29,7 +29,7 @@ page.on("pageerror", (e) => pageErrors.push(String(e)));
 await page.goto(`${BASE}/#ses_fkgvg4sdnsxz2sgl27he0x4k`, { waitUntil: "networkidle" });
 await appears(page, ".check");
 // карточка переживает перезагрузку оценённой: повторный прогон ищет вердикт сразу
-const submit = page.locator(".check .check-actions .btn-primary");
+const submit = page.locator(".check .thinking-actions .btn-primary");
 if ((await submit.count()) > 0) {
   await page.locator(".check .options > *").first().click();
   await submit.first().click();
@@ -40,7 +40,7 @@ if (!graded) await page.screenshot({ path: "/tmp/flows-fail-check.png" });
 
 // 2. практика: вердикт из ленты
 await page.goto(`${BASE}/#ses_scjn3a2e3d9sch5sgaak1vg3`, { waitUntil: "networkidle" });
-const practiceSubmit = page.locator(".check .check-actions .btn-primary");
+const practiceSubmit = page.locator(".check .thinking-actions .btn-primary");
 if ((await practiceSubmit.count()) > 0) {
   await page.locator(".check .options > *").first().click();
   await practiceSubmit.first().click();

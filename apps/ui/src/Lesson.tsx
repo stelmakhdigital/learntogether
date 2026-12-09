@@ -482,7 +482,13 @@ export function Lesson(props: {
               if (text.trim().length > 2) setAskQuote(text.trim());
             }}
           >
-            <Feed feed={toFeed(screen.events)} onAnswer={busy ? null : onAnswer} t={t} />
+            <Feed
+              feed={toFeed(screen.events)}
+              onAnswer={busy ? null : onAnswer}
+              onContinue={onTurn}
+              busy={busy}
+              t={t}
+            />
           </div>
         )}
         {screen.kind === "ready" && turnError !== "" && (
@@ -524,7 +530,7 @@ export function Lesson(props: {
         )}
       </section>
       <footer className="composer">
-        <div className="composer-chips">
+        <div className="composer-chips composer-tabs">
           {screen.kind === "ready" && screen.events.length > 0 && !busy && (
             <button className="btn-ghost" onClick={onTurn}>
               {t("lesson.turn")}
@@ -566,7 +572,7 @@ export function Lesson(props: {
           )}
           <ConflictForm sessionId={props.sessionId} t={t} onRaised={() => void refresh()} />
         </div>
-        <div className="composer-row">
+        <div className="composer-pill">
           <textarea
             aria-label={t("lesson.placeholder")}
             value={draft}
@@ -586,8 +592,13 @@ export function Lesson(props: {
               onSay();
             }}
           />
-          <button className="btn-primary" disabled={busy || draft.trim() === ""} onClick={onSay}>
-            {t("lesson.send")}
+          <button
+            className="composer-send"
+            disabled={busy || draft.trim() === ""}
+            onClick={onSay}
+            aria-label={t("lesson.send")}
+          >
+            <Icon name="send" />
           </button>
         </div>
         {/* The brain lives under the field, not in the header: the row reads
@@ -595,22 +606,19 @@ export function Lesson(props: {
         <div className="composer-meta">
           <div className="usage" aria-live="polite">
             {lastTurn !== null && (
-              <span className="usage-line">
-                <span>
-                  {t("lesson.usage")}: {lastTurn.usage.input}/{lastTurn.usage.output}
-                </span>
+              <span
+                className="usage-line"
+                title={`${t("lesson.usage")}: ${lastTurn.usage.input} → ${lastTurn.usage.output}; ${lastTurn.source} · ${lastTurn.stop}`}
+              >
+                {countK(lastTurn.usage.input)} / {countK(lastTurn.usage.output)}
                 {lastTurn.cost === null ? (
-                  <span title={t("lesson.cost.unknown")}>
-                    {t("lesson.cost")}: –
-                  </span>
+                  <span title={t("lesson.cost.unknown")}> · $–</span>
                 ) : (
                   <span title={t("lesson.cost.source")}>
-                    {t("lesson.cost")}: ≈
+                    {" · "}$
                     {(lastTurn.cost.in + lastTurn.cost.out).toLocaleString(undefined, { maximumFractionDigits: 4 })}
                   </span>
                 )}
-                <span>{lastTurn.stop}</span>
-                <span>{lastTurn.source}</span>
               </span>
             )}
           </div>
@@ -629,7 +637,6 @@ export function Lesson(props: {
             />
           )}
         </div>
-        <p className="composer-keys">{t("lesson.keys")}</p>
       </footer>
     </div>
   );
@@ -638,6 +645,9 @@ export function Lesson(props: {
 function Feed(props: {
   feed: FeedItem[];
   onAnswer: ((checkId: string, answer: number | string, meta?: { reasoning?: string; confidence?: number }) => void) | null;
+  /** the graded card offers «→ continue» only where the lesson actually waits */
+  onContinue: () => void;
+  busy: boolean;
   t: (key: string) => string;
 }): React.ReactElement {
   // Words the learner wrote as reasoning live under the card they were about.
@@ -646,7 +656,7 @@ function Feed(props: {
   );
   return (
     <ol className="feed">
-      {props.feed.map((item) => {
+      {props.feed.map((item, index) => {
         if (item.kind === "say") {
           if (item.actor === "learner" && claimed.has(item.seq)) return null;
           return (
@@ -743,12 +753,18 @@ function Feed(props: {
         }
         if (item.kind === "check") {
           const settled = props.feed.find((other) => other.kind === "verdict" && other.checkId === item.checkId);
+          // the next-step button belongs to the frontier of the lesson, not to
+          // every graded card behind it
+          const atEnd = props.feed.slice(index + 1).every((later) => later.kind !== "check");
           return (
             <CheckCard
               key={item.seq}
               item={item}
               verdict={settled?.kind === "verdict" ? settled : null}
               state={props.onAnswer === null ? "history" : checkState(props.feed, item.checkId)}
+              last={atEnd}
+              busy={props.busy}
+              onContinue={props.onContinue}
               t={props.t}
               onSubmit={(answer, meta) => props.onAnswer?.(item.checkId, answer, meta)}
             />
@@ -793,6 +809,10 @@ function CheckCard(props: {
   /** open — an answer form; graded — the outcome of an answer; history — a
    * question that never got one (it stays readable, but it takes no input). */
   state: "open" | "graded" | "history";
+  /** this card is the frontier: «→ continue» rides only on the last graded one */
+  last: boolean;
+  busy: boolean;
+  onContinue: () => void;
   t: (key: string) => string;
   onSubmit: (answer: number | string, meta?: { reasoning?: string; confidence?: number }) => void;
 }): React.ReactElement {
@@ -847,12 +867,20 @@ function CheckCard(props: {
       </button>
     );
   };
+  const send = (): void => {
+    const answer = props.item.free ? text.trim() : picked;
+    if (answer === null || answer === "") return;
+    const m = meta();
+    props.onSubmit(answer, Object.keys(m).length > 0 ? m : undefined);
+  };
   return (
     <li
       className={`check${graded !== null ? ` check-${graded.verdict}` : ""}${props.state === "history" ? " check-history" : ""}`}
     >
       <div className="check-head">
-        <span className="check-kind">{props.t("check.kind")}</span>
+        {/* the settled card changes its own name: «Проверка» was a door,
+            «Завершено» is the outcome standing in the same place */}
+        <span className="check-kind">{graded !== null ? props.t("check.done") : props.t("check.kind")}</span>
         {graded !== null && (
           <span className={`check-outcome outcome-${graded.verdict}`}>{props.t(`verdict.${graded.verdict}`)}</span>
         )}
@@ -860,13 +888,22 @@ function CheckCard(props: {
       <p className="check-prompt">
         <MathText text={props.item.prompt} />
       </p>
-      {props.item.free ? (
-        graded !== null && typeof graded.answer === "string" && graded.answer !== "unknown" && graded.answer !== "pass" ? (
-          <p className="verdict-free-answer">
+      {/* the learner's own words read as a quote under the question, the way the
+          reference puts them: italic, ruled from the left, never as the teacher's */}
+      {graded !== null &&
+        props.item.free &&
+        typeof graded.answer === "string" &&
+        graded.answer !== "unknown" &&
+        graded.answer !== "pass" && (
+          <figure className="thinking-quote">
+            <figcaption>{props.t("check.answer.label")}</figcaption>
             <MathText text={graded.answer} />
-          </p>
-        ) : interactive ? (
+          </figure>
+        )}
+      {props.item.free ? (
+        graded === null && props.state === "open" ? (
           <textarea
+            className="free-answer"
             value={text}
             rows={4}
             placeholder={props.t("lesson.answer.free")}
@@ -880,8 +917,27 @@ function CheckCard(props: {
       )}
       {graded !== null ? (
         <>
-          {/* Confidence rides as the level the learner set, drawn as a bar: the
-              number stays theirs, the bar is only where to look. */}
+          {graded.reasoning !== "" && (
+            <details className="check-thinking">
+              <summary>{props.t("check.thinking")}</summary>
+              <MathText text={graded.reasoning} />
+            </details>
+          )}
+          {graded.why !== "" && (
+            <p className="check-why">
+              <MathText text={graded.why} />
+            </p>
+          )}
+          {/* the reference is written before the question and shown in full:
+              a folded model solution is a hint someone has to remember to open */}
+          {graded.reference !== "" && (
+            <section className="check-solution">
+              <p className="section-label">{props.t("verdict.reference")}</p>
+              <div className="solution-body">
+                <MathText text={graded.reference} />
+              </div>
+            </section>
+          )}
           {graded.confidence > 0 && (
             <div className="confidence-read">
               <span>{props.t("lesson.confidence")}</span>
@@ -895,73 +951,93 @@ function CheckCard(props: {
               <output>{graded.confidence}/5</output>
             </div>
           )}
-          {graded.reasoning !== "" && (
-            <details className="check-thinking">
-              <summary>{props.t("check.thinking")}</summary>
-              <MathText text={graded.reasoning} />
-            </details>
-          )}
-          {graded.why !== "" && (
-            <p className="check-why">
-              <MathText text={graded.why} />
-            </p>
-          )}
-          {/* The reference was written before the question; it shows only now. */}
-          {graded.reference !== "" && (
-            <details className="verdict-reference">
-              <summary>{props.t("verdict.reference")}</summary>
-              <MathText text={graded.reference} />
-            </details>
+          {/* every number the card knows, in one plain table — the verdict
+              must be checkable against what actually went in */}
+          <section className="check-meta">
+            <p className="section-label">{props.t("check.metadata")}</p>
+            <dl className="meta-table">
+              <div>
+                <dt>{props.t("check.mode")}</dt>
+                <dd>{props.item.free ? props.t("check.mode.free") : props.t("check.mode.choice")}</dd>
+              </div>
+              {typeof graded.answer === "number" && (
+                <div>
+                  <dt>{props.t("check.answered")}</dt>
+                  <dd>{props.item.options[graded.answer] ?? String(graded.answer)}</dd>
+                </div>
+              )}
+              {typeof graded.answer === "number" && graded.correct !== null && (
+                <div>
+                  <dt>{props.t("check.keyline")}</dt>
+                  <dd>{props.item.options[graded.correct] ?? "—"}</dd>
+                </div>
+              )}
+              <div>
+                <dt>{props.t("check.outcome")}</dt>
+                <dd className={`meta-verdict outcome-${graded.verdict}`}>{props.t(`verdict.${graded.verdict}`)}</dd>
+              </div>
+              {graded.confidence > 0 && (
+                <div>
+                  <dt>{props.t("lesson.confidence")}</dt>
+                  <dd>{graded.confidence}/5</dd>
+                </div>
+              )}
+            </dl>
+          </section>
+          {props.last && (
+            <button className="check-next" disabled={props.busy} onClick={props.onContinue}>
+              <span aria-hidden="true">→</span> {props.t("check.continue")}
+            </button>
           )}
         </>
       ) : props.state === "history" ? (
         <p className="check-stale">{props.t("check.stale")}</p>
       ) : (
-        <>
-          <div className="answer-meta">
-            <div className="confidence" role="group" aria-label={props.t("lesson.confidence")}>
-              <label className="confidence-slider">
-                <span>{props.t("lesson.confidence")}</span>
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  step={5}
-                  value={percent}
-                  onChange={(event) => setPercent(Number(event.target.value))}
-                />
-                <output aria-live="polite">
-                  {percent === 0 ? props.t("lesson.confidence.none") : `${percent}%`}
-                </output>
-              </label>
-            </div>
-            <input
-              value={reasoning}
-              placeholder={props.t("lesson.reasoning")}
-              onChange={(event) => setReasoning(event.target.value)}
-            />
+        <div className="thinking-box">
+          <span className="thinking-label">{props.t("check.thinking.box")}</span>
+          <textarea
+            className="thinking-input"
+            rows={3}
+            placeholder={props.t("check.thinking.hint")}
+            value={reasoning}
+            onChange={(event) => setReasoning(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter") return;
+              event.stopPropagation();
+              if (event.shiftKey || event.nativeEvent.isComposing) return;
+              event.preventDefault();
+              if (sendReady) send();
+            }}
+          />
+          <div className="thinking-row">
+            <span className="thinking-keys">{props.t("check.thinking.keys")}</span>
+            <label className="confidence confidence-mini">
+              <span>{props.t("lesson.confidence")}</span>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={20}
+                value={percent}
+                onChange={(event) => setPercent(Number(event.target.value))}
+              />
+              <output aria-live="polite">
+                {percent === 0 ? props.t("lesson.confidence.none") : `${Math.round((percent / 100) * 5)}/5`}
+              </output>
+            </label>
+            <span className="thinking-actions">
+              <button className="btn-ghost" onClick={() => props.onSubmit("unknown")}>
+                {props.t("lesson.answer.unknown")}
+              </button>
+              <button className="btn-ghost" onClick={() => props.onSubmit("pass")}>
+                {props.t("lesson.answer.pass")}
+              </button>
+              <button className="btn-primary" disabled={!sendReady} onClick={send}>
+                {props.t("lesson.answer.send")}
+              </button>
+            </span>
           </div>
-          <div className="check-actions">
-            <button
-              className="btn-primary"
-              disabled={!sendReady}
-              onClick={() => {
-                const answer = props.item.free ? text.trim() : picked;
-                if (answer === null) return;
-                const m = meta();
-                props.onSubmit(answer, Object.keys(m).length > 0 ? m : undefined);
-              }}
-            >
-              {props.t("lesson.answer.send")}
-            </button>
-            <button className="btn-unknown" onClick={() => props.onSubmit("unknown")}>
-              {props.t("lesson.answer.unknown")}
-            </button>
-            <button className="btn-ghost" onClick={() => props.onSubmit("pass")}>
-              {props.t("lesson.answer.pass")}
-            </button>
-          </div>
-        </>
+        </div>
       )}
     </li>
   );
@@ -1428,4 +1504,11 @@ export function DictateButton(props: { t: (key: string) => string; onText: (text
       )}
     </span>
   );
+}
+
+/** the strip counts tokens the way the reference counts them: 38.6k, 1.1M */
+function countK(n: number): string {
+  if (n < 1000) return String(n);
+  if (n < 1_000_000) return `${(n / 1000).toFixed(1)}k`;
+  return `${(n / 1_000_000).toFixed(1)}M`;
 }

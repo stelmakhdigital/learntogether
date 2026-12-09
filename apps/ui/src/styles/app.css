@@ -3004,3 +3004,278 @@ html[data-theme="sepia"] {
 .composer-chips .btn-ghost:hover {
   color: var(--ink);
 }
+
+/* ---------- lesson cards: the reference anatomy ---------- */
+
+/* a section label inside a card: printed caption, quiet and mechanical */
+/* the outcome pill stands beside the card's name, not across the page */
+.check-head {
+  justify-content: flex-start;
+  gap: var(--space-2);
+}
+
+.check .section-label,
+.thinking-quote figcaption {
+  margin: 0 0 var(--space-1);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.check-solution,
+.check-meta {
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-block-start: 1px dashed var(--line);
+}
+
+.solution-body {
+  color: var(--ink);
+}
+
+/* the learner's own words: ruled from the left, italic, never the teacher's voice */
+.thinking-quote {
+  margin: var(--space-2) 0;
+  padding-inline-start: var(--space-3);
+  border-inline-start: 2px solid color-mix(in srgb, var(--accent) 55%, var(--line));
+  color: var(--ink-muted);
+  font-style: italic;
+}
+
+/* metadata: the same numbers the verdict was made of, as a plain table */
+.meta-table {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 2px var(--space-4);
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.meta-table > div {
+  display: contents;
+}
+
+.meta-table dt {
+  color: var(--ink-faint);
+}
+
+.meta-table dd {
+  margin: 0;
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+
+.meta-verdict.outcome-correct {
+  color: var(--ok);
+}
+
+.meta-verdict.outcome-incorrect {
+  color: var(--bad);
+}
+
+/* the frontier of the lesson: one quiet step forward, centered under the card */
+.check-next {
+  display: block;
+  margin: var(--space-4) auto 0;
+  padding: var(--space-1) var(--space-3);
+  background: transparent;
+  border: 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+
+.check-next:hover:not(:disabled) {
+  color: var(--accent-strong, var(--accent));
+}
+
+.check-next:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* the thinking box rides inside the card: label, room, and the keys line */
+.thinking-box {
+  margin-top: var(--space-3);
+  padding: var(--space-2) var(--space-3) var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: color-mix(in srgb, var(--bg-sunken, var(--bg-raised)) 55%, transparent);
+}
+
+.thinking-box:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+}
+
+.thinking-label {
+  display: block;
+  margin-bottom: var(--space-1);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.thinking-input {
+  inline-size: 100%;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: var(--ink);
+  font: inherit;
+  resize: vertical;
+}
+
+.thinking-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.thinking-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-top: var(--space-2);
+  font-size: 12px;
+}
+
+.thinking-keys {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-faint);
+}
+
+.confidence-mini {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--ink-faint);
+}
+
+.confidence-mini input[type="range"] {
+  inline-size: 90px;
+}
+
+.thinking-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-inline-start: auto;
+}
+
+/* ---------- the lesson composer: a pill on the page, a strip under it ---------- */
+
+.composer {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0 var(--space-1);
+  gap: var(--space-2);
+}
+
+.composer:focus-within {
+  border-color: transparent;
+}
+
+.composer-pill {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-2);
+}
+
+.composer-pill:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--line));
+}
+
+.composer-pill textarea {
+  flex: 1;
+  background: transparent;
+  border: 0;
+  padding: var(--space-1) 0;
+  color: var(--ink);
+  font: inherit;
+  resize: none;
+}
+
+.composer-pill textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+
+.composer-send {
+  flex: none;
+  inline-size: 40px;
+  block-size: 40px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--ink);
+  color: var(--bg);
+  cursor: pointer;
+}
+
+.composer-send:hover:not(:disabled) {
+  background: var(--accent-strong, var(--accent));
+  color: var(--bg);
+}
+
+.composer-send:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* the actions row reads as printed tabs, not as buttons */
+.composer-tabs .btn-ghost {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  border: 0;
+  padding: 2px 4px;
+}
+
+.composer-tabs .btn-ghost:hover {
+  color: var(--ink);
+}
+
+.composer-tabs summary {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  cursor: pointer;
+}
+
+.composer-tabs summary:hover {
+  color: var(--ink);
+}
+
+/* the strip under the pill: tokens · cost · dictate · brain */
+.composer-meta {
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-faint);
+}
+
+.composer-meta .usage {
+  margin-inline-end: 0;
+}
