@@ -3,6 +3,11 @@
 // язык переключается и остаётся после перезагрузки.
 import { chromium } from "playwright";
 
+// Перед прогоном карточкеReturning нужно вернуть срок и дать серверу её увидеть:
+//   node ui-test/2026-12-09/reseed.mjs && <рестарт сервера> && node ui-test/2026-12-09/flows.mjs
+// (внешняя запись в тот же файл живёт по законам WAL: сервер читает снапшот на момент
+// своего запуска — сидинг без рестарта серверу не виден).
+
 const BASE = process.argv[2] ?? "http://127.0.0.1:4200";
 const problems = [];
 const check = (name, ok) => {
@@ -57,16 +62,13 @@ if ((await send.count()) === 1) {
 
 // 4. повторения: карточка отвечает на оценку
 await page.goto(`${BASE}/#reviews`, { waitUntil: "networkidle" });
-const reviewCard = await appears(page, ".review-card", 6000);
-if (reviewCard) {
-  const box = page.locator(".review-card textarea, .review-card input").first();
-  if ((await box.count()) > 0) await box.fill("проверочный ответ из теста");
-  await page.locator(".review-card .check-actions .btn-primary").first().click();
-  check("повторение выставило вердикт", await appears(page, ".review-card .verdict", 12000));
-} else {
-  // пусто — тоже состояние: панель обязана сказать, что ничего не должно
-  check("повторения говорят, что карточек нет", await appears(page, ".reviews", 3000));
-}
+check("повторения открыли карточку по сроку", await appears(page, ".review-card", 6000));
+await page.locator(".review-card textarea").fill("антиградиент ведёт к локальному минимуму потерь");
+await page.locator(".review-card .check-actions .btn-primary").click();
+check("оценщик поставил вердикт карточке", await appears(page, ".review-card .verdict", 15000));
+await page.locator(".review-card .check-actions .btn-primary").click();
+await page.waitForTimeout(1200);
+check("после вердикта очередь опустела честно", await appears(page, ".reviews .state", 6000));
 
 // 5. язык: переключается и живёт после перезагрузки
 await page.goto(`${BASE}/#settings`, { waitUntil: "networkidle" });
@@ -81,7 +83,18 @@ check("язык переключается и сохраняется", lang1 ===
 await page.locator("select[aria-label]").first().selectOption("ru");
 await page.waitForTimeout(400);
 
-// 6. Esc закрывает лист
+// 6. урок продолжает объяснять по просьбе (мок-учитель)
+await page.goto(`${BASE}/#ses_fkgvg4sdnsxz2sgl27he0x4k`, { waitUntil: "networkidle" });
+await appears(page, ".lesson-composer textarea, .composer textarea, textarea");
+const composer = page.locator(".sheet textarea").last();
+const before = await page.evaluate(() => document.querySelectorAll(".feed > *, .lesson-main > *").length);
+await composer.fill("объясни ещё проще");
+await page.keyboard.press("Enter");
+await page.waitForTimeout(4000);
+const after = await page.evaluate(() => document.querySelectorAll(".feed > *, .lesson-main > *").length);
+check("урок дописал ответ в ленту", after > before);
+
+// 7. Esc закрывает лист
 await page.keyboard.press("Escape");
 await page.waitForTimeout(500);
 check("Esc закрывает лист", await page.evaluate(() => !document.querySelector(".sheet")));
