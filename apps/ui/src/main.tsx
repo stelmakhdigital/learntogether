@@ -204,6 +204,9 @@ function App(): React.ReactElement {
   const [helpOpen, setHelpOpen] = useState(false);
   // The capsule owns node search; the map only receives «focus this node».
   const [nodeQuery, setNodeQuery] = useState("");
+  // the search answers late; a late answer must not answer for an older keystroke
+  const searchSeq = useRef(0);
+  const searchTimer = useRef<number | null>(null);
   const [nodeHits, setNodeHits] = useState<{ id: string; title: string }[] | null>(null);
   const [focusOn, setFocusOn] = useState<{ id: string; nonce: number } | undefined>(undefined);
   // the keydown listener is mounted once and must still see the current answer
@@ -370,19 +373,36 @@ function App(): React.ReactElement {
           is the screen, so the chrome floats over it or goes into the drawer. */}
       <div className="capsule" role="search">
         <Icon name="search" className="capsule-icon" />
+        {/* uncontrolled on purpose: React touching value/defaultValue on every
+            keystroke resets the caret and scrambles fast typing */}
+        {/* uncontrolled: React writing value on every keystroke fights the browser
+            over the caret; the async search is debounced so its commit never lands
+            mid-word — a commit under the caret lands as scrambled letters */}
         <input
           className="capsule-search"
           type="search"
-          value={nodeQuery}
           placeholder={t("graph.search")}
           aria-label={t("graph.search")}
           autoComplete="off"
           onChange={(event) => {
             const q = event.target.value;
             setNodeQuery(q);
-            setNodeHits(null);
-            if (q.trim() === "") setNodeHits([]);
-            else void api.search(q).then((r) => setNodeHits(r.results ?? [])).catch(() => setNodeHits([]));
+            if (searchTimer.current !== null) window.clearTimeout(searchTimer.current);
+            const seq = ++searchSeq.current;
+            if (q.trim() === "") {
+              setNodeHits([]);
+              return;
+            }
+            searchTimer.current = window.setTimeout(() => {
+              void api
+                .search(q)
+                .then((r) => {
+                  if (seq === searchSeq.current) setNodeHits(r.results ?? []);
+                })
+                .catch(() => {
+                  if (seq === searchSeq.current) setNodeHits([]);
+                });
+            }, 250);
           }}
           onKeyDown={(event) => {
             if (event.key !== "Enter") return;

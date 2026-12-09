@@ -63,10 +63,15 @@ html[data-look="console"] body {
   background: var(--bg);
 }
 
-/* every label is a printed caption: small, tracked, uppercase, mono */
+/* every label is a printed caption: small, tracked, uppercase, mono —
+   but .section-note is a sentence, and a capitalized wall of text on a phone
+   is unreadable: captions shout, sentences speak */
+html[data-look="console"] .section-note {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
 html[data-look="console"] .rail-action,
 html[data-look="console"] .phase,
-html[data-look="console"] .section-note,
 html[data-look="console"] .deck-table thead th,
 html[data-look="console"] .tool-label {
   font-size: 11px;

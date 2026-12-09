@@ -11,7 +11,8 @@ const problems = [];
 const note = (route, what, detail = "") => problems.push(`${route}: ${what}${detail ? " — " + detail : ""}`);
 
 const b = await chromium.launch();
-const page = await b.newPage({ viewport: { width: 1440, height: 900 } });
+const W = Number(process.env.W ?? 1440);
+const page = await b.newPage({ viewport: { width: W, height: W < 700 ? 780 : 900 } });
 const consoleErrors = [];
 page.on("console", (m) => m.type() === "error" && consoleErrors.push(m.text().slice(0, 160)));
 page.on("pageerror", (e) => consoleErrors.push("pageerror: " + String(e).slice(0, 160)));
@@ -42,12 +43,50 @@ for (const route of ROUTES) {
             break;
           }
         }
+        // до кнопки можно доскроллить: если она внутри прокручиваемого окна — не поломка
+        {
+          let sp = null;
+          for (let n = el.parentElement; n !== null; n = n.parentElement) {
+            const cs = getComputedStyle(n);
+            if (/(auto|scroll)/.test(cs.overflowY)) { sp = n; break; }
+          }
+          if (sp !== null) {
+            const spRect = sp.getBoundingClientRect();
+            if (spRect.bottom > 4 && spRect.right > 4) {
+              const inContent = el.getBoundingClientRect().top - spRect.top + sp.scrollTop;
+              if (inContent <= sp.scrollHeight - 8) clipped = true;
+            }
+          }
+        }
         if (!clipped) bad.push((el.getAttribute("aria-label") || el.textContent || el.className).trim().slice(0, 40) + " ВНЕ ЭКРАНА");
         continue;
+      }
+      // прокрученный мимо элемента кусок геометрически «выглядывает» из окна
+      // прокрутки — кликнуть по нему нельзя, но это не поломка вёрстки
+      {
+        let sp = null;
+        for (let n = el.parentElement; n !== null; n = n.parentElement) {
+          const cs = getComputedStyle(n);
+          if (/(auto|scroll)/.test(cs.overflowY) || /(auto|scroll)/.test(cs.overflowX)) { sp = n; break; }
+        }
+        if (sp !== null) {
+          const r = sp.getBoundingClientRect();
+          if (x < r.left || x > r.right || y < r.top || y > r.bottom) continue;
+        }
       }
       const hit = document.elementFromPoint(x, y);
       if (hit === null) continue;
       if (!el.contains(hit) && !hit.contains(el)) {
+        // под липкой шапкой скроллящегося списка — не поломка: доскроллишь и нажмёшь
+        const hitCs = getComputedStyle(hit);
+        if (hitCs.position === "sticky" || hitCs.position === "fixed") {
+          let scroller = null;
+          for (let n = el.parentElement; n !== null; n = n.parentElement) {
+            const cs = getComputedStyle(n);
+            if (/(auto|scroll)/.test(cs.overflowY)) { scroller = n; break; }
+          }
+          if (scroller !== null) continue;
+        }
         bad.push((el.getAttribute("aria-label") || el.textContent || el.className).trim().slice(0, 40) + " ПЕРЕКРЫТ " + hit.className?.toString().slice(0, 40));
       }
     }

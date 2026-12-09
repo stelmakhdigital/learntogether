@@ -71,7 +71,11 @@
 /* Under a dock's width the pill takes the row: the dock is not on screen there. */
 @media (max-width: 900px) {
   .capsule {
-    inline-size: calc(100vw - 2 * var(--space-4));
+    /* на тесных экранах поиск уступает правый угол цепочкам и шестерне:
+       он больше не в центре, он начинается от левого края */
+    inset-inline: var(--space-4) 168px;
+    inline-size: auto;
+    transform: none;
   }
 }
 
@@ -885,7 +889,9 @@
   position: absolute;
   inset-block-start: var(--space-4);
   inset-inline-end: calc(var(--space-4) + 44px);
-  z-index: 2;
+  z-index: 4;
+  /* the search pill owns the middle of the top row; chains stands with the gear */
+  inline-size: max-content;
   display: inline-flex;
   align-items: center;
   gap: 6px;
