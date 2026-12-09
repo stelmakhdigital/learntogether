@@ -51,6 +51,11 @@ import "./map.css";
 
 function useLang(): [Lang, (lang: Lang) => void] {
   const [lang, setLang] = useState<Lang>((localStorage.getItem("lth.lang") as Lang) ?? "ru");
+  // the document speaks the language the screen switched to — screen readers
+  // pick pronunciation from <html lang>, not from our state
+  useEffect(() => {
+    document.documentElement.lang = lang;
+  }, [lang]);
   const apply = (next: Lang): void => {
     localStorage.setItem("lth.lang", next);
     setLang(next);
