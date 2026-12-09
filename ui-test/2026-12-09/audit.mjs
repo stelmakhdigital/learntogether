@@ -30,6 +30,11 @@ for (const route of ROUTES) {
       const cs = getComputedStyle(el);
       if (cs.pointerEvents === "none") continue; // осознанно некликабелен (обычно disabled)
       if (el.disabled) continue;
+      // свёрнут в <details>: его сейчас нет на экране, и это не поломка
+      {
+        const fold = el.closest("details:not([open])");
+        if (fold !== null && el.closest("summary") === null) continue;
+      }
       const x = r.x + r.width / 2;
       const y = r.y + r.height / 2;
       if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) {
@@ -43,19 +48,16 @@ for (const route of ROUTES) {
             break;
           }
         }
-        // до кнопки можно доскроллить: если она внутри прокручиваемого окна — не поломка
+        // до кнопки можно доскроллить: если ОНА внутри какого-угодно
+        // прокручиваемого предка (цепочка вложенных окон тоже) — не поломка
         {
-          let sp = null;
           for (let n = el.parentElement; n !== null; n = n.parentElement) {
             const cs = getComputedStyle(n);
-            if (/(auto|scroll)/.test(cs.overflowY)) { sp = n; break; }
-          }
-          if (sp !== null) {
-            const spRect = sp.getBoundingClientRect();
-            if (spRect.bottom > 4 && spRect.right > 4) {
-              const inContent = el.getBoundingClientRect().top - spRect.top + sp.scrollTop;
-              if (inContent <= sp.scrollHeight - 8) clipped = true;
-            }
+            if (!/(auto|scroll)/.test(cs.overflowY)) continue;
+            const spRect = n.getBoundingClientRect();
+            if (spRect.bottom <= 4 || spRect.right <= 4) continue;
+            const inContent = el.getBoundingClientRect().top - spRect.top + n.scrollTop;
+            if (inContent <= n.scrollHeight - 8) clipped = true;
           }
         }
         if (!clipped) bad.push((el.getAttribute("aria-label") || el.textContent || el.className).trim().slice(0, 40) + " ВНЕ ЭКРАНА");
