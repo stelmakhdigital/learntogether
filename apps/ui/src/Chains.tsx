@@ -38,16 +38,12 @@ export function Chains(props: {
     );
   }, [chains, query]);
 
-  const groups = useMemo(() => {
-    const bySession = new Map<string, { title: string; rows: ChainRow[] }>();
-    for (const chain of shown) {
-      const key = chain.session?.id ?? "";
-      const group = bySession.get(key) ?? { title: chain.session?.title ?? props.t("chains.free"), rows: [] };
-      group.rows.push(chain);
-      bySession.set(key, group);
-    }
-    return [...bySession.entries()];
-  }, [shown, props]);
+  /* the reference reads this table newest first: flat, not filed by lesson */
+  const sorted = useMemo(
+    () => [...shown].sort((a, b) => b.created.localeCompare(a.created)),
+    [shown],
+  );
+  const nodeCount = useMemo(() => new Set(chains?.flatMap((c) => [c.node.id, ...c.premises.map((p) => p.id)]) ?? []).size, [chains]);
 
   const toggle = (id: string): void => {
     setPicked((current) => {
@@ -94,42 +90,51 @@ export function Chains(props: {
         value={query}
         onChange={(event) => setQuery(event.target.value)}
       />
+      <p className="chains-count">
+        {props.t("chains.count", { count: String(shown.length), nodes: String(nodeCount) })}
+      </p>
       {shown.length === 0 && <p className="state">{props.t("chains.empty")}</p>}
-      {groups.map(([sessionId, group]) => (
-        <section className="chains-group" key={sessionId}>
-          <h3 className="chains-group-title">{group.title}</h3>
-          <ul className="chains-list">
-            {group.rows.map((chain) => (
-              <li className="chains-row" key={chain.node.id}>
-                <label className="chains-pick">
-                  <input
-                    type="checkbox"
-                    checked={picked.has(chain.node.id)}
-                    onChange={() => toggle(chain.node.id)}
-                    aria-label={props.t("chains.pick", { title: chain.node.title })}
-                  />
-                </label>
-                <div className="chains-body">
-                  <p className="chains-sentence">
-                    {chain.premises.map((premise, index) => (
-                      <span key={premise.id} className="chains-chip" title={props.t(`link.${premise.link}.out`)}>
-                        {index > 0 && <span className="chains-and">∧</span>}
-                        {premise.title}
-                      </span>
-                    ))}
-                    <span className="chains-arrow">⇒</span>
-                    <strong>{chain.node.title}</strong>
-                  </p>
-                  {chain.node.summary !== "" && <p className="chains-summary">{chain.node.summary}</p>}
-                </div>
-                <span className="chains-meta">
-                  {chain.premises.length} · {chain.created.slice(0, 10)}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
+      {shown.length > 0 && (
+        <div className="chains-cols" aria-hidden="true">
+          <span className="chains-col-name">{props.t("chains.col.name")}</span>
+          <span className="chains-col-props">{props.t("chains.col.props")}</span>
+          <span className="chains-col-created">{props.t("chains.col.created")} ▾</span>
+        </div>
+      )}
+      <ul className="chains-list">
+        {sorted.map((chain) => (
+          <li className="chains-row" key={`${chain.session?.id ?? "free"}-${chain.node.id}`}>
+            <label className="chains-pick">
+              <input
+                type="checkbox"
+                checked={picked.has(chain.node.id)}
+                onChange={() => toggle(chain.node.id)}
+                aria-label={props.t("chains.pick", { title: chain.node.title })}
+              />
+            </label>
+            <div className="chains-body">
+              <p className="chains-sentence">
+                {chain.premises.map((premise, index) => (
+                  <span key={premise.id} className="chains-chip" title={props.t(`link.${premise.link}.out`)}>
+                    {index > 0 && <span className="chains-and">∧</span>}
+                    {premise.title}
+                  </span>
+                ))}
+                <span className="chains-arrow">⇒</span>
+                <strong>{chain.node.title}</strong>
+              </p>
+              {chain.node.summary !== "" && (
+                <details className="chains-expand">
+                  <summary aria-label={chain.node.title}>▸</summary>
+                  <p className="chains-summary">{chain.node.summary}</p>
+                </details>
+              )}
+            </div>
+            <span className="chains-props">{chain.premises.length}</span>
+            <span className="chains-created">{chain.created.slice(0, 10)}</span>
+          </li>
+        ))}
+      </ul>
       {picked.size > 0 && (
         <div className="chains-actions">
           <button className="btn-primary" disabled={busy} onClick={toPractice}>
