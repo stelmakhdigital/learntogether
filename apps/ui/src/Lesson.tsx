@@ -139,6 +139,114 @@ function ConflictForm(props: {
   );
 }
 
+/** The lesson opens with its own map: boxes and arrows, dependencies laid top
+ * to bottom — the learner sees where the lesson is going before answering it. */
+type MapPlan = { rows: { id: string; title: string }[][]; links: { a: [number, number]; b: [number, number] }[] };
+
+function LessonMap(props: { sessionId: string; t: (key: string) => string }): React.ReactElement | null {
+  const [plan, setPlan] = useState<MapPlan | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let live = true;
+    api
+      .graph()
+      .then((g) => {
+        if (!live) return;
+        const mine = g.nodes.filter((n) => n.session === props.sessionId);
+        if (mine.length < 2) {
+          setPlan(null);
+          return;
+        }
+        const ids = new Set(mine.map((n) => n.id));
+        const links = g.edges.filter((e) => ids.has(e.from_node) && ids.has(e.to_node));
+        // depth is the longest incoming chain; a cycle sits at zero, not forever
+        const depth = new Map<string, number>();
+        const visit = (id: string, stack: Set<string>): number => {
+          const known = depth.get(id);
+          if (known !== undefined) return known;
+          if (stack.has(id)) return 0;
+          stack.add(id);
+          const ups = links.filter((e) => e.to_node === id).map((e) => visit(e.from_node, stack) + 1);
+          stack.delete(id);
+          const d = ups.length === 0 ? 0 : Math.max(...ups);
+          depth.set(id, d);
+          return d;
+        };
+        mine.forEach((n) => visit(n.id, new Set()));
+        const maxD = Math.max(...mine.map((n) => depth.get(n.id) ?? 0));
+        const rows: { id: string; title: string }[][] = [];
+        for (let d = 0; d <= maxD; d++) {
+          rows.push(mine.filter((n) => (depth.get(n.id) ?? 0) === d).map((n) => ({ id: n.id, title: n.title })));
+        }
+        const pos = new Map<string, [number, number]>();
+        rows.forEach((row, r) => row.forEach((box, c) => pos.set(box.id, [r, c])));
+        const laid: MapPlan["links"] = [];
+        for (const e of links) {
+          const a = pos.get(e.from_node);
+          const b = pos.get(e.to_node);
+          if (a !== undefined && b !== undefined) laid.push({ a, b });
+        }
+        setPlan({ rows, links: laid });
+      })
+      .catch(() => live && setFailed(true));
+    return () => {
+      live = false;
+    };
+  }, [props.sessionId]);
+  if (failed) return <p className="state">{props.t("lesson.map.error")}</p>;
+  if (plan === null) return null;
+  const BW = 210;
+  const BH = 46;
+  const GX = 28;
+  const GY = 42;
+  const cols = Math.max(...plan.rows.map((r) => r.length));
+  const width = cols * BW + (cols - 1) * GX;
+  const height = plan.rows.length * BH + (plan.rows.length - 1) * GY;
+  const center = (r: number, c: number): [number, number] => {
+    const row = plan.rows[r];
+    if (row === undefined) return [0, 0];
+    const rowW = row.length * BW + (row.length - 1) * GX;
+    return [(width - rowW) / 2 + c * (BW + GX) + BW / 2, r * (BH + GY) + BH / 2];
+  };
+  return (
+    <figure className="lesson-map">
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        style={{ width: "100%", maxWidth: width }}
+        role="img"
+        aria-label={props.t("lesson.map.label")}
+      >
+        <defs>
+          <marker id="lm-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M0,0 L8,4 L0,8 z" className="map-arrow" />
+          </marker>
+        </defs>
+        {plan.links.map((l, i) => {
+          const [ax, ay] = center(l.a[0], l.a[1]);
+          const [bx, by] = center(l.b[0], l.b[1]);
+          const y1 = ay + BH / 2;
+          const y2 = by - BH / 2 - 5;
+          const mid = (y1 + y2) / 2;
+          return <path key={i} d={`M${ax},${y1} C${ax},${mid} ${bx},${mid} ${bx},${y2}`} className="map-link" markerEnd="url(#lm-arrow)" />;
+        })}
+        {plan.rows.map((row, r) =>
+          row.map((box, c) => {
+            const [x, y] = center(r, c);
+            return (
+              <g key={box.id}>
+                <rect x={x - BW / 2} y={y - BH / 2} width={BW} height={BH} rx={9} className="map-box" />
+                <text x={x} y={y + 4} textAnchor="middle" className="map-title">
+                  {box.title.length > 28 ? `${box.title.slice(0, 27)}…` : box.title}
+                </text>
+              </g>
+            );
+          }),
+        )}
+      </svg>
+    </figure>
+  );
+}
+
 function CoverageLine(props: { coverage: CoverageView[]; t: (key: string, params?: Record<string, string>) => string }): React.ReactElement | null {
   const rows = props.coverage.filter((item) => item.fragments > 0);
   if (rows.length === 0) return null;
@@ -469,6 +577,9 @@ export function Lesson(props: {
           </p>
         )}
         {screen.kind === "ready" && <CoverageLine coverage={screen.coverage} t={t} />}
+        {screen.kind === "ready" && screen.events.length > 0 && (
+          <LessonMap sessionId={props.sessionId} t={t} />
+        )}
         {researchNote !== "" && (
           <p className="node-note" role="status">
             {researchNote}

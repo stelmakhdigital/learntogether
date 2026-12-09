@@ -3279,3 +3279,30 @@ html[data-theme="sepia"] {
 .composer-meta .usage {
   margin-inline-end: 0;
 }
+
+/* ---------- the lesson map: boxes and arrows, dependencies top to bottom ---------- */
+.lesson-map {
+  margin: 0 0 var(--space-4);
+  text-align: center;
+}
+
+.map-box {
+  fill: var(--bg-raised);
+  stroke: var(--line);
+}
+
+.map-title {
+  fill: var(--ink-muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.map-link {
+  fill: none;
+  stroke: var(--ink-faint);
+  stroke-width: 1;
+}
+
+.map-arrow {
+  fill: var(--ink-faint);
+}
