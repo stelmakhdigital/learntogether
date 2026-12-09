@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type GraphData, type NodeScreen } from "./api.ts";
+import { Icon } from "./Icon.tsx";
 import {
   adjacency,
   fitMiniMap,
@@ -88,6 +89,28 @@ export function dueWhen(iso: string): string {
   return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
+/** Knobs of the picture (a device taste, kept in this browser) plus the
+ * spacing of the world (a fact about the graph, applied only on request). */
+type GraphView = {
+  scale: number;
+  edgeAlpha: number;
+  glow: boolean;
+  labelSize: number;
+  labelEarly: boolean;
+  spread: number;
+};
+
+const VIEW_DEFAULT: GraphView = { scale: 1, edgeAlpha: 0.85, glow: true, labelSize: 12, labelEarly: false, spread: 480 };
+
+function readView(): GraphView {
+  try {
+    const raw = localStorage.getItem("lth.graphview");
+    return raw === null ? VIEW_DEFAULT : { ...VIEW_DEFAULT, ...(JSON.parse(raw) as Partial<GraphView>) };
+  } catch {
+    return VIEW_DEFAULT;
+  }
+}
+
 export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const [data, setData] = useState<GraphData | null>(null);
@@ -99,13 +122,57 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
   const press = useRef<{ px: number; py: number } | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const mini = useRef<HTMLCanvasElement | null>(null);
+  // Knobs of the picture and the spacing of the world. The knobs are a device
+  // taste — they live in this browser, not in the database; the spacing is a
+  // fact about the graph and only «apply» writes it down.
+  const [view, setView] = useState<GraphView>(readView);
+  const [tuning, setTuning] = useState(false);
+  const [reloadTick, setReloadTick] = useState(0);
+  const [preview, setPreview] = useState<Map<string, { x: number; y: number }> | null>(null);
+  const [hover, setHover] = useState<string | null>(null);
+  const previewTimer = useRef(0);
+  useEffect(() => {
+    localStorage.setItem("lth.graphview", JSON.stringify(view));
+  }, [view]);
   // Fit owns the camera until the user touches it; resizes after that are the
   // user's business.
   const userMoved = useRef(false);
 
   useEffect(() => {
     api.graph().then(setData).catch(() => setError(true));
-  }, []);
+  }, [reloadTick]);
+
+  // the sliders ask the server to rebuild the picture at another spacing;
+  // only the Apply button lets that answer overwrite the stored world
+  const askSpread = (spread: number, apply: boolean): void => {
+    window.clearTimeout(previewTimer.current);
+    setView((v) => ({ ...v, spread }));
+    previewTimer.current = window.setTimeout(() => {
+      void api
+        .relayout(spread, apply)
+        .then((r) => {
+          if (apply) {
+            setPreview(null);
+            setReloadTick((n) => n + 1);
+          } else {
+            setPreview(new Map(r.positions.map((p) => [p.id, { x: p.x, y: p.y }])));
+          }
+        })
+        .catch(() => undefined);
+    }, apply ? 0 : 180);
+  };
+
+  const rendered = useMemo<GraphData | null>(() => {
+    if (data === null) return null;
+    if (preview === null) return data;
+    return {
+      ...data,
+      nodes: data.nodes.map((node) => {
+        const p = preview.get(node.id);
+        return p === undefined ? node : { ...node, x: p.x, y: p.y };
+      }),
+    };
+  }, [data, preview]);
 
   // The first picture should show the graph, not the empty origin: center on
   // the centroid and zoom so that the whole cloud fits with a margin. Refits
@@ -142,14 +209,14 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
   }, []);
 
   const labels = useMemo(() => {
-    if (data === null || size.w === 0) return [];
+    if (rendered === null || size.w === 0) return [];
     // A plate is a chip of the screen, so it is spent on what a person can read:
     // the selected node, landmarks and held concepts, or anything once the camera
     // has come close enough to walk the map.
-    const candidates = labelCandidates(data.nodes, visibleBounds(camera, size.w, size.h), labelBudget(size.w, size.h))
-      .filter((node) => showsLabel(node.kind, node.rating, node.id === selected, camera.zoom))
+    const candidates = labelCandidates(rendered.nodes, visibleBounds(camera, size.w, size.h), labelBudget(size.w, size.h))
+      .filter((node) => showsLabel(node.kind, node.rating, node.id === selected, view.labelEarly ? 99 : camera.zoom))
       .map((node) => {
-        const r = nodeRadius(node.kind, node.rating, camera.zoom);
+        const r = nodeRadius(node.kind, node.rating, camera.zoom) * view.scale;
         return {
           id: node.id,
           title: node.title,
@@ -161,13 +228,13 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       });
     // Overlap is resolved where it happens — in screen space.
     return placeLabels(candidates, size.w, size.h);
-  }, [data, camera, size, selected]);
+  }, [rendered, camera, size, selected, view.scale, view.labelEarly]);
 
   // One paint pass draws the whole picture in css pixels; the label layer uses
   // the identical transform, so the two layers always agree.
   useEffect(() => {
     const el = canvas.current;
-    if (el === null || data === null || size.w === 0) return;
+    if (el === null || rendered === null || size.w === 0) return;
     const ctx = el.getContext("2d");
     if (ctx === null) return;
     const dpr = window.devicePixelRatio || 1;
@@ -192,7 +259,7 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
     // World y grows up (layouts, math); screen y grows down.
     const sy = (y: number) => size.h / 2 - (y - camera.y) * camera.zoom;
 
-    const byId = new Map(data.nodes.map((node) => [node.id, node]));
+    const byId = new Map(rendered.nodes.map((node) => [node.id, node]));
     // Edges bow sideways so two parallel edges between nearby nodes stay tellable
     // apart, and each kind carries its own dash: an open conflict is the one line
     // the learner is meant to notice and settle (M-22), a settled one never
@@ -204,7 +271,8 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       relates: { color: cssVar(el, "--graph-relates"), dash: [2, 4] },
     };
     ctx.lineWidth = 1.6;
-    for (const edge of data.edges) {
+    ctx.globalAlpha = view.edgeAlpha;
+    for (const edge of rendered.edges) {
       const a = byId.get(edge.from_node);
       const b = byId.get(edge.to_node);
       if (a === undefined || b === undefined) continue;
@@ -223,6 +291,7 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       ctx.stroke();
     }
     ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
 
     // Color carries meaning: kind is a fact about the node, an id hash is noise.
     const colors: Record<string, string> = {
@@ -233,13 +302,13 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
     };
     const outline = cssVar(el, "--map-outline");
     const ring = cssVar(el, "--map-ring");
-    for (const node of data.nodes) {
+    for (const node of rendered.nodes) {
       const cx = sx(node.x);
       const cy = sy(node.y);
       if (cx < -60 || cx > size.w + 60 || cy < -60 || cy > size.h + 60) continue;
       // Size is world-space: an aim is a landmark at any zoom, a concept grows
       // with the rating it earned. Zooming in must not shrink the hierarchy.
-      const r = nodeRadius(node.kind, node.rating, camera.zoom);
+      const r = nodeRadius(node.kind, node.rating, camera.zoom) * view.scale;
       const shape = nodeShape(node.kind);
       if (node.id === selected) {
         ctx.strokeStyle = ring;
@@ -248,15 +317,22 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
         ctx.stroke();
       }
       traceShape(ctx, shape, cx, cy, r);
-      ctx.fillStyle = colors[node.kind] ?? colors["concept"]!;
+      const paint = colors[node.kind] ?? colors["concept"]!;
+      // the constellation glow: a lamp, not a sticker — off for flat looks
+      if (view.glow) {
+        ctx.shadowBlur = Math.min(22, 4 + r * 1.6);
+        ctx.shadowColor = paint;
+      }
+      ctx.fillStyle = paint;
       ctx.fill();
+      ctx.shadowBlur = 0;
       // Every node is outlined against the map: paper-coloured concepts would
       // otherwise disappear on a light theme's canvas.
       ctx.strokeStyle = outline;
       ctx.lineWidth = 2;
       ctx.stroke();
     }
-  }, [data, camera, size, theme, selected]);
+  }, [rendered, camera, size, theme, selected, view]);
 
   // Minimap: the whole graph in a corner box, the viewport as a rectangle.
   // A click there moves the camera — jumping around a big graph stays cheap.
@@ -321,7 +397,7 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
           const hit =
             data === null
               ? null
-              : hitTest(data.nodes, { x: event.clientX - rect.left, y: event.clientY - rect.top }, camera, size);
+              : hitTest(rendered?.nodes ?? [], { x: event.clientX - rect.left, y: event.clientY - rect.top }, camera, size);
           if (hit !== null && data !== null) {
             // Pressing a node grabs its chunk, not the camera.
             nodeDrag.current = {
@@ -352,7 +428,14 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
             });
             return;
           }
-          if (drag.current === null) return;
+          if (drag.current === null) {
+            // a still cursor asks what it is over: the card answers in one line,
+            // the full dock opens on click — hover reads the picture already here
+            const rect = (event.currentTarget as Element).getBoundingClientRect();
+            const hit = hitTest(rendered?.nodes ?? [], { x: event.clientX - rect.left, y: event.clientY - rect.top }, camera, size);
+            setHover(hit?.id ?? null);
+            return;
+          }
           const dx = (event.clientX - drag.current.px) / camera.zoom;
           const dy = (event.clientY - drag.current.py) / camera.zoom;
           drag.current = { px: event.clientX, py: event.clientY };
@@ -377,13 +460,14 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
             const rect = event.currentTarget.getBoundingClientRect();
             const moved = Math.hypot(event.clientX - press.current.px, event.clientY - press.current.py);
             if (moved < 4) {
-              const hit = hitTest(data.nodes, { x: event.clientX - rect.left, y: event.clientY - rect.top }, camera, size);
+              const hit = hitTest(rendered?.nodes ?? [], { x: event.clientX - rect.left, y: event.clientY - rect.top }, camera, size);
               setSelected(hit?.id ?? null);
             }
           }
           press.current = null;
           drag.current = null;
         }}
+        onPointerLeave={() => setHover(null)}
       />
       {error && <p className="state state-error">{translate(lang, "graph.error")}</p>}
       {!error && data !== null && data.nodes.length === 0 && (
@@ -443,8 +527,69 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
         )}
         <p className="map-hint">{translate(lang, "graph.hint")}</p>
       </details>
+      {hover !== null &&
+        hover !== selected &&
+        rendered !== null &&
+        (() => {
+          const node = rendered.nodes.find((n) => n.id === hover);
+          if (node === undefined) return null;
+          const x = (node.x - camera.x) * camera.zoom + size.w / 2;
+          const y = size.h / 2 - (node.y - camera.y) * camera.zoom;
+          return (
+            <div className="graph-hover" aria-hidden="true" style={{ left: x, top: y }}>
+              <strong>{node.title}</strong>
+              {node.summary !== "" && <span>{node.summary}</span>}
+            </div>
+          );
+        })()}
       {selected !== null && <NodePanel id={selected} t={(k, vars) => translate(lang, k, vars)} onClose={() => setSelected(null)} />}
-      <div className="graph-labels" aria-hidden="true">
+      <button className="icon-btn graph-gear" aria-expanded={tuning} aria-label={translate(lang, "graph.tune")} onClick={() => setTuning((v) => !v)}>
+        <Icon name="gear" />
+      </button>
+      {tuning && (
+        <div className="graph-tune" role="group" aria-label={translate(lang, "graph.tune")}>
+          <label>
+            {translate(lang, "graph.tune.scale")} {view.scale.toFixed(2)}
+            <input type="range" min="0.5" max="2" step="0.05" value={view.scale} onChange={(e) => setView((v) => ({ ...v, scale: Number(e.target.value) }))} />
+          </label>
+          <label>
+            {translate(lang, "graph.tune.alpha")} {Math.round(view.edgeAlpha * 100)}%
+            <input type="range" min="0" max="1" step="0.05" value={view.edgeAlpha} onChange={(e) => setView((v) => ({ ...v, edgeAlpha: Number(e.target.value) }))} />
+          </label>
+          <label>
+            {translate(lang, "graph.tune.labels")} {view.labelSize}px
+            <input type="range" min="9" max="16" step="1" value={view.labelSize} onChange={(e) => setView((v) => ({ ...v, labelSize: Number(e.target.value) }))} />
+          </label>
+          <label className="graph-tune-check">
+            <input type="checkbox" checked={view.glow} onChange={(e) => setView((v) => ({ ...v, glow: e.target.checked }))} />
+            {translate(lang, "graph.tune.glow")}
+          </label>
+          <label className="graph-tune-check">
+            <input type="checkbox" checked={view.labelEarly} onChange={(e) => setView((v) => ({ ...v, labelEarly: e.target.checked }))} />
+            {translate(lang, "graph.tune.early")}
+          </label>
+          <label>
+            {translate(lang, "graph.tune.spread")} {view.spread}
+            <input type="range" min="160" max="1600" step="20" value={view.spread} onChange={(e) => askSpread(Number(e.target.value), false)} />
+          </label>
+          <p className="graph-tune-note">{translate(lang, "graph.tune.spread.note")}</p>
+          <div className="graph-tune-actions">
+            <button className="btn-primary btn-sm" onClick={() => askSpread(view.spread, true)}>
+              {translate(lang, "graph.tune.apply")}
+            </button>
+            <button
+              className="btn-ghost btn-sm"
+              onClick={() => {
+                setView(VIEW_DEFAULT);
+                setPreview(null);
+              }}
+            >
+              {translate(lang, "graph.tune.reset")}
+            </button>
+          </div>
+        </div>
+      )}
+      <div className="graph-labels" aria-hidden="true" style={{ fontSize: view.labelSize }}>
         {labels.map((node) => (
           <span
             key={node.id}
@@ -485,7 +630,7 @@ function NodePanel(props: { id: string; t: (key: string, vars?: Record<string, s
       <div className="node-panel-head">
         <strong>{screen?.node.title ?? props.t("state.loading")}</strong>
         <button onClick={props.onClose} aria-label={props.t("graph.node.close")}>
-          ×
+          <Icon name="close" />
         </button>
       </div>
       {failed && <p className="state state-error">{props.t("graph.error")}</p>}

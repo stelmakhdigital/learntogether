@@ -19,7 +19,7 @@ import {
   carrySideChat,
   MATERIAL_LIMIT,
   OUTPUT_BRIEFING,
-  readGraph,
+  readGraph, relayout,
   revealGradedKeys,
   runTurn,
   sideChat,
@@ -138,6 +138,13 @@ export function startServer(options: ServerOptions): RunningServer {
   function activeTransportConfig(): ProviderConfig | null {
     const preset = activePreset(db);
     if (preset === null) return getProvider(db);
+    return presetConfig(preset);
+  }
+
+  // Any preset answers as a transport config, not only the active one: a
+  // lesson may name its brain, and the price line must come from the preset
+  // actually called, not from whatever is active today.
+  function presetConfig(preset: ProviderPreset): ProviderConfig {
     return {
       base: preset.base,
       model: preset.model,
@@ -148,15 +155,29 @@ export function startServer(options: ServerOptions): RunningServer {
     };
   }
 
+  function presetConfigById(id: string): ProviderConfig | null {
+    const preset = listProviders(db).presets.find((p) => p.id === id);
+    return preset === undefined ? null : presetConfig(preset);
+  }
+
   // The teacher is either wired at start (tests, dev) or built from the saved
   // provider setting; the setting wins nothing — an explicit transport does.
-  function resolveTransport(role: ModelRole = "teacher", modelOverride?: string): Transport | undefined {
+  function resolveTransport(role: ModelRole = "teacher", modelOverride?: string, presetOverride?: string): Transport | undefined {
     if (options.transport !== undefined) return options.transport;
-    const provider = activeTransportConfig();
+    // a named preset wins over the active one; a preset that no longer exists
+    // falls back, it must not silence the lesson
+    let provider = presetOverride !== undefined && presetOverride !== "" ? presetConfigById(presetOverride) : null;
+    if (provider === null) provider = activeTransportConfig();
     if (provider === null) return undefined;
     let effective = role === "cheap" && provider.cheap !== "" ? { ...provider, model: provider.cheap } : provider;
     if (role === "teacher" && modelOverride !== undefined && modelOverride !== "") effective = { ...effective, model: modelOverride };
     return buildTransport(effective);
+  }
+
+  // the config a turn will actually be billed against: the lesson's preset if
+  // it names a live one, the active preset otherwise
+  function turnPricing(presetId: string | null): ProviderConfig | null {
+    return presetId !== null && presetId !== "" ? presetConfigById(presetId) ?? activeTransportConfig() : activeTransportConfig();
   }
   app.addHook("onRequest", async (request, reply) => {
     if (token === "") return; // loopback dev: the person at this keyboard is the boundary
@@ -455,15 +476,71 @@ export function startServer(options: ServerOptions): RunningServer {
     },
   );
 
+  // Chains: the reasoning the graph already carries. A conclusion is any node
+  // others lean on or point at; its premises are the nodes that lean. Nothing
+  // is invented here — the same edge table the map draws, read as sentences.
+  app.get("/v1/chains", () => {
+    const conclusions = db
+      .prepare(
+        `select n.id, n.title, n.kind, n.rating, n.created_at, n.summary, n.source_session, s.title as session_title
+         from node n
+         left join session s on s.id = n.source_session
+         where exists (select 1 from edge e where e.to_node = n.id or e.from_node = n.id)
+         order by n.created_at desc
+         limit 500`,
+      )
+      .all() as {
+      id: string;
+      title: string;
+      kind: string;
+      rating: number;
+      created_at: string;
+      summary: string;
+      source_session: string | null;
+      session_title: string | null;
+    }[];
+    const premiseOf = db.prepare(
+      `select o.id, o.title, o.kind, e.kind as link
+       from edge e join node o on o.id = case when e.to_node = ? then e.from_node else e.to_node end
+       where e.from_node = ? or e.to_node = ?
+       limit 8`,
+    );
+    return {
+      chains: conclusions.map((node) => ({
+        node: { id: node.id, title: node.title, kind: node.kind, rating: node.rating, summary: node.summary },
+        created: node.created_at,
+        session: node.source_session === null ? null : { id: node.source_session, title: node.session_title ?? "" },
+        premises: premiseOf.all(node.id, node.id, node.id) as { id: string; title: string; kind: string; link: string }[],
+      })),
+    };
+  });
+
   app.get<{ Params: { id: string } }>("/v1/nodes/:id", (request, reply) => {
     const screen = nodeNeighbors(db, request.params.id);
     if (screen === null) return reply.code(404).send({ error: "no_such_node", code: "no_node" });
     const calibration = summarizeCalibration(nodeObservations(db, request.params.id));
     // «Чем подтверждено» includes material: the fragments this node vouches for
     // are listed so a person can check the coverage claim, not trust it.
+    // The node names the lessons it was born in: the hover card answers
+    // «where did this come from» without a click, and the link walks there.
+    const seenIn = db
+      .prepare(
+        `select distinct j.id as id, s.title as title from (
+           select e.session_id as id
+           from event e
+           where e.type = 'node' and json_extract(e.payload, '$.node_id') = ?
+           union
+           select nf.fragment_session as id
+           from node_fragment nf
+           where nf.node_id = ?
+         ) j join session s on s.id = j.id
+         order by title`,
+      )
+      .all(request.params.id, request.params.id) as { id: string; title: string }[];
     return {
       ...screen,
       calibration,
+      seen_in: seenIn,
       fragments: nodeFragments(db, request.params.id),
       // An open conflict shows up where the node's own claims show up: the dock
       // names the reason and the other side (M-19), not a red badge without a word.
@@ -680,15 +757,21 @@ export function startServer(options: ServerOptions): RunningServer {
     });
   });
 
-  app.post<{ Params: { id: string }; Body: { model?: unknown; thinking?: unknown } }>(
+  app.post<{ Params: { id: string }; Body: { model?: unknown; thinking?: unknown; preset?: unknown } }>(
     "/v1/sessions/:id/model",
     (request, reply) => {
       const model = typeof request.body?.model === "string" && request.body.model.trim() !== "" ? request.body.model.trim() : null;
       const thinking = typeof request.body?.thinking === "string" ? request.body.thinking : null;
+      const preset = typeof request.body?.preset === "string" && request.body.preset.trim() !== "" ? request.body.preset.trim() : null;
+      // a lesson may only name a preset that exists: a typo would silently run
+      // the lesson on the active provider while the header claims another
+      if (preset !== null && presetConfigById(preset) === null) {
+        return reply.code(400).send({ error: "такого пресета нет", code: "preset_unknown" });
+      }
       try {
         ensureLesson(db, request.params.id);
-        const lesson = setModel(db, request.params.id, model, thinking);
-        return { model: lesson.model, thinking: lesson.thinking };
+        const lesson = setModel(db, request.params.id, model, thinking, preset);
+        return { model: lesson.model, thinking: lesson.thinking, preset: lesson.preset };
       } catch (error) {
         return reply.code(400).send({ error: String(error instanceof Error ? error.message : error), code: "plugin_install" });
       }
@@ -1001,6 +1084,24 @@ export function startServer(options: ServerOptions): RunningServer {
 
   // Where a person put a group of nodes. Positions are the learner's, not the
   // auto-layout's: once moved by hand, the graph keeps the human placement.
+
+  // Live spread preview: the slider asks, the server answers with positions
+  // it computed; the graph on screen changes, the database does not — until
+  // apply:true carries the same preview down as the new world.
+  app.post<{ Body: Record<string, unknown> }>("/v1/graph/relayout", async (request, reply) => {
+    const spread = Number(request.body?.spread);
+    if (!Number.isFinite(spread) || spread < 120 || spread > 2400) {
+      return await reply.code(400).send({ error: "разнесение: 120…2400", code: "spread_bad" });
+    }
+    const points = relayout(db, spread);
+    if (request.body?.apply === true && points.length > 0) {
+      savePositions(
+        db,
+        points.map((p) => ({ id: p.id, x: p.x, y: p.y })),
+      );
+    }
+    return { positions: points, applied: request.body?.apply === true };
+  });
   app.post<{ Body: Record<string, unknown> }>("/v1/graph/positions", (request, reply) => {
     const raw = request.body?.positions;
     if (!Array.isArray(raw) || raw.length === 0 || raw.length > 500) {
@@ -1054,7 +1155,7 @@ export function startServer(options: ServerOptions): RunningServer {
     if (!known) return await reply.code(404).send({ error: "сессии нет", code: "no_session" });
     ensureLesson(db, sessionId);
     const lesson = getLesson(db, sessionId);
-    const transport = resolveTransport("teacher", lesson.model ?? undefined);
+    const transport = resolveTransport("teacher", lesson.model ?? undefined, lesson.preset ?? undefined);
     if (transport === undefined) {
       return await reply.code(503).send({ error: "модель не настроена", code: "no_model" });
     }
@@ -1070,7 +1171,7 @@ export function startServer(options: ServerOptions): RunningServer {
     });
     try {
       const result = await runTurn(db, transport, sessionId, transcriptRequest(sessionId), turn.signal);
-      const pricing = activeTransportConfig();
+      const pricing = turnPricing(lesson.preset);
       return await reply.send({
         ...result,
         cost:

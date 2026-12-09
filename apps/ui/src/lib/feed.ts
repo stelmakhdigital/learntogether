@@ -34,6 +34,7 @@ export type FeedItem =
   | { kind: "material"; name: string; chars: number; preview: string; seq: number }
   | { kind: "job"; instruction: string; seq: number }
   | { kind: "cards_added"; created: number; skipped: number; seq: number }
+  | { kind: "trace"; tool: string; note: string; seq: number }
   /** An event type this build does not know yet. Shown on the quiet line with the
    * type left readable, so a person comparing the sheet with the log can name it. */
   | { kind: "unknown"; type: string; seq: number }
@@ -154,6 +155,9 @@ export function toFeed(events: readonly EventRow[]): FeedItem[] {
       items.push({ kind: "refused", reason: "turn_failed", why: asText(event.payload["why"]), seq: event.seq });
     } else if (event.type === "tool_failed" || event.type === "tool_denied" || event.type === "limit_hit") {
       items.push({ kind: "refused", reason: event.type as RefusalReason, why: refusalWhy(event), seq: event.seq });
+    } else if (event.type === "tool") {
+      // the act line: what the teacher just did, in the server's result words
+      items.push({ kind: "trace", tool: asText(event.payload["tool"]), note: asText(event.payload["note"]), seq: event.seq });
     } else if (event.type === "card") {
       // One card born is the same fact as a batch of cards added.
       items.push({ kind: "cards_added", created: 1, skipped: 0, seq: event.seq });

@@ -4,7 +4,7 @@
  * without a browser. The contract is docs/shell.md.
  */
 
-export type Surface = "none" | "lessons" | "lesson" | "reviews" | "decks" | "settings";
+export type Surface = "none" | "lessons" | "lesson" | "reviews" | "decks" | "chains" | "settings";
 export type SheetState = "peek" | "half" | "full";
 
 export type Shell = {
@@ -24,11 +24,12 @@ export const DEFAULT_SHEET: Record<Surface, SheetState> = {
   lesson: "full",
   reviews: "half",
   decks: "half",
+  chains: "half",
   // настройки читаются построчно: на half они режутся
   settings: "full",
 };
 
-const SURFACES: Surface[] = ["none", "lessons", "lesson", "reviews", "decks", "settings"];
+const SURFACES: Surface[] = ["none", "lessons", "lesson", "reviews", "decks", "chains", "settings"];
 
 export function shellFromHash(hash: string): Shell {
   const raw = hash.replace(/^#/, "");
@@ -39,6 +40,7 @@ export function shellFromHash(hash: string): Shell {
   if (raw === "lessons") return { ...overSheet, surface: "lessons" };
   if (raw === "reviews") return { ...overSheet, surface: "reviews" };
   if (raw === "decks") return { ...overSheet, surface: "decks" };
+  if (raw === "chains") return { ...overSheet, surface: "chains" };
   if (raw === "settings") return { ...overSheet, surface: "settings", sheet: "full" };
   // An empty address is the map with the list at hand; #graph is the map alone.
   return { ...base, drawer: raw !== "graph" };

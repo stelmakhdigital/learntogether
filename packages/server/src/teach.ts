@@ -501,6 +501,16 @@ export async function runTurn(
         });
       } else {
         result = await tool.run(db, sessionId, (call.args ?? {}) as Record<string, unknown>);
+        if (result.ok) {
+          // the act itself belongs to the transcript: the learner sees which
+          // move the teacher just made, in the teacher's own result words
+          appendEvent(db, {
+            sessionId,
+            type: "tool",
+            actor: "server",
+            payload: { tool: call.name, note: capField(result.message, MODEL_FIELD_LIMITS.note) },
+          });
+        }
         if (!result.ok) {
           // Why the model was refused is transcript, not a log line: the screen
           // shows what the turn did, limits included (M-10).
@@ -704,6 +714,18 @@ export function readGraph(db: Db, limit?: number) {
     );
   }
   return graphWindow(db, limit);
+}
+
+/** Rebuild the whole picture at another spacing. Nothing is saved here: the
+ * screen asks for a preview on every slider notch and only an explicit apply
+ * overwrites the world — dragged nodes included, which the caption says out
+ * loud instead of letting a person lose their arrangement by surprise. */
+export function relayout(db: Db, spread: number): { id: string; x: number; y: number }[] {
+  const { nodes, edges } = graphWindow(db, 20_000);
+  return computeLayout(nodes, edges.map((edge) => ({ from: edge.from_node, to: edge.to_node })), {
+    spread,
+    seedText: nodes.map((node) => node.id).join("|"),
+  });
 }
 
 /** A learner's file is admitted whole up to this; the model sees the head. */

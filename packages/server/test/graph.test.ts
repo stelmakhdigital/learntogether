@@ -236,3 +236,104 @@ test("the node screen tells confidence against reality, or says there is no data
   assert.equal(screen.calibration.brier, 0, "уверен на 5 и прав — ноль, честность без штрафа");
   await s.close();
 });
+
+/** Two lessons, one node each: two positioned points to measure spread with. */
+async function twoNodes(): Promise<{ s: ReturnType<typeof server>; nodes: { id: string; x: number; y: number }[] }> {
+  const s = server([
+    call_("phase_set", { phase: "probing" }),
+    call_("check_ask", { prompt: "вопрос 1", options: ["мера состояний", "не то"], correct_index: 0, reference: "эталон 1" }),
+    "жду",
+    call_("phase_set", { phase: "probing" }),
+    call_("check_ask", { prompt: "вопрос 2", options: ["квант действия", "не то"], correct_index:0, reference: "эталон 2" }),
+    "жду",
+  ]);
+  const first = await s.newSession();
+  await s.call("POST", `/v1/sessions/${first}/turn`);
+  const feed1 = (await s.call("GET", `/v1/sessions/${first}/events`)).json<{ events: { type: string; payload: Record<string, unknown> }[] }>();
+  const check1 = feed1.events.find((e) => e.type === "check")!.payload["check_id"] as string;
+  const shown1 = (feed1.events.find((e) => e.type === "check")!.payload["options"] as string[]).indexOf("мера состояний");
+  await s.call("POST", `/v1/sessions/${first}/answer`, { body: { check_id: check1, answer: shown1 } });
+  const second = await s.newSession();
+  await s.call("POST", `/v1/sessions/${second}/turn`);
+  const feed2 = (await s.call("GET", `/v1/sessions/${second}/events`)).json<{ events: { type: string; payload: Record<string, unknown> }[] }>();
+  const check2 = feed2.events.find((e) => e.type === "check")!.payload["check_id"] as string;
+  const shown2 = (feed2.events.find((e) => e.type === "check")!.payload["options"] as string[]).indexOf("квант действия");
+  await s.call("POST", `/v1/sessions/${second}/answer`, { body: { check_id: check2, answer: shown2 } });
+  const graph = (await s.call("GET", "/v1/graph")).json<{ nodes: { id: string; x: number; y: number }[] }>();
+  return { s, nodes: graph.nodes };
+}
+
+test("spread preview recomputes the picture without touching the stored world", async () => {
+  const { s, nodes } = await twoNodes();
+  assert.equal(nodes.length, 2);
+  const far = await s.call("POST", "/v1/graph/relayout", { body: { spread: 1600 } });
+  const wide = far.json<{ positions: { id: string; x: number; y: number }[]; applied: boolean }>();
+  assert.equal(wide.applied, false);
+  const dist = (list: { x: number; y: number }[]): number => Math.hypot(list[0]!.x - list[1]!.x, list[0]!.y - list[1]!.y);
+  assert.ok(dist(wide.positions) > dist(nodes) * 1.2, "больше разнесения — дальше узлы");
+  const stored = (await s.call("GET", "/v1/graph")).json<{ nodes: { x: number; y: number }[] }>().nodes;
+  assert.deepEqual(stored, nodes, "превью не пишет базу");
+  await s.call("POST", "/v1/graph/relayout", { body: { spread: 1600, apply: true } });
+  const after = (await s.call("GET", "/v1/graph")).json<{ nodes: { x: number; y: number }[] }>().nodes;
+  assert.notDeepEqual(after, nodes, "применённая раскладка — новое слово мира");
+  const bad = await s.call("POST", "/v1/graph/relayout", { body: { spread: 5 } });
+  assert.equal(bad.statusCode, 400);
+  await s.close();
+});
+
+test("a node names the lesson it was born in", async () => {
+  const s = server([
+    call_("phase_set", { phase: "probing" }),
+    call_("check_ask", { prompt: "Что такое энтропия", options: ["мера состояний", "не то"], correct_index: 0, reference: "эталон" }),
+    "жду",
+  ]);
+  const id = await s.newSession();
+  await s.call("POST", `/v1/sessions/${id}/turn`);
+  const feed = (await s.call("GET", `/v1/sessions/${id}/events`)).json<{ events: { type: string; payload: Record<string, unknown> }[] }>();
+  const checkId = feed.events.find((e) => e.type === "check")!.payload["check_id"] as string;
+  const shown = (feed.events.find((e) => e.type === "check")!.payload["options"] as string[]).indexOf("мера состояний");
+  await s.call("POST", `/v1/sessions/${id}/answer`, { body: { check_id: checkId, answer: shown } });
+  const graph = (await s.call("GET", "/v1/graph")).json<{ nodes: { id: string }[] }>();
+  const screen = (await s.call("GET", `/v1/nodes/${graph.nodes[0]!.id}`)).json<{ seen_in: { id: string; title: string }[] }>();
+  assert.deepEqual(screen.seen_in.map((s) => s.id), [id], "карточка узла знает, откуда он");
+  await s.close();
+});
+
+test("chains read the edge table as sentences: premises lean on a conclusion", async () => {
+  const s = server([
+    call_("aim_set", { aim: "объяснить меру состояний", ready_when: "сам выводит формулу" }),
+    call_("phase_set", { phase: "probing" }),
+    call_("check_ask", { prompt: "Что такое энтропия", options: ["мера состояний", "не то"], correct_index: 0, reference: "эталон" }),
+    "жду",
+  ]);
+  const id = await s.newSession();
+  await s.call("POST", `/v1/sessions/${id}/turn`);
+  const feed = (await s.call("GET", `/v1/sessions/${id}/events`)).json<{ events: { type: string; payload: Record<string, unknown> }[] }>();
+  const checkId = feed.events.find((e) => e.type === "check")!.payload["check_id"] as string;
+  const shown = (feed.events.find((e) => e.type === "check")!.payload["options"] as string[]).indexOf("мера состояний");
+  await s.call("POST", `/v1/sessions/${id}/answer`, { body: { check_id: checkId, answer: shown } });
+  const chains = (await s.call("GET", "/v1/chains")).json<{
+    chains: { node: { title: string; kind: string }; session: { id: string } | null; premises: { title: string; link: string }[] }[];
+  }>();
+  const aimChain = chains.chains.find((c) => c.node.kind === "aim");
+  assert.ok(aimChain, "узел цели — заключение с опирающимися");
+  assert.deepEqual(aimChain.premises.map((p) => p.title), ["Что такое энтропия"]);
+  assert.equal(aimChain.premises[0]!.link, "supports");
+  assert.equal(aimChain.session?.id, id, "цепочка знает урок, из которого она");
+  await s.close();
+});
+
+test("an executed tool writes its own line into the transcript", async () => {
+  const s = server([
+    call_("aim_set", { aim: "сформулировать меру", ready_when: "сам выводит" }),
+    call_("phase_set", { phase: "probing" }),
+    "жду",
+  ]);
+  const id = await s.newSession();
+  await s.call("POST", `/v1/sessions/${id}/turn`);
+  const events = (await s.call("GET", `/v1/sessions/${id}/events`)).json<{ events: { type: string; payload: Record<string, unknown> }[] }>().events;
+  const trace = events.find((e) => e.type === "tool");
+  assert.ok(trace, "ход инструмента виден в ленте");
+  assert.equal(trace.payload["tool"], "aim_set");
+  await s.close();
+});

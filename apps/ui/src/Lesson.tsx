@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { api, type CoverageView, type EventRow, type LessonRow, type TurnResult } from "./api.ts";
+import { api, type CoverageView, type EventRow, type LessonRow, type PresetView, type TurnResult } from "./api.ts";
 import { failureText } from "./lib/failure.ts";
+import { Icon } from "./Icon.tsx";
 import { checkState, confidenceLevel, mergeBySeq, toFeed, type FeedItem } from "./lib/feed.ts";
 import { keyAction } from "./lib/keys.ts";
 import { MathText } from "./MathText.tsx";
@@ -580,17 +581,30 @@ export function Lesson(props: {
           />
         </div>
         <div className="composer-row">
-          <input
+          <textarea
             aria-label={t("lesson.placeholder")}
             value={draft}
             placeholder={t("lesson.placeholder")}
-            onChange={(event) => setDraft(event.target.value)}
-            onKeyDown={(event) => event.key === "Enter" && !event.ctrlKey && !event.metaKey && onSay()}
+            rows={1}
+            onChange={(event) => {
+              setDraft(event.target.value);
+              // a field that grows with the sentence, up to four lines, then scrolls
+              const box = event.currentTarget;
+              box.style.height = "auto";
+              box.style.height = `${Math.min(box.scrollHeight, 96)}px`;
+            }}
+            onKeyDown={(event) => {
+              // the reference's contract: Enter answers, Shift+Enter breathes
+              if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+              event.preventDefault();
+              onSay();
+            }}
           />
           <button className="btn-primary" disabled={busy || draft.trim() === ""} onClick={onSay}>
             {t("lesson.send")}
           </button>
         </div>
+        <p className="composer-keys">{t("lesson.keys")}</p>
         <div className="usage" aria-live="polite">
           {lastTurn !== null && (
             <span className="usage-line">
@@ -682,6 +696,14 @@ function Feed(props: {
           return (
             <li key={item.seq} className="system-note">
               {props.t("feed.job")}: {item.instruction}
+            </li>
+          );
+        }
+        if (item.kind === "trace") {
+          return (
+            <li key={item.seq} className="trace-line">
+              <code>{item.tool}</code>
+              {item.note !== "" && <span> · {item.note}</span>}
             </li>
           );
         }
@@ -1019,24 +1041,155 @@ function SideChat(props: {
 
 /** Per-lesson model and thinking level. The model list is the provider's;
  * if it cannot be read, the picker says so instead of pretending empty. */
+/** The list of brains: every provider preset with the price its own config
+ * names, searchable; with no presets saved, the endpoint's model list answers.
+ * Picking a preset moves the lesson onto that endpoint — the price line then
+ * comes from that preset too, never from a neighbour's numbers. */
+export function ModelMenu(props: {
+  model: string | null;
+  preset: string | null;
+  onPick: (model: string | null, preset: string | null) => void;
+  t: (key: string) => string;
+  disabled?: boolean;
+}): React.ReactElement {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [failed, setFailed] = useState(false);
+  const [presets, setPresets] = useState<PresetView[] | null>(null);
+  const [names, setNames] = useState<string[]>([]);
+  const box = useRef<HTMLDivElement>(null);
+  const load = (): void => {
+    setFailed(false);
+    void Promise.all([api.providers().catch(() => null), api.models().catch(() => null)]).then(([p, m]) => {
+      if (p === null && m === null) {
+        setFailed(true);
+        return;
+      }
+      setPresets(p?.presets ?? []);
+      setNames(m?.models ?? []);
+    });
+  };
+  // loaded on mount, not on first open: the chip shows the preset's name,
+  // and that name is the answer to «which brain is this lesson on»
+  useEffect(load, []);
+  useEffect(() => {
+    if (!open) return;
+    const away = (event: PointerEvent): void => {
+      if (box.current !== null && !box.current.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  }, [open]);
+  const chosen = presets?.find((preset) => preset.id === props.preset) ?? null;
+  const label = chosen !== null ? chosen.name : props.model ?? props.t("lesson.model.default");
+  const needle = query.trim().toLowerCase();
+  const visible = (presets ?? []).filter(
+    (preset) => needle === "" || preset.name.toLowerCase().includes(needle) || preset.model.toLowerCase().includes(needle),
+  );
+  const extraNames =
+    visible.length === 0 || needle !== ""
+      ? names.filter((name) => needle === "" || name.toLowerCase().includes(needle)).slice(0, 12)
+      : [];
+  return (
+    <span className="model-menu" ref={box}>
+      <button
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        disabled={props.disabled}
+        title={label}
+        onClick={() => setOpen((v) => !v)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") setOpen(false);
+        }}
+      >
+        {label}
+      </button>
+      {open && (
+        <div className="model-menu-panel">
+          <input
+            className="model-menu-search"
+            autoFocus
+            type="search"
+            aria-label={props.t("model.search")}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") setOpen(false);
+            }}
+          />
+          {failed ? (
+            <button type="button" className="model-error" onClick={load}>
+              {props.t("lesson.model.unavailable")}
+            </button>
+          ) : (
+            <div role="listbox" aria-label={props.t("model.list")}>
+              <button
+                type="button"
+                role="option"
+                aria-selected={props.preset === null && props.model === null}
+                onClick={() => {
+                  props.onPick(null, null);
+                  setOpen(false);
+                }}
+              >
+                {props.t("lesson.model.default")}
+              </button>
+              {visible.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  role="option"
+                  aria-selected={props.preset === preset.id}
+                  onClick={() => {
+                    props.onPick(preset.model, preset.id);
+                    setOpen(false);
+                  }}
+                >
+                  <span className="mm-name">
+                    {preset.name}
+                    {!preset.hasKey && <span className="mm-missing"> {!props.t("model.nokey")}</span>}
+                  </span>
+                  <code className="mm-model">{preset.model}</code>
+                  <span className="mm-price" title={props.t("model.price.note")}>
+                    {preset.priceIn > 0 || preset.priceOut > 0 ? `$${preset.priceIn}/${preset.priceOut}` : props.t("model.price.none")}
+                  </span>
+                </button>
+              ))}
+              {extraNames.length > 0 && <p className="mm-group">{props.t("model.names")}</p>}
+              {extraNames.map((name) => (
+                <button
+                  key={name}
+                  type="button"
+                  role="option"
+                  aria-selected={props.model === name && props.preset === null}
+                  onClick={() => {
+                    props.onPick(name, null);
+                    setOpen(false);
+                  }}
+                >
+                  <code className="mm-model">{name}</code>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </span>
+  );
+}
+
 function ModelPicker(props: {
   sessionId: string;
-  lesson: { model: string | null; thinking: "off" | "low" | "medium" | "high" | null };
+  lesson: { model: string | null; thinking: "off" | "low" | "medium" | "high" | null; preset: string | null };
   t: (key: string) => string;
   onDone: () => void;
 }): React.ReactElement {
-  const [models, setModels] = useState<string[] | null>(null);
-  const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
-  const load = (): void => {
-    setFailed(false);
-    api.models().then((r) => setModels(r.models)).catch(() => setFailed(true));
-  };
-  useEffect(load, []);
-  const save = (model: string | null, thinking: string | null): void => {
+  const save = (model: string | null, thinking: string | null, preset: string | null): void => {
     setBusy(true);
     void api
-      .setModel(props.sessionId, model, thinking)
+      .setModel(props.sessionId, model, thinking, preset)
       .then(props.onDone)
       .catch(() => {})
       .finally(() => setBusy(false));
@@ -1045,32 +1198,20 @@ function ModelPicker(props: {
     <div className="model-picker">
       <label>
         {props.t("lesson.model")}{" "}
-        {failed ? (
-          /* An unreachable model list is an error with a retry, not a caption. */
-          <button type="button" className="model-error" onClick={load}>
-            {props.t("lesson.model.unavailable")}
-          </button>
-        ) : (
-          <select
-            value={props.lesson.model ?? ""}
-            disabled={busy}
-            onChange={(event) => save(event.target.value === "" ? null : event.target.value, props.lesson.thinking)}
-          >
-            <option value="">{props.t("lesson.model.default")}</option>
-            {(models ?? (props.lesson.model === null ? [] : [props.lesson.model])).map((m) => (
-              <option key={m} value={m}>
-                {m}
-              </option>
-            ))}
-          </select>
-        )}
+        <ModelMenu
+          model={props.lesson.model}
+          preset={props.lesson.preset}
+          disabled={busy}
+          t={props.t}
+          onPick={(model, preset) => save(model, props.lesson.thinking, preset)}
+        />
       </label>
       <label>
         {props.t("lesson.thinking")}{" "}
         <select
           value={props.lesson.thinking ?? ""}
           disabled={busy}
-          onChange={(event) => save(props.lesson.model, event.target.value === "" ? null : event.target.value)}
+          onChange={(event) => save(props.lesson.model, event.target.value === "" ? null : event.target.value, props.lesson.preset)}
         >
           <option value="">{props.t("lesson.thinking.default")}</option>
           <option value="off">off</option>
@@ -1117,7 +1258,7 @@ function PracticeBar(props: { sessionId: string; t: (key: string) => string }): 
                 .catch(() => setFailed(true));
             }}
           >
-            {"\u00d7"}
+            <Icon name="close" />
           </button>
         </span>
       ))}
@@ -1213,7 +1354,7 @@ function NodePicker(props: { t: (key: string) => string; onClose: () => void; on
  * person configured (a local whisper.cpp serves exactly this). The button
  * only exists when a recognizer is configured — a dead mic button is a lie.
  * Denied permission and failed recognition both stay on screen. */
-function DictateButton(props: { t: (key: string) => string; onText: (text: string) => void }): React.ReactElement | null {
+export function DictateButton(props: { t: (key: string) => string; onText: (text: string) => void }): React.ReactElement | null {
   const [configured, setConfigured] = useState<boolean | null>(null);
   const [state, setState] = useState<"idle" | "recording" | "recognizing">("idle");
   const [note, setNote] = useState("");

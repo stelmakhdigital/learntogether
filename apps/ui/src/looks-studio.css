@@ -1,0 +1,476 @@
+/* студия — soft studio light. Everything is a card: the sheet is a floating
+ * panel with air around it, the drawer is a card too, controls are pills,
+ * shadows are wide and low. Cool grey daylight, indigo accent, generous 44px
+ * touch boxes even on desktop. A calm object, not a dense tool.
+ * Mobile: the panel docks to the bottom with round shoulders. */
+
+html[data-look="studio"] {
+  --font-display: "Manrope", system-ui, sans-serif;
+  --font-body: "Manrope", system-ui, sans-serif;
+  --font-serif: "Source Serif 4", Georgia, serif;
+  --r-sm: 10px;
+  --r-md: 14px;
+  --r-lg: 20px;
+  font-size: 15px;
+}
+
+html[data-look="studio"][data-theme="light-paper"] {
+  --bg: #eef0f5;
+  --bg-raised: #ffffff;
+  --bg-sunken: #e4e7ef;
+  --line: #dfe3ec;
+  --line-strong: #c6ccdb;
+  --ink: #171a21;
+  --ink-muted: #5c6472;
+  --ink-faint: #6f7684;
+  --accent: #4f46e5;
+  --accent-ink: #ffffff;
+  --shadow-1: 0 1px 2px rgb(23 26 33 / 0.05), 0 2px 8px rgb(23 26 33 / 0.05);
+  --shadow-2: 0 4px 12px rgb(23 26 33 / 0.06), 0 18px 48px -12px rgb(23 26 33 / 0.22);
+}
+
+html[data-look="studio"][data-theme="dark-ink"],
+html[data-look="studio"][data-theme="coal-paper"] {
+  --bg: #14161c;
+  --bg-raised: #1d2028;
+  --bg-sunken: #101218;
+  --line: #2a2e39;
+  --line-strong: #3b4150;
+  --ink: #eceef4;
+  --ink-muted: #9aa2b3;
+  --ink-faint: #8b93a4;
+  --accent: #8b85ff;
+  --accent-ink: #14161c;
+  --shadow-1: 0 2px 8px rgb(0 0 0 / 0.35);
+  --shadow-2: 0 8px 20px rgb(0 0 0 / 0.4), 0 24px 64px -16px rgb(0 0 0 / 0.7);
+}
+
+html[data-look="studio"] body {
+  background: var(--bg);
+}
+
+/* the map is a deep slate pool under the floating cards; it dims by sinking */
+html[data-look="studio"] {
+  --map-bg: #232733;
+  --map-grid: rgb(255 255 255 / 5%);
+  --graph-edge: rgb(154 162 179 / 40%);
+}
+
+html[data-look="studio"][data-theme="dark-ink"],
+html[data-look="studio"][data-theme="coal-paper"] {
+  --map-bg: var(--bg-sunken);
+}
+
+html[data-look="studio"] .stage:has(.sheet) .map-home {
+  filter: brightness(0.8);
+}
+
+/* soft chrome does not shout in caps */
+html[data-look="studio"] .phase,
+html[data-look="studio"] .rail-action {
+  text-transform: none;
+  letter-spacing: -0.01em;
+}
+
+/* ---------- capsule: a soft floating pill ---------- */
+
+html[data-look="studio"] .capsule {
+  background: color-mix(in srgb, var(--bg-raised) 88%, transparent);
+  backdrop-filter: blur(18px);
+  box-shadow: var(--shadow-2);
+  padding: var(--space-3) var(--space-4);
+  gap: var(--space-3);
+}
+
+/* ---------- sheet: a floating panel, not wall-to-wall chrome ---------- */
+
+html[data-look="studio"] .sheet {
+  inset-block-end: var(--space-4);
+  inline-size: min(820px, calc(100vw - 2 * var(--space-6)));
+  margin-inline: auto;
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-2);
+}
+
+/* ↑ answers «the whole browser screen» in every look, floating ones included */
+html[data-look="studio"] .sheet.sheet-full {
+  inset-block-end: 0;
+  inline-size: 100%;
+  border-radius: 0;
+}
+
+html[data-look="studio"] .sheet-head {
+  padding: var(--space-4) var(--space-5) var(--space-3);
+  border-block-end: 1px solid var(--bg-sunken);
+}
+
+html[data-look="studio"] .sheet-title {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+html[data-look="studio"] .grabber {
+  inline-size: 40px;
+  background: var(--line-strong);
+  opacity: 0.55;
+}
+
+/* segment: a soft tray with a raised white pill */
+html[data-look="studio"] .seg {
+  background: var(--bg-sunken);
+  border-radius: 999px;
+  padding: 5px;
+  gap: 2px;
+}
+
+html[data-look="studio"] .seg button {
+  border-radius: 999px;
+  min-inline-size: 38px;
+  min-block-size: 30px;
+  padding: 4px 12px;
+}
+
+html[data-look="studio"] .seg button[aria-pressed="true"] {
+  background: var(--bg-raised);
+  box-shadow: var(--shadow-1);
+  color: var(--accent);
+}
+
+/* ---------- drawer: a card floating off the edge ---------- */
+
+html[data-look="studio"] .sidebar {
+  inset-block: var(--space-4) auto;
+  inset-inline-start: var(--space-4);
+  width: 300px;
+  max-height: calc(100vh - 2 * var(--space-6));
+  border-radius: var(--r-lg);
+  border: none;
+  box-shadow: var(--shadow-2);
+  padding: var(--space-4);
+  gap: var(--space-4);
+}
+
+/* on desktop the docked sidebar sits in the flow, so lift it as a column card */
+@media (min-width: 861px) {
+  html[data-look="studio"] .sidebar {
+    inset-block: auto;
+    inset-inline-start: auto;
+    max-height: none;
+    border-radius: var(--r-lg);
+    margin: var(--space-4);
+    margin-inline-end: 0;
+    box-shadow: var(--shadow-1);
+    background: var(--bg-raised);
+  }
+}
+
+html[data-look="studio"] .drawer-link {
+  border-radius: 999px;
+  font-weight: 700;
+  min-height: 44px;
+  padding-inline: var(--space-4);
+  letter-spacing: -0.01em;
+}
+
+html[data-look="studio"] .drawer-link-on {
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: none;
+}
+
+html[data-look="studio"] .drawer-link:hover:not(.drawer-link-on) {
+  background: var(--bg-sunken);
+  color: var(--ink);
+}
+
+html[data-look="studio"] .session-link {
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-1);
+  padding: var(--space-3);
+  transition:
+    transform var(--motion-fast) var(--ease-out),
+    box-shadow var(--motion-fast) var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  html[data-look="studio"] .session-link:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-2);
+  }
+}
+
+html[data-look="studio"] .session-link-on {
+  background: var(--bg-raised);
+  box-shadow:
+    var(--shadow-1),
+    inset 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+html[data-look="studio"] .session-title {
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+html[data-look="studio"] .search {
+  border-radius: 999px;
+  border: none;
+  background: var(--bg-sunken);
+  padding: 11px 16px;
+}
+
+/* ---------- controls: pills, 44px, one loud fill ---------- */
+
+html[data-look="studio"] button {
+  min-height: 44px;
+  border-radius: 999px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  transition:
+    background-color var(--motion-fast) var(--ease-out),
+    box-shadow var(--motion-fast) var(--ease-out),
+    transform var(--motion-press) var(--ease-out);
+}
+
+html[data-look="studio"] .btn-sm,
+html[data-look="studio"] .btn-ghost,
+html[data-look="studio"] .btn-danger {
+  min-height: 36px;
+}
+
+html[data-look="studio"] .btn-primary {
+  border: none;
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--accent) 65%, transparent);
+  padding-inline: var(--space-5);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  html[data-look="studio"] .btn-primary:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow: 0 10px 22px -8px color-mix(in srgb, var(--accent) 75%, transparent);
+  }
+}
+
+html[data-look="studio"] button:focus-visible,
+html[data-look="studio"] input:focus-visible,
+html[data-look="studio"] textarea:focus-visible,
+html[data-look="studio"] select:focus-visible {
+  outline: none;
+  box-shadow:
+    0 0 0 3px var(--bg),
+    0 0 0 6px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+html[data-look="studio"] .sheet:focus-visible {
+  outline: none;
+  box-shadow:
+    var(--shadow-2),
+    0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+html[data-look="studio"] input,
+html[data-look="studio"] textarea,
+html[data-look="studio"] select {
+  border-radius: var(--r-md);
+  border-color: var(--line);
+  background: var(--bg-raised);
+  padding: 11px 16px;
+  font-size: 15px;
+}
+
+html[data-look="studio"] .capsule-search {
+  background: transparent;
+  border: none;
+  font-size: 16px;
+  font-weight: 500;
+}
+
+html[data-look="studio"] .capsule-menu {
+  background: var(--bg-sunken);
+  border: none;
+  border-radius: 999px;
+  width: 40px;
+  height: 40px;
+}
+
+/* ---------- tabs / filters: trays ---------- */
+
+html[data-look="studio"] .tabs,
+html[data-look="studio"] .filters {
+  background: var(--bg-sunken);
+  border: none;
+  border-radius: 999px;
+  padding: 4px;
+  gap: 2px;
+}
+
+html[data-look="studio"] .tabs .tab,
+html[data-look="studio"] .filters .tab {
+  border: none;
+  border-radius: 999px;
+  background: none;
+  font-weight: 700;
+  font-size: 13.5px;
+  min-height: 34px;
+}
+
+html[data-look="studio"] .tabs .tab-on,
+html[data-look="studio"] .filters .tab-on {
+  background: var(--bg-raised);
+  color: var(--ink);
+  box-shadow: var(--shadow-1);
+}
+
+/* ---------- lesson: roomy cards, big comfortable type ---------- */
+
+html[data-look="studio"] .feed > li {
+  background: var(--bg-raised);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-1);
+  padding: var(--space-5);
+  margin-block: 6px;
+}
+
+html[data-look="studio"] .say-teacher {
+  font-size: 16.5px;
+  line-height: 1.75;
+  font-weight: 500;
+}
+
+html[data-look="studio"] .say-learner {
+  background: var(--bg-sunken);
+  border: none;
+  border-radius: var(--r-md);
+  font-style: normal;
+  font-weight: 600;
+  padding: var(--space-3) var(--space-4);
+}
+
+html[data-look="studio"] .check {
+  border: 2px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  border-radius: var(--r-lg);
+  box-shadow: none;
+}
+
+html[data-look="studio"] .check-prompt {
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+html[data-look="studio"] .empty-caption {
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+/* ---------- composer: a soft slab ---------- */
+
+html[data-look="studio"] .desk,
+html[data-look="studio"] .composer {
+  border: none;
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-2);
+  padding: var(--space-3);
+}
+
+html[data-look="studio"] .desk textarea,
+html[data-look="studio"] .composer-row input {
+  background: var(--bg-sunken);
+  border: none;
+  border-radius: 999px;
+  padding: 13px 18px;
+  font-size: 15.5px;
+}
+
+html[data-look="studio"] .btn-send {
+  border: none;
+  border-radius: 999px;
+  width: 46px;
+  height: 46px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: 0 8px 18px -8px color-mix(in srgb, var(--accent) 70%, transparent);
+}
+
+/* ---------- settings & map ---------- */
+
+html[data-look="studio"] .settings-tab {
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 13.5px;
+  min-height: 40px;
+  letter-spacing: -0.01em;
+}
+
+html[data-look="studio"] .settings-tab.active {
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: none;
+}
+
+html[data-look="studio"] .graph-labels span {
+  background: var(--bg-raised);
+  border-radius: 999px;
+  padding: 3px 10px;
+  box-shadow: var(--shadow-1);
+  border: none;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+html[data-look="studio"] .map-notes {
+  border-radius: 999px;
+  box-shadow: var(--shadow-1);
+}
+
+/* a friendly weight: icons are confident, not thin */
+html[data-look="studio"] .icon {
+  stroke-width: 2.1;
+}
+
+/* ---------- mobile: the panel docks to the bottom ---------- */
+
+@media (max-width: 860px) {
+  html[data-look="studio"] .sheet {
+    inset-inline: 0;
+    inset-block-end: 0;
+    inline-size: 100%;
+    border-radius: var(--r-lg) var(--r-lg) 0 0;
+  }
+
+  /* maximized is a flat pane to the edges even in a look of round cards */
+  html[data-look="studio"] .sheet-full {
+    border-radius: 0;
+  }
+
+  html[data-look="studio"] .sheet-half {
+    height: 64vh;
+  }
+
+  html[data-look="studio"] .sidebar {
+    inset-block: var(--space-3) var(--space-3);
+    inset-inline-start: var(--space-3);
+    max-height: none;
+  }
+
+  /* the drawer's nav is the main navigation on a phone: first, biggest */
+  html[data-look="studio"] .drawer-nav {
+    margin-block-start: var(--space-2);
+  }
+
+  html[data-look="studio"] .seg button {
+    min-inline-size: 42px;
+    min-block-size: 34px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-look="studio"] .session-link:hover,
+  html[data-look="studio"] .btn-primary:hover:not(:disabled) {
+    transform: none;
+  }
+}

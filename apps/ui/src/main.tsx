@@ -1,6 +1,7 @@
 import { StrictMode, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { api, readTokenFromUrl, type SessionRow } from "./api.ts";
+import { Icon } from "./Icon.tsx";
 import { LANG_OPTIONS, setPluginStrings, translate, type Lang } from "./i18n.ts";
 import { failureKind, failureText } from "./lib/failure.ts";
 import {
@@ -12,7 +13,8 @@ import {
   type Screen,
   type SideFilter,
 } from "./lib/sessions.ts";
-import { Lesson } from "./Lesson.tsx";
+import { Chains } from "./Chains.tsx";
+import { DictateButton, Lesson, ModelMenu } from "./Lesson.tsx";
 import { Graph } from "./Graph.tsx";
 import { Reviews } from "./Reviews.tsx";
 import { Decks } from "./Decks.tsx";
@@ -42,6 +44,9 @@ import "./styles/tokens.css";
 import "./styles/app.css";
 import "./looks.css";
 import "./modern.css";
+import "./looks-paper.css";
+import "./looks-studio.css";
+import "./looks-console.css";
 import "./map.css";
 
 function useLang(): [Lang, (lang: Lang) => void] {
@@ -53,18 +58,32 @@ function useLang(): [Lang, (lang: Lang) => void] {
   return [lang, apply];
 }
 
+const THEMES = ["dark-ink", "coal-paper", "light-paper", "high-contrast", "sepia"] as const;
+
 function useTheme(): [string, (theme: string) => void] {
-  const [theme, setTheme] = useState<string>(localStorage.getItem("lth.theme") ?? "coal-paper");
+  const [theme, setTheme] = useState<string>(() => {
+    // ?theme= wins once, like ?look= — the variant links arrive in their own light
+    const url = new URL(window.location.href);
+    const fromUrl = url.searchParams.get("theme");
+    if (fromUrl !== null && (THEMES as readonly string[]).includes(fromUrl)) {
+      localStorage.setItem("lth.theme", fromUrl);
+      url.searchParams.delete("theme");
+      window.history.replaceState(null, "", url);
+      return fromUrl;
+    }
+    return localStorage.getItem("lth.theme") ?? "coal-paper";
+  });
   useEffect(() => {
     document.documentElement.dataset["theme"] = theme;
   }, [theme]);
   return [theme, (next: string) => (localStorage.setItem("lth.theme", next), setTheme(next))];
 }
 
-const LOOKS = ["modern", "ref", "hybrid", "tight", "base"] as const;
+const LOOKS = ["modern", "paper", "studio", "console", "ref", "hybrid", "tight", "base"] as const;
 
 /** Interface variant: ?look= wins once, then the choice is local. A variant
  * is a lens over one component tree — html[data-look], never a fork. */
+
 function useLook(): [string, (look: string) => void] {
   const [look, setLookState] = useState<string>(() => {
     const url = new URL(window.location.href);
@@ -75,8 +94,8 @@ function useLook(): [string, (look: string) => void] {
       window.history.replaceState(null, "", url);
       return fromUrl;
     }
-    const stored = localStorage.getItem("lth.look") ?? "modern";
-    return (LOOKS as readonly string[]).includes(stored) ? stored : "base";
+    const stored = localStorage.getItem("lth.look") ?? "console";
+    return (LOOKS as readonly string[]).includes(stored) ? stored : "console";
   });
   useEffect(() => {
     if (look === "base") delete document.documentElement.dataset["look"];
@@ -163,13 +182,25 @@ function App(): React.ReactElement {
   const [screen, setScreen] = useState<Screen>({ kind: "loading" });
   const [reload, setReload] = useState(0);
   // The map is the home surface; every screen is a sheet over it (docs/shell.md).
-  const [shell, setShell] = useState<Shell>(() => shellFromHash(location.hash));
+  const [shell, setShell] = useState<Shell>(() => {
+    const initial = shellFromHash(location.hash);
+    // On a phone the drawer is a full-screen overlay: opening it on the way in
+    // hides the very map the address just opened. It is one tap away instead.
+    return initial.drawer && window.matchMedia("(max-width: 860px)").matches
+      ? { ...initial, drawer: false }
+      : initial;
+  });
   const mutate = (next: (current: Shell) => Shell): void => setShell(next);
   const [reviewDeck, setReviewDeck] = useState<{ id: string; title: string } | null>(null);
   const [dueReviews, setDueReviews] = useState(0);
   const opened = shell.surface === "lesson" ? shell.session : null;
   const [draft, setDraft] = useState("");
   const [newKind, setNewKind] = useState<"teach" | "practice">("teach");
+  const [brain, setBrain] = useState<{ model: string | null; preset: string | null; thinking: string | null }>({
+    model: null,
+    preset: null,
+    thinking: null,
+  });
   const [helpOpen, setHelpOpen] = useState(false);
   // The capsule owns node search; the map only receives «focus this node».
   const [nodeQuery, setNodeQuery] = useState("");
@@ -275,6 +306,10 @@ function App(): React.ReactElement {
     if (title === "") return;
     setDraft("");
     const { id } = await api.createSession(title, newKind);
+    // the desk's brain choice belongs to the lesson from its very first turn
+    if (brain.model !== null || brain.preset !== null || brain.thinking !== null) {
+      await api.setModel(id, brain.model, brain.thinking, brain.preset).catch(() => undefined);
+    }
     setShell((current) => openShell(current, "lesson", id));
   };
 
@@ -309,13 +344,13 @@ function App(): React.ReactElement {
   );
 
   const active: Surface | "graph" = shell.surface === "none" ? "graph" : shell.surface === "lesson" ? "lessons" : shell.surface;
-  const openedTitle =
+  const openedRow =
     opened === null || screen.kind !== "ready"
       ? null
-      : (screen.sessions.find((s) => s.id === opened) ?? null)?.title ?? null;
+      : (screen.sessions.find((s) => s.id === opened) ?? null);
   const sheetLabel =
     shell.surface === "lesson"
-      ? (openedTitle ?? t("nav.lessons"))
+      ? (openedRow?.title ?? t("nav.lessons"))
       : shell.surface === "reviews"
         ? t("nav.reviews")
         : shell.surface === "decks"
@@ -330,9 +365,7 @@ function App(): React.ReactElement {
           The band of chrome that used to sit across the top lived here — the map
           is the screen, so the chrome floats over it or goes into the drawer. */}
       <div className="capsule" role="search">
-        <span className="capsule-icon" aria-hidden="true">
-          {"⌕"}
-        </span>
+        <Icon name="search" className="capsule-icon" />
         <input
           className="capsule-search"
           type="search"
@@ -365,12 +398,21 @@ function App(): React.ReactElement {
         </span>
         <button
           type="button"
+          className="icon-btn capsule-chains"
+          aria-label={t("nav.chains")}
+          aria-current={shell.surface === "chains" ? "page" : undefined}
+          onClick={() => mutate((current) => openShell(current, "chains"))}
+        >
+          <Icon name="graph" />
+        </button>
+        <button
+          type="button"
           className="icon-btn capsule-menu"
           aria-label={t("nav.menu")}
           aria-expanded={shell.drawer}
           onClick={() => mutate((current) => setDrawer(current, !current.drawer))}
         >
-          {"☰"}
+          <Icon name="menu" />
         </button>
       </div>
 
@@ -398,12 +440,15 @@ function App(): React.ReactElement {
             <h1 className="brand">{t("app.title")}</h1>
             <nav className="drawer-nav" aria-label={t("app.title")}>
               <button className={active === "lessons" ? "drawer-link drawer-link-on" : "drawer-link"} aria-current={active === "lessons" ? "page" : undefined} onClick={() => mutate((c) => openShell(c, "lessons"))}>
+                <Icon name="book" className="nav-icon" />
                 {t("nav.lessons")}
               </button>
               <button className={active === "graph" ? "drawer-link drawer-link-on" : "drawer-link"} aria-current={active === "graph" ? "page" : undefined} onClick={() => mutate((c) => setDrawer(closeShell(c), false))}>
+                <Icon name="graph" className="nav-icon" />
                 {t("nav.graph")}
               </button>
               <button className={active === "decks" ? "drawer-link drawer-link-on" : "drawer-link"} aria-current={active === "decks" ? "page" : undefined} onClick={() => mutate((c) => openShell(c, "decks"))}>
+                <Icon name="stack" className="nav-icon" />
                 {t("nav.decks")}
               </button>
               <button
@@ -414,6 +459,7 @@ function App(): React.ReactElement {
                   mutate((c) => openShell(c, "reviews"));
                 }}
               >
+                <Icon name="clock" className="nav-icon" />
                 {t("nav.reviews")}
                 {dueReviews > 0 && <span className="tab-badge">{dueReviews}</span>}
               </button>
@@ -430,11 +476,11 @@ function App(): React.ReactElement {
               </label>
               <label className="tool-label tool-theme">
                 <select className="tool-select" aria-label={t("theme.label")} value={theme} onChange={(event) => setTheme(event.target.value)}>
-                  <option value="coal-paper">coal-paper</option>
-                  <option value="dark-ink">dark-ink</option>
-                  <option value="light-paper">light-paper</option>
-                  <option value="high-contrast">high-contrast</option>
-                  <option value="sepia">sepia</option>
+                  <option value="coal-paper">{t("theme.coal-paper")}</option>
+                  <option value="dark-ink">{t("theme.dark-ink")}</option>
+                  <option value="light-paper">{t("theme.light-paper")}</option>
+                  <option value="high-contrast">{t("theme.high-contrast")}</option>
+                  <option value="sepia">{t("theme.sepia")}</option>
                   {presets.map((preset) => (
                     <option key={preset.name} value={`custom:${preset.name}`}>
                       {preset.name}
@@ -442,9 +488,6 @@ function App(): React.ReactElement {
                   ))}
                 </select>
               </label>
-              <button className="btn-ghost" onClick={() => mutate((c) => openShell(c, "settings"))}>
-                {t("settings.title")}
-              </button>
             </div>
           </>
         )}
@@ -477,10 +520,18 @@ function App(): React.ReactElement {
             full: t("sheet.state.full"),
           }}
           state={shell.sheet}
+          peekNote={shell.surface === "lesson" && openedRow !== null ? t(`phase.${openedRow.phase}`) : undefined}
           compact={shell.surface === "lesson"}
           onState={(state) => mutate((c) => setSheet(c, state))}
           onClose={() => mutate(closeShell)}
         >
+          {shell.surface === "chains" && (
+            <Chains
+              t={(key, vars) => t(key, vars ?? {})}
+              onOpenSession={(id) => mutate((c) => openShell(c, "lesson", id))}
+              onError={(message) => window.alert(message)}
+            />
+          )}
           {shell.surface === "settings" && (
             <SettingsPanel
               t={t}
@@ -495,7 +546,7 @@ function App(): React.ReactElement {
             />
           )}
           {shell.surface === "lesson" && shell.session !== null && (
-            <Lesson sessionId={shell.session} lang={lang} title={openedTitle} onBack={() => open(null)} />
+            <Lesson sessionId={shell.session} lang={lang} title={openedRow?.title ?? null} onBack={() => open(null)} />
           )}
           {shell.surface === "reviews" && (
             /* a deck-filtered queue must not masquerade as the global badge count */
@@ -532,6 +583,8 @@ function App(): React.ReactElement {
                   create={create}
                   waiting={screen.sessions.filter((s) => s.waiting === 1 && s.title !== REVIEWS_TITLE).slice(0, 5)}
                   open={open}
+                  brain={brain}
+                  setBrain={setBrain}
                 />
               )}
             </>
@@ -624,16 +677,19 @@ function Sidebar(props: SidebarProps): React.ReactElement {
       {props.menu}
       <div className="rail-actions">
         <button className="rail-action" onClick={() => props.onStart("teach")}>
-          {"+"} {t("kind.teach")}
+          <Icon name="plus" className="nav-icon" />
+          {t("kind.teach")}
         </button>
         <button className="rail-action" onClick={() => props.onStart("practice")}>
-          {"+"} {t("kind.practice")}
+          <Icon name="plus" className="nav-icon" />
+          {t("kind.practice")}
         </button>
         <button className="rail-action" onClick={props.onCards}>
+          <Icon name="stack" className="nav-icon" />
           {t("rail.cards")}
         </button>
         <button className="rail-collapse btn-ghost" aria-label={props.t("rail.collapse")} onClick={props.onCollapse}>
-          {"‹‹"}
+          <Icon name="collapse" />
         </button>
       </div>
       <input
@@ -691,10 +747,10 @@ function Sidebar(props: SidebarProps): React.ReactElement {
             </button>
             <span className="session-actions">
               <button className="icon-btn" aria-label={props.t("session.rename")} onClick={() => props.rename(session.id, session.title)}>
-                {t("session.rename.glyph")}
+                <Icon name="pencil" />
               </button>
               <button className="icon-btn" aria-label={props.t("session.delete")} onClick={() => props.remove(session.id, session.title)}>
-                {t("session.delete.glyph")}
+                <Icon name="trash" />
               </button>
             </span>
           </li>
@@ -702,6 +758,7 @@ function Sidebar(props: SidebarProps): React.ReactElement {
       </ul>
       <AgentsPanel t={props.t} />
       <button className="rail-action rail-settings" onClick={props.onSettings}>
+        <Icon name="gear" className="nav-icon" />
         {t("settings.title")}
       </button>
     </aside>
@@ -743,6 +800,8 @@ function LessonEmpty(props: {
   create: () => Promise<void>;
   waiting: SessionRow[];
   open: (id: string) => void;
+  brain: { model: string | null; preset: string | null; thinking: string | null };
+  setBrain: (brain: { model: string | null; preset: string | null; thinking: string | null }) => void;
 }): React.ReactElement {
   const field = useRef<HTMLTextAreaElement>(null);
   // Focus once on mount, without yanking the page down to the foot of the column.
@@ -796,11 +855,34 @@ function LessonEmpty(props: {
             }}
           />
           <button className="btn-primary btn-send" type="submit" disabled={props.draft.trim() === ""} aria-label={props.t("sessions.add")}>
-            {"↵"}
+            <Icon name="send" />
           </button>
         </div>
         <div className="desk-chips">
           <KindPicker kind={props.kind} setKind={props.setKind} t={props.t} />
+          <label className="desk-brain">
+            {props.t("lesson.model")}{" "}
+            <ModelMenu
+              model={props.brain.model}
+              preset={props.brain.preset}
+              t={props.t}
+              onPick={(model, preset) => props.setBrain({ ...props.brain, model, preset })}
+            />
+          </label>
+          <label className="desk-brain">
+            {props.t("lesson.thinking")}{" "}
+            <select
+              value={props.brain.thinking ?? ""}
+              onChange={(event) => props.setBrain({ ...props.brain, thinking: event.target.value === "" ? null : event.target.value })}
+            >
+              <option value="">{props.t("lesson.thinking.default")}</option>
+              <option value="off">off</option>
+              <option value="low">low</option>
+              <option value="medium">medium</option>
+              <option value="high">high</option>
+            </select>
+          </label>
+          <DictateButton t={props.t} onText={(text) => props.setDraft(props.draft === "" ? text : props.draft + " " + text)} />
         </div>
       </form>
     </>
@@ -1744,7 +1826,7 @@ function AppearanceSection(props: {
                   props.setAppearance({ ...a, overrides: next });
                 }}
               >
-                {"\u00d7"}
+                <Icon name="close" />
               </button>
             </li>
           ))}

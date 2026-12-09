@@ -183,3 +183,17 @@ test("a failed turn is its own visible line, not raw JSON noise", () => {
   assert.ok(failed && failed.kind === "refused" && failed.reason === "turn_failed");
   assert.equal(failed.why, "connect ECONNREFUSED");
 });
+
+test("an executed tool leaves a trace line with the server's result words", () => {
+  const feed = toFeed([
+    event(1, "tool", "server", { tool: "aim_set", note: "цель принята" }),
+    event(2, "tool", "server", { tool: "phase_set", note: "фаза probing" }),
+  ]);
+  assert.deepEqual(
+    feed.map((item) => item.kind),
+    ["trace", "trace"],
+  );
+  const first = feed[0] as Extract<FeedItem, { kind: "trace" }>;
+  assert.equal(first.tool, "aim_set");
+  assert.equal(first.note, "цель принята");
+});

@@ -1,0 +1,554 @@
+/* прибор — an instrument, not a mood. Dense, exact, high-contrast.
+ * Monospace for anything that is data (ids, counts, meta), grotesque for
+ * prose. Sharp corners, no shadows, one-pixel borders everywhere, an acid
+ * accent that only ever means «this is live / this is chosen». 26px controls,
+ * 11px tracked labels, tabular numbers on everything that counts.
+ * Mobile: the panel is the whole screen; the segment is a status rail. */
+
+html[data-look="console"] {
+  --font-display: ui-monospace, "SF Mono", "Cascadia Mono", "JetBrains Mono", Menlo, monospace;
+  --font-body: system-ui, "Segoe UI", sans-serif;
+  --font-serif: system-ui, "Segoe UI", sans-serif;
+  --r-sm: 0;
+  --r-md: 0;
+  --r-lg: 0;
+  font-size: 14px;
+  letter-spacing: 0;
+}
+
+html[data-look="console"] .mono,
+html[data-look="console"] code,
+html[data-look="console"] .session-meta,
+html[data-look="console"] .phase,
+html[data-look="console"] .usage-line,
+html[data-look="console"] .deck-table td,
+html[data-look="console"] .deck-table thead th,
+html[data-look="console"] .verdict-confidence {
+  font-family: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-look="console"][data-theme="dark-ink"],
+html[data-look="console"][data-theme="coal-paper"] {
+  --bg: #0a0c0a;
+  --bg-raised: #111411;
+  --bg-sunken: #060806;
+  --line: #232823;
+  --line-strong: #3a423a;
+  --ink: #d8ded6;
+  --ink-muted: #8b948a;
+  --ink-faint: #7d867c;
+  --accent: #b8f24a;
+  --accent-ink: #0a0c0a;
+  --shadow-1: none;
+  --shadow-2: none;
+}
+
+html[data-look="console"][data-theme="light-paper"] {
+  --bg: #f2f3ef;
+  --bg-raised: #ffffff;
+  --bg-sunken: #e7e9e2;
+  --line: #cfd3c9;
+  --line-strong: #a9afa3;
+  --ink: #14170f;
+  --ink-muted: #565c50;
+  --ink-faint: #6a7163;
+  --accent: #3e6b12;
+  --accent-ink: #ffffff;
+  --shadow-1: none;
+  --shadow-2: none;
+}
+
+html[data-look="console"] body {
+  background: var(--bg);
+}
+
+/* every label is a printed caption: small, tracked, uppercase, mono */
+html[data-look="console"] .rail-action,
+html[data-look="console"] .phase,
+html[data-look="console"] .section-note,
+html[data-look="console"] .deck-table thead th,
+html[data-look="console"] .tool-label {
+  font-size: 11px;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  font-weight: 600;
+}
+
+/* ---------- capsule: a command line ---------- */
+
+html[data-look="console"] .capsule {
+  background: var(--bg-sunken);
+  backdrop-filter: none;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  box-shadow: none;
+  padding: var(--space-2) var(--space-3);
+  gap: var(--space-2);
+}
+
+html[data-look="console"] .capsule-search {
+  font-family: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, monospace;
+  font-size: 13.5px;
+  padding: 4px 0;
+}
+
+html[data-look="console"] .capsule-search::placeholder {
+  color: var(--ink-faint);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 11.5px;
+}
+
+html[data-look="console"] .capsule-menu {
+  border: 1px solid var(--line);
+  border-radius: 0;
+  width: 30px;
+  height: 30px;
+}
+
+html[data-look="console"] .capsule-menu:hover {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+
+/* ---------- sheet: a panel clamped to the bottom, with a status rail ---------- */
+
+html[data-look="console"] .sheet {
+  border-radius: 0;
+  border-block-start: 1px solid var(--line-strong);
+  box-shadow: none;
+  background: var(--bg-raised);
+}
+
+html[data-look="console"] .grabber {
+  inline-size: 24px;
+  block-size: 3px;
+  border-radius: 0;
+  background: var(--accent);
+}
+
+html[data-look="console"] .sheet-head {
+  padding: var(--space-2) var(--space-4);
+  gap: var(--space-3);
+  border-block-end: 1px solid var(--line);
+}
+
+html[data-look="console"] .sheet-title {
+  font-family: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, monospace;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+/* segment: a status rail — the live state is lit, the rest is dark */
+html[data-look="console"] .seg {
+  background: var(--bg-sunken);
+  border: 1px solid var(--line);
+  border-radius: 0;
+  padding: 0;
+  gap: 0;
+}
+
+html[data-look="console"] .seg button {
+  border-radius: 0;
+  border-inline-end: 1px solid var(--line);
+  min-inline-size: 30px;
+  min-block-size: 24px;
+  padding: 2px 7px;
+}
+
+html[data-look="console"] .seg button:last-child {
+  border-inline-end: none;
+}
+
+html[data-look="console"] .seg button[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: none;
+}
+
+html[data-look="console"] .seg .icon {
+  inline-size: 13px;
+  block-size: 13px;
+}
+
+/* ---------- drawer: a rack of rows ---------- */
+
+html[data-look="console"] .sidebar {
+  width: 268px;
+  background: var(--bg-sunken);
+  border-inline-end: 1px solid var(--line);
+  padding: var(--space-3) 0;
+  gap: var(--space-2);
+}
+
+html[data-look="console"] .drawer-nav {
+  margin-block: 0 var(--space-2);
+  gap: 0;
+}
+
+html[data-look="console"] .drawer-link {
+  border-radius: 0;
+  border-inline-start: 2px solid transparent;
+  padding: 6px var(--space-4);
+  min-height: 30px;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-weight: 600;
+}
+
+html[data-look="console"] .drawer-link-on {
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg-sunken));
+  border-inline-start-color: var(--accent);
+  color: var(--ink);
+  box-shadow: none;
+}
+
+html[data-look="console"] .drawer-link:hover:not(.drawer-link-on) {
+  background: none;
+  border-inline-start-color: var(--line-strong);
+  color: var(--ink);
+}
+
+html[data-look="console"] .sessions {
+  gap: 0;
+}
+
+html[data-look="console"] .sessions li {
+  border-block-end: 1px solid var(--line);
+  margin: 0;
+}
+
+html[data-look="console"] .session-link {
+  background: none;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 7px var(--space-4);
+}
+
+html[data-look="console"] .session-link:hover {
+  background: color-mix(in srgb, var(--ink) 5%, var(--bg-sunken));
+}
+
+html[data-look="console"] .session-link-on {
+  background: color-mix(in srgb, var(--accent) 12%, var(--bg-sunken));
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+html[data-look="console"] .session-title {
+  font-family: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, monospace;
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+html[data-look="console"] .session-meta {
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+}
+
+html[data-look="console"] .search {
+  border-radius: 0;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  font-family: ui-monospace, "SF Mono", monospace;
+  font-size: 12.5px;
+  padding: 6px 10px;
+}
+
+/* ---------- controls: 26px, square, one lit accent ---------- */
+
+html[data-look="console"] button {
+  min-height: 26px;
+  border-radius: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  transition:
+    background-color var(--motion-fast) var(--ease-out),
+    border-color var(--motion-fast) var(--ease-out),
+    color var(--motion-fast) var(--ease-out),
+    transform var(--motion-press) var(--ease-out);
+}
+
+html[data-look="console"] .btn-sm,
+html[data-look="console"] .btn-ghost,
+html[data-look="console"] .btn-danger {
+  min-height: 26px;
+}
+
+html[data-look="console"] .btn-primary {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border: 1px solid var(--accent);
+  box-shadow: none;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+html[data-look="console"] .btn-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 85%, var(--bg));
+  border-color: color-mix(in srgb, var(--accent) 85%, var(--bg));
+}
+
+/* the instrument does not bounce: press swaps the face, nothing moves */
+html[data-look="console"] button:active:not(:disabled) {
+  transform: none;
+  background: var(--line-strong);
+}
+
+html[data-look="console"] button:focus-visible,
+html[data-look="console"] input:focus-visible,
+html[data-look="console"] textarea:focus-visible,
+html[data-look="console"] select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  box-shadow: none;
+}
+
+html[data-look="console"] input,
+html[data-look="console"] textarea,
+html[data-look="console"] select {
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--bg);
+  padding: 5px 8px;
+  font-size: 13px;
+  font-family: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, monospace;
+}
+
+html[data-look="console"] .capsule-search,
+html[data-look="console"] .drawer-link {
+  background: transparent;
+  border-color: transparent;
+}
+
+html[data-look="console"] .icon-btn {
+  border-radius: 0;
+  min-inline-size: 26px;
+  min-block-size: 26px;
+  border: 1px solid var(--line);
+  background: none;
+}
+
+html[data-look="console"] .icon-btn:hover {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+
+/* ---------- tabs / filters: a ruled strip ---------- */
+
+html[data-look="console"] .tabs,
+html[data-look="console"] .filters {
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  padding: 0;
+  gap: 0;
+}
+
+html[data-look="console"] .tabs .tab,
+html[data-look="console"] .filters .tab {
+  border: none;
+  border-inline-end: 1px solid var(--line);
+  border-radius: 0;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  min-height: 24px;
+  padding: 2px 10px;
+}
+
+html[data-look="console"] .tabs .tab:last-child,
+html[data-look="console"] .filters .tab:last-child {
+  border-inline-end: none;
+}
+
+html[data-look="console"] .tabs .tab-on,
+html[data-look="console"] .filters .tab-on {
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: none;
+}
+
+/* ---------- lesson: a log, not a wall of cards ---------- */
+
+html[data-look="console"] .feed > li {
+  background: none;
+  border: none;
+  border-block-end: 1px dashed var(--line);
+  border-radius: 0;
+  box-shadow: none;
+  margin-block: 0;
+  padding: var(--space-3) var(--space-2);
+}
+
+html[data-look="console"] .say-teacher {
+  font-size: 15px;
+  line-height: 1.65;
+}
+
+html[data-look="console"] .say-teacher::before {
+  content: "» ";
+  color: var(--accent);
+  font-family: ui-monospace, monospace;
+}
+
+html[data-look="console"] .say-learner {
+  background: none;
+  border: 1px solid var(--line);
+  border-inline-start: 3px solid var(--ink-muted);
+  border-radius: 0;
+  font-style: normal;
+  font-size: 14px;
+  padding: var(--space-2) var(--space-3);
+}
+
+html[data-look="console"] .check {
+  border: 1px solid var(--line-strong);
+  border-inline-start: 3px solid var(--accent);
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--bg-sunken);
+}
+
+html[data-look="console"] .check-prompt {
+  font-family: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, monospace;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+html[data-look="console"] .empty-caption {
+  font-family: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, monospace;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* ---------- composer: a prompt line ---------- */
+
+html[data-look="console"] .desk,
+html[data-look="console"] .composer {
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--bg-sunken);
+  padding: var(--space-2);
+}
+
+html[data-look="console"] .desk textarea,
+html[data-look="console"] .composer-row input {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 0;
+  padding: 7px 10px;
+  font-size: 13.5px;
+  font-family: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, monospace;
+}
+
+html[data-look="console"] .btn-send {
+  border-radius: 0;
+  width: 34px;
+  height: 34px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  border: 1px solid var(--accent);
+  box-shadow: none;
+}
+
+/* ---------- settings & map ---------- */
+
+html[data-look="console"] .settings-nav {
+  border-inline-end: 1px solid var(--line);
+}
+
+html[data-look="console"] .settings-tab {
+  border-radius: 0;
+  border-inline-start: 2px solid transparent;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  min-height: 28px;
+  padding: 4px 10px;
+}
+
+html[data-look="console"] .settings-tab.active {
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg-raised));
+  border-inline-start-color: var(--accent);
+  color: var(--ink);
+  box-shadow: none;
+}
+
+html[data-look="console"] .graph-labels span {
+  background: var(--bg-sunken);
+  border: 1px solid var(--line);
+  border-radius: 0;
+  font-family: ui-monospace, "SF Mono", monospace;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 1px 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+html[data-look="console"] .map-notes {
+  border: 1px solid var(--line);
+  border-radius: 0;
+  font-family: ui-monospace, "SF Mono", monospace;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+/* the panel frame lights up in its own lamp, not the browser's blue */
+html[data-look="console"] .sheet:focus-visible {
+  outline: 1px solid color-mix(in srgb, var(--accent) 60%, transparent);
+  outline-offset: -1px;
+}
+
+/* a technical drawing weight */
+html[data-look="console"] .icon {
+  stroke-width: 2.2;
+  inline-size: 15px;
+  block-size: 15px;
+}
+
+/* ---------- mobile: the panel is the screen ---------- */
+
+@media (max-width: 860px) {
+  html[data-look="console"] .sheet {
+    border-block-start-width: 2px;
+    border-block-start-color: var(--accent);
+  }
+
+  html[data-look="console"] .sheet-half {
+    height: 68vh;
+  }
+
+  html[data-look="console"] .sheet-head {
+    padding-block-start: var(--space-3);
+  }
+
+  html[data-look="console"] .sidebar {
+    width: min(320px, 92vw);
+    background: var(--bg-sunken);
+  }
+}
+
+/* a pointer is still a pointer: rows that navigate must be catchable */
+@media (pointer: coarse) {
+  html[data-look="console"] button {
+    min-height: 34px;
+  }
+
+  html[data-look="console"] .seg button {
+    min-inline-size: 36px;
+    min-block-size: 30px;
+  }
+}

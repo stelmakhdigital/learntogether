@@ -78,7 +78,7 @@ test("a lesson remembers its model and thinking level and the turn uses them", a
   const sessionId = (await call("POST", "/v1/sessions", { title: "урок" })).json<{ id: string }>().id;
 
   const set = await call("POST", `/v1/sessions/${sessionId}/model`, { model: "выбранная", thinking: "off" });
-  assert.deepEqual(set.json<{ model: string; thinking: string }>(), { model: "выбранная", thinking: "off" });
+  assert.deepEqual(set.json<{ model: string; thinking: string; preset: string | null }>(), { model: "выбранная", thinking: "off", preset: null });
 
   const wrong = await call("POST", `/v1/sessions/${sessionId}/model`, { thinking: "как-то-так" });
   assert.equal(wrong.statusCode, 400, "неизвестный уровень думать не принимается");

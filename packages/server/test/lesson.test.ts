@@ -50,10 +50,16 @@ test("a turn runs tools under phase rights and writes the transcript", async () 
   assert.equal(result.limitHit, false);
   // Финальная проза хода («готов спросить») — это слова учителя, они едут в
   // ленту: без них нажатие «Продолжить» остаётся молчаливым.
-  assert.equal(result.tail, 4, "say + aim + phase и финальный текст хода");
+  assert.equal(result.tail, 7, "каждый акт — своя строка, плюс реплики");
 
   const feed = (await s.call("GET", `/v1/sessions/${id}/events`)).json<{ events: { type: string }[] }>();
-  assert.deepEqual(feed.events.map((e) => e.type), ["say", "aim", "phase", "say"], "финальный текст хода доходит до ленты");
+  // Contract of the transcript: every executed tool leaves a trace line next to
+  // the rich event it produced — the feed can be read against the server log.
+  assert.deepEqual(
+    feed.events.map((e) => e.type),
+    ["say", "tool", "aim", "tool", "phase", "tool", "say"],
+    "финальный текст хода доходит до ленты, акт каждого инструмента — тоже",
+  );
   await s.close();
 });
 
@@ -93,11 +99,11 @@ test("while a question waits for an answer, the teacher may not stack a second o
   const feed = (await s.call("GET", `/v1/sessions/${id}/events`)).json<{ events: { type: string; payload: { tool?: string; check_id?: string } }[] }>();
   assert.deepEqual(
     feed.events.map((e) => e.type),
-    ["phase", "check", "tool_failed", "turn_failed"],
+    ["phase", "tool", "check", "tool", "tool_failed", "turn_failed"],
     "повтор не заводится, и модель видит почему; сорванный ход — строка в ленте",
   );
 
-  const checkId = feed.events[1]?.payload.check_id;
+  const checkId = feed.events.find((e) => e.type === "check")?.payload.check_id;
   assert.ok(checkId !== undefined, "единственный вопрос заведён");
   const answered = await s.call("POST", `/v1/sessions/${id}/answer`, { body: { check_id: checkId, answer: 0 } });
   assert.equal(answered.statusCode, 200, "единственный открытый вопрос отвечаетается");
@@ -167,7 +173,7 @@ test("probing closes only over a graded check — words do not open planned", as
   const feed = (await s.call("GET", `/v1/sessions/${id}/events`)).json<{ events: { type: string }[] }>();
   assert.deepEqual(
     feed.events.map((e) => e.type),
-    ["phase", "tool_failed", "say", "turn_failed"],
+    ["phase", "tool", "tool_failed", "say", "tool", "turn_failed"],
     "ход в planned без вердикта не случился, и отказ записан",
   );
   await s.close();

@@ -125,6 +125,10 @@
   z-index: 2;
   inline-size: auto;
   max-inline-size: min(420px, calc(100vw - 2 * var(--space-4)));
+  /* the pill carries legend + links + hint: on a short screen it scrolls
+     itself instead of spilling the hint over the viewport edge */
+  max-block-size: min(70dvh, 560px);
+  overflow-y: auto;
   padding: var(--space-1) var(--space-2);
   border-radius: var(--r-md);
   background: var(--map-plate);
@@ -155,6 +159,15 @@
   backdrop-filter: none;
 }
 .map-notes .graph-list {
+  /* inside the pill it is plain block flow — left absolute, «Связи узлов»
+     drew itself under the pill's bottom edge, outside its own box */
+  position: static;
+  inset: auto;
+  z-index: auto;
+  inline-size: auto;
+  max-block-size: min(28dvh, 240px);
+  overflow-y: auto;
+  background: none;
   margin-block-start: var(--space-2);
   color: inherit;
 }
@@ -224,7 +237,9 @@
 
 /* a surface sheet over the map */
 .sheet {
-  --sheet-full: 74vh;
+  /* full is the whole browser viewport (docs/shell.md); dvh, so a phone's
+     collapsing address bar cannot cut the lesson off */
+  --sheet-full: 100dvh;
   position: absolute;
   inset-inline: 0;
   inset-block-end: 0;
@@ -283,23 +298,27 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  max-inline-size: 42ch;
 }
-/* all three heights at once, the current one raised out of the tray */
+/* the head is a rail of screws, not a tray: the height control sits flush
+   with the rule, the current screw reads by its border, not by a pillow */
 .seg {
   display: flex;
-  gap: 4px;
+  gap: 2px;
   flex: none;
-  padding: 4px;
-  border-radius: var(--r-pill);
-  background: var(--bg-sunken);
+  padding: 0;
+  border-radius: 0;
+  background: none;
 }
 .seg button {
-  padding: 6px 14px;
-  border: none;
-  border-radius: var(--r-pill);
+  padding: 4px 10px;
+  border: 1px solid transparent;
+  border-radius: 0;
   background: none;
-  font-size: 14px;
+  font-size: 11px;
   font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   color: var(--ink-muted);
   min-height: 0;
 }
@@ -309,11 +328,77 @@
   box-shadow: none;
 }
 .seg button[aria-pressed="true"] {
-  background: var(--bg-raised);
+  background: none;
   color: var(--ink);
-  box-shadow: var(--shadow-1);
+  border-color: var(--line);
+  box-shadow: none;
+}
+/* the maximized sheet closed the map: the search pill over it would be chrome
+   without a surface, so it steps out until the sheet lowers itself.
+   the capsule is a sibling of the stage, so the :has lives on the shell */
+.shell:has(.sheet-full) .capsule {
+  opacity: 0;
+  pointer-events: none;
 }
 .sheet-close {
+  flex: none;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 0;
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+.sheet-close:hover {
+  color: var(--ink);
+  border-color: var(--line);
+  background: none;
+}
+/* peek is not an empty strip: the open lesson answers «what is in here»
+   without unfolding */
+.sheet-peek-line {
+  display: none;
+}
+.sheet-peek .sheet-peek-line {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4) var(--space-4) 0;
+  /* the corner pill owns the right of the strip */
+  margin-inline-end: 184px;
+}
+.sheet-peek-title {
+  font-family: var(--font-display);
+  font-size: 20px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+/* the phase in a strip is a state lamp: a dot plus the word, no plate */
+.sheet-peek-line .phase {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: none;
+  border: 0;
+  padding: 0;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+.sheet-peek-line .phase::before {
+  content: "";
+  inline-size: 6px;
+  block-size: 6px;
+  border-radius: 50%;
+  background: var(--accent);
   flex: none;
 }
 
@@ -500,4 +585,270 @@
 .graph-list-links {
   color: var(--ink-muted);
   line-height: 1.45;
+}
+
+/* ---------- вид графа: панель и карточка ---------- */
+/* the gear is one of the map's corner screws; the panel is its service hatch */
+.graph-gear {
+  position: absolute;
+  inset-block-start: var(--space-4);
+  inset-inline-end: var(--space-4);
+  z-index: 2;
+}
+.graph-tune {
+  position: absolute;
+  inset-block-start: calc(56px + var(--space-4));
+  inset-inline-end: var(--space-4);
+  z-index: 2;
+  inline-size: min(280px, calc(100% - 2 * var(--space-4)));
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  background: var(--bg-raised, var(--bg));
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-2);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+}
+.graph-tune label {
+  display: grid;
+  gap: 4px;
+}
+.graph-tune input[type="range"] {
+  inline-size: 100%;
+  accent-color: var(--accent);
+}
+.graph-tune-check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 12px;
+}
+.graph-tune-note {
+  margin: 0;
+  font-size: 10.5px;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink-faint);
+}
+.graph-tune-actions {
+  display: flex;
+  gap: var(--space-2);
+  justify-content: flex-end;
+}
+/* the hover card answers «what is this dot» without leaving the canvas */
+.graph-hover {
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+  inline-size: max-content;
+  max-inline-size: 32ch;
+  padding: var(--space-2) var(--space-3);
+  background: var(--bg-raised, var(--bg));
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-2);
+}
+.graph-hover strong {
+  display: block;
+  font-size: 12.5px;
+}
+.graph-hover span {
+  display: block;
+  margin-block-start: 2px;
+  font-size: 11px;
+  color: var(--ink-dim);
+}
+
+/* ---------- стойка: sidebar как колонка прибора ---------- */
+/* The drawer is an instrument column: tracked caps, hairlines instead of
+   cards, LED-underline controls. Everything the old block painted with
+   backgrounds, this says with one pixel and letter-spacing. */
+
+.brand {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.drawer-nav {
+  display: grid;
+  border-block-start: 1px solid var(--line);
+}
+
+.drawer-link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  background: none;
+  border: 0;
+  border-block-end: 1px solid var(--line);
+  border-radius: 0;
+  color: var(--ink-dim);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.drawer-link:hover {
+  color: var(--ink);
+}
+
+.drawer-link-on {
+  color: var(--ink);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.nav-icon {
+  width: 14px;
+  height: 14px;
+  color: var(--ink-faint);
+  flex: none;
+}
+
+.drawer-link-on .nav-icon {
+  color: var(--accent);
+}
+
+/* segmented filters become LED tabs: no pill, the chosen one is lit under */
+.sidebar .filters {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  gap: var(--space-4);
+  border-block-end: 1px solid var(--line);
+}
+
+.sidebar .filters .tab {
+  flex: none;
+  padding: var(--space-1) 0;
+  border-radius: 0;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  border-block-end: 2px solid transparent;
+}
+
+.sidebar .filters .tab-on {
+  background: none;
+  box-shadow: none;
+  color: var(--ink);
+  border-block-end-color: var(--accent);
+}
+
+/* rows on hairlines, tools in their own column — never over the title */
+.sessions li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-1);
+  border-block-end: 1px solid var(--line);
+}
+
+.sessions li:hover {
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+
+.session-link {
+  border-radius: 0;
+  padding-inline: 0;
+}
+
+.session-link:hover {
+  background: none;
+}
+
+.session-link-on {
+  background: none;
+  box-shadow: inset 2px 0 0 var(--accent);
+  padding-inline-start: var(--space-2);
+}
+
+.session-title {
+  font-size: 12.5px;
+}
+
+.session-actions {
+  position: static;
+  opacity: 0;
+  padding-inline-end: var(--space-1);
+}
+
+/* tools: two signed columns of LED-capped selects */
+.drawer-tools {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+  border-block-start: 1px solid var(--line);
+  padding-block-start: var(--space-3);
+}
+
+.tool-label {
+  display: grid;
+  gap: 3px;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.tool-select {
+  appearance: none;
+  background: none;
+  border: 0;
+  border-block-end: 1px solid var(--line-strong, var(--line));
+  border-radius: 0;
+  padding: 3px 0;
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.tool-select:focus-visible {
+  outline: none;
+  border-block-end-color: var(--accent);
+  box-shadow: 0 1px 0 0 var(--accent);
+}
+
+/* one specificity level deeper than any html[data-look] rule: the drawer
+   speaks стойка in every look, the look only picks the ink */
+.map-shell .sidebar .filters .tab-on {
+  background: none;
+  color: var(--ink);
+  border-block-end-color: var(--accent);
+}
+
+/* one specificity level deeper than any html[data-look] rule: the drawer
+   speaks стойка in every look, the look only picks the ink */
+.map-shell .sidebar .filters .tab-on {
+  background: none;
+  color: var(--ink);
+  border-block-end-color: var(--accent);
+}
+
+/* the act line: a tool the teacher executed — monospace, quiet, never a card */
+.trace-line {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 11px;
+  color: var(--ink-faint);
+  padding-block: 2px;
+}
+.trace-line code {
+  color: var(--ink-dim);
 }

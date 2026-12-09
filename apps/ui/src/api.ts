@@ -60,7 +60,7 @@ async function request<T>(method: string, path: string, body?: unknown, signal?:
 }
 
 export type SessionRow = { id: string; title: string; created_at: string; updated_at: string; phase: string; kind: "teach" | "practice"; waiting: 0 | 1 };
-export type LessonRow = { session_id: string; phase: string; kind: "teach" | "practice"; aim: string | null; ready_when: string | null; model: string | null; thinking: "off" | "low" | "medium" | "high" | null };
+export type LessonRow = { session_id: string; phase: string; kind: "teach" | "practice"; aim: string | null; ready_when: string | null; model: string | null; thinking: "off" | "low" | "medium" | "high" | null; preset: string | null };
 export type EventRow = {
   id: string;
   seq: number;
@@ -119,7 +119,10 @@ export const api = {
   graph: (): Promise<GraphData> => request("GET", "/v1/graph"),
   graphPositions: (positions: { id: string; x: number; y: number }[]): Promise<{ ok: boolean }> =>
     request("POST", "/v1/graph/positions", { positions }),
+  relayout: (spread: number, apply = false): Promise<{ positions: { id: string; x: number; y: number }[]; applied: boolean }> =>
+    request("POST", "/v1/graph/relayout", { spread, apply }),
   node: (id: string): Promise<NodeScreen> => request("GET", `/v1/nodes/${encodeURIComponent(id)}`),
+  chains: (): Promise<{ chains: ChainRow[] }> => request("GET", "/v1/chains"),
   /** Coverage comes from the server's rows: the number and the uncovered list
    * are the same query, so the header cannot promise what the list denies. */
   coverage: (id: string): Promise<{ materials: CoverageView[] }> => request("GET", `/v1/sessions/${id}/coverage`),
@@ -142,8 +145,13 @@ export const api = {
   ): Promise<{ provider: ProviderView }> =>
     request("PUT", "/v1/settings/provider", { base, model, apiKey, cheap, priceIn, priceOut }),
   models: (): Promise<{ models: string[] }> => request("GET", "/v1/settings/models"),
-  setModel: (id: string, model: string | null, thinking: string | null): Promise<{ model: string | null; thinking: string | null }> =>
-    request("POST", `/v1/sessions/${id}/model`, { model, thinking }),
+  setModel: (
+    id: string,
+    model: string | null,
+    thinking: string | null,
+    preset?: string | null,
+  ): Promise<{ model: string | null; thinking: string | null; preset: string | null }> =>
+    request("POST", `/v1/sessions/${id}/model`, { model, thinking, ...(preset === undefined ? {} : { preset }) }),
   testProvider: (): Promise<{ ok: true; stop: string }> => request("POST", "/v1/settings/provider/test"),
   // Presets (D-006). A key goes one way only: written on save, never read back —
   // `hasKey` is all the screen gets, and an empty field means «keep the stored».
@@ -339,6 +347,13 @@ export type ProviderView = {
 
 export type PresetView = ProviderView & { id: string; name: string };
 
+export type ChainRow = {
+  node: { id: string; title: string; kind: string; rating: number; summary: string };
+  created: string;
+  session: { id: string; title: string } | null;
+  premises: { id: string; title: string; kind: string; link: string }[];
+};
+
 /** What the next teacher call would carry, counted by the server from the very
  * builders that assemble it. Parts are a closed list: the screen iterates what
  * the server names, so a new thing leaving the app shows up as a row, not as a
@@ -358,6 +373,7 @@ export type ImportReport = {
 export type SearchResult = { id: string; kind: string; title: string };
 
 export type NodeScreen = {
+  seen_in?: { id: string; title: string }[];
   node: { id: string; kind: string; title: string; summary: string; rating: number; due_at: string | null };
   links: { kind: string; direction: "out" | "in"; node: { id: string; kind: string; title: string } }[];
   calibration: { n: number; meanConfidence: number; accuracy: number; brier: number } | null;

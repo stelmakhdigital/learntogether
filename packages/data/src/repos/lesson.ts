@@ -9,9 +9,10 @@ export type LessonRow = {
   kind: LessonKind;
   aim: string | null;
   ready_when: string | null;
-  /** Per-lesson model and thinking; null means the provider default. */
+  /** Per-lesson model, thinking and preset; null means the provider default. */
   model: string | null;
   thinking: "off" | "low" | "medium" | "high" | null;
+  preset: string | null;
 };
 
 export function ensureLesson(db: Db, sessionId: string, now = systemClock, kind: LessonKind = "teach"): LessonRow {
@@ -174,13 +175,15 @@ export function setModel(
   sessionId: string,
   model: string | null,
   thinking: string | null,
+  preset: string | null = null,
   now = systemClock,
 ): LessonRow {
   if (thinking !== null && !THINKING.has(thinking)) throw new Error("уровень думать: off/low/medium/high");
   getLesson(db, sessionId);
-  db.prepare("update lesson set model = ?, thinking = ?, updated_at = ? where session_id = ?").run(
+  db.prepare("update lesson set model = ?, thinking = ?, preset = ?, updated_at = ? where session_id = ?").run(
     model,
     thinking,
+    preset,
     now().toISOString(),
     sessionId,
   );
