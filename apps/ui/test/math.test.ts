@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { segmentText } from "../src/lib/math.ts";
+import { segmentText, splitEmph } from "../src/lib/math.ts";
 
 test("formulas split out of teacher speech, plain text stays plain", () => {
   assert.deepEqual(segmentText("просто текст"), [{ kind: "text", value: "просто текст" }]);
@@ -46,4 +46,18 @@ test("code beats math, and an unclosed fence is not swallowed", () => {
   assert.deepEqual(segmentText("вот ```go код дальше"), [{ kind: "text", value: "вот ```go код дальше" }]);
   // одиночная кость тоже остаётся как напечатана
   assert.deepEqual(segmentText("1`2"), [{ kind: "text", value: "1`2" }]);
+});
+
+test("teacher's bold and italics split into marks, never into asterisks", () => {
+  const pieces = splitEmph("найди **производную**: это *правило цепи*");
+  assert.deepEqual(
+    pieces.map((piece) => [piece.mark, piece.text]),
+    [
+      ["plain", "найди "],
+      ["strong", "производную"],
+      ["plain", ": это "],
+      ["em", "правило цепи"],
+    ],
+  );
+  assert.deepEqual(splitEmph("без разметки"), [{ mark: "plain", text: "без разметки" }]);
 });

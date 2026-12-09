@@ -86,3 +86,19 @@ export function segmentText(text: string): TextPart[] {
   flush();
   return parts;
 }
+
+/** Teachers write **bold** and *italics* the markdown way in plain speech.
+ * This splits a text run into marked pieces; the renderer turns them into real
+ * elements, so the asterisks never reach the eye and no HTML string is built. */
+export type EmphPiece = { mark: "strong" | "em" | "plain"; text: string };
+
+export function splitEmph(value: string): EmphPiece[] {
+  return value
+    .split(/(\*\*[^*\n]+\*\*|\*[^*\n]+\*)/g)
+    .filter((part) => part !== "")
+    .map((part) => {
+      if (part.startsWith("**") && part.endsWith("**")) return { mark: "strong", text: part.slice(2, -2) } as const;
+      if (part.startsWith("*") && part.endsWith("*")) return { mark: "em", text: part.slice(1, -1) } as const;
+      return { mark: "plain", text: part } as const;
+    });
+}

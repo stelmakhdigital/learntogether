@@ -552,3 +552,11 @@ html[data-look="console"] .icon {
     min-block-size: 30px;
   }
 }
+
+/* карточка проверки на приборе: приподнятая плита с волосковой рамкой —
+   на одном фоне с листом она растворялась, а это главный объект экрана */
+html[data-look="console"] .check {
+  background: color-mix(in srgb, var(--ink) 4%, var(--bg));
+  border-color: var(--line-strong);
+  box-shadow: none;
+}
