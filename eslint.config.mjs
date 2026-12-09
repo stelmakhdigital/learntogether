@@ -5,7 +5,7 @@ export default tseslint.config(
   { ignores: ["**/node_modules/**", "**/dist/**", "**/release/**",
     "examples/**", "concepts/**", ".tmp/**", "apps/*/vite.config.ts",
     // QA artifacts: run scripts and vendored axe, not product code to lint.
-    "ui-test/**"] },
+    ] },
   ...tseslint.configs.recommendedTypeChecked,
   {
     languageOptions: {
