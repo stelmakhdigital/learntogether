@@ -2994,6 +2994,21 @@ html[data-theme="sepia"] {
   display: inline-flex;
 }
 
+/* the brain chip is a strip label with a menu behind it, not a plate */
+.composer-meta .model-menu > button {
+  background: transparent;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  padding: 2px 8px;
+  font: inherit;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.composer-meta .model-menu > button:hover {
+  border-color: var(--accent);
+}
+
 /* действия у композера — тихие подписи, не кнопки: главные на экране поле и ответ */
 .composer-chips .btn-ghost {
   font-size: 11px;
@@ -3279,6 +3294,14 @@ html[data-theme="sepia"] {
 
 .composer-meta .usage {
   margin-inline-end: 0;
+}
+
+/* centering an overflowing row clips its start on phones: left-align there */
+@media (max-width: 760px) {
+  .composer-meta {
+    justify-content: flex-start;
+    row-gap: var(--space-1);
+  }
 }
 
 /* ---------- the lesson map: boxes and arrows, dependencies top to bottom ---------- */

@@ -973,6 +973,30 @@
   background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
+/* the model chip sits in the strip as a quiet label, not a raised button */
+.home-composer-chips .model-menu > button {
+  background: transparent;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  padding: 2px 8px;
+  font: inherit;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.home-composer-chips .model-menu > button:hover {
+  border-color: var(--accent);
+}
+
+/* the strip lifts over the map: blur plate like the composer row itself */
+.home-composer-chips {
+  background: color-mix(in srgb, var(--bg-raised, var(--bg)) 82%, transparent);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  padding-block: var(--space-2);
+}
+
 .home-think {
   display: inline-flex;
   align-items: center;
@@ -994,6 +1018,10 @@
   .home-composer {
     inline-size: calc(100% - 2 * var(--space-4));
     inset-block-end: var(--space-4);
+  }
+  /* the legend pill steps aside: under the composer it would sit in the fold */
+  .map-notes {
+    inset-block-end: 208px;
   }
 }
 
