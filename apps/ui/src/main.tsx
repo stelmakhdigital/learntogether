@@ -355,7 +355,9 @@ function App(): React.ReactElement {
         ? t("nav.reviews")
         : shell.surface === "decks"
           ? t("nav.decks")
-          : shell.surface === "settings"
+          : shell.surface === "chains"
+            ? t("nav.chains")
+            : shell.surface === "settings"
             ? t("settings.title")
             : t("nav.lessons");
 
