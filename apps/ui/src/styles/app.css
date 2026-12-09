@@ -2967,3 +2967,34 @@ html[data-theme="sepia"] {
 .check .option-mark {
   margin-inline-end: 2px;
 }
+
+/* строка под полем ответа: счётчик, диктовка, модель, уровень думания */
+.composer-meta {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 12px;
+}
+
+.composer-meta .usage {
+  grid-column: auto;
+  margin-inline-end: auto;
+}
+
+.composer-meta .model-picker {
+  display: inline-flex;
+}
+
+/* действия у композера — тихие подписи, не кнопки: главные на экране поле и ответ */
+.composer-chips .btn-ghost {
+  font-size: 11px;
+  color: var(--ink-faint);
+  border-color: transparent;
+  padding: 2px 6px;
+}
+
+.composer-chips .btn-ghost:hover {
+  color: var(--ink);
+}

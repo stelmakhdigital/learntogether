@@ -441,16 +441,6 @@ export function Lesson(props: {
             feed, where it never got clipped to a fragment of itself. */}
         {props.title !== null && <span className="lesson-topic">{props.title}</span>}
         <span className="phase">{screen.kind === "ready" ? t(`phase.${screen.lesson.phase}`) : ""}</span>
-        {screen.kind === "ready" && (
-          <ModelPicker
-            sessionId={props.sessionId}
-            lesson={screen.lesson}
-            t={t}
-            onDone={() => {
-              void refresh().catch(() => {});
-            }}
-          />
-        )}
         {screen.kind === "ready" && screen.lesson.kind === "practice" && <PracticeBar sessionId={props.sessionId} t={t} />}
       </div>
       {/* One main region per document — the map (docs/shell.md: a sheet is a layer over
@@ -575,10 +565,6 @@ export function Lesson(props: {
             </button>
           )}
           <ConflictForm sessionId={props.sessionId} t={t} onRaised={() => void refresh()} />
-          <DictateButton
-            t={t}
-            onText={(heard) => setDraft((current) => (current === "" ? heard : `${current} ${heard}`))}
-          />
         </div>
         <div className="composer-row">
           <textarea
@@ -604,28 +590,46 @@ export function Lesson(props: {
             {t("lesson.send")}
           </button>
         </div>
-        <p className="composer-keys">{t("lesson.keys")}</p>
-        <div className="usage" aria-live="polite">
-          {lastTurn !== null && (
-            <span className="usage-line">
-              <span>
-                {t("lesson.usage")}: {lastTurn.usage.input}/{lastTurn.usage.output}
+        {/* The brain lives under the field, not in the header: the row reads
+            like the reference — what the last turn cost, dictate, model, thinking. */}
+        <div className="composer-meta">
+          <div className="usage" aria-live="polite">
+            {lastTurn !== null && (
+              <span className="usage-line">
+                <span>
+                  {t("lesson.usage")}: {lastTurn.usage.input}/{lastTurn.usage.output}
+                </span>
+                {lastTurn.cost === null ? (
+                  <span title={t("lesson.cost.unknown")}>
+                    {t("lesson.cost")}: –
+                  </span>
+                ) : (
+                  <span title={t("lesson.cost.source")}>
+                    {t("lesson.cost")}: ≈
+                    {(lastTurn.cost.in + lastTurn.cost.out).toLocaleString(undefined, { maximumFractionDigits: 4 })}
+                  </span>
+                )}
+                <span>{lastTurn.stop}</span>
+                <span>{lastTurn.source}</span>
               </span>
-              {lastTurn.cost === null ? (
-                <span title={t("lesson.cost.unknown")}>
-                  {t("lesson.cost")}: –
-                </span>
-              ) : (
-                <span title={t("lesson.cost.source")}>
-                  {t("lesson.cost")}: ≈
-                  {(lastTurn.cost.in + lastTurn.cost.out).toLocaleString(undefined, { maximumFractionDigits: 4 })}
-                </span>
-              )}
-              <span>{lastTurn.stop}</span>
-              <span>{lastTurn.source}</span>
-            </span>
+            )}
+          </div>
+          <DictateButton
+            t={t}
+            onText={(heard) => setDraft((current) => (current === "" ? heard : `${current} ${heard}`))}
+          />
+          {screen.kind === "ready" && (
+            <ModelPicker
+              sessionId={props.sessionId}
+              lesson={screen.lesson}
+              t={t}
+              onDone={() => {
+                void refresh().catch(() => {});
+              }}
+            />
           )}
         </div>
+        <p className="composer-keys">{t("lesson.keys")}</p>
       </footer>
     </div>
   );

@@ -24,7 +24,8 @@ export const DEFAULT_SHEET: Record<Surface, SheetState> = {
   lesson: "full",
   reviews: "half",
   decks: "half",
-  chains: "half",
+  // цепочки — список во всю высоту, как список сессий в оригинале
+  chains: "full",
   // настройки читаются построчно: на half они режутся
   settings: "full",
 };

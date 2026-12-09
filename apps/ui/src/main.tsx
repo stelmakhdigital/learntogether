@@ -306,6 +306,8 @@ function App(): React.ReactElement {
     if (title === "") return;
     setDraft("");
     const { id } = await api.createSession(title, newKind);
+    // the row list must learn about the new lesson before the sheet asks it for a title
+    setReload((n) => n + 1);
     // the desk's brain choice belongs to the lesson from its very first turn
     if (brain.model !== null || brain.preset !== null || brain.thinking !== null) {
       await api.setModel(id, brain.model, brain.thinking, brain.preset).catch(() => undefined);
@@ -400,15 +402,6 @@ function App(): React.ReactElement {
         </span>
         <button
           type="button"
-          className="icon-btn capsule-chains"
-          aria-label={t("nav.chains")}
-          aria-current={shell.surface === "chains" ? "page" : undefined}
-          onClick={() => mutate((current) => openShell(current, "chains"))}
-        >
-          <Icon name="graph" />
-        </button>
-        <button
-          type="button"
           className="icon-btn capsule-menu"
           aria-label={t("nav.menu")}
           aria-expanded={shell.drawer}
@@ -433,7 +426,86 @@ function App(): React.ReactElement {
           {/* exactOptionalPropertyTypes: no focus request is «undefined», it is absent. */}
           <Graph lang={lang} theme={theme} {...(focusOn === undefined ? {} : { focusOn })} />
         </Boundary>
+        {/* the corner cluster, like the reference: chains and the map gear live
+            top-right, the search stays where eyes already are — top center */}
+        <button
+          type="button"
+          className="icon-btn map-chains"
+          aria-label={t("nav.chains")}
+          aria-current={shell.surface === "chains" ? "page" : undefined}
+          onClick={() => mutate((current) => openShell(current, "chains"))}
+        >
+          <Icon name="graph" />
+          <span>{t("nav.chains")}</span>
+        </button>
       </main>
+
+      {/* The map answers from below: what do you want to learn — teach me or
+          send me to practice, on this brain, at this thinking level. */}
+      {shell.surface === "none" && (
+        <form
+          className="home-composer"
+          aria-label={t("home.ask")}
+          onSubmit={(event) => {
+            event.preventDefault();
+            void create();
+          }}
+        >
+          <div className="home-composer-row">
+            <input
+              value={draft}
+              placeholder={t("home.ask")}
+              aria-label={t("home.ask")}
+              autoComplete="off"
+              onChange={(event) => setDraft(event.target.value)}
+            />
+            <button type="submit" className="icon-btn" disabled={draft.trim() === ""} aria-label={t("lesson.send")}>
+              <Icon name="send" />
+            </button>
+          </div>
+          <div className="home-composer-chips">
+            <span className="home-modes" role="group" aria-label={t("home.modes")}>
+              <button
+                type="button"
+                className={newKind === "teach" ? "mode-chip mode-on" : "mode-chip"}
+                aria-pressed={newKind === "teach"}
+                onClick={() => setNewKind("teach")}
+              >
+                {t("home.teach")}
+              </button>
+              <button
+                type="button"
+                className={newKind === "practice" ? "mode-chip mode-on" : "mode-chip"}
+                aria-pressed={newKind === "practice"}
+                onClick={() => setNewKind("practice")}
+              >
+                {t("home.practice")}
+              </button>
+            </span>
+            <DictateButton t={t} onText={(heard) => setDraft((current) => (current === "" ? heard : `${current} ${heard}`))} />
+            <ModelMenu
+              model={brain.model}
+              preset={brain.preset}
+              onPick={(model, preset) => setBrain({ ...brain, model, preset })}
+              t={t}
+            />
+            <label className="home-think">
+              {t("lesson.thinking")}
+              <select
+                value={brain.thinking ?? ""}
+                onChange={(event) =>
+                  setBrain({ ...brain, thinking: event.target.value === "" ? null : event.target.value })
+                }
+              >
+                <option value="">{t("lesson.thinking.default")}</option>
+                <option value="low">low</option>
+                <option value="medium">medium</option>
+                <option value="high">high</option>
+              </select>
+            </label>
+          </div>
+        </form>
+      )}
 
       <Sidebar
         drawerOpen={shell.drawer}
