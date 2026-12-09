@@ -990,3 +990,13 @@
     inset-block-end: var(--space-4);
   }
 }
+
+/* над листом карты не видно: угловые кнопки, поиск и панель живут только
+   на домашней поверхности — иначе они недоступны глазу, но ловят Tab */
+.stage:has(.sheet) .map-chains,
+.stage:has(.sheet) .graph-gear,
+.stage:has(.sheet) .graph-tune,
+.map-shell:has(.sheet) .capsule,
+.map-shell:has(.sheet) .home-composer {
+  display: none;
+}

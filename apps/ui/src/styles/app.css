@@ -498,6 +498,12 @@ main {
   margin-block-start: var(--space-2);
   max-inline-size: min(46ch, 100%);
 }
+
+/* display:grid перебивает браузерное скрытие закрытого <details>: форма
+   вылеза наружу и налезает на композер — прячем её сами, правилом */
+.conflict-form:not([open]) > .conflict-fields {
+  display: none;
+}
 .conflict-fields label {
   display: grid;
   gap: var(--space-1);
