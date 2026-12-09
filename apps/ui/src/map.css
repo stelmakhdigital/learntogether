@@ -603,35 +603,47 @@
   position: absolute;
   inset-block: calc(56px + var(--space-4)) auto;
   max-block-size: 72vh;
-  border-radius: var(--r-lg);
+  border-radius: var(--r);
   inset-inline-end: var(--space-4);
   z-index: 2;
-  inline-size: min(280px, calc(100% - 2 * var(--space-4)));
+  inline-size: min(460px, calc(100% - 2 * var(--space-4)));
   overflow-y: auto;
   overscroll-behavior: contain;
   display: grid;
-  gap: var(--space-2);
+  grid-template-columns: 1fr 1fr;
+  gap: 2px var(--space-4);
   align-content: start;
   padding: var(--space-3);
-  background: color-mix(in srgb, var(--bg-raised, var(--bg)) 92%, transparent);
+  background: color-mix(in srgb, var(--bg-raised, var(--bg)) 94%, transparent);
   backdrop-filter: blur(8px);
   border: 1px solid var(--line);
   box-shadow: var(--shadow-2);
-  font-size: 11px;
-  font-weight: 600;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 400;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--ink-dim);
 }
 .graph-tune-section {
-  margin: var(--space-2) 0 0;
+  grid-column: 1 / -1;
+  margin: var(--space-2) 0 2px;
+  padding-block-start: 4px;
+  border-block-start: 1px solid var(--line-strong);
   font-size: 9.5px;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.16em;
   color: var(--ink-dim);
+}
+.graph-tune-section:first-child {
+  border-block-start: 0;
+  margin-block-start: 0;
+  padding-block-start: 0;
 }
 .gt-row {
   display: grid;
-  gap: 4px;
+  gap: 2px;
+  padding-block: 1px;
+  min-inline-size: 0;
 }
 .gt-line {
   display: flex;
@@ -641,34 +653,41 @@
 }
 .gt-value {
   font-variant-numeric: tabular-nums;
-  color: var(--ink);
+  color: var(--accent);
   text-transform: none;
 }
 .graph-tune label {
   display: grid;
-  gap: 4px;
+  gap: 2px;
 }
 .graph-tune input[type="range"] {
   inline-size: 100%;
+  block-size: 3px;
   accent-color: var(--accent);
+}
+.graph-tune input[type="range"]::-webkit-slider-thumb {
+  inline-size: 4px;
+  block-size: 12px;
+  border-radius: 1px;
 }
 .graph-tune label.graph-tune-check {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 6px;
   text-transform: none;
-  letter-spacing: 0;
-  font-size: 12px;
+  letter-spacing: 0.06em;
+  font-size: 10px;
 }
 .graph-tune-note {
+  grid-column: 1 / -1;
   margin: 0;
-  font-size: 10.5px;
-  font-weight: 400;
-  letter-spacing: 0;
+  font-size: 9.5px;
+  letter-spacing: 0.04em;
   text-transform: none;
   color: var(--ink-faint);
 }
 .graph-tune-actions {
+  grid-column: 1 / -1;
   display: flex;
   gap: var(--space-2);
   justify-content: flex-end;

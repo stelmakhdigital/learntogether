@@ -1,19 +1,18 @@
 import { chromium } from "playwright";
 const b = await chromium.launch();
-const m = await b.newPage({ viewport: { width: 375, height: 780 } });
-await m.goto("http://127.0.0.1:8789/#", { waitUntil: "networkidle" });
-await m.waitForTimeout(1200);
-// replicate what audit does before check: does audit open details? emulate by opening all
-console.log(await m.evaluate(() => {
-  const el = [...document.querySelectorAll("button")].find((e) => (e.textContent || "").includes("Производная"));
-  if (!el) return "button not rendered (details closed)";
-  const out = [];
-  for (let n = el.parentElement; n; n = n.parentElement) {
-    const cs = getComputedStyle(n);
-    if (!/(auto|scroll)/.test(cs.overflowY)) continue;
-    const r = n.getBoundingClientRect();
-    out.push(`${n.className} bottom=${Math.round(r.bottom)} top=${Math.round(r.top)} scrollTop=${n.scrollTop} scrollH=${n.scrollHeight} clientH=${n.clientHeight} inContent=${Math.round(el.getBoundingClientRect().top - r.top + n.scrollTop)}`);
-  }
-  return out.join("\n");
-}));
+for (const v of ["a","b","c"]) {
+  const p = await b.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
+  await p.goto("http://127.0.0.1:8789/#", { waitUntil: "networkidle" });
+  await p.waitForTimeout(900);
+  await p.evaluate(() => document.querySelector(".sidebar").classList.add("sidebar-open"));
+  await p.locator(".sidebar").screenshot({ path: `/tmp/sb/now-${v}.png` });
+  await p.close();
+}
+// current app state for sanity
+const p = await b.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
+await p.goto("http://127.0.0.1:8789/#", { waitUntil: "networkidle" });
+await p.waitForTimeout(900);
+await p.evaluate(() => document.querySelector(".sidebar").classList.add("sidebar-open"));
+await p.locator(".sidebar").screenshot({ path: "/tmp/sb/now-base.png" });
 await b.close();
+console.log("свежие сняты");

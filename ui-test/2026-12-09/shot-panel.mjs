@@ -1,0 +1,10 @@
+import { chromium } from "playwright";
+const b = await chromium.launch();
+const p = await b.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
+await p.goto("http://127.0.0.1:8789/#", { waitUntil: "networkidle" });
+await p.waitForTimeout(1200);
+await p.click(".graph-gear");
+await p.waitForTimeout(600);
+await p.locator(".graph-tune").screenshot({ path: "/tmp/panels/p-now.png" });
+await b.close();
+console.log("ok");
