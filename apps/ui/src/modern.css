@@ -421,7 +421,7 @@ html[data-look="modern"] .aim-card {
   border-radius: var(--r-lg);
 }
 
-html[data-look="modern"] .check {
+html[data-look="modern"] li.check {
   border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent);
   border-radius: var(--r-lg);
   box-shadow: 0 8px 28px -18px color-mix(in srgb, var(--accent) 60%, transparent);

@@ -349,7 +349,7 @@ html[data-look="studio"] .say-learner {
   padding: var(--space-3) var(--space-4);
 }
 
-html[data-look="studio"] .check {
+html[data-look="studio"] li.check {
   border: 2px solid color-mix(in srgb, var(--accent) 35%, transparent);
   border-radius: var(--r-lg);
   box-shadow: none;

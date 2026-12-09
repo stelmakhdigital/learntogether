@@ -655,8 +655,8 @@ section.lesson-main {
 }
 
 .say-teacher {
-  font-family: var(--font-display);
-  font-size: 17px;
+  font-family: var(--font-book);
+  font-size: 16.5px;
   line-height: 1.65;
   white-space: pre-wrap;
   /* `anywhere`, not break-word: only it counts toward min-content, so one long
@@ -669,10 +669,11 @@ section.lesson-main {
   color: var(--ink-muted);
   white-space: pre-wrap;
   border-inline-start: 2px solid var(--line-strong);
-  padding-inline-start: var(--space-3);
+  padding-inline-start: var(--space-4);
   margin: 0;
-  font-family: var(--font-display);
+  font-family: var(--font-book);
   font-style: italic;
+  font-size: 15px;
 }
 
 .aim-card {
@@ -783,19 +784,23 @@ section.lesson-main {
 
 /* ---------- checks ---------- */
 
+/* the check is an inset in the page, not a card on it: an accent rule holds
+ * it against the text column the way a pull-quote sits inside prose */
 .check {
-  background: var(--bg-raised);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-lg);
-  box-shadow: var(--shadow-1);
-  padding: var(--space-4) var(--space-5);
+  background: transparent;
+  border: 0;
+  border-inline-start: 3px solid color-mix(in srgb, var(--accent) 70%, var(--line));
+  border-radius: 0;
+  box-shadow: none;
+  padding: var(--space-2) 0 var(--space-2) var(--space-5);
+  margin-block: var(--space-4);
   display: grid;
   gap: var(--space-2);
 }
 
 .check-prompt {
-  font-family: var(--font-display);
-  font-size: 17px;
+  font-family: var(--font-book);
+  font-size: 16px;
   line-height: 1.55;
   margin: 0;
   /* the question quotes code: its line breaks are the question, and a long token

@@ -321,7 +321,7 @@ html[data-look="paper"] .say-learner {
   padding-inline: var(--space-3);
 }
 
-html[data-look="paper"] .check {
+html[data-look="paper"] li.check {
   border: none;
   border-inline-start: 2px solid var(--accent);
   border-radius: 0;

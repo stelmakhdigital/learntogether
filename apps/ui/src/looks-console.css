@@ -414,18 +414,14 @@ html[data-look="console"] .say-learner {
   padding: var(--space-2) var(--space-3);
 }
 
-html[data-look="console"] .check {
-  border: 1px solid var(--line-strong);
+/* the check stays the book's inset even here: an accent rule on plain paper,
+ * the question keeps the teacher's serif */
+html[data-look="console"] li.check {
+  border: 0;
   border-inline-start: 3px solid var(--accent);
   border-radius: 0;
   box-shadow: none;
-  background: var(--bg-sunken);
-}
-
-html[data-look="console"] .check-prompt {
-  font-family: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, monospace;
-  font-size: 15px;
-  font-weight: 600;
+  background: transparent;
 }
 
 html[data-look="console"] .empty-caption {
@@ -558,10 +554,4 @@ html[data-look="console"] .icon {
   }
 }
 
-/* карточка проверки на приборе: приподнятая плита с волосковой рамкой —
-   на одном фоне с листом она растворялась, а это главный объект экрана */
-html[data-look="console"] .check {
-  background: color-mix(in srgb, var(--ink) 4%, var(--bg));
-  border-color: var(--line-strong);
-  box-shadow: none;
-}
+

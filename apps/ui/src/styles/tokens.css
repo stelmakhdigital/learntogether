@@ -42,6 +42,9 @@
   --shadow-2: 0 12px 32px rgb(0 0 0 / 55%), 0 2px 8px rgb(0 0 0 / 40%);
   --overlay: rgb(6 7 10 / 68%);
   --font-display: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, "Times New Roman", serif;
+  /* the lesson is set as a book in every look: the console look may swap
+   * --font-display to mono, but the teacher's voice keeps its serif */
+  --font-book: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, "Times New Roman", serif;
   --font-body: system-ui, "Segoe UI", sans-serif;
   --font-mono: ui-monospace, "Cascadia Mono", monospace;
   --r-sm: 6px;
