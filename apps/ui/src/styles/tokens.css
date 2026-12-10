@@ -233,7 +233,11 @@ body {
 :focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
-  box-shadow: 0 0 0 5px color-mix(in srgb, var(--focus-ring) 14%, transparent);
+}
+
+/* the halo belongs to controls — on a panel it reads as a debug frame */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--focus-ring) 16%, transparent);
 }
 
 ::selection {

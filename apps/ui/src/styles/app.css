@@ -715,6 +715,26 @@ section.lesson-main {
   flex-shrink: 0;
 }
 
+/* a failed turn is the loudest line on the screen — it is the reason the
+   learner is not moving; quiet grey made it read as part of the transcript */
+.system-note.is-fail {
+  color: var(--bad);
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--bad) 55%, transparent);
+  background: color-mix(in srgb, var(--bad) 10%, var(--bg-raised));
+}
+
+.system-note.is-fail::before {
+  background: var(--bad);
+}
+
+.system-note.is-fail .refusal-why {
+  color: color-mix(in srgb, var(--bad) 75%, var(--ink));
+  font-weight: 400;
+}
+
 .sidechat-note {
   background: var(--bg-sunken);
   border: 1px dashed var(--line-strong);
@@ -1567,9 +1587,10 @@ section.lesson-main {
 }
 
 .reviews .review-cue {
-  font-family: var(--font-display);
-  font-size: 21px;
-  line-height: 1.45;
+  font-family: var(--font-book);
+  font-size: 24px;
+  font-weight: 400;
+  line-height: 1.4;
   margin: 0;
 }
 
@@ -2744,6 +2765,14 @@ html[data-theme="sepia"] {
   padding: 0;
   display: grid;
   gap: 2px;
+}
+
+.chains-row:hover {
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+
+.chains-row:active {
+  transform: translateY(1px);
 }
 
 .chains-row {

@@ -50,6 +50,70 @@
 .capsule-search::placeholder {
   color: var(--ink-faint);
 }
+/* the search answers with a plate: a list under the capsule, the first row
+   pre-picked because Enter already belongs to it; the hint hugs the corner
+   where the eye finishes the row */
+.capsule-results {
+  position: absolute;
+  inset-block-start: calc(100% + 6px);
+  inset-inline: 0;
+  z-index: 6;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  display: grid;
+  gap: 2px;
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 4%), 0 12px 32px rgb(0 0 0 / 55%);
+  animation: results-in 140ms var(--ease-drawer, ease-out);
+}
+
+@keyframes results-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+.capsule-result {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  inline-size: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  background: transparent;
+  color: var(--ink-muted);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.capsule-result:hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink);
+}
+
+.capsule-result.is-picked {
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+  color: var(--ink);
+}
+
+.capsule-result-title {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.capsule-result-hint {
+  color: var(--ink-faint);
+  font-size: 11px;
+  flex: none;
+}
+
 .capsule-hits {
   font-size: 12px;
   color: var(--ink-muted);
@@ -203,7 +267,7 @@
    A filter, not opacity — mixing the coal map with the paper behind it turns the
    strip above the sheet taupe, while the concept keeps it coal, only darker. */
 .stage:has(.sheet) .map-home {
-  filter: brightness(0.45) saturate(0.9);
+  filter: brightness(0.55) saturate(0.95);
 }
 
 /* the lesson drawer — one width, so the map overlays can step aside by exactly it */
@@ -233,10 +297,14 @@
    stays — it is the only sign that the keyboard is inside the sheet — it just
    hugs the surface instead of floating over the map. */
 .sheet:focus-visible {
-  outline-offset: -3px;
-  /* the full-strength ring at 2px around a full-width surface reads as a gold
-     frame, not as focus; a tinted inset line keeps it visible and quiet */
-  outline-color: color-mix(in srgb, var(--focus-ring) 60%, transparent);
+  /* a 2px rule around a viewport-wide surface is a debug frame, not focus: the
+     keyboard lands on the grabber instead — the pill the person lifts the sheet
+     by lights up, and every control inside keeps its own ring */
+  outline: none;
+}
+
+.sheet:focus-visible .grabber {
+  background: var(--focus-ring);
 }
 
 /* a surface sheet over the map */
@@ -264,7 +332,7 @@
 /* Half is the contract's visible height (docs/shell.md: half 46vh), said as a
    height because this sheet scrolls its own body. */
 .sheet-half {
-  height: 46vh;
+  height: 68vh;
 }
 .sheet-peek {
   height: 96px;
@@ -450,7 +518,7 @@
     border-radius: 12px 12px 0 0;
   }
   .sheet-half {
-    height: 62vh;
+    height: 76vh;
   }
   .sheet-head,
   .sheet-body {
@@ -463,6 +531,9 @@
   .map-shell .sidebar,
   .sheet {
     transition: none;
+  }
+  .capsule-results {
+    animation: none;
   }
 }
 

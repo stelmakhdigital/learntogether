@@ -42,6 +42,10 @@ html[data-look="console"][data-theme="coal-paper"] {
   --ink-faint: #7d867c;
   --accent: #b8f24a;
   --accent-ink: #0a0c0a;
+  /* one accent: a correct answer answers in the same light as a primary
+     action; red stays for the wrong pick — a colour only for a named job */
+  --ok: var(--accent);
+  --graph-edge: rgb(255 255 255 / 20%);
   --shadow-1: none;
   --shadow-2: none;
 }
@@ -509,10 +513,15 @@ html[data-look="console"] .map-notes {
   letter-spacing: 0.06em;
 }
 
-/* the panel frame lights up in its own lamp, not the browser's blue */
+/* a viewport-wide rule around the panel reads as a debug frame, not focus;
+   the keyboard lives on the grabber — the lift pill lights, controls inside
+   keep their own rings */
 html[data-look="console"] .sheet:focus-visible {
-  outline: 1px solid color-mix(in srgb, var(--accent) 60%, transparent);
-  outline-offset: -1px;
+  outline: none;
+}
+
+html[data-look="console"] .sheet:focus-visible .grabber {
+  background: var(--accent);
 }
 
 /* a technical drawing weight */
@@ -591,7 +600,7 @@ html[data-look="console"] .stage::after {
   inset: 0;
   z-index: 1;
   pointer-events: none;
-  background: radial-gradient(120% 90% at 50% 42%, transparent 55%, rgb(0 0 0 / 45%));
+  background: radial-gradient(130% 100% at 50% 42%, transparent 68%, rgb(0 0 0 / 26%));
 }
 
 /* ---------- editorial titles: the product's signature is book + instrument */

@@ -900,7 +900,7 @@ function Feed(props: {
            comes from the dictionary, the reason from the server — the lib must not
            invent screen text on the way. */
         return (
-          <li key={item.seq} className="system-note">
+          <li key={item.seq} className={`system-note${item.reason.includes("fail") ? " is-fail" : ""}`}>
             {props.t(`feed.refused.${item.reason}`)}
             {item.why !== "" && <span className="refusal-why"> — {item.why}</span>}
           </li>
