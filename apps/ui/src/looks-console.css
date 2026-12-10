@@ -30,11 +30,13 @@ html[data-look="console"] .verdict-confidence {
 
 html[data-look="console"][data-theme="dark-ink"],
 html[data-look="console"][data-theme="coal-paper"] {
-  --bg: #0a0c0a;
-  --bg-raised: #111411;
-  --bg-sunken: #060806;
-  --line: #232823;
-  --line-strong: #3a423a;
+  /* a deepened charcoal: layers read by lightness and by the one-pixel
+     highlight a plate catches, not by borders doing all the work */
+  --bg: #080908;
+  --bg-raised: #101310;
+  --bg-sunken: #050605;
+  --line: rgb(255 255 255 / 7%);
+  --line-strong: rgb(255 255 255 / 13%);
   --ink: #d8ded6;
   --ink-muted: #8b948a;
   --ink-faint: #7d867c;
@@ -555,3 +557,63 @@ html[data-look="console"] .icon {
 }
 
 
+
+/* ---------- depth: one pixel of light on every plate ----------
+ * Borders stopped carrying the layering at these depths: a plate answers with
+ * the highlight its top edge catches, the way metal does on a workbench. */
+html[data-look="console"] .sheet,
+html[data-look="console"] .graph-tune,
+html[data-look="console"] .capsule,
+html[data-look="console"] .desk,
+html[data-look="console"] .home-composer-row,
+html[data-look="console"] .home-composer-chips,
+html[data-look="console"] .composer-pill,
+html[data-look="console"] .model-menu-panel,
+html[data-look="console"] .map-notes {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 4%);
+}
+
+/* the world, not the windows: grain and a vignette sink the map surface and
+ * keep the eye away from the screen edges — everything actionable sits lit
+ * in the middle band */
+html[data-look="console"] .stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0.05;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.6'/%3E%3C/svg%3E");
+}
+html[data-look="console"] .stage::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: radial-gradient(120% 90% at 50% 42%, transparent 55%, rgb(0 0 0 / 45%));
+}
+
+/* ---------- editorial titles: the product's signature is book + instrument */
+html[data-look="console"] .lesson-head .lesson-topic {
+  font-family: var(--font-book);
+  font-size: 26px;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+}
+html[data-look="console"] .sheet-title {
+  font-family: var(--font-book);
+  font-size: 22px;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  text-transform: none;
+}
+
+/* primary answers to the cursor with light, not with size */
+html[data-look="console"] .btn-primary:hover:not(:disabled) {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+}
+html[data-look="console"] .btn-primary:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: none;
+}
