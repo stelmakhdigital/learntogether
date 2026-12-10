@@ -55,8 +55,8 @@ type GraphView = {
 // that gather per lesson and settle in a couple of seconds.
 const VIEW_DEFAULT: GraphView = {
   scale: 1,
-  edgeWidth: 0.6,
-  edgeAlpha: 0.5,
+  edgeWidth: 0.85,
+  edgeAlpha: 0.7,
   glow: true,
   halos: true,
   labelSize: 11,
@@ -98,7 +98,9 @@ function Row(props: { label: string; value: string; children: React.ReactNode })
 function lessonHue(session: string): number {
   let h = 0;
   for (let i = 0; i < session.length; i += 1) h = (h * 31 + session.charCodeAt(i)) >>> 0;
-  return h % 360;
+  // a curated trio — lime, teal, sand — instead of the whole wheel: a third
+  // brand colour must not be minted from a hash
+  return [82, 160, 42][h % 3]!;
 }
 
 function readView(): GraphView {
@@ -207,6 +209,18 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
   }, [reloadTick]);
 
   // ── the picture ────────────────────────────────────────────────────────────
+  const box = (): { x: number; y: number; w: number; h: number } => {
+    const el = canvas.current;
+    if (el === null) return { x: 0, y: 0, w: size.w, h: size.h };
+    const rail = document.querySelector(".sidebar.sidebar-open");
+    const left = rail !== null && getComputedStyle(rail).transform === "none" ? rail.getBoundingClientRect().width : 0;
+    const sheet = document.querySelector<HTMLElement>(".map-shell .sheet");
+    const covered = sheet !== null && sheet.getBoundingClientRect().height < window.innerHeight * 0.9 ? sheet.getBoundingClientRect().height : 0;
+    const w = Math.max(80, size.w - left);
+    const h = Math.max(80, size.h - covered);
+    return { x: left, y: 0, w, h };
+  };
+
   const draw = useCallback((): void => {
     const el = canvas.current;
     if (el === null || size.w === 0) return;
@@ -355,15 +369,54 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       .filter((n) => n.x !== undefined && (v.labelEarly || t.k >= v.labelUntil || near.has(n.id) || n.kind === "aim"))
       .sort((a, b) => (near.has(b.id) ? 1 : 0) - (near.has(a.id) ? 1 : 0) + (b.degree - a.degree))
       .slice(0, 140);
+    // the rail floats over the canvas: a label drawn under it is unreadable,
+    // so the readable box starts to the right of an open drawer and ends at the
+    // screen edge; labels are pulled into it, never cut by it. The drawer is not
+    // a descendant of the canvas — the readable box is measured, not assumed
+    const railLeft = box().x;
     for (const n of want) {
       const p = t.apply([n.x ?? 0, n.y ?? 0]);
       if (p[0] < -80 || p[0] > size.w + 80 || p[1] < -20 || p[1] > size.h + 20) continue;
-      const w = ctx.measureText(n.title).width;
-      if (placed.some((q) => Math.abs(q.x - p[0]) < (q.w + w) / 2 + 6 && Math.abs(q.y - p[1]) < 11)) continue;
-      placed.push({ x: p[0], y: p[1], w });
+      // a caption is a map label, not the lesson itself: it owns two lines of
+      // at most 40% of the visible band, breaks on words, and bows out with an
+      // ellipsis — sentences are what the node is for
+      const maxW = Math.max(140, box().w * 0.4);
+      const onPhone = size.w < 700;
+      const spoke = n.id === hoverRef.current || n.id === selectedRef.current || n.kind === "aim";
+      if (onPhone && !spoke) continue;
+      const words = n.title.split(" ");
+      const lines: string[] = [];
+      let rest = words;
+      while (rest.length > 0 && lines.length < 2) {
+        let take = 0;
+        while (take < rest.length && ctx.measureText(rest.slice(0, take + 1).join(" ")).width <= maxW) take += 1;
+        if (take === 0) {
+          lines.push(ctx.measureText(rest[0]!).width > maxW ? "…" : rest[0]!);
+          rest = rest.slice(1);
+          break;
+        }
+        lines.push(rest.slice(0, take).join(" "));
+        rest = rest.slice(take);
+      }
+      const cut = rest.length > 0;
+      if (cut) {
+        let last = lines[lines.length - 1] ?? "";
+        while (ctx.measureText(`${last} …`).width > maxW && last.includes(" ")) last = last.slice(0, last.lastIndexOf(" "));
+        lines[lines.length - 1] = `${last.trim()} …`;
+      }
+      const w = Math.max(...lines.map((l) => ctx.measureText(l).width));
+      const lx = Math.min(Math.max(p[0], railLeft + w / 2 + 12), size.w - w / 2 - 12);
+      const ly = p[1] + radiusOf(n, v) * t.k + v.labelSize;
+      // a caption sliced by the sheet's hairline reads as a broken screen — the
+      // whole two-line block must fit above the visible band to be drawn at all
+      if (ly + (lines.length - 1) * (v.labelSize + 2) > box().y + box().h - 6) continue;
+      if (placed.some((q) => Math.abs(q.x - lx) < (q.w + w) / 2 + 6 && Math.abs(q.y - p[1]) < 24)) continue;
+      placed.push({ x: lx, y: p[1], w });
       ctx.globalAlpha = focusId !== null && !near.has(n.id) ? 0.2 : 0.92;
       ctx.fillStyle = n.id === (hoverRef.current ?? selectedRef.current) ? cssVar(el, "--ink") : cssVar(el, "--ink-muted");
-      ctx.fillText(n.title, p[0], p[1] + radiusOf(n, v) * t.k + v.labelSize);
+      lines.forEach((line, i) => {
+        ctx.fillText(line, lx, ly + i * (v.labelSize + 2));
+      });
     }
     ctx.globalAlpha = 1;
   }, [data, size]);
@@ -424,20 +477,53 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
 
   // the first view frames the cloud; later the camera is the person's business
   useEffect(() => {
-    // «fitted» means already framed: the first load fits, later the camera is the person's
+    // the part of the canvas the person can actually see: the rail eats the left
+  // edge when open, an open sheet eats the bottom — the graph lives in what is
+  // left, never under a panel
+
+  // «fitted» means already framed: the first load fits, later the camera is the person's
     if (data === null || size.w === 0 || fitted.current || nodesRef.current.length === 0) return;
     const nodes = nodesRef.current;
     const xs = nodes.map((n) => n.x ?? 0);
     const ys = nodes.map((n) => n.y ?? 0);
     const w = Math.max(...xs) - Math.min(...xs) + 220;
     const h = Math.max(...ys) - Math.min(...ys) + 220;
-    const k = Math.min(2.2, Math.max(0.25, 0.85 * Math.min(size.w / w, size.h / h)));
+    const k = Math.min(2.2, Math.max(0.25, 0.85 * Math.min(box().w / w, box().h / h)));
     const cx = (Math.max(...xs) + Math.min(...xs)) / 2;
     const cy = (Math.max(...ys) + Math.min(...ys)) / 2;
-    transformRef.current = zoomIdentity.translate(size.w / 2 - cx * k, size.h / 2 - cy * k).scale(k);
+    const b = box();
+    transformRef.current = zoomIdentity.translate(b.x + b.w / 2 - cx * k, b.y + b.h / 2 - cy * k).scale(k);
     fitted.current = true;
     draw();
   }, [data, size, worldGen, draw]);
+
+  // opening a sheet moves the floor up: the world slides into the band above
+  // it instead of dying under the panel. A shift only — the zoom is the person's
+  useEffect(() => {
+    const shell = canvas.current?.closest(".map-shell");
+    if (shell === null || shell === undefined) return;
+    const shift = (): void => {
+      const nodes = nodesRef.current;
+      const zb = zoomRef.current;
+      const el = canvas.current;
+      if (nodes.length === 0 || zb === null || el === null) return;
+      const b = box();
+      const cx = nodes.reduce((a, n) => a + (n.x ?? 0), 0) / nodes.length;
+      const cy = nodes.reduce((a, n) => a + (n.y ?? 0), 0) / nodes.length;
+      const cur = transformRef.current.apply([cx, cy]);
+      const dx = b.x + b.w / 2 - cur[0];
+      const dy = b.y + b.h / 2 - cur[1];
+      if (Math.abs(dx) < 2 && Math.abs(dy) < 2) return;
+      const next = transformRef.current.translate(dx, dy);
+      transformRef.current = next;
+      zb.transform(select(el), next);
+    };
+    const obs = new MutationObserver(shift);
+    obs.observe(shell, { childList: true, attributes: true, attributeFilter: ["class"], subtree: true });
+    return () => {
+      obs.disconnect();
+    };
+  }, [size]);
 
   // physics dials move the live world, not a picture of it: every slider lands
   // on the running simulation and the graph answers by moving
@@ -576,7 +662,8 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
     const el = canvas.current;
     if (node === undefined || el === null || zoomRef.current === null) return;
     const k = Math.max(1.1, transformRef.current.k);
-    const t = zoomIdentity.translate(el.clientWidth / 2 - (node.x ?? 0) * k, el.clientHeight / 2 - (node.y ?? 0) * k).scale(k);
+    const b = box();
+    const t = zoomIdentity.translate(b.x + b.w / 2 - (node.x ?? 0) * k, b.y + b.h / 2 - (node.y ?? 0) * k).scale(k);
     transformRef.current = t;
     zoomRef.current.transform(select(el), t);
     setSelected(node.id);

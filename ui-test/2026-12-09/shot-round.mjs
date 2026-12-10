@@ -1,0 +1,33 @@
+// Кадры раунда по фиксированному shot list + гистограмма размеров иконок.
+import { chromium } from "playwright";
+const B = "http://127.0.0.1:8789";
+const OUT = process.argv[2] ?? "polish/2026-12-10-learntogether/rounds/01";
+const b = await chromium.launch();
+const p = await b.newPage({ viewport: { width: 1440, height: 900 } });
+
+async function open(route, ms = 1300) { await p.goto(B + "/" + route, { waitUntil: "networkidle" }); await p.waitForTimeout(ms); }
+
+await open("#"); await p.screenshot({ path: `${OUT}/01-home.png` });
+await open("#ses_fkgvg4sdnsxz2sgl27he0x4k"); await p.screenshot({ path: `${OUT}/02-lesson.png` });
+await open("#ses_scjn3a2e3d9sch5sgaak1vg3"); await p.waitForTimeout(600); await p.screenshot({ path: `${OUT}/03-practice.png` });
+await open("#chains"); await p.screenshot({ path: `${OUT}/04-chains.png` });
+await open("#reviews"); await p.click(".review-card .btn-primary, .queue .btn-primary, button:has-text('Начать')").catch(() => {}); await p.waitForTimeout(500); await p.screenshot({ path: `${OUT}/05-reviews.png` });
+
+const hist = await p.evaluate(() => {
+  const sizes = {};
+  for (const el of document.querySelectorAll("svg, i.icon, span.icon")) {
+    const r = el.getBoundingClientRect();
+    if (!r.width || r.width > 40) continue;
+    const k = `${Math.round(r.width)}×${Math.round(r.height)}`;
+    const cls = (typeof el.className === "string" ? el.className : el.className?.baseVal || "") + " " + (el.closest("button,.nav-row,.brand,kbd,.field") ? "inctl" : "stand");
+    sizes[k + " " + cls] = (sizes[k + " " + cls] || 0) + 1;
+  }
+  return sizes;
+});
+
+const m = await b.newPage({ viewport: { width: 375, height: 780 } });
+await m.goto(B + "/#", { waitUntil: "networkidle" }); await m.waitForTimeout(1300);
+await m.screenshot({ path: `${OUT}/06-mobile-home.png` });
+
+console.log("иконки:", JSON.stringify(hist, null, 1));
+await b.close();

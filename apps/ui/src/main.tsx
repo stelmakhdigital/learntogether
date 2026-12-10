@@ -410,6 +410,11 @@ function App(): React.ReactElement {
             }, 250);
           }}
           onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              setNodeQuery("");
+              setNodeHits(null);
+              return;
+            }
             if (event.key !== "Enter") return;
             const first = (nodeHits ?? [])[0];
             if (first === undefined) return;
@@ -434,6 +439,28 @@ function App(): React.ReactElement {
         >
           <Icon name="menu" />
         </button>
+        {nodeQuery.trim() !== "" && nodeHits !== null && nodeHits.length > 0 && (
+          <ul className="capsule-results" role="listbox" aria-label={t("graph.search")}>
+            {nodeHits.slice(0, 6).map((hit, index) => (
+              <li key={hit.id}>
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={index === 0}
+                  className={index === 0 ? "capsule-result is-picked" : "capsule-result"}
+                  onClick={() => {
+                    setFocusOn({ id: hit.id, nonce: Date.now() });
+                    setNodeQuery("");
+                    setNodeHits(null);
+                  }}
+                >
+                  <span className="capsule-result-title">{hit.title}</span>
+                  {index === 0 && <kbd className="capsule-result-hint">↵</kbd>}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
 
       {helpOpen && <ShortcutsOverlay t={t} onClose={() => setHelpOpen(false)} />}
@@ -831,8 +858,23 @@ function Sidebar(props: SidebarProps): React.ReactElement {
       )}
       {props.screen.kind === "ready" && props.visible.length === 0 && <p className="state">{props.t("sessions.empty")}</p>}
       <ul className="sessions">
-        {props.visible.map((session) => (
-          <li key={session.id}>
+        {props.visible.flatMap((session, index) => {
+          // the rail is a shelf, not a log: groups of the same-looking rows get
+          // a caption anchor, the way the Raycast panel names «Fallback Commands»
+          const day = 24 * 3600 * 1000;
+          const fresh = Date.parse(session.updated_at) > Date.now() - day;
+          const prev = props.visible[index - 1];
+          const caption =
+            index === 0 || (Date.parse(prev!.updated_at) > Date.now() - day) !== fresh;
+          return [
+            ...(caption
+              ? [
+                  <li className="list-caption" key={`cap-${session.id}`}>
+                    {props.t(fresh ? "sessions.group.fresh" : "sessions.group.older")}
+                  </li>,
+                ]
+              : []),
+            <li key={session.id}>
             <button
               className={session.id === props.opened ? "session-link session-link-on" : "session-link"}
               onClick={() => props.open(session.id)}
@@ -852,8 +894,9 @@ function Sidebar(props: SidebarProps): React.ReactElement {
                 <Icon name="trash" />
               </button>
             </span>
-          </li>
-        ))}
+          </li>,
+          ];
+        })}
       </ul>
       <AgentsPanel t={props.t} />
       <button className="rail-action rail-settings" onClick={props.onSettings}>
