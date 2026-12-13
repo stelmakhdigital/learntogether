@@ -434,6 +434,7 @@ function App(): React.ReactElement {
           type="button"
           className="icon-btn capsule-menu"
           aria-label={t("nav.menu")}
+          data-hint={t("hint.menu")}
           aria-expanded={shell.drawer}
           onClick={() => mutate((current) => setDrawer(current, !current.drawer))}
         >
@@ -511,7 +512,14 @@ function App(): React.ReactElement {
               autoComplete="off"
               onChange={(event) => setDraft(event.target.value)}
             />
-            <button type="submit" className="icon-btn" disabled={draft.trim() === ""} aria-label={t("lesson.send")}>
+            <button
+              type="submit"
+              className="icon-btn"
+              disabled={draft.trim() === ""}
+              aria-label={t("lesson.send")}
+              title={t("hint.send")}
+              data-hint={t("hint.send")}
+            >
               <Icon name="send" />
             </button>
           </div>

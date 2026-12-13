@@ -93,18 +93,38 @@ export function Chains(props: {
       <p className="chains-count">
         {props.t("chains.count", { count: String(shown.length), nodes: String(nodeCount) })}
       </p>
-      {shown.length === 0 && <p className="state">{props.t("chains.empty")}</p>}
+      {shown.length === 0 && (
+        <div className="empty-plate">
+          <p className="empty-title">
+            {query.trim() === "" ? props.t("chains.empty.title") : props.t("chains.empty.filter")}
+          </p>
+          <p className="empty-line">{props.t("chains.empty.line")}</p>
+          <div className="empty-actions">
+            {query.trim() !== "" && (
+              <button className="btn-ghost" onClick={() => setQuery("")}>
+                {props.t("chains.empty.clear")}
+              </button>
+            )}
+            <button className="btn-primary" onClick={() => { location.hash = "none"; }}>
+              {props.t("chains.empty.go")}
+            </button>
+          </div>
+        </div>
+      )}
       {shown.length > 0 && (
         <div className="chains-cols" aria-hidden="true">
           <span className="chains-col-name">{props.t("chains.col.name")}</span>
           <span className="chains-col-props">{props.t("chains.col.props")}</span>
-          <span className="chains-col-created">{props.t("chains.col.created")} ▾</span>
+          <span className="chains-col-created">
+            {props.t("chains.col.created")}
+            <i className="sort-caret" aria-hidden="true">▾</i>
+          </span>
         </div>
       )}
       <ul className="chains-list">
         {sorted.map((chain) => (
           <li className="chains-row" key={`${chain.session?.id ?? "free"}-${chain.node.id}`}>
-            <label className="chains-pick">
+            <label className="chains-pick" data-hint={props.t("chains.pick.hint")}>
               <input
                 type="checkbox"
                 checked={picked.has(chain.node.id)}
@@ -113,15 +133,19 @@ export function Chains(props: {
               />
             </label>
             <div className="chains-body">
-              <p className="chains-sentence">
+              <p className="chains-title" title={chain.node.title}>
+                {chain.node.title}
+                <span className="chains-arrow" aria-hidden="true">→</span>
+              </p>
+              <p className="chains-chain">
                 {chain.premises.map((premise, index) => (
-                  <span key={premise.id} className="chains-chip" title={props.t(`link.${premise.link}.out`)}>
+                  <span key={premise.id} className="chains-link">
                     {index > 0 && <span className="chains-and">∧</span>}
-                    {premise.title}
+                    <span className="chains-chip" title={`${premise.title} · ${props.t(`link.${premise.link}.out`)}`}>
+                      {premise.title}
+                    </span>
                   </span>
                 ))}
-                <span className="chains-arrow">⇒</span>
-                <strong>{chain.node.title}</strong>
               </p>
               {chain.node.summary !== "" && (
                 <details className="chains-expand">

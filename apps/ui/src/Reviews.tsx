@@ -42,10 +42,16 @@ export function Reviews(props: {
   const card = cards[0];
   if (card === undefined) {
     return (
-      <div className="reviews">
-        <p className="state">{props.t("reviews.empty")}</p>
-        <div>
-          <button onClick={load}>{props.t("reviews.refresh")}</button>
+      <div className="reviews empty-plate">
+        <p className="empty-title">{props.t("reviews.empty.title")}</p>
+        <p className="empty-line">{props.t("reviews.empty.line")}</p>
+        <div className="empty-actions">
+          <button className="btn-ghost" onClick={load}>
+            {props.t("reviews.refresh")}
+          </button>
+          <button className="btn-primary" onClick={() => { location.hash = "decks"; }}>
+            {props.t("reviews.empty.decks")}
+          </button>
         </div>
       </div>
     );

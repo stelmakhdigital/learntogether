@@ -25,9 +25,35 @@ const hist = await p.evaluate(() => {
   return sizes;
 });
 
+// плита поиска: набрать — дождаться результатов — снять при открытой плите
+await open("#");
+await p.click(".capsule-search");
+await p.keyboard.type("про", { delay: 45 });
+await p.waitForSelector(".capsule-results", { timeout: 4000 }).catch(() => {});
+await p.waitForTimeout(400);
+await p.screenshot({ path: `${OUT}/07-search-plate.png` });
+
 const m = await b.newPage({ viewport: { width: 375, height: 780 } });
 await m.goto(B + "/#", { waitUntil: "networkidle" }); await m.waitForTimeout(1300);
 await m.screenshot({ path: `${OUT}/06-mobile-home.png` });
+await m.goto(B + "/#chains", { waitUntil: "networkidle" }); await m.waitForTimeout(1200);
+await m.click(".chains-row").catch(() => {});
+await m.waitForTimeout(900);
+await m.screenshot({ path: `${OUT}/08-chains-open-mobile.png` });
+
+// 09: hint-слой — навести на контрол шторки, плитка подсказки в кадре
+await open("#chains");
+await p.hover(".seg button:nth-child(3)");
+await p.waitForTimeout(350);
+await p.screenshot({ path: `${OUT}/09-hint-hover.png` });
+
+// 10: пустые повторения — сдать карточку, снять plate
+await open("#reviews");
+await p.waitForSelector(".review-card textarea", { timeout: 8000 }).catch(() => {});
+await p.fill(".review-card textarea", "антиградиент ведёт к локальному минимуму").catch(() => {});
+await p.click(".review-card .btn-primary").catch(() => {});
+await p.waitForTimeout(9000);
+await p.screenshot({ path: `${OUT}/10-reviews-empty.png` });
 
 console.log("иконки:", JSON.stringify(hist, null, 1));
 await b.close();

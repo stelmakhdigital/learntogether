@@ -3437,3 +3437,184 @@ html[data-theme="sepia"] {
 .chains-expand summary {
   font-size: 0;
 }
+
+/* ---------- прогон 10b, раунд 02: таблица цепочек, подсказки, пустоты ---------- */
+
+/* строка читается таблицей: имя — первой строкой с метрами на той же базовой
+   линии, посылки — второй строкой обрезанными чипами (абзац в чипе ломал
+   колонки на 1440 и 375) */
+.chains-cols,
+.chains-row {
+  grid-template-columns: 24px minmax(0, 1fr) 40px 88px;
+}
+
+.chains-row {
+  align-items: start;
+}
+
+.chains-body {
+  min-inline-size: 0;
+}
+
+.chains-title {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chains-chain {
+  margin: 3px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 4px;
+}
+
+.chains-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.chains-chip {
+  max-inline-size: 34ch;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0 6px;
+  font-size: 11.5px;
+}
+
+.chains-arrow {
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.chains-props,
+.chains-created {
+  line-height: 1.45;
+  align-self: start;
+}
+
+.sort-caret {
+  font-style: normal;
+  font-size: 8px;
+  margin-inline-start: 5px;
+  vertical-align: 2px;
+  color: var(--accent);
+}
+
+/* галка — деталь прибора, не нативный белый квадрат: острый угол, тонкая
+   линия, отмеченное горит акцентом; отмеченная строка подсвечивается вся */
+.chains-pick input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  inline-size: 14px;
+  block-size: 14px;
+  margin: 0;
+  margin-block-start: 2px;
+  border: 1px solid var(--line-strong, var(--line));
+  background: transparent;
+  cursor: pointer;
+  display: block;
+}
+
+.chains-pick input[type="checkbox"]:checked {
+  border-color: var(--accent);
+  background: var(--accent);
+  box-shadow: inset 0 0 0 3px var(--bg);
+}
+
+.chains-row:has(.chains-pick input:checked) {
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+/* нативный крестик очистки — синяя краска чужого бренда */
+input[type="search"]::-webkit-search-cancel-button {
+  appearance: none;
+  display: none;
+}
+
+@media (width <= 640px) {
+  .chains-cols {
+    display: none;
+  }
+
+  .chains-row {
+    grid-template-columns: 22px minmax(0, 1fr) auto;
+  }
+
+  .chains-created {
+    display: none;
+  }
+
+  .chains-chip {
+    max-inline-size: 22ch;
+  }
+}
+
+/* пустой экран = заголовок, объясняющая строка и путь действия (референс 11),
+   не голая подпись по центру */
+.empty-plate {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  text-align: center;
+  gap: var(--space-2);
+  padding-block: var(--space-6, 32px) var(--space-8, 48px);
+}
+
+.empty-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.empty-line {
+  margin: 0;
+  max-inline-size: 46ch;
+  font-size: 13px;
+  color: var(--ink-dim);
+}
+
+.empty-actions {
+  display: flex;
+  gap: var(--space-2);
+  margin-block-start: var(--space-2);
+}
+
+/* безымянный глиф обязан называться вслух: title носит screen-reader,
+   плитка над контролом — человека; всплывает на hover и на фокус-кольце */
+[data-hint] {
+  position: relative;
+}
+
+[data-hint]:hover::after,
+[data-hint]:focus-visible::after {
+  content: attr(data-hint);
+  position: absolute;
+  inset-block-end: calc(100% + 7px);
+  inset-inline-start: 50%;
+  translate: -50% 0;
+  z-index: 60;
+  padding: 3px 8px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  color: var(--ink);
+  background: var(--bg-raised, #101310);
+  border: 1px solid var(--line-strong, var(--line));
+  box-shadow: var(--shadow-1, 0 6px 18px rgb(0 0 0 / 45%));
+  pointer-events: none;
+}

@@ -57,6 +57,7 @@ export function Sheet(props: Props): React.ReactElement {
               type="button"
               aria-label={props.stateLabels[state]}
               title={props.stateLabels[state]}
+              data-hint={props.stateLabels[state]}
               aria-pressed={props.state === state}
               onClick={() => props.onState(state)}
             >
@@ -64,7 +65,14 @@ export function Sheet(props: Props): React.ReactElement {
             </button>
           ))}
         </div>
-        <button type="button" className="sheet-close btn-ghost" aria-label={props.closeLabel} onClick={props.onClose}>
+        <button
+          type="button"
+          className="sheet-close btn-ghost"
+          aria-label={props.closeLabel}
+          title={props.closeLabel}
+          data-hint={props.closeLabel}
+          onClick={props.onClose}
+        >
           <Icon name="close" />
         </button>
       </div>

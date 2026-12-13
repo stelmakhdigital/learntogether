@@ -708,6 +708,8 @@ export function Lesson(props: {
             disabled={busy || draft.trim() === ""}
             onClick={onSay}
             aria-label={t("lesson.send")}
+            title={t("hint.send")}
+            data-hint={t("hint.send")}
           >
             <Icon name="send" />
           </button>
