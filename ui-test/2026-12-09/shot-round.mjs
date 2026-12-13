@@ -43,7 +43,9 @@ await m.screenshot({ path: `${OUT}/08-chains-open-mobile.png` });
 
 // 09: hint-слой — навести на контрол шторки, плитка подсказки в кадре
 await open("#chains");
-await p.hover(".seg button:nth-child(3)");
+await p.click(".chains-row:nth-child(2) .chains-pick input").catch(() => {});
+await p.waitForTimeout(250);
+await p.hover(".chains-row:nth-child(2) .chains-pick");
 await p.waitForTimeout(350);
 await p.screenshot({ path: `${OUT}/09-hint-hover.png` });
 

@@ -133,11 +133,18 @@ html[data-look="console"] .sheet {
   background: var(--bg-raised);
 }
 
+/* the grabber is a rail marker, not a progress bar: dark until the sheet is
+   alive under it — a permanently lit strip read as a broken progress sliver */
 html[data-look="console"] .grabber {
   inline-size: 24px;
   block-size: 3px;
   border-radius: 0;
-  background: var(--accent);
+  background: var(--line-strong);
+  transition: background 160ms ease;
+}
+
+html[data-look="console"] .sheet:hover .grabber {
+  background: color-mix(in srgb, var(--accent) 55%, var(--line-strong));
 }
 
 html[data-look="console"] .sheet-head {
@@ -152,6 +159,15 @@ html[data-look="console"] .sheet-title {
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
+}
+
+/* disabled primary says «not yet», not «broken accent»: a 55% lime over
+   charcoal mixes to olive and competes with the live accent next to it */
+html[data-look="console"] .btn-primary:disabled {
+  background: color-mix(in srgb, var(--accent) 12%, var(--bg));
+  color: color-mix(in srgb, var(--accent) 55%, var(--ink-muted));
+  opacity: 1;
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
 }
 
 /* segment: a status rail — the live state is lit, the rest is dark */

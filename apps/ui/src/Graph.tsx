@@ -412,8 +412,8 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       if (ly + (lines.length - 1) * (v.labelSize + 2) > box().y + box().h - 6) continue;
       if (placed.some((q) => Math.abs(q.x - lx) < (q.w + w) / 2 + 6 && Math.abs(q.y - p[1]) < 24)) continue;
       placed.push({ x: lx, y: p[1], w });
-      ctx.globalAlpha = focusId !== null && !near.has(n.id) ? 0.2 : 0.92;
-      ctx.fillStyle = n.id === (hoverRef.current ?? selectedRef.current) ? cssVar(el, "--ink") : cssVar(el, "--ink-muted");
+      ctx.globalAlpha = focusId !== null && !near.has(n.id) ? 0.2 : 0.82;
+      ctx.fillStyle = cssVar(el, "--ink");
       lines.forEach((line, i) => {
         ctx.fillText(line, lx, ly + i * (v.labelSize + 2));
       });

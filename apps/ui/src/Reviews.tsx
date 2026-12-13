@@ -46,6 +46,9 @@ export function Reviews(props: {
         <p className="empty-title">{props.t("reviews.empty.title")}</p>
         <p className="empty-line">{props.t("reviews.empty.line")}</p>
         <div className="empty-actions">
+          <button className="btn-ghost" onClick={() => { location.hash = "lessons"; }}>
+            {props.t("reviews.empty.lessons")}
+          </button>
           <button className="btn-ghost" onClick={load}>
             {props.t("reviews.refresh")}
           </button>

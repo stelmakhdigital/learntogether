@@ -1052,8 +1052,9 @@
   border-radius: var(--r-md);
   padding: 3px 10px;
   font: inherit;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  /* чип выбора режима — ответ, не шапка: говорит обычным регистром,
+     как соседние чипы мозга в этой же строке */
+  letter-spacing: 0.02em;
 }
 
 .mode-on {
