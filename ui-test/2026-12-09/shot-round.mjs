@@ -76,7 +76,21 @@ await open("#ses_scjn3a2e3d9sch5sgaak1vg3");
 await p.waitForSelector(".check .option, .check .option-right", { timeout: 8000 }).catch(() => {});
 await p.locator(".check .options button, .check .option").first().click().catch(() => {});
 await p.waitForTimeout(120);
-await p.screenshot({ path: `${OUT}/12-motion-check.png` });
+await p.screenshot({ path: `${OUT}/12-motion-check.png`, clip: { x: 330, y: 80, width: 780, height: 700 } });
+await p.waitForTimeout(160);
+await p.screenshot({ path: `${OUT}/12b-motion-settled.png`, clip: { x: 330, y: 80, width: 780, height: 700 } });
+
+// 14: focus-visible и hover легенды — слои, которых судьи не видели ни разу
+await open("#reviews");
+await p.waitForSelector(".empty-plate a, .empty-plate button, .reviews .btn-primary", { timeout: 5000 }).catch(() => {});
+await p.keyboard.press("Tab").catch(() => {});
+await p.keyboard.press("Tab").catch(() => {});
+await p.waitForTimeout(150);
+await p.screenshot({ path: `${OUT}/14-focus-empty.png`, clip: { x: 380, y: 280, width: 700, height: 420 } });
+await open("#");
+await p.hover(".map-notes summary");
+await p.waitForTimeout(250);
+await p.screenshot({ path: `${OUT}/14b-legend-hover.png`, clip: { x: 980, y: 700, width: 460, height: 180 } });
 
 console.log("иконки:", JSON.stringify(hist, null, 1));
 await b.close();

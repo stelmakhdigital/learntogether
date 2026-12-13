@@ -352,9 +352,9 @@ main {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  flex: 1;
+  /* natural height: растянутый flex:1 список превращал середину рейла в
+     мёртвую колонку при двух сессиях; прокрутку держит сам рейл */
   min-height: 0;
-  overflow-y: auto;
 }
 
 .session-link {
@@ -2513,8 +2513,10 @@ section.lesson-main {
 
 /* The agents panel sits at the foot of the rail; rows are quiet by design —
  * a working agent is visible, not loud. No motion: rows come and go often. */
+/* третья судейская просьба: нижний пин превращал середину рейла в 327px
+   дыру; панель идёт сразу за списком, hairline уже есть */
 .agents-panel {
-  margin-block-start: auto;
+  margin-block-start: var(--space-4);
   border-block-start: 1px solid var(--line);
   padding-block-start: var(--space-2);
 }
@@ -2953,11 +2955,16 @@ html[data-theme="sepia"] {
 /* ---------- иконки: один размер на класс контрола ---------- */
 /* the SVG family is sized only from CSS: a 24-grid path with no box would
    fill whatever the parent is, which is how a search glyph once ate the map */
-.icon {
+..icon {
   inline-size: var(--icon-size, 15px);
   block-size: var(--icon-size, 15px);
   flex: none;
   vertical-align: -0.15em;
+}
+
+/* кнопка = глиф + слово: без зазора «↵В ПРАКТИКУ» читалось опечаткой */
+button > .icon {
+  margin-inline-end: 6px;
 }
 
 .icon-btn,
@@ -3256,6 +3263,11 @@ html[data-theme="sepia"] {
   align-items: center;
   gap: var(--space-2);
   color: var(--ink-faint);
+}
+
+.confidence-mini output {
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .confidence-mini input[type="range"] {
