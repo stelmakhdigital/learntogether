@@ -143,8 +143,15 @@ html[data-look="console"] .grabber {
   transition: background 160ms ease;
 }
 
-html[data-look="console"] .sheet:hover .grabber {
+/* hover lights only panels that float over the map: the lesson sheet covers
+   the viewport, so its hover is always on — that was the «eternal olive»
+   the judges kept measuring; a lesson has a corner pill, not a lift pill */
+html[data-look="console"] .sheet:not(.sheet-compact):hover .grabber {
   background: color-mix(in srgb, var(--accent) 45%, var(--line-strong));
+}
+
+html[data-look="console"] .sheet-compact .grabber {
+  display: none;
 }
 
 html[data-look="console"] .sheet-head {

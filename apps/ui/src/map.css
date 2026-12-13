@@ -1077,6 +1077,11 @@
   letter-spacing: 0.02em;
 }
 
+.mode-chip:hover {
+  border-color: var(--ink-dim);
+  color: var(--ink-dim);
+}
+
 .mode-on {
   border-style: solid;
   border-color: var(--accent);

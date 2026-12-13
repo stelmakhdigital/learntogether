@@ -57,6 +57,16 @@ await p.click(".review-card .btn-primary").catch(() => {});
 await p.waitForTimeout(9000);
 await p.screenshot({ path: `${OUT}/10-reviews-empty.png` });
 
+// 13: hover-доказательства — строка таблицы и чип композера под курсором
+await open("#chains");
+await p.hover(".chains-row:nth-child(3)");
+await p.waitForTimeout(300);
+await p.screenshot({ path: `${OUT}/13-hover-row.png` });
+await open("#");
+await p.hover(".mode-chip");
+await p.waitForTimeout(300);
+await p.screenshot({ path: `${OUT}/13b-hover-chip.png`, clip: { x: 380, y: 700, width: 700, height: 200 } });
+
 // 11/12: SERIES движения — шторка в моменте появления и лента в моменте входа
 await open("#");
 await p.click(".map-chains");

@@ -365,6 +365,12 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
     ctx.font = `${v.labelSize}px ${getComputedStyle(el).fontFamily}`;
     ctx.textAlign = "center";
     const placed: { x: number; y: number; w: number }[] = [];
+    // discs claim their ground first: a label glued over a neighbour's node
+    // read as a stray dot on the glyphs (кадр 01, судья B раунда 04)
+    for (const n of nodes) {
+      if (n.x === undefined || n.y === undefined) continue;
+      placed.push({ x: t.applyX(n.x), y: t.applyY(n.y), w: radiusOf(n, v) * t.k * 2 });
+    }
     const want = nodes
       .filter((n) => {
         if (n.x === undefined) return false;

@@ -23,7 +23,11 @@ export function segmentText(text: string): TextPart[] {
   const flush = (): void => {
     if (plain !== "") {
       const last = parts[parts.length - 1];
-      const value = last !== undefined && last.kind !== "text" ? plain.replace(/^\n+/, "") : plain;
+      /* only a block part eats the blank lines around it; an inline formula
+         sits inside its line, and swallowing the \n after it glued «2.» to the
+         previous option («(2x+1)^22.») in numbered check prompts */
+      const blockish = last !== undefined && (last.kind === "code-block" || last.kind === "math-block");
+      const value = blockish ? plain.replace(/^\n+/, "") : plain;
       if (value !== "") parts.push({ kind: "text", value });
       plain = "";
     }

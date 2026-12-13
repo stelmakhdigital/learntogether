@@ -635,6 +635,9 @@ section.lesson-main {
    * its items' min-content, so one long unbreakable line of teacher thought or code
    * stretched the whole column past a 375px sheet and the sheet clipped it. */
   grid-template-columns: minmax(0, 1fr);
+  /* короткий диалог прижимается к композеру, как в чате: пустой уголь
+     собирается над лентой, а не клином между последним ответом и полем */
+  align-content: safe end;
   gap: var(--space-4);
   /* wide screens earn more measure; 72ch left ~200px dead gutters at 1700px */
   width: min(90ch, 100%);
@@ -3649,7 +3652,7 @@ input[type="search"]::-webkit-search-cancel-button {
   gap: var(--space-2);
   /* путь действия обязан стоять в центре доступного поля, а не топиться
      к шапке: нижняя половина листа пустая читалась как недогруз */
-  min-block-size: 320px;
+  min-block-size: max(320px, 100%);
   padding-block: var(--space-6, 32px);
 }
 
@@ -3694,8 +3697,9 @@ input[type="search"]::-webkit-search-cancel-button {
      the sheet's edge came out as a translucent sliver — a hint nobody can
      read is not a hint */
   inset-block-start: calc(100% + 6px);
-  inset-inline-start: 50%;
-  translate: -50% 0;
+  /* левый край у контрола, не центр: широкая плита над тесным чекбоксом
+     улетала на 150px влево, в поле графа (реф 13: подсказка примотана) */
+  inset-inline-start: 0;
   z-index: 60;
   padding: 4px 9px;
   font-family: var(--font-mono);
