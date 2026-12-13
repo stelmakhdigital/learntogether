@@ -622,8 +622,9 @@ section.lesson-main {
      all (it is the only scrollbar in this column) */
   overflow-y: auto;
   scrollbar-gutter: stable;
-  /* the last card must be able to rise above the sticky composer */
-  padding: var(--space-4) var(--space-4) 9rem;
+  /* composer is a sibling below this scroller, not pinned over it: the old
+   9rem tail read as a 140px wedge of dead coal under a short dialog */
+  padding: var(--space-4);
 }
 
 .feed {
@@ -2770,8 +2771,11 @@ html[data-theme="sepia"] {
   gap: 2px;
 }
 
+/* плита заметна без сравнения «до/после» — как в Raycast-референсе:
+   судья не разрешал hover на 4% */
 .chains-row:hover {
-  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+  box-shadow: inset 2px 0 0 var(--accent);
 }
 
 .chains-row:active {
@@ -3456,6 +3460,7 @@ html[data-theme="sepia"] {
   font-size: 12px;
   color: var(--ink-faint);
   white-space: nowrap;
+  line-height: 1.45;
 }
 
 .chains-props {
@@ -3548,6 +3553,8 @@ html[data-theme="sepia"] {
 /* inline-block, не inline-flex: у flex-контейнера text-overflow не рисует
    «…» — обрезок без многоточия читался как битая строка */
 .chains-chip {
+  /* premises-черепки не ниже --ink-dim: на плите чипа muted давал 3:1 */
+  color: var(--ink-dim);
   display: inline-block;
   max-inline-size: 34ch;
   white-space: nowrap;

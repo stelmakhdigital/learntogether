@@ -57,7 +57,10 @@
   position: absolute;
   /* ниже на ширину фокус-кольца: плита впритык к кольцу читалась склеенной */
   inset-block-start: calc(100% + 11px);
-  inset-inline: 0;
+  inset-inline-start: 0;
+  /* право не越过 счётчика и бургера: плита шире поля ввода на 100px была
+     «плита сама по себе, поле само по себе» */
+  inset-inline-end: 76px;
   z-index: 6;
   margin: 0;
   padding: 4px;
@@ -110,7 +113,7 @@
 }
 
 .capsule-result-hint {
-  color: var(--ink-faint);
+  color: var(--ink-dim);
   font-size: 11px;
   flex: none;
 }
@@ -1153,4 +1156,12 @@
 .map-shell:has(.sheet) .capsule,
 .map-shell:has(.sheet) .home-composer {
   display: none;
+}
+
+/* grabber живёт только на касании: на десктопе шторкой правят кнопки шапки,
+   а серое тире в их ряду пятый раунд читалось обломком */
+@media (width > 640px) {
+  .grabber {
+    display: none;
+  }
 }
