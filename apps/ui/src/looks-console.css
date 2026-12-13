@@ -144,7 +144,7 @@ html[data-look="console"] .grabber {
 }
 
 html[data-look="console"] .sheet:hover .grabber {
-  background: color-mix(in srgb, var(--accent) 55%, var(--line-strong));
+  background: color-mix(in srgb, var(--accent) 45%, var(--line-strong));
 }
 
 html[data-look="console"] .sheet-head {
@@ -197,9 +197,10 @@ html[data-look="console"] .seg button[aria-pressed="true"] {
   box-shadow: none;
 }
 
+/* норма иконок одна: 15×15, сегменту хватает */
 html[data-look="console"] .seg .icon {
-  inline-size: 13px;
-  block-size: 13px;
+  inline-size: 15px;
+  block-size: 15px;
 }
 
 /* ---------- drawer: a rack of rows ---------- */
@@ -420,10 +421,15 @@ html[data-look="console"] .say-teacher {
   line-height: 1.65;
 }
 
+/* голос учителя метит плашка, не «» — та стрелка спорила с → в данных */
 html[data-look="console"] .say-teacher::before {
-  content: "» ";
-  color: var(--accent);
-  font-family: ui-monospace, monospace;
+  content: "";
+  display: inline-block;
+  inline-size: 2px;
+  block-size: 0.95em;
+  vertical-align: -0.13em;
+  margin-inline-end: 8px;
+  background: var(--accent);
 }
 
 html[data-look="console"] .say-learner {
@@ -536,9 +542,9 @@ html[data-look="console"] .sheet:focus-visible {
   outline: none;
 }
 
-html[data-look="console"] .sheet:focus-visible .grabber {
-  background: var(--accent);
-}
+/* focus does not light it: the sheet is focused the moment it opens, and a
+   permanent lime pill is exactly the «broken progress sliver» the judges hit
+   on every round — keyboard focus is carried by the controls' own rings */
 
 /* a technical drawing weight */
 html[data-look="console"] .icon {

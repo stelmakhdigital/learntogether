@@ -386,7 +386,7 @@ function App(): React.ReactElement {
         <input
           className="capsule-search"
           type="search"
-          placeholder={t("graph.search")}
+          placeholder={t("graph.search.ph")}
           aria-label={t("graph.search")}
           autoComplete="off"
           onChange={(event) => {

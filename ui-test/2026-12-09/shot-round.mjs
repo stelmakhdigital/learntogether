@@ -57,5 +57,16 @@ await p.click(".review-card .btn-primary").catch(() => {});
 await p.waitForTimeout(9000);
 await p.screenshot({ path: `${OUT}/10-reviews-empty.png` });
 
+// 11/12: SERIES движения — шторка в моменте появления и лента в моменте входа
+await open("#");
+await p.click(".map-chains");
+await p.waitForTimeout(110);
+await p.screenshot({ path: `${OUT}/11-motion-sheet.png` });
+await open("#ses_scjn3a2e3d9sch5sgaak1vg3");
+await p.waitForSelector(".check .option, .check .option-right", { timeout: 8000 }).catch(() => {});
+await p.locator(".check .options button, .check .option").first().click().catch(() => {});
+await p.waitForTimeout(120);
+await p.screenshot({ path: `${OUT}/12-motion-check.png` });
+
 console.log("иконки:", JSON.stringify(hist, null, 1));
 await b.close();

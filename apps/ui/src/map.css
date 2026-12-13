@@ -55,7 +55,8 @@
    where the eye finishes the row */
 .capsule-results {
   position: absolute;
-  inset-block-start: calc(100% + 6px);
+  /* ниже на ширину фокус-кольца: плита впритык к кольцу читалась склеенной */
+  inset-block-start: calc(100% + 11px);
   inset-inline: 0;
   z-index: 6;
   margin: 0;
@@ -118,6 +119,8 @@
   font-size: 12px;
   color: var(--ink-muted);
   white-space: nowrap;
+  /* счётчик не дышит в затылок кнопке меню */
+  margin-inline-end: var(--space-3);
 }
 .capsule-menu {
   flex: none;
@@ -303,9 +306,7 @@
   outline: none;
 }
 
-.sheet:focus-visible .grabber {
-  background: var(--focus-ring);
-}
+
 
 /* a surface sheet over the map */
 .sheet {
@@ -526,13 +527,31 @@
   }
 }
 
+/* opening the sheet is an event the eye should follow: the panel rises from
+   its own edge once, on mount; state changes ride the height transition */
+.sheet {
+  animation: sheet-in 300ms var(--ease-drawer) both;
+}
+
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .map-home,
   .map-shell .sidebar,
   .sheet {
     transition: none;
   }
-  .capsule-results {
+  .capsule-results,
+  .sheet {
     animation: none;
   }
 }
@@ -1046,6 +1065,7 @@
 }
 
 .mode-chip {
+  transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
   border: 1px dashed var(--line-strong);
   background: transparent;
   color: var(--ink-muted);
@@ -1110,9 +1130,13 @@
     inline-size: calc(100% - 2 * var(--space-4));
     inset-block-end: var(--space-4);
   }
-  /* the legend pill steps aside: under the composer it would sit in the fold */
+  /* the legend pill steps aside: under the composer it would sit in the fold;
+     it docks to the right margin of the composer block, so the pair reads
+     as one footer instead of a plate lost in the canvas */
   .map-notes {
-    inset-block-end: 208px;
+    inset-block-end: 204px;
+    inset-inline-start: auto;
+    inset-inline-end: var(--space-4);
   }
 }
 

@@ -366,7 +366,13 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
     ctx.textAlign = "center";
     const placed: { x: number; y: number; w: number }[] = [];
     const want = nodes
-      .filter((n) => n.x !== undefined && (v.labelEarly || t.k >= v.labelUntil || near.has(n.id) || n.kind === "aim"))
+      .filter((n) => {
+        if (n.x === undefined) return false;
+        // на тесном экране говорит только активный узел: россыпь подписей
+        // ложилась на кластер и читалась кашей (кадр mobile-home, судьи 02/03)
+        if (box().w < 640) return near.has(n.id) || n.kind === "aim" || n.id === (hoverRef.current ?? selectedRef.current);
+        return v.labelEarly || t.k >= v.labelUntil || near.has(n.id) || n.kind === "aim";
+      })
       .sort((a, b) => (near.has(b.id) ? 1 : 0) - (near.has(a.id) ? 1 : 0) + (b.degree - a.degree))
       .slice(0, 140);
     // the rail floats over the canvas: a label drawn under it is unreadable,

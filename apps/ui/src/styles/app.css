@@ -2961,11 +2961,51 @@ html[data-theme="sepia"] {
 }
 
 .session-actions .icon {
-  --icon-size: 13px;
+  --icon-size: 15px;
 }
 
 .capsule-icon {
   --icon-size: 15px;
+}
+
+/* новая строка ленты входит, а не teleport-ится: 200ms подъёма на 6px;
+   список смонтирован целиком — вход один раз на появление строки */
+.feed > li {
+  animation: li-in 200ms ease-out both;
+}
+
+@keyframes li-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* вердикт — событие: карточка собирается на месте за 220ms */
+.check {
+  animation: check-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes check-in {
+  from {
+    opacity: 0;
+    transform: scale(0.985) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .feed > li,
+  .check {
+    animation: none;
+  }
 }
 
 /* выбор варианта — кружок, как в бланке: до ответа он пустой, выбранный
@@ -3382,10 +3422,25 @@ html[data-theme="sepia"] {
 
 .chains-cols {
   display: grid;
+  /* отбивка как у строки: иначе вся шапка гуляет на 4px правее значений */
   grid-template-columns: 28px minmax(0, 1fr) 48px 110px;
   gap: var(--space-3);
-  padding: 0 var(--space-2) var(--space-1);
+  padding: 0 var(--space-1) var(--space-1);
   border-block-end: 1px solid var(--line);
+}
+
+/* шапка живёт в тех же колонках, что и значения: три подписи в четырёх
+   колонках уезжали — СОЗДАНО садилось на столбец props */
+.chains-col-name {
+  grid-column: 2;
+}
+
+.chains-col-props {
+  grid-column: 3;
+}
+
+.chains-col-created {
+  grid-column: 4;
 }
 
 .chains-col-props,
@@ -3456,16 +3511,19 @@ html[data-theme="sepia"] {
   min-inline-size: 0;
 }
 
+/* block, не flex: ellipsis рисует только блочный контейнер текста,
+   в flex заголовок резался посреди глифа */
 .chains-title {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
   margin: 0;
   font-size: 13px;
   font-weight: 700;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.chains-title .chains-arrow {
+  margin-inline-start: 6px;
 }
 
 .chains-chain {
