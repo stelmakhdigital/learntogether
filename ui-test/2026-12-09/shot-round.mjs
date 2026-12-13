@@ -91,9 +91,9 @@ await p.route(slowUrl, async (route) => {
 await p.goto(B + "/?slow=1#ses_scjn3a2e3d9sch5sgaak1vg3", { waitUntil: "networkidle" });
 await p.waitForSelector(".check", { timeout: 8000 });
 await p.waitForTimeout(320);
-await p.screenshot({ path: `${OUT}/12-motion-check.png`, clip: { x: 330, y: 80, width: 780, height: 700 } });
+await p.screenshot({ path: `${OUT}/12-motion-check.png`, clip: { x: 300, y: 60, width: 840, height: 760 } });
 await p.waitForTimeout(2600);
-await p.screenshot({ path: `${OUT}/12b-motion-settled.png`, clip: { x: 330, y: 80, width: 780, height: 700 } });
+await p.screenshot({ path: `${OUT}/12b-motion-settled.png`, clip: { x: 300, y: 60, width: 840, height: 760 } });
 // фокус композера на той же замедленной странице: обводка едет долго
 await p.goto(B + "/?slow=1#", { waitUntil: "networkidle" });
 const entry = p.locator(".home-composer input").first();
@@ -106,6 +106,14 @@ await p.waitForTimeout(1400);
 await p.screenshot({ path: `${OUT}/12d-focus-settled.png`, clip: eclip });
 await p.unroute(slowUrl);
 
+// 10b: пустые повторения в полном раскрытии — «дышащая» раскладка листа
+await open("#reviews");
+await p.click('[data-hint="свернуть"] ~ *, .sheet-controls >> nth=-1').catch(() => {});
+const ctl = p.locator(".sheet button", { hasText: "∧" });
+await ctl.first().click({ timeout: 3000 }).catch(() => {});
+await p.waitForTimeout(600);
+await p.screenshot({ path: `${OUT}/10b-empty-full.png`, clip: { x: 360, y: 60, width: 720, height: 640 } });
+
 // 14: focus-visible и hover легенды — слои, которых судьи не видели ни разу
 await open("#reviews");
 await p.waitForSelector(".empty-plate a, .empty-plate button, .reviews .btn-primary", { timeout: 5000 }).catch(() => {});
@@ -117,7 +125,13 @@ await open("#");
 await p.waitForSelector(".map-notes > summary", { timeout: 5000 }).catch(() => {});
 await p.locator(".map-notes > summary").hover({ timeout: 5000 }).catch(() => {});
 await p.waitForTimeout(250);
-await p.screenshot({ path: `${OUT}/14b-legend-hover.png`, clip: { x: 900, y: 620, width: 540, height: 280 } }).catch(() => {});
+const lg = await p.locator(".map-notes").boundingBox().catch(() => null);
+if (lg !== null) {
+  await p.screenshot({
+    path: `${OUT}/14b-legend-hover.png`,
+    clip: { x: Math.max(0, lg.x - 80), y: Math.max(0, lg.y - 80), width: Math.min(1440 - lg.x + 80, lg.width + 160), height: lg.height + 160 },
+  });
+}
 
 console.log("иконки:", JSON.stringify(hist, null, 1));
 await b.close();

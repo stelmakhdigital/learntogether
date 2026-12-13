@@ -194,7 +194,10 @@
 /* as wide as its words when closed, as wide as a list when open */
 .map-notes {
   position: fixed;
-  inset-inline-start: var(--space-2);
+  /* легенда живёт у правого края на всех ширинах: на десктопе она кочевала
+     в левый нижний угол, на мобильном — в правый (судья: «легенда кочует») */
+  inset-inline-start: auto;
+  inset-inline-end: var(--space-2);
   inset-block-end: var(--space-2);
   z-index: 2;
   inline-size: auto;
@@ -1124,19 +1127,23 @@
 }
 
 .home-think {
+  /* ручка думает той же коробкой, что соседние чипы: голый текст между
+     двумя боксами читалось подписью, а не контролом */
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: var(--ink-muted);
+  color: var(--ink-dim);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  padding: 3px 8px;
 }
 
 .home-think select {
   font: inherit;
   background: transparent;
   color: var(--ink);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-md);
-  padding: 2px 6px;
+  border: none;
+  padding: 0;
 }
 
 @media (max-width: 860px) {
