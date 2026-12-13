@@ -70,15 +70,41 @@ await p.screenshot({ path: `${OUT}/13b-hover-chip.png`, clip: { x: 380, y: 700, 
 // 11/12: SERIES движения — шторка в моменте появления и лента в моменте входа
 await open("#");
 await p.click(".map-chains");
-await p.waitForTimeout(110);
+await p.waitForTimeout(55);
 await p.screenshot({ path: `${OUT}/11-motion-sheet.png` });
-await open("#ses_scjn3a2e3d9sch5sgaak1vg3");
-await p.waitForSelector(".check .option, .check .option-right", { timeout: 8000 }).catch(() => {});
-await p.locator(".check .options button, .check .option").first().click().catch(() => {});
-await p.waitForTimeout(120);
+// середина входа ленты: анимация замораживается на разгаре — скриншот сам
+// по себе медленнее перехода, кадры без заморозки всегда «устоявшиеся»
+// slow-mo тот же кадр: длительность входа — переменная; кадр снимается на
+// 12% замедленного перехода, production-темп не меняется
+// замедление входа ленты: стилевой тег вшивается в HTML-ответ — до старта
+// приложения, иначе анимация стартует на production-темпе до любой инъекции
+/* замедленная страница: ?slow=1 — свежий URL (без query HTML берётся из кеша
+   браузера и перехват не срабатывает); в HTML до старта приложения вшивается
+   --dur-in/--motion-fast, production темп не меняется */
+const slowUrl = B + "/?slow*";
+await p.route(slowUrl, async (route) => {
+  const res = await route.fetch();
+  let html = await res.text();
+  html = html.replace("</head>", "<style>:root { --dur-in: 2500ms; --motion-fast: 1500ms; }</style></head>");
+  await route.fulfill({ response: res, body: html });
+});
+await p.goto(B + "/?slow=1#ses_scjn3a2e3d9sch5sgaak1vg3", { waitUntil: "networkidle" });
+await p.waitForSelector(".check", { timeout: 8000 });
+await p.waitForTimeout(320);
 await p.screenshot({ path: `${OUT}/12-motion-check.png`, clip: { x: 330, y: 80, width: 780, height: 700 } });
-await p.waitForTimeout(160);
+await p.waitForTimeout(2600);
 await p.screenshot({ path: `${OUT}/12b-motion-settled.png`, clip: { x: 330, y: 80, width: 780, height: 700 } });
+// фокус композера на той же замедленной странице: обводка едет долго
+await p.goto(B + "/?slow=1#", { waitUntil: "networkidle" });
+const entry = p.locator(".home-composer input").first();
+await entry.focus();
+await p.waitForTimeout(500);
+const eb = await entry.boundingBox();
+const eclip = eb && { x: Math.max(0, eb.x - 40), y: Math.max(0, eb.y - 40), width: Math.min(1440, eb.width + 80), height: eb.height + 80 };
+await p.screenshot({ path: `${OUT}/12c-motion-focus.png`, clip: eclip });
+await p.waitForTimeout(1400);
+await p.screenshot({ path: `${OUT}/12d-focus-settled.png`, clip: eclip });
+await p.unroute(slowUrl);
 
 // 14: focus-visible и hover легенды — слои, которых судьи не видели ни разу
 await open("#reviews");
@@ -88,9 +114,10 @@ await p.keyboard.press("Tab").catch(() => {});
 await p.waitForTimeout(150);
 await p.screenshot({ path: `${OUT}/14-focus-empty.png`, clip: { x: 380, y: 280, width: 700, height: 420 } });
 await open("#");
-await p.hover(".map-notes summary");
+await p.waitForSelector(".map-notes > summary", { timeout: 5000 }).catch(() => {});
+await p.locator(".map-notes > summary").hover({ timeout: 5000 }).catch(() => {});
 await p.waitForTimeout(250);
-await p.screenshot({ path: `${OUT}/14b-legend-hover.png`, clip: { x: 980, y: 700, width: 460, height: 180 } });
+await p.screenshot({ path: `${OUT}/14b-legend-hover.png`, clip: { x: 900, y: 620, width: 540, height: 280 } }).catch(() => {});
 
 console.log("иконки:", JSON.stringify(hist, null, 1));
 await b.close();

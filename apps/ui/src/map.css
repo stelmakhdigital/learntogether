@@ -1085,6 +1085,13 @@
   color: var(--ink-dim);
 }
 
+/* активный чип на hover не гаснет до вторичного: лицо действия остаётся лицом */
+.mode-chip.mode-on:hover {
+  border-color: transparent;
+  color: var(--accent-ink);
+  background: color-mix(in srgb, var(--accent) 86%, var(--ink));
+}
+
 .mode-on {
   border-style: solid;
   border-color: var(--accent);

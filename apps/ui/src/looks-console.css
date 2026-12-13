@@ -336,6 +336,25 @@ html[data-look="console"] button:active:not(:disabled) {
   background: var(--line-strong);
 }
 
+/* лайм по лайму невидим: кольцо фокуса на акцентной кнопке — чернилами */
+html[data-look="console"] .btn-primary:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* рамка внимания стоит на месте, а цвет наезжает за тот же fast, что и
+   остальное: кольцо, телепортирующееся на поле, не читается движением */
+html[data-look="console"] input,
+html[data-look="console"] textarea,
+html[data-look="console"] select {
+  outline: 2px solid transparent;
+  outline-offset: 1px;
+  transition:
+    outline-color var(--motion-fast) ease,
+    border-color var(--motion-fast) ease,
+    background-color var(--motion-fast) ease;
+}
+
 html[data-look="console"] button:focus-visible,
 html[data-look="console"] input:focus-visible,
 html[data-look="console"] textarea:focus-visible,

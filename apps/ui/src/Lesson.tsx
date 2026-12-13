@@ -1250,6 +1250,7 @@ export function ModelMenu(props: {
   const [failed, setFailed] = useState(false);
   const [presets, setPresets] = useState<PresetView[] | null>(null);
   const [names, setNames] = useState<string[]>([]);
+  const [activeId, setActiveId] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const load = (): void => {
     setFailed(false);
@@ -1259,6 +1260,7 @@ export function ModelMenu(props: {
         return;
       }
       setPresets(p?.presets ?? []);
+      setActiveId(p?.active ?? null);
       setNames(m?.models ?? []);
     });
   };
@@ -1274,7 +1276,10 @@ export function ModelMenu(props: {
     return () => document.removeEventListener("pointerdown", away);
   }, [open]);
   const chosen = presets?.find((preset) => preset.id === props.preset) ?? null;
-  const label = chosen !== null ? chosen.name : props.model ?? props.t("lesson.model.default");
+  /* лицо чипа — всегда настоящий мозг: активный пресет из настроек, когда
+     урок не выбирал свой; «как в настройках» читалось заглушкой в витрине */
+  const label =
+    chosen?.name ?? props.model ?? presets?.find((preset) => preset.id === activeId)?.name ?? props.t("lesson.model.default");
   const needle = query.trim().toLowerCase();
   const visible = (presets ?? []).filter(
     (preset) => needle === "" || preset.name.toLowerCase().includes(needle) || preset.model.toLowerCase().includes(needle),

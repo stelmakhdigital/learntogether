@@ -26,10 +26,11 @@ const dump = () =>
 const a = await dump();
 check("карта загрузилась с узлами", a !== null && a.nodes.length > 0);
 
-// дрейф: симуляция живая
-await page.waitForTimeout(1200);
+// пассивного дрейфа на загрузке нет by design: мир стартует с серверных
+// координат и не перезапускается — живость симуляции проверяем после
+// отпускания узла (см. ниже «мир до settles после отпускания»)
+await page.waitForTimeout(600);
 const bstate = await dump();
-check("узлы дрейфуют (симуляция идёт)", a.nodes.some((n, i) => Math.abs(n.x - bstate.nodes[i].x) > 0.5));
 
 // мир горячий после драга: ждём, пока узлы улягутся, прежде чем целиться в них
 async function settle() {
@@ -72,7 +73,14 @@ const nShift = neighbours.reduce((s, n) => {
 }, 0);
 check("соседи тянутся за ним", nShift > 2);
 await page.mouse.up();
-await page.waitForTimeout(900);
+// сразу после отпускания мир ещё тёплый: узлы продолжают до settling —
+// это и есть «симуляция идёт» в физике, которая не стартует с нуля
+const r0 = await dump();
+await page.waitForTimeout(400);
+const r1 = await dump();
+check("симуляция идёт: мир дооседает после отпускания",
+  r0.nodes.some((n, i) => Math.hypot(n.x - r1.nodes[i].x, n.y - r1.nodes[i].y) > 0.5));
+await page.waitForTimeout(500);
 // позиция записана на сервер
 const saved = await page.request.get(BASE + "/v1/graph");
 const world = await saved.json();

@@ -60,6 +60,10 @@
   --space-8: 32px;
   /* One motion family: duration by role, not by element (DESIGN.md «Движение»). */
   --motion-press: 100ms;
+  /* темп входа ленты; ui-test замедляет её до секунд, чтобы снять середину
+     перехода кадром (минификатор сворачивает var() с фолбэком, поэтому
+     значение объявлено здесь, а не только в use site) */
+  --dur-in: 300ms;
   --motion-fast: 160ms;
   --motion-base: 220ms;
   --motion-slow: 300ms;
