@@ -1113,3 +1113,9 @@ html[data-look="console"] .deck-table .btn-ghost {
 .sheet-body > .reviews .review-card textarea {
   flex: 1;
 }
+
+/* textarea карточки: min-height базового слоя блокировал сжатие —
+   пусть уменьшается и скроллит сам, кнопка перестаёт вылезать */
+.sheet-body > .reviews .review-card textarea {
+  min-height: 0 !important;
+}
