@@ -1099,3 +1099,14 @@ html[data-look="console"] .deck-table .btn-ghost {
   display: flex;
   flex-direction: column;
 }
+
+/* третий слой цепочки: сама карточка тянется, кнопка — всегда над сгибом */
+.sheet-body > .reviews > .review-card {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.sheet-body > .reviews .review-card textarea {
+  flex: 1;
+}
