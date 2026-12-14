@@ -367,7 +367,9 @@ html[data-look="console"] .map-notes summary:hover {
 /* Half is the contract's visible height (docs/shell.md: half 46vh), said as a
    height because this sheet scrolls its own body. */
 .sheet-half {
-  height: 68vh;
+  /* 50% и на десктопе: полоса графа над шторкой становится осмысленной
+     (450px хватает и дискам, и подписям; 283px был «облоком», судья C-03) */
+  height: 50dvh;
 }
 .sheet-peek {
   height: 96px;
@@ -552,7 +554,9 @@ html[data-look="console"] .map-notes summary:hover {
 
 @media (max-width: 860px) {
   .sheet {
-    --sheet-full: 92dvh;
+    /* full на телефоне — весь экран: 65px чёрной полосы с лаймовой нитью
+     сверху выглядели как недогруз (судья C-03) */
+    --sheet-full: 100dvh;
     border-radius: 12px 12px 0 0;
   }
   /* half на телефоне — половина, а не «почти всё» (судья C-01: 89%) */
@@ -1364,5 +1368,11 @@ html[data-look="console"] .home-composer-row:focus-within {
      (судья C-02: «оиск», «очешь научиться?» — обрезанные на 110px) */
   .shell:has(.sidebar-open) .map-home {
     padding-inline-start: var(--drawer-w);
+  }
+  /* капсула центрирована — при открытом рейле она врезалась в панель на
+     1024 (судья C-05: «плейсхолдер обрезан с x=260») */
+  .shell:has(.sidebar-open) .capsule {
+    margin-inline-start: var(--drawer-w);
+    max-width: calc(100% - var(--drawer-w) - 48px);
   }
 }

@@ -100,8 +100,8 @@
   --graph-aim: #b8f24a;
   --graph-source: #7f906f;
   --graph-question: #8ea07c;
-  --graph-edge: rgb(146 178 140 / 55%);
-  --graph-relates: rgb(170 158 140 / 35%);
+  --graph-edge: rgb(176 208 168 / 80%);
+  --graph-relates: rgb(190 190 170 / 55%);
   /* solid, not alpha: an alpha stroke blends with whatever lies under it, and a
      check that measures «the conflict line is painted in the map's conflict
      colour» can no longer name the colour it should find */

@@ -66,9 +66,9 @@ const VIEW_DEFAULT: GraphView = {
   /* карта обязана давать воздух подписям: при 64px рёбрах восьмёрка узлов
      сбивалась в кластер, куда не садилась ни одна подпись (rect-коллизии
      честно резали всё). Штатный мир — просторнее */
-  repulsion: -1200,
+  repulsion: -1600,
   attraction: 0.6,
-  edgeLength: 340,
+  edgeLength: 420,
   centerPull: 0.05,
   clusterPull: 0.05,
   friction: 0.35,
@@ -431,7 +431,7 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
         while (ctx.measureText(`${last} …`).width > maxW && last.includes(" ")) last = last.slice(0, last.lastIndexOf(" "));
         lines[lines.length - 1] = `${last.trim()} …`;
       }
-      if (lines.length > 1 && lines[1] === "…") lines.length = 1; // не «… …»
+      if (lines.every((l) => l === "…") || lines[0] === "…") continue; // мусор не рисуем
       const w = Math.max(...lines.map((l) => ctx.measureText(l).width));
       const r = Math.max(3.6, radiusOf(n, v) * t.k);
       const blockH = lines.length * ls + (lines.length - 1) * 2 + 2;
@@ -471,7 +471,7 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       const [lx, mid] = pick;
       const ly = mid - blockH / 2 + ls;
       placed.push({ x: lx, y: mid, hw: w / 2, hh: blockH });
-      ctx.globalAlpha = focusId !== null && !near.has(n.id) ? 0.2 : 0.82;
+      ctx.globalAlpha = focusId !== null && !near.has(n.id) ? 0.2 : 0.9;
       /* уехавшую дальше, чем на палец от диска, подписи ведся тонкая
        выноска к владельцу: подпись без точки-хозяина читается как ошибка */
       const dOwner = Math.hypot(lx - own[0], mid - own[1]);

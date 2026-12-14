@@ -185,7 +185,7 @@ function StatsPanel(props: { t: (key: string) => string }): React.ReactElement {
             key={day.day}
             className="stats-bar"
             title={`${day.day === 0 ? props.t("stats.dueToday") : `+${day.day}`}: ${day.count}`}
-            style={{ height: `${Math.round((day.count / max) * 100)}%` }}
+            style={{ height: `${Math.round(8 + 88 * Math.sqrt(day.count / max))}%` }}
           />
         ))}
       </div>

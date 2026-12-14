@@ -608,10 +608,8 @@ html[data-look="console"] .icon {
 /* ---------- mobile: the panel is the screen ---------- */
 
 @media (max-width: 860px) {
-  html[data-look="console"] .sheet {
-    border-block-start-width: 2px;
-    border-block-start-color: var(--accent);
-  }
+  /* нить-несогласованность (есть на узких, нет на широких) убрана: край
+     шторки держится тенью, как на всех ширинах (судья C-05) */
 
   /* half на телефоне = половина экрана (судья C-01); 68vh был до того,
      как «half» договорились держать ≤50% на узких */
@@ -686,13 +684,7 @@ html[data-look="console"] .lesson-head .lesson-topic {
   font-weight: 400;
   letter-spacing: -0.01em;
 }
-html[data-look="console"] .sheet-title {
-  font-family: var(--font-book);
-  font-size: 22px;
-  font-weight: 500;
-  letter-spacing: -0.005em;
-  text-transform: none;
-}
+/* серифный заголовок шторки удалён: панель — прибор, сериф только у вопросов */
 
 /* primary answers to the cursor with light, not with size */
 html[data-look="console"] .btn-primary:hover:not(:disabled) {
@@ -769,4 +761,87 @@ html[data-look="console"] .plugin-meta {
 html[data-look="console"] .feed-refused,
 html[data-look="console"] .feed .state {
   color: var(--ink-dim);
+}
+
+/* ── судья C-03: острые углы, телефон-детали ───────────────────────────── */
+html[data-look="console"] .phase,
+html[data-look="console"] .composer-chips .tab {
+  border-radius: 3px;
+}
+@media (max-width: 760px) {
+  /* пилюля контролов и чип фазы дрались за строку — на узком чип уступает */
+  .sheet-compact .sheet-head .phase {
+    display: none;
+  }
+}
+@media (max-width: 640px) {
+  html[data-look="console"] .deck-table button {
+    white-space: nowrap;
+    padding-inline: 6px;
+    line-height: 1.1;
+  }
+  html[data-look="console"] .capsule button {
+    min-width: 34px;
+    min-height: 34px;
+  }
+  html[data-look="console"] .sheet-body textarea {
+    min-height: 72px;
+  }
+  html[data-look="console"] .providers code,
+  html[data-look="console"] .providers .url,
+  html[data-look="console"] .providers input[readonly] {
+    word-break: break-all;
+    font-size: 11px;
+  }
+  html[data-look="console"] .providers .preset-row,
+  html[data-look="console"] .providers form {
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+}
+
+/* ── судья C-05: тап-цели урока, гистограмма на всех ширинах ───────────── */
+html[data-look="console"] .stats-forecast {
+  align-items: end;
+  position: relative;
+  padding-block-end: 16px;
+}
+html[data-look="console"] .stats-bar {
+  min-height: 6px;
+  border-block-end: 1px solid var(--line-strong);
+}
+html[data-look="console"] .stats-forecast::after {
+  content: "7 ДНЕЙ";
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-end: 2px;
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  letter-spacing: 0.12em;
+  color: var(--ink-faint);
+}
+@media (max-width: 760px) {
+  html[data-look="console"] .sheet-compact .sheet-head .phase {
+    display: none;
+  }
+}
+@media (max-width: 640px) {
+  html[data-look="console"] .composer-chips .tab {
+    min-height: 32px;
+    font-size: 11px;
+  }
+  html[data-look="console"] .composer-pill button,
+  html[data-look="console"] .composer-actions button {
+    min-height: 34px;
+  }
+  html[data-look="console"] .sheet-body {
+    padding-block-end: 28px;
+  }
+  html[data-look="console"] .chains-pick {
+    width: 26px;
+    margin-inline-end: 0;
+  }
+  html[data-look="console"] .chains-row {
+    column-gap: 8px;
+  }
 }
