@@ -78,6 +78,7 @@ html[data-look="console"] .section-note {
 }
 html[data-look="console"] .rail-action,
 html[data-look="console"] .list-caption,
+html[data-look="console"] .agents-head > span:first-child,
 html[data-look="console"] .phase,
 html[data-look="console"] .deck-table thead th,
 html[data-look="console"] .tool-label {
@@ -355,6 +356,18 @@ html[data-look="console"] select {
 html[data-look="console"] input:focus-visible,
 html[data-look="console"] textarea:focus-visible {
   border-color: var(--line-strong);
+}
+
+/* композер отвечает фокусом ПЛИТЫ, а не внутреннего input: иначе кольцо
+   горит дважды — рамка пластины и кольцо поля (12d мерил это три раунда) */
+html[data-look="console"] .home-composer-row input:focus-visible {
+  outline: none;
+}
+
+html[data-look="console"] .home-composer-row:focus-within {
+  border-color: var(--line-strong);
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 html[data-look="console"] button:focus-visible,
@@ -686,4 +699,18 @@ html[data-look="console"] .btn-primary:hover:not(:disabled) {
 html[data-look="console"] .btn-primary:active:not(:disabled) {
   transform: translateY(1px);
   box-shadow: none;
+}
+
+/* кнопки пустого состояния — одна речь с соседями: пластинчатый капс
+   среди строчных кнопок читался третьим голосом */
+html[data-look="console"] .empty-actions button {
+  text-transform: none;
+  letter-spacing: 0;
+  font-family: inherit;
+}
+
+/* сайдбар-мета (возраст, статусы) — на пол-ноты выше: 3.5:1 на угле */
+html[data-look="console"] .session-meta,
+html[data-look="console"] .plugin-meta {
+  color: var(--ink-muted);
 }

@@ -56,8 +56,9 @@
    where the eye finishes the row */
 .capsule-results {
   position: absolute;
-  /* ниже на ширину фокус-кольца: плита впритык к кольцу читалась склеенной */
-  inset-block-start: calc(100% + 11px);
+  /* 6px воздуха: кольцо — часть поля, плита липнет к нему, а не висает
+     посередине зазора (11px читались «ещё одна полоса» ) */
+  inset-block-start: calc(100% + 6px);
   inset-inline-start: 0;
   /* право не越过 счётчика и бургера: плита шире поля ввода на 100px была
      «плита сама по себе, поле само по себе» */
@@ -1103,9 +1104,10 @@ html[data-look="console"] .map-notes summary:hover {
   letter-spacing: 0.02em;
 }
 
+/* наведение подсветкой, не затемнением: hover тусклее покоя читался выключением */
 .mode-chip:hover {
   border-color: var(--ink-dim);
-  color: var(--ink-dim);
+  color: var(--ink);
 }
 
 /* активный чип на hover не гаснет до вторичного: лицо действия остаётся лицом */
