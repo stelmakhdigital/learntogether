@@ -475,7 +475,8 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       }
       if (pick === null) {
         // фраза не влезла нигде — рисуем первое слово: голых точек не остаётся
-        const word = (n.title.split(" ")[0] ?? "").slice(0, 14);
+        const full = n.title.split(" ")[0] ?? "";
+        const word = full.length > 13 ? `${full.slice(0, 12)} …` : full;
         if (word === "") continue;
         const w2 = ctx.measureText(word).width + 2;
         const bH2 = ls + 4;

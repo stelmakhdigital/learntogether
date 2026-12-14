@@ -970,3 +970,62 @@ html[data-look="console"] .deck-col-tag {
     min-height: 34px;
   }
 }
+
+/* ── r11: финальный телефон ────────────────────────────────────────────── */
+html[data-look="console"] .composer-chips button {
+  color: var(--ink); /* кликабельное не должно выглядеть подписью (C-10 п.4) */
+}
+@media (max-width: 640px) {
+  html[data-look="console"] .composer-chips button {
+    min-height: 36px;
+    height: 36px;
+    line-height: 1.15;
+  }
+  html[data-look="console"] .sheet-close {
+    min-width: 34px;
+    min-height: 34px;
+  }
+  /* настройки: одна колонка, навигация — горизонтальные чипы сверху */
+  html[data-look="console"] .settings-body {
+    display: block;
+  }
+  html[data-look="console"] .settings-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-block-end: var(--space-4);
+  }
+  html[data-look="console"] .providers li {
+    overflow: hidden;
+    flex-wrap: wrap;
+  }
+  html[data-look="console"] .providers li * {
+    min-width: 0;
+  }
+  html[data-look="console"] .stats-bar {
+    min-height: 8px;
+  }
+}
+/* десктоп: настройки по центру высоты — 700px черноты снизу были «провалом» */
+@media (min-width: 861px) {
+  html[data-look="console"] .settings-body {
+    min-height: 100%;
+    align-content: center;
+  }
+}
+/* рейл: мета сессии не рвётся «идёт / ответа» — одна строка с точками */
+html[data-look="console"] .session-link span {
+  display: block;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 640px) {
+  html[data-look="console"] .settings-nav a,
+  html[data-look="console"] .settings-nav button {
+    min-height: 34px;
+    display: inline-flex;
+    align-items: center;
+  }
+}
