@@ -96,10 +96,10 @@
   --ok: #20693f;
   --warn: #8a6414;
   --bad: #a53726;
-  --graph-node: #e3d8c2;
-  --graph-aim: #cf8a2e;
-  --graph-source: #8fa3ab;
-  --graph-question: #b48ad1;
+  --graph-node: #aab892;
+  --graph-aim: #b8f24a;
+  --graph-source: #7f906f;
+  --graph-question: #8ea07c;
   --graph-edge: rgb(146 178 140 / 55%);
   --graph-relates: rgb(170 158 140 / 35%);
   /* solid, not alpha: an alpha stroke blends with whatever lies under it, and a

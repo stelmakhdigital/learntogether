@@ -397,9 +397,12 @@ html[data-look="console"] .map-notes summary:hover {
   flex: 1;
   min-width: 0;
   margin: 0;
-  font-family: var(--font-display);
-  font-size: 28px;
-  font-weight: 400;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--ink-dim);
   line-height: 1.2;
   letter-spacing: -0.01em;
   overflow: hidden;
@@ -549,12 +552,50 @@ html[data-look="console"] .map-notes summary:hover {
 
 @media (max-width: 860px) {
   .sheet {
-    --sheet-full: 88vh;
+    --sheet-full: 92dvh;
     border-radius: 12px 12px 0 0;
   }
+  /* half на телефоне — половина, а не «почти всё» (судья C-01: 89%) */
   .sheet-half {
-    height: 76vh;
+    height: 50dvh;
   }
+  /* три состояния на маленьком экране — перебор: half/full, peek скрыт */
+  .sheet .seg button:first-child {
+    display: none;
+  }
+  .sheet .seg button,
+  .sheet-close {
+    min-height: 40px;
+    min-width: 40px;
+  }
+  .seg button {
+    min-height: 34px;
+  }
+  /* тултип у правого края резался об экран — прижимаем его правым боком */
+  .sheet [data-hint]:hover::after {
+    left: auto;
+    right: 0;
+    transform: none;
+  }
+}
+@media (max-width: 640px) {
+  input[type="checkbox"],
+  .chains-pick input[type="checkbox"] {
+    width: 24px;
+    height: 24px;
+  }
+}
+.btn-danger {
+  background: transparent;
+  border: 1px solid var(--line-strong);
+  color: var(--ink-dim);
+}
+.btn-danger:hover:not(:disabled) {
+  border-color: #e5484d;
+  color: #e5484d;
+  background: transparent;
+}
+@media (max-width: 860px) {
   .sheet-head,
   .sheet-body {
     padding: var(--space-3) var(--space-4);
@@ -1296,4 +1337,32 @@ html[data-look="console"] .home-composer-row:focus-within {
    fighting пикселя на кромке */
 .stage:has(.sheet) .sidebar {
   opacity: 0.4;
+}
+
+/* таблица колод не выезжает за телефон: колонка «новые» — первая жертва */
+@media (max-width: 640px) {
+  .deck-table {
+    table-layout: fixed;
+    width: 100%;
+  }
+  .deck-table th,
+  .deck-table td {
+    padding: 6px 4px;
+    font-size: 10.5px;
+    overflow-wrap: anywhere;
+  }
+  .deck-table th:nth-child(4),
+  .deck-table td:nth-child(4) {
+    display: none;
+  }
+}
+
+/* сайдбар поверх содержимого на планшете — только затемнением: раньше он
+   лежал на поиске и кнопке «Учить» без единого сигнала (судья C-01) */
+@media (max-width: 1024px) {
+  /* сдвиг, а не вуаль: поиск и композер остаются целиком видимы
+     (судья C-02: «оиск», «очешь научиться?» — обрезанные на 110px) */
+  .shell:has(.sidebar-open) .map-home {
+    padding-inline-start: var(--drawer-w);
+  }
 }

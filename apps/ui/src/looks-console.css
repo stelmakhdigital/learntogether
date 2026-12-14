@@ -613,8 +613,10 @@ html[data-look="console"] .icon {
     border-block-start-color: var(--accent);
   }
 
+  /* half на телефоне = половина экрана (судья C-01); 68vh был до того,
+     как «half» договорились держать ≤50% на узких */
   html[data-look="console"] .sheet-half {
-    height: 68vh;
+    height: 50dvh;
   }
 
   html[data-look="console"] .sheet-head {
@@ -715,4 +717,56 @@ html[data-look="console"] .session-meta,
 html[data-look="console"] .plugin-meta {
   color: var(--ink);
   opacity: 0.8;
+}
+
+/* ── судья C-02: телефон и планшет ─────────────────────────────────────── */
+@media (max-width: 640px) {
+  html[data-look="console"] .deck-table th,
+  html[data-look="console"] .deck-table td {
+    padding: 6px 3px;
+    font-size: 10px;
+  }
+  html[data-look="console"] .deck-table th:nth-child(4),
+  html[data-look="console"] .deck-table td:nth-child(4) {
+    display: table-cell; /* «НОВЫЕ» не жертва — данные дороже воздуха */
+  }
+  html[data-look="console"] .deck-table .btn-ghost,
+  html[data-look="console"] .deck-table .btn-danger {
+    white-space: nowrap;
+    padding-inline: 7px;
+  }
+  html[data-look="console"] .home-composer-chips button {
+    min-height: 36px;
+  }
+  html[data-look="console"] input[type="range"] {
+    min-height: 32px;
+  }
+  html[data-look="console"] .chains-pick {
+    min-height: 34px;
+    align-self: center;
+  }
+  /* гистограмма прогноза: общая базовая линия и читаемый штрих */
+  html[data-look="console"] .stats-bar {
+    min-height: 3px;
+    border-block-end: 1px solid var(--line-strong);
+  }
+  html[data-look="console"] .stats-forecast {
+    align-items: end;
+    position: relative;
+  }
+  html[data-look="console"] .stats-forecast::after {
+    content: "7 ДНЕЙ";
+    position: absolute;
+    inset-inline-end: 0;
+    inset-block-end: -14px;
+    font-family: var(--font-mono);
+    font-size: 8.5px;
+    letter-spacing: 0.12em;
+    color: var(--ink-faint);
+  }
+}
+/* «ход остановлен» был на грани AA — поднята яркость служебной строки */
+html[data-look="console"] .feed-refused,
+html[data-look="console"] .feed .state {
+  color: var(--ink-dim);
 }

@@ -27,11 +27,18 @@ for (const [w, h, tag] of WIDTHS) {
   await p.waitForTimeout(1400);
   await shot("01-home");
   // урок: открыть первую сессию
-  await p.evaluate(() => {
-    const a = document.querySelector(".session-link");
-    if (a) location.hash = (a.getAttribute("href") ?? "").replace("#", "");
+  const sid = await p.evaluate(async () => {
+    const r = await fetch("/v1/sessions");
+    const d = await r.json();
+    const list = Array.isArray(d) ? d : d.sessions;
+    return list[0]?.id ?? "";
   });
-  await p.waitForTimeout(1600);
+  if (sid !== "") {
+    await p.goto(`${B}/${Q}#${sid}`, { waitUntil: "networkidle" });
+    await p.waitForTimeout(2500);
+    await p.waitForSelector(".say, .composer-pill", { timeout: 15000 }).catch(() => {});
+    await p.waitForTimeout(1200);
+  }
   await shot("02-lesson");
   await p.goto(`${B}/${Q}#graph`, { waitUntil: "networkidle" });
   await p.waitForTimeout(6500); // мир расходится + повторная примерка камеры
@@ -55,14 +62,15 @@ for (const [w, h, tag] of WIDTHS) {
   const chainsBtn = await p.$(".map-chains, [aria-label*='епочк']");
   if (chainsBtn) {
     await chainsBtn.click();
-    await p.waitForTimeout(1200);
+    await p.waitForTimeout(1400);
+    // честный half: щёлкаем сегмент «половина», а не дефолт chains=full
+    const seg = p.locator(".sheet .seg button");
+    await seg.nth(1).click();
+    await p.waitForTimeout(900);
     await shot("08-sheet-half");
-    const full = await p.$(".sheet .seg button:nth-child(3), .sheet [aria-label*='олный']");
-    if (full) {
-      await full.click();
-      await p.waitForTimeout(1200);
-      await shot("09-sheet-full");
-    }
+    await seg.nth(2).click();
+    await p.waitForTimeout(900);
+    await shot("09-sheet-full");
   }
   console.log(tag, shots.join(" "));
   await p.close();
