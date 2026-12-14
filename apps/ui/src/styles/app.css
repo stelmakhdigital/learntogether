@@ -373,9 +373,12 @@ main {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  /* natural height: растянутый flex:1 список превращал середину рейла в
-     мёртвую колонку при двух сессиях; прокрутку держит сам рейл */
+  /* список тянется, подвал (статы + настройки) прижат к низу: пустое
+     место внутри скроллируемой области — стандартный рейл (linear),
+     мёртвая колонка посередине колонки — нет */
+  flex: 1 1 auto;
   min-height: 0;
+  overflow: auto;
 }
 
 .session-link {
@@ -3514,6 +3517,8 @@ button > .icon {
   color: var(--ink-faint);
   white-space: nowrap;
   line-height: 1.45;
+  text-align: end;
+  text-align: end;
   /* тот же gutter, что у шапки: каретка стоит за границей текста, даты
      кончаются линией в линию с «СОЗДАНО» (ступенька 14px убрана) */
   padding-inline-end: 12px;

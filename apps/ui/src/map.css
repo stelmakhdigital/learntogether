@@ -1243,3 +1243,15 @@ html[data-look="console"] .home-composer-row:focus-within {
     opacity: 0;
   }
 }
+
+/* поиск затемняет мир: ИНПУТ и есть .capsule-search (не контейнер) —
+   реагзируем на :focus, программный focus агента focus-visible не даёт;
+   легенда (z 3) остаётся яркой над scrim'ом */
+.map-shell:has(input.capsule-search:focus) .stage::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: rgb(8 9 8 / 0.55);
+}
