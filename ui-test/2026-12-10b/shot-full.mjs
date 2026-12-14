@@ -1,0 +1,71 @@
+// Кадры фиксированного интерфейса («Прибор» + «Графит») на четырёх ширинах.
+// Каждый профиль свежий → дефолты console/coal-paper действуют; URL-параметры
+// страхуют на случай изменений дефолтов. Арг: каталог вывода.
+import { chromium } from "playwright";
+import { mkdirSync } from "node:fs";
+
+const OUT = process.argv[2] ?? "/tmp/shots-full";
+mkdirSync(OUT, { recursive: true });
+const B = "http://127.0.0.1:8789";
+const Q = "?look=console&theme=coal-paper";
+const WIDTHS = [
+  [1440, 900, "desk"],
+  [1024, 768, "tablet"],
+  [768, 1024, "narrow"],
+  [375, 812, "phone"],
+];
+const b = await chromium.launch();
+
+for (const [w, h, tag] of WIDTHS) {
+  const p = await b.newPage({ viewport: { width: w, height: h } });
+  const shots = [];
+  const shot = async (name) => {
+    await p.screenshot({ path: `${OUT}/${tag}-${name}.png` });
+    shots.push(name);
+  };
+  await p.goto(`${B}/${Q}#`, { waitUntil: "networkidle" });
+  await p.waitForTimeout(1400);
+  await shot("01-home");
+  // урок: открыть первую сессию
+  await p.evaluate(() => {
+    const a = document.querySelector(".session-link");
+    if (a) location.hash = (a.getAttribute("href") ?? "").replace("#", "");
+  });
+  await p.waitForTimeout(1600);
+  await shot("02-lesson");
+  await p.goto(`${B}/${Q}#graph`, { waitUntil: "networkidle" });
+  await p.waitForTimeout(6500); // мир расходится + повторная примерка камеры
+  await shot("03-graph");
+  await p.goto(`${B}/${Q}#chains`, { waitUntil: "networkidle" });
+  await p.waitForTimeout(1200);
+  await shot("04-chains");
+  // пустые состояния
+  await p.goto(`${B}/${Q}#reviews`, { waitUntil: "networkidle" });
+  await p.waitForTimeout(1000);
+  await shot("05-reviews");
+  await p.goto(`${B}/${Q}#decks`, { waitUntil: "networkidle" });
+  await p.waitForTimeout(1000);
+  await shot("06-decks");
+  await p.goto(`${B}/${Q}#settings`, { waitUntil: "networkidle" });
+  await p.waitForTimeout(900);
+  await shot("07-settings");
+  // граф крупнее: лист цепочек поверх карты (шторка) + hover-состояния
+  await p.goto(`${B}/${Q}#`, { waitUntil: "networkidle" });
+  await p.waitForTimeout(900);
+  const chainsBtn = await p.$(".map-chains, [aria-label*='епочк']");
+  if (chainsBtn) {
+    await chainsBtn.click();
+    await p.waitForTimeout(1200);
+    await shot("08-sheet-half");
+    const full = await p.$(".sheet .seg button:nth-child(3), .sheet [aria-label*='олный']");
+    if (full) {
+      await full.click();
+      await p.waitForTimeout(1200);
+      await shot("09-sheet-full");
+    }
+  }
+  console.log(tag, shots.join(" "));
+  await p.close();
+}
+await b.close();
+console.log("готово →", OUT);

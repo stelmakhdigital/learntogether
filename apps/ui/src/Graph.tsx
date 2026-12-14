@@ -66,9 +66,9 @@ const VIEW_DEFAULT: GraphView = {
   /* карта обязана давать воздух подписям: при 64px рёбрах восьмёрка узлов
      сбивалась в кластер, куда не садилась ни одна подпись (rect-коллизии
      честно резали всё). Штатный мир — просторнее */
-  repulsion: -600,
+  repulsion: -1200,
   attraction: 0.6,
-  edgeLength: 260,
+  edgeLength: 340,
   centerPull: 0.05,
   clusterPull: 0.05,
   friction: 0.35,
@@ -384,7 +384,8 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
         // на тесном экране говорит только активный узел: россыпь подписей
         // ложилась на кластер и читалась кашей (кадр mobile-home, судьи 02/03)
         if (box().w < 640) return near.has(n.id) || n.kind === "aim" || n.id === (hoverRef.current ?? selectedRef.current);
-        return v.labelEarly || t.k >= v.labelUntil || near.has(n.id) || n.kind === "aim";
+        return true; // desktop: у каждой точки есть подпись — спор за место
+        // решают кандидаты размещения ниже, а не право молчать (раунд 21)
       })
       .sort((a, b) => (near.has(b.id) ? 1 : 0) - (near.has(a.id) ? 1 : 0) + (b.degree - a.degree))
       .slice(0, 140);
@@ -399,7 +400,7 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       // a caption is a map label, not the lesson itself: it owns two lines of
       // at most 40% of the visible band, breaks on words, and bows out with an
       // ellipsis — sentences are what the node is for
-      const maxW = Math.max(120, Math.min(240, box().w * 0.24));
+      const maxW = Math.max(110, Math.min(180, box().w * 0.2));
       const onPhone = size.w < 700;
       const spoke = n.id === hoverRef.current || n.id === selectedRef.current || n.kind === "aim";
       if (onPhone && !spoke) continue;
@@ -424,30 +425,66 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
         lines[lines.length - 1] = `${last.trim()} …`;
       }
       const w = Math.max(...lines.map((l) => ctx.measureText(l).width));
-      const lx = Math.min(Math.max(p[0], railLeft + w / 2 + 12), size.w - w / 2 - 12);
-      const ly = p[1] + radiusOf(n, v) * t.k + v.labelSize;
-      // a caption sliced by the sheet's hairline reads as a broken screen — the
-      // whole two-line block must fit above the visible band to be drawn at all
-      if (ly + (lines.length - 1) * (v.labelSize + 2) > box().y + box().h - 6) continue;
-      /* подпись живёт под своим диском — владелец не конкурент; бьём rect
-       на rect: раньше диск всегда «перекрывал» свою подпись, и подписи
-       молча пропадали все (замер: 0 из 8 при штатном зуме) */
-      const mid = (ly - v.labelSize + ly + (lines.length - 1) * (v.labelSize + 2) + 2) / 2;
-      const hh = (ly - v.labelSize + ly + (lines.length - 1) * (v.labelSize + 2) + 2) / 2;
+      const r = radiusOf(n, v) * t.k;
+      const blockH = lines.length * v.labelSize + (lines.length - 1) * 2 + 2;
       const own = t.apply([n.x ?? 0, n.y ?? 0]);
-      /* rect на rect по краям, а не центр на центр: центр подписи всегда
-       сидит ровно под своим диском (Δx=0), и «центр на центр» резало
-       подписи с несколькими словами, оставляя только однословные */
-      const clash = placed.find(
+      /* кандидат = центр подписи (lx, mid). Перебираем стороны: под, над,
+       справа, слева, диагонали — первая неконфликтующая выигрывает
+       (Obsidian/Cosmograph делают так же); раньше была одна сторона «под», и
+       узел без воздуха снизу молча оставался без имени */
+      const fits = (lx: number, mid: number): boolean => {
+        if (lx - w / 2 < railLeft + 6 || lx + w / 2 > size.w - 6) return false;
+        if (mid - blockH / 2 < box().y + 4 || mid + blockH / 2 > box().y + box().h - 6) return false;
+        return !placed.some(
           (q) =>
             !(Math.abs(q.x - own[0]) < 1 && Math.abs(q.y - own[1]) < 1) &&
             Math.abs(q.x - lx) < (q.hw + w) / 2 + 4 &&
-            Math.abs(q.y - mid) < (q.hh + (hh + 2)) / 2,
+            Math.abs(q.y - mid) < (q.hh + blockH) / 2,
         );
-      if (clash !== undefined) continue;
-      placed.push({ x: lx, y: mid, hw: w / 2, hh });
+      };
+      const cands: [number, number][] = [
+        [p[0], p[1] + r + blockH / 2 + 3],
+        [p[0], p[1] - r - blockH / 2 - 3],
+        [p[0] + r + w / 2 + 6, p[1]],
+        [p[0] - r - w / 2 - 6, p[1]],
+        [p[0] + r * 0.7 + w / 2 + 4, p[1] + r * 0.7 + blockH / 2],
+        [p[0] - r * 0.7 - w / 2 - 4, p[1] + r * 0.7 + blockH / 2],
+        [p[0], p[1] + r * 2.4 + blockH / 2],
+      ];
+      let pick: [number, number] | null = null;
+      for (const [cx, cy] of cands) {
+        const clamped: [number, number] = [
+          Math.min(Math.max(cx, railLeft + w / 2 + 6), size.w - w / 2 - 6),
+          cy,
+        ];
+        if (fits(clamped[0], clamped[1])) { pick = clamped; break; }
+        if (fits(cx, cy)) { pick = [cx, cy]; break; }
+      }
+      if (pick === null) continue;
+      const [lx, mid] = pick;
+      const ly = mid - blockH / 2 + v.labelSize;
+      placed.push({ x: lx, y: mid, hw: w / 2, hh: blockH });
       ctx.globalAlpha = focusId !== null && !near.has(n.id) ? 0.2 : 0.82;
+      /* уехавшую дальше, чем на палец от диска, подписи ведся тонкая
+       выноска к владельцу: подпись без точки-хозяина читается как ошибка */
+      const dOwner = Math.hypot(lx - own[0], mid - own[1]);
+      if (dOwner > r + 26) {
+        const ux = (lx - own[0]) / dOwner;
+        const uy = (mid - own[1]) / dOwner;
+        ctx.strokeStyle = cssVar(el, "--ink-faint");
+        ctx.globalAlpha *= 0.6;
+        ctx.lineWidth = 1;
+        const tx = ux !== 0 ? Math.abs(w / 2 / ux) : Infinity;
+        const ty = uy !== 0 ? Math.abs((blockH / 2) / uy) : Infinity;
+        const tt = Math.min(tx, ty, dOwner);
+        ctx.beginPath();
+        ctx.moveTo(own[0] + ux * (r + 2), own[1] + uy * (r + 2));
+        ctx.lineTo(lx - ux * tt, mid - uy * tt);
+        ctx.stroke();
+        ctx.globalAlpha = focusId !== null && !near.has(n.id) ? 0.2 : 0.82;
+      }
       ctx.fillStyle = cssVar(el, "--ink");
+      ctx.textAlign = "center";
       lines.forEach((line, i) => {
         ctx.fillText(line, lx, ly + i * (v.labelSize + 2));
       });
@@ -499,7 +536,7 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       .force("x", forceX<SimNode>(0).strength(v.centerPull))
       .force("y", forceY<SimNode>(0).strength(v.centerPull))
       .force("cluster", clusterForce(() => clusterStrength.current))
-      .force("collide", forceCollide<SimNode>((n) => radiusOf(n, viewRef.current) + 6))
+      .force("collide", forceCollide<SimNode>((n) => radiusOf(n, viewRef.current) + 16))
       .velocityDecay(Math.min(0.95, Math.max(0.05, v.friction)))
       .on("tick", () => draw());
     simRef.current = sim;
