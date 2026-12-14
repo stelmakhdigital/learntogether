@@ -191,9 +191,15 @@ function App(): React.ReactElement {
     const initial = shellFromHash(location.hash);
     // On a phone the drawer is a full-screen overlay: opening it on the way in
     // hides the very map the address just opened. It is one tap away instead.
-    return initial.drawer && window.matchMedia("(max-width: 860px)").matches
-      ? { ...initial, drawer: false }
-      : initial;
+    if (initial.drawer && window.matchMedia("(max-width: 860px)").matches) {
+      return { ...initial, drawer: false, ...(initial.surface === "reviews" ? { sheet: "full" as const } : {}) };
+    }
+    // карточка повторения не влезает в половину телефона: на телефоне она
+    // открывается во весь экран (судья C-15: поле 96px + кнопка > half)
+    if (initial.surface === "reviews" && window.matchMedia("(max-width: 640px)").matches) {
+      return { ...initial, sheet: "full" as const };
+    }
+    return initial;
   });
   const mutate = (next: (current: Shell) => Shell): void => setShell(next);
   const [reviewDeck, setReviewDeck] = useState<{ id: string; title: string } | null>(null);

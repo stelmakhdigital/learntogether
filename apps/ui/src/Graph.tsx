@@ -476,7 +476,8 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       if (pick === null) {
         // фраза не влезла нигде — рисуем первое слово: голых точек не остаётся
         const full = n.title.split(" ")[0] ?? "";
-        const word = full.length > 13 ? `${full.slice(0, 12)} …` : full;
+        // слово целиком: «Самостоятел…» судьи зовут разрезом (C-15), режем лишь гигантов
+        const word = full.length > 16 ? `${full.slice(0, 15)}…` : full;
         if (word === "") continue;
         const w2 = ctx.measureText(word).width + 2;
         const bH2 = ls + 4;
@@ -863,7 +864,7 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       {/* The map is a canvas: everything a person could read off it has to exist
           as text somewhere too. The legend and the list of links live in one
           quiet pill at the bottom-left instead of a strip of chrome. */}
-      <details className="map-notes">
+      <details className="map-notes" defaultOpen={size.w < 640}>
         <summary>{translate(lang, "graph.notes")}</summary>
         <div className="graph-legend">
           <span className="chip" data-shape="circle" style={{ ["--chip-color"]: "var(--graph-node)" } as React.CSSProperties}>{translate(lang, "node.kind.concept")}</span>

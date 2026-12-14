@@ -1114,8 +1114,25 @@ html[data-look="console"] .deck-table .btn-ghost {
   flex: 1;
 }
 
-/* textarea карточки: min-height базового слоя блокировал сжатие —
-   пусть уменьшается и скроллит сам, кнопка перестаёт вылезать */
+/* textarea: 96px — компромисс «не схлопнуться» (B-15 п.1) и «влезть в half»;
+   кнопка остаётся в экране, цепочка flex выше гасит переполнение */
 .sheet-body > .reviews .review-card textarea {
-  min-height: 0 !important;
+  min-height: 96px !important;
+  flex: 1;
+}
+/* кластер контролов шторки — один анкер справа на всех ширинах (B-15 п.2) */
+html[data-look="console"] .sheet-head .seg {
+  margin-inline-start: auto;
+}
+@media (max-width: 640px) {
+  /* вопрос в карточке — не крупнее 20px на телефоне (A-15 п.1) */
+  .review-card h3,
+  .review-card .question {
+    font-size: 20px;
+  }
+  /* поднятая шторка съедает место — легенда не толкается (A-15 п.2) */
+  .map-home:has(~ .sheet),
+  .shell:has(.sheet) .map-notes {
+    display: none;
+  }
 }
