@@ -562,7 +562,7 @@ html[data-look="console"] .map-notes summary:hover {
    узлы и легенду канваса — «призраки из-под листа»; путь делает travel */
 @keyframes sheet-in {
   from {
-    opacity: 0.9;
+    opacity: 0.96;
     transform: translateY(28px);
   }
   to {
@@ -1097,11 +1097,11 @@ html[data-look="console"] .map-notes summary:hover {
   transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
   border: 1px solid var(--line-strong);
   background: transparent;
-  color: var(--ink-muted);
-  font-weight: 400;
   border-radius: var(--r-md);
   padding: 3px 10px;
   font: inherit;
+  font-weight: 400;
+  color: var(--ink-muted);
   /* чип выбора режима — ответ, не шапка: говорит обычным регистром,
      как соседние чипы мозга в этой же строке */
   letter-spacing: 0.02em;
@@ -1206,5 +1206,28 @@ html[data-look="console"] .map-notes summary:hover {
 @media (width > 640px) {
   .grabber {
     display: none;
+  }
+}
+
+/* карта грузится последней — здесь же и консольная грамматика композера:
+   базовое accent-правило ниже по файлам перебивало looks-console */
+html[data-look="console"] .home-composer-row:focus-within {
+  border-color: var(--line-strong);
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* подсказка чекбокса — НАД контролом: под чекбоксом плита вставала между
+   строк ленты и съедала заголовок соседней цепочки (кадр 09) */
+.chains-pick[data-hint]:hover::after,
+.chains-pick[data-hint]:focus-visible::after {
+  inset-block-start: auto;
+  inset-block-end: calc(100% + 6px);
+}
+
+/* мобильная легенда — над композером с воздухом, не впритык к полю */
+@media (width <= 640px) {
+  .map-notes {
+    inset-block-end: 176px;
   }
 }

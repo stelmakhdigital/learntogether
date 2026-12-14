@@ -35,7 +35,9 @@ const bstate = await dump();
 // мир горячий после драга: ждём, пока узлы улягутся, прежде чем целиться в них
 async function settle() {
   let prev = await dump();
-  for (let i = 0; i < 20; i++) {
+  /* под параллельной нагрузкой RAF режут тики физики — считаем не стены,
+     а попытки, и даём им больший бюджет */
+  for (let i = 0; i < 40; i++) {
     await page.waitForTimeout(400);
     const now = await dump();
     if (prev.nodes.every((n, j) => Math.hypot(n.x - now.nodes[j].x, n.y - now.nodes[j].y) < 0.6)) return now;
