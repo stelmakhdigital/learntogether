@@ -757,6 +757,36 @@ type SidebarProps = {
  * so an unfinished thought is visible while you read the lesson. Counts and
  * ages only — no cost is shown, because per-job cost is not measured, and an
  * unmeasured number would be a lie with a dollar sign. */
+/* Живые числа вместо угля: «к повтору» — сегодняшняя очередь, «узлов» —
+   покрыто картой. Подвал рейла (статы + настройки) прижат к низу, уголь
+   собирается над ним одной осмысленной щелью. */
+function RailStats() {
+  const [stats, setStats] = useState<{ due: number; nodes: number } | null>(null);
+  const [lang] = useLang();
+  useEffect(() => {
+    let live = true;
+    const pull = async () => {
+      try {
+        const [queue, graph] = await Promise.all([api.reviewQueue(), api.graph()]);
+        if (live) setStats({ due: queue.cards.length, nodes: graph.nodes.length });
+      } catch {
+        /* мир без базы — подвал молчит */
+      }
+    };
+    void pull();
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (!stats) return null;
+  return (
+    <p className="rail-stats">
+      {translate(lang, "rail.stats.due", { n: String(stats.due) })} ·{" "}
+      {translate(lang, "rail.stats.nodes", { n: String(stats.nodes) })}
+    </p>
+  );
+}
+
 function AgentsPanel(props: { t: (key: string) => string }): React.ReactElement {
   const [jobs, setJobs] = useState<JobView[] | null>(null);
   const [open, setOpen] = useState(true);
@@ -907,6 +937,7 @@ function Sidebar(props: SidebarProps): React.ReactElement {
         })}
       </ul>
       <AgentsPanel t={props.t} />
+      <RailStats />
       <button className="rail-action rail-settings" onClick={props.onSettings}>
         <Icon name="gear" className="nav-icon" />
         {t("settings.title")}

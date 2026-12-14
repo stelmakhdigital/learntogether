@@ -201,6 +201,12 @@
 /* as wide as its words when closed, as wide as a list when open */
 .map-notes {
   position: fixed;
+  /* входит после усаживания шторки: призрак легенды в нижней щели
+     раскрытия не попадает ни в один кадр (11) */
+  animation: notes-in 260ms ease both;
+  animation-delay: 320ms;
+  /* легенда над шторкой: затемнение мира её не глушит, а шторка её не ест */
+  z-index: 3;
   /* легенда живёт у правого края на всех ширинах: на десктопе она кочевала
      в левый нижний угол, на мобильном — в правый (судья: «легенда кочует») */
   inset-inline-start: auto;
@@ -1229,5 +1235,11 @@ html[data-look="console"] .home-composer-row:focus-within {
 @media (width <= 640px) {
   .map-notes {
     inset-block-end: 176px;
+  }
+}
+
+@keyframes notes-in {
+  from {
+    opacity: 0;
   }
 }
