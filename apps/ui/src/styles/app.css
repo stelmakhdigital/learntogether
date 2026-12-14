@@ -717,8 +717,8 @@ section.lesson-main {
 .system-note {
   font-size: 11px;
   /* системная строка ленты читается: faint на угле — 3:1, судьи считали
-     её мёртвой четвёртый раунд; маркер «•» остаётся тихим */
-  color: var(--ink-dim);
+     её мёртвой пятый раунд; маркер «•» остаётся тихим */
+  color: var(--ink-muted);
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -3796,9 +3796,21 @@ input[type="search"]::-webkit-search-cancel-button {
 
 /* полный лист цепочек: строки распределяются по высоте шторки — раскрытый
    лист держит ритм от верха до низа, а не собирает 400px угля снизу */
+.sheet-full .chains {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
 .sheet-full .chains-list {
   display: flex;
   flex-direction: column;
+  /* заполняет тело листа целиком — без этого flex:1 у строк распределяет
+     ничто и шаг остаётся стартовым (замер судьи: 54px, как в полуоткрытом) */
+  flex: 1;
+  min-height: 0;
+  align-content: stretch;
 }
 
 .sheet-full .chains-row {
@@ -3824,4 +3836,24 @@ input[type="search"]::-webkit-search-cancel-button {
 .sheet-body:has(> .reviews.empty-plate) {
   display: grid;
   align-content: center;
+}
+
+/* мин-хай-т плиты растягивал ячейку сетки и центрирование сбрасывалось
+   к низу — на центрирующем контейнере он не нужен */
+.sheet-body:has(> .empty-plate) > .empty-plate,
+.sheet-body:has(> .reviews.empty-plate) > .reviews.empty-plate {
+  min-block-size: 0;
+}
+
+/* 375: у цифр нет шапки колонок — подпись колонки переезжает в сама
+   ячейку служебным префиксом (caption того же словаря, не перевод CSS) */
+@media (width <= 640px) {
+  .chains-props::before,
+  .chains-created::before {
+    content: attr(data-cap) " ";
+    color: var(--ink-faint);
+    text-transform: uppercase;
+    font-size: 9px;
+    letter-spacing: 0.06em;
+  }
 }

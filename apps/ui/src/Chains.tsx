@@ -154,8 +154,12 @@ export function Chains(props: {
                 </details>
               )}
             </div>
-            <span className="chains-props">{chain.premises.length}</span>
-            <span className="chains-created">{chain.created.slice(0, 10)}</span>
+            <span className="chains-props" data-cap={props.t("chains.col.props")}>
+                  {chain.premises.length}
+                </span>
+            <span className="chains-created" data-cap={props.t("chains.col.created")}>
+                  {chain.created.slice(0, 10)}
+                </span>
           </li>
         ))}
       </ul>

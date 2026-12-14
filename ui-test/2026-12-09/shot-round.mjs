@@ -49,6 +49,12 @@ await p.hover(".chains-row:nth-child(2) .chains-pick");
 await p.waitForTimeout(350);
 await p.screenshot({ path: `${OUT}/09-hint-hover.png` });
 
+// 10: цепочки в полном раскрытии, устоявшийся кадр — строки до нижнего края
+await open("#chains");
+await p.click(".seg button:nth-child(3)");
+await p.waitForTimeout(700);
+await p.screenshot({ path: `${OUT}/10-chains-full.png` });
+
 // 10: пустые повторения — сдать карточку, снять plate
 await open("#reviews");
 await p.waitForSelector(".review-card textarea", { timeout: 8000 }).catch(() => {});

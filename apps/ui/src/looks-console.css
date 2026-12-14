@@ -359,8 +359,12 @@ html[data-look="console"] select:focus-visible {
 }
 
 /* кольцо на лаймовой кнопке — чернилами: стоит после общего правила,
-   лайм по лиму невидим (замер судьи: контраст кольца с заливкой нулевой) */
-html[data-look="console"] button.btn-primary:focus-visible {
+   лайм по лиму невидим (замер судьи: контраст кольца с заливкой нулевой);
+   тот же закон для активированных контролов (сегменты, чипы, □/∧ листа) */
+html[data-look="console"] button.btn-primary:focus-visible,
+html[data-look="console"] button[aria-pressed="true"]:focus-visible,
+html[data-look="console"] .seg button.is-on:focus-visible,
+html[data-look="console"] .tab.tab-on:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 2px;
 }

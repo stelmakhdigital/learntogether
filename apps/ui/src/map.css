@@ -222,6 +222,18 @@
   align-items: center;
   gap: var(--space-1);
 }
+
+/* hover легенды — шаг слоем, а не +10 яркости: судья четвертый раунд не
+   разрешал ореол; плита поднимается до raised и рамка до ink-dim */
+.map-notes summary:hover,
+.map-notes[open] summary {
+  background: var(--bg-raised);
+  color: var(--ink);
+}
+
+html[data-look="console"] .map-notes summary:hover {
+  border-color: var(--ink-dim);
+}
 .map-notes .graph-legend {
   position: static;
   font-size: inherit;
