@@ -61,13 +61,16 @@ const VIEW_DEFAULT: GraphView = {
   halos: true,
   labelSize: 11,
   labelEarly: false,
-  labelUntil: 0.8,
+  labelUntil: 0.45,
   spread: 480,
-  repulsion: -180,
+  /* карта обязана давать воздух подписям: при 64px рёбрах восьмёрка узлов
+     сбивалась в кластер, куда не садилась ни одна подпись (rect-коллизии
+     честно резали всё). Штатный мир — просторнее */
+  repulsion: -600,
   attraction: 0.6,
-  edgeLength: 64,
-  centerPull: 0.08,
-  clusterPull: 0.2,
+  edgeLength: 260,
+  centerPull: 0.05,
+  clusterPull: 0.05,
   friction: 0.35,
 };
 
@@ -364,15 +367,19 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
     // greedily, strongest first — a colliding label is a worse map than a silent one.
     ctx.font = `${v.labelSize}px ${getComputedStyle(el).fontFamily}`;
     ctx.textAlign = "center";
-    const placed: { x: number; y: number; w: number }[] = [];
+    /* всё, что занимает место на карте: диски и уже нарисованные подписи.
+     rect'ы, а не точки: подпись — двухстрочный блок, не пиксель */
+    const placed: { x: number; y: number; hw: number; hh: number }[] = [];
     // discs claim their ground first: a label glued over a neighbour's node
     // read as a stray dot on the glyphs (кадр 01, судья B раунда 04)
     for (const n of nodes) {
       if (n.x === undefined || n.y === undefined) continue;
-      placed.push({ x: t.applyX(n.x), y: t.applyY(n.y), w: radiusOf(n, v) * t.k * 2 });
+      const hw = (radiusOf(n, v) * t.k) / 2;
+      placed.push({ x: t.applyX(n.x), y: t.applyY(n.y), hw, hh: hw });
     }
     const want = nodes
       .filter((n) => {
+
         if (n.x === undefined) return false;
         // на тесном экране говорит только активный узел: россыпь подписей
         // ложилась на кластер и читалась кашей (кадр mobile-home, судьи 02/03)
@@ -392,7 +399,7 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       // a caption is a map label, not the lesson itself: it owns two lines of
       // at most 40% of the visible band, breaks on words, and bows out with an
       // ellipsis — sentences are what the node is for
-      const maxW = Math.max(140, box().w * 0.4);
+      const maxW = Math.max(120, Math.min(240, box().w * 0.24));
       const onPhone = size.w < 700;
       const spoke = n.id === hoverRef.current || n.id === selectedRef.current || n.kind === "aim";
       if (onPhone && !spoke) continue;
@@ -422,8 +429,23 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       // a caption sliced by the sheet's hairline reads as a broken screen — the
       // whole two-line block must fit above the visible band to be drawn at all
       if (ly + (lines.length - 1) * (v.labelSize + 2) > box().y + box().h - 6) continue;
-      if (placed.some((q) => Math.abs(q.x - lx) < (q.w + w) / 2 + 6 && Math.abs(q.y - p[1]) < 24)) continue;
-      placed.push({ x: lx, y: p[1], w });
+      /* подпись живёт под своим диском — владелец не конкурент; бьём rect
+       на rect: раньше диск всегда «перекрывал» свою подпись, и подписи
+       молча пропадали все (замер: 0 из 8 при штатном зуме) */
+      const mid = (ly - v.labelSize + ly + (lines.length - 1) * (v.labelSize + 2) + 2) / 2;
+      const hh = (ly - v.labelSize + ly + (lines.length - 1) * (v.labelSize + 2) + 2) / 2;
+      const own = t.apply([n.x ?? 0, n.y ?? 0]);
+      /* rect на rect по краям, а не центр на центр: центр подписи всегда
+       сидит ровно под своим диском (Δx=0), и «центр на центр» резало
+       подписи с несколькими словами, оставляя только однословные */
+      const clash = placed.find(
+          (q) =>
+            !(Math.abs(q.x - own[0]) < 1 && Math.abs(q.y - own[1]) < 1) &&
+            Math.abs(q.x - lx) < (q.hw + w) / 2 + 4 &&
+            Math.abs(q.y - mid) < (q.hh + (hh + 2)) / 2,
+        );
+      if (clash !== undefined) continue;
+      placed.push({ x: lx, y: mid, hw: w / 2, hh });
       ctx.globalAlpha = focusId !== null && !near.has(n.id) ? 0.2 : 0.82;
       ctx.fillStyle = cssVar(el, "--ink");
       lines.forEach((line, i) => {
@@ -509,16 +531,45 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
     draw();
   }, [data, size, worldGen, draw]);
 
+  // человек тронул камеру рукой — её больше не трогаем; пока нет — мир
+  // примеряется заново, когда физика остыла (после загрузки он расходится,
+  // и примерка по старым позициям оставляет подписям тесно)
+  const cameraTouched = useRef(false);
+  const refitOnce = useRef(false);
+  useEffect(() => {
+    const sim = simRef.current;
+    if (sim === null) return;
+    const end = (): void => {
+      if (cameraTouched.current || refitOnce.current || !fitted.current) return;
+      refitOnce.current = true;
+      fitted.current = false;
+      // перезапуск примерки: эффект fit выше пересчитает по свежим позициям
+      setData((d) => (d === null ? d : { ...d }));
+    };
+    sim.on("end.refit", end);
+    return () => {
+      simRef.current?.on("end.refit", null);
+    };
+  }, [worldGen]);
+
   // opening a sheet moves the floor up: the world slides into the band above
   // it instead of dying under the panel. A shift only — the zoom is the person's
   useEffect(() => {
     const shell = canvas.current?.closest(".map-shell");
     if (shell === null || shell === undefined) return;
+    /* «нижний пол» = высота, под которой живёт мир: только высота листа
+       его меняет; hover-классы в рейле дёргали этот наблюдатель и камера
+       уезжала при наведении (замер: камера 735/491 → 703/449 при hover) */
+    const floor = (): number => box().h;
+    let lastFloor = floor();
     const shift = (): void => {
       const nodes = nodesRef.current;
       const zb = zoomRef.current;
       const el = canvas.current;
       if (nodes.length === 0 || zb === null || el === null) return;
+      const f = floor();
+      if (f === lastFloor) return;
+      lastFloor = f;
       const b = box();
       const cx = nodes.reduce((a, n) => a + (n.x ?? 0), 0) / nodes.length;
       const cy = nodes.reduce((a, n) => a + (n.y ?? 0), 0) / nodes.length;
@@ -530,8 +581,11 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       transformRef.current = next;
       zb.transform(select(el), next);
     };
+    /* лист меняется вместе с размером canvas (ResizeObserver сам дёргает
+       setSize) — MutationObserver на весь shell лишним childList тряс
+       камеру на любом hover; оставляем только class-лист (sheet-full) */
     const obs = new MutationObserver(shift);
-    obs.observe(shell, { childList: true, attributes: true, attributeFilter: ["class"], subtree: true });
+    obs.observe(shell, { attributes: true, attributeFilter: ["class"] });
     return () => {
       obs.disconnect();
     };
@@ -586,7 +640,8 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
         // a press on a node belongs to the hand, not the camera
         return nodeAt(withPos.clientX, withPos.clientY) === null;
       })
-      .on("zoom", (event: { transform: ZoomTransform }) => {
+      .on("zoom", (event: { transform: ZoomTransform; sourceEvent?: Event }) => {
+        if (event.sourceEvent !== undefined && event.sourceEvent !== null) cameraTouched.current = true;
         transformRef.current = event.transform;
         draw();
       });
