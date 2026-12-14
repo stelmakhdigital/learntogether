@@ -1092,6 +1092,9 @@ html[data-look="console"] .deck-table .btn-ghost {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  /* без hidden тело считается от контента и flex не сжимает поле:
+     кнопка уезжала на 9px за сгиб (замер: bottom=909 при вьюпорте 900) */
+  overflow: hidden;
 }
 .sheet-body > .reviews {
   flex: 1;
