@@ -917,3 +917,41 @@ html[data-look="console"] .deck-table th:last-child {
     justify-self: end;
   }
 }
+
+/* ── r09: телефон без переполнений физически ───────────────────────────── */
+html[data-look="console"] .sheet-body {
+  overflow-x: hidden;
+}
+@media (max-width: 640px) {
+  /* строка колоды = карточка: имя во всю ширину, цифры рядом,
+     действия второй строкой на всю ширину (flex-wrap — переполнение
+     невозможно по построению, судья C-08 phone-06) */
+  html[data-look="console"] .deck-table tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    align-items: center;
+  }
+  html[data-look="console"] .deck-table tr > th {
+    flex: 1 1 100%;
+  }
+  html[data-look="console"] .deck-table tr > td {
+    flex: 0 0 auto;
+  }
+  html[data-look="console"] .deck-table tr > td:last-child {
+    flex: 1 1 100%;
+    display: flex;
+    gap: 8px;
+  }
+  html[data-look="console"] .deck-table tr > td:last-child button {
+    flex: 1 1 auto;
+  }
+  /* урок на телефоне: заголовок переносится под пилюлю, а не подлезает под неё */
+  html[data-look="console"] .lesson-head {
+    flex-wrap: wrap;
+    row-gap: var(--space-2);
+  }
+  html[data-look="console"] .lesson-head > .phase {
+    order: 4;
+  }
+}

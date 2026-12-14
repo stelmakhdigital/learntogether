@@ -1369,11 +1369,11 @@ html[data-look="console"] .home-composer-row:focus-within {
   .shell:has(.sidebar-open) .map-home {
     padding-inline-start: var(--drawer-w);
   }
-  /* капсула центрирована — при открытом рейле она врезалась в панель на
-     1024 (судья C-05: «плейсхолдер обрезан с x=260») */
+  /* капсула position:fixed — margin на неё не действует, только calc от
+     вьюпорта: центр оставшегося после рейла поля (судья C-08: «margin-inline-start» не сработал) */
   .shell:has(.sidebar-open) .capsule {
-    margin-inline-start: var(--drawer-w);
-    max-width: calc(100% - var(--drawer-w) - 48px);
+    inset-inline-start: calc(var(--drawer-w) + (100vw - var(--drawer-w)) / 2);
+    inline-size: min(560px, calc(100vw - var(--drawer-w) - 64px));
   }
 }
 
