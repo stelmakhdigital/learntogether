@@ -709,8 +709,10 @@ html[data-look="console"] .empty-actions button {
   font-family: inherit;
 }
 
-/* сайдбар-мета (возраст, статусы) — на пол-ноты выше: 3.5:1 на угле */
+/* сайдбар-мета — почти чернила (muted не поднял: 155/144 пиксельно):
+   читаемость важнее тихого голоса, возраст и статусы несут смысл */
 html[data-look="console"] .session-meta,
 html[data-look="console"] .plugin-meta {
-  color: var(--ink-muted);
+  color: var(--ink);
+  opacity: 0.8;
 }

@@ -91,7 +91,7 @@ const slowUrl = B + "/?slow*";
 await p.route(slowUrl, async (route) => {
   const res = await route.fetch();
   let html = await res.text();
-  html = html.replace("</head>", "<style>:root { --dur-in: 2500ms; --motion-fast: 1500ms; }</style></head>");
+  html = html.replace("</head>", "<style>:root { --dur-in: 2500ms; --motion-fast: 4000ms; }</style></head>");
   await route.fulfill({ response: res, body: html });
 });
 await p.goto(B + "/?slow=1#ses_scjn3a2e3d9sch5sgaak1vg3", { waitUntil: "networkidle" });
@@ -104,11 +104,11 @@ await p.screenshot({ path: `${OUT}/12b-motion-settled.png`, clip: { x: 300, y: 6
 await p.goto(B + "/?slow=1#", { waitUntil: "networkidle" });
 const entry = p.locator(".home-composer input").first();
 await entry.focus();
-await p.waitForTimeout(500);
+await p.waitForTimeout(550);
 const eb = await entry.boundingBox();
 const eclip = eb && { x: Math.max(0, eb.x - 40), y: Math.max(0, eb.y - 40), width: Math.min(1440, eb.width + 80), height: eb.height + 80 };
 await p.screenshot({ path: `${OUT}/12c-motion-focus.png`, clip: eclip });
-await p.waitForTimeout(1400);
+await p.waitForTimeout(4000);
 await p.screenshot({ path: `${OUT}/12d-focus-settled.png`, clip: eclip });
 await p.unroute(slowUrl);
 

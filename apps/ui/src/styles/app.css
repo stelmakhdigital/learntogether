@@ -2625,8 +2625,9 @@ section.lesson-main {
   background: none;
 }
 
+/* сплошной контур: пунктир на первичном действии читался черновиком */
 .practice-pick {
-  border: 1px dashed var(--accent);
+  border: 1px solid var(--accent);
   background: none;
   color: var(--accent);
   border-radius: var(--r-pill);
@@ -3504,8 +3505,18 @@ button > .icon {
   color: var(--ink-faint);
   white-space: nowrap;
   line-height: 1.45;
-  /* шапка колонки несёт каретку сортировки — даты догоняют край padding'ом */
+}
+
+/* каретка — в своём gutter'е за границей текста: уступ «шапка длиннее
+   столбца на 27px» исчезает, даты кончаются там же, где их шапка */
+.chains-col-created {
+  position: relative;
   padding-inline-end: 12px;
+}
+
+.chains-col-created .sort-caret {
+  position: absolute;
+  inset-inline-end: 0;
 }
 
 .chains-props {
@@ -3669,10 +3680,11 @@ button > .icon {
   display: block;
 }
 
+/* залитый квадрат читался «блоком», а не «отмечено»: галочка — own-image
+   чернилами по лайму (в data uri var не лезет, цвет = --accent-ink) */
 .chains-pick input[type="checkbox"]:checked {
   border-color: var(--accent);
-  background: var(--accent);
-  box-shadow: inset 0 0 0 3px var(--bg);
+  background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M3.2 7.4 5.8 10l5-6.2' fill='none' stroke='%23080908' stroke-width='2'/%3E%3C/svg%3E") center / 11px 11px no-repeat;
 }
 
 .chains-row:has(.chains-pick input:checked) {
@@ -3711,7 +3723,8 @@ input[type="search"]::-webkit-search-cancel-button {
   }
 
   .chains-created {
-    grid-area: 2 / 3 / 3 / 4;
+    /* третья линия всегда: даже под двухстрочным props дата не посередине стопки */
+    grid-area: 3 / 3 / 4 / 4;
     font-size: 10px;
     align-self: start;
   }
@@ -3784,6 +3797,9 @@ input[type="search"]::-webkit-search-cancel-button {
   font-family: var(--font-mono);
   font-size: 10px;
   letter-spacing: 0.04em;
+  /* регистр словаря, не контрола: «ПОЛОВИНА ЛИСТА» капсом от seg-кнопки
+    против смешанного регистра соседних подписей — third voice */
+  text-transform: none;
   white-space: nowrap;
   color: var(--ink);
   background: #0a0c09;
@@ -3857,6 +3873,8 @@ input[type="search"]::-webkit-search-cancel-button {
 
 /* заголовок пустого состояния — в одну-две ровные строки, без orphan-хвоста */
 .empty-caption,
+.empty-title,
+.empty-line,
 .empty-plate h3 {
   text-wrap: balance;
 }

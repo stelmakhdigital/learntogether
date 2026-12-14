@@ -558,9 +558,11 @@ html[data-look="console"] .map-notes summary:hover {
   animation: sheet-in 300ms var(--ease-drawer) both;
 }
 
+/* старт с .9: на середине раскрытия полупрозрачная шторка пропускала
+   узлы и легенду канваса — «призраки из-под листа»; путь делает travel */
 @keyframes sheet-in {
   from {
-    opacity: 0;
+    opacity: 0.9;
     transform: translateY(28px);
   }
   to {
@@ -1096,6 +1098,7 @@ html[data-look="console"] .map-notes summary:hover {
   border: 1px solid var(--line-strong);
   background: transparent;
   color: var(--ink-muted);
+  font-weight: 400;
   border-radius: var(--r-md);
   padding: 3px 10px;
   font: inherit;
@@ -1125,13 +1128,16 @@ html[data-look="console"] .map-notes summary:hover {
 }
 
 /* the model chip sits in the strip as a quiet label, not a raised button */
+/* голос неактивного чипа один для всей строки: меню мозга — те же
+   ink-muted и вес, что у соседей-режимов; яркость возвращает hover */
 .home-composer-chips .model-menu > button {
   background: transparent;
   border: 1px solid var(--line-strong);
   border-radius: var(--r-md);
   padding: 2px 8px;
   font: inherit;
-  color: var(--ink);
+  font-weight: 400;
+  color: var(--ink-muted);
   cursor: pointer;
 }
 
