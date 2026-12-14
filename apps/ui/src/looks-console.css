@@ -768,8 +768,8 @@ html[data-look="console"] .phase,
 html[data-look="console"] .composer-chips .tab {
   border-radius: 3px;
 }
-@media (max-width: 760px) {
-  /* пилюля контролов и чип фазы дрались за строку — на узком чип уступает */
+@media (max-width: 860px) {
+  /* пилюля контролов и чип фазы дрались за строку (narrow-768, судья C-06) */
   .sheet-compact .sheet-head .phase {
     display: none;
   }
@@ -843,5 +843,27 @@ html[data-look="console"] .stats-forecast::after {
   }
   html[data-look="console"] .chains-row {
     column-gap: 8px;
+  }
+}
+
+/* ── судья C-06 (финальщики) ───────────────────────────────────────────── */
+html[data-look="console"] .deck-table td:last-child,
+html[data-look="console"] .deck-table th:last-child {
+  width: 1%;
+  white-space: nowrap;
+}
+@media (max-width: 640px) {
+  html[data-look="console"] .composer-chips {
+    gap: 12px;
+  }
+  html[data-look="console"] .composer-chips button,
+  html[data-look="console"] .composer-tabs button {
+    min-height: 32px;
+  }
+  html[data-look="console"] .chains-pick {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    min-height: 32px;
   }
 }

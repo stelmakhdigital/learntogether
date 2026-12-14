@@ -467,7 +467,33 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
         ];
         if (fits(clamped[0], clamped[1])) { pick = clamped; break; }
       }
-      if (pick === null) continue;
+      if (pick === null) {
+        // фраза не влезла нигде — рисуем первое слово: голых точек не остаётся
+        const word = (n.title.split(" ")[0] ?? "").slice(0, 14);
+        if (word === "") continue;
+        const w2 = ctx.measureText(word).width + 2;
+        const bH2 = ls + 4;
+        const cands2: [number, number][] = [
+          [p[0], p[1] + r + bH2 / 2 + 3],
+          [p[0], p[1] - r - bH2 / 2 - 3],
+          [p[0] + r + w2 / 2 + 6, p[1]],
+          [p[0] - r - w2 / 2 - 6, p[1]],
+          [p[0], p[1] + r * 2.4 + bH2 / 2],
+        ];
+        for (const [cx, cy] of cands2) {
+          const cl: [number, number] = [
+            Math.min(Math.max(cx, railLeft + w2 / 2 + 14), size.w - w2 / 2 - 14),
+            cy,
+          ];
+          if (fits(cl[0], cl[1])) {
+            pick = cl;
+            lines.length = 0;
+            lines.push(word);
+            break;
+          }
+        }
+        if (pick === null) continue;
+      }
       const [lx, mid] = pick;
       const ly = mid - blockH / 2 + ls;
       placed.push({ x: lx, y: mid, hw: w / 2, hh: blockH });

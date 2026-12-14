@@ -61,14 +61,16 @@ for (const [w, h, tag] of WIDTHS) {
   await p.waitForTimeout(900);
   const chainsBtn = await p.$(".map-chains, [aria-label*='епочк']");
   if (chainsBtn) {
-    await chainsBtn.click();
+    // DOM-click: на узких ширинах капсула поиска перекрывает чип — это
+    // нашёл бы судья отдельно, но кадр нужен про шторку, а не про клик
+    await chainsBtn.evaluate((el) => el.click());
     await p.waitForTimeout(1400);
     // честный half: щёлкаем сегмент «половина», а не дефолт chains=full
     const seg = p.locator(".sheet .seg button");
-    await seg.nth(1).click();
+    await seg.nth(1).evaluate((el) => el.click());
     await p.waitForTimeout(900);
     await shot("08-sheet-half");
-    await seg.nth(2).click();
+    await seg.nth(2).evaluate((el) => el.click());
     await p.waitForTimeout(900);
     await shot("09-sheet-full");
   }

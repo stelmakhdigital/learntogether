@@ -1376,3 +1376,12 @@ html[data-look="console"] .home-composer-row:focus-within {
     max-width: calc(100% - var(--drawer-w) - 48px);
   }
 }
+
+/* узкие ширины: капсуле поиска тесно с чипом «Цепочки» справа — чип живёт в
+     правом верхнем углу, капсула не должна на него залезать (клик перехватывался,
+     Playwright это заметил раньше людей) */
+@media (max-width: 900px) {
+  .capsule {
+    max-width: calc(100% - 280px);
+  }
+}
