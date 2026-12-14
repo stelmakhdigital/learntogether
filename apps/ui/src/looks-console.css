@@ -871,8 +871,8 @@ html[data-look="console"] .deck-table th:last-child {
 /* ── r08: корневые селекторы «Прибора», которые перебивали тап-цели ────── */
 @media (max-width: 640px) {
   html[data-look="console"] .seg button {
-    min-block-size: 36px;
-    min-inline-size: 36px;
+    min-block-size: 44px; /* A-16: контролы шапки ≥44 (мой же r08-рекорд 36 сам себя и перебивал) */
+    min-inline-size: 44px;
   }
   html[data-look="console"] .composer-chips button,
   html[data-look="console"] .composer-chips .tab,
