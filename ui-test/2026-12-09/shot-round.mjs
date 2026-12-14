@@ -69,7 +69,9 @@ await p.hover(".chains-row:nth-child(3)");
 await p.waitForTimeout(300);
 await p.screenshot({ path: `${OUT}/13-hover-row.png` });
 await open("#");
-await p.hover(".mode-chip");
+/* судьи две серии подряд оценивали hover «Локального стенда», а наводили
+   камеру на mode-chip — наводим ровно на тот чип, о котором речь */
+await p.hover(".model-menu > button");
 await p.waitForTimeout(300);
 await p.screenshot({ path: `${OUT}/13b-hover-chip.png`, clip: { x: 380, y: 700, width: 700, height: 200 } });
 

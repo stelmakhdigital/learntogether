@@ -168,6 +168,10 @@ export function Chains(props: {
             </span>
           </li>
         ))}
+        {/* конец ленты: строка-терминатор честнее 300px ничьего поля */}
+        <li className="chains-end" aria-hidden="true">
+          {props.t("chains.end")}
+        </li>
       </ul>
       {picked.size > 0 && (
         <div className="chains-actions">

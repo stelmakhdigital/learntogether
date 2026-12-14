@@ -321,7 +321,7 @@ main {
 .rail-stats {
   margin-block-start: auto;
   margin-block-end: 0;
-  padding: var(--space-2) var(--space-1) var(--space-1);
+  padding: var(--space-2) var(--space-4) var(--space-1);
   font-family: var(--font-mono);
   font-size: 11px;
   color: var(--ink-muted);
@@ -3225,17 +3225,20 @@ button > .icon {
 }
 
 /* the frontier of the lesson: one quiet step forward, centered under the card */
+/* «→ Продолжить» была единственной кнопкой без аффорданса — призрачно-
+   серая реплика посреди ленты; теперь у неё контур и чернила как у приборов */
 .check-next {
   display: block;
   margin: var(--space-4) auto 0;
   padding: var(--space-1) var(--space-3);
   background: transparent;
-  border: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-pill);
   font-family: var(--font-mono);
   font-size: 12px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--ink-muted);
+  color: var(--ink);
   cursor: pointer;
 }
 
@@ -3784,6 +3787,16 @@ input[type="search"]::-webkit-search-cancel-button {
   }
 }
 
+.chains-end {
+  border-block-end: none;
+  padding-block: var(--space-4) var(--space-2);
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--ink-faint);
+  opacity: 0.7;
+}
+
 /* пустой экран = заголовок, объясняющая строка и путь действия (референс 11),
    не голая подпись по центру */
 .empty-plate {
@@ -3911,9 +3924,11 @@ input[type="search"]::-webkit-search-cancel-button {
 /* 375: у цифр нет шапки колонок — подпись колонки переезжает в сама
    ячейку служебным префиксом (caption того же словаря, не перевод CSS) */
 @media (width <= 640px) {
+  /* значения без подписей: «12-09 · 3». Семь пар капс-ярлыков под
+     каждой строкой шумели громче двух подписей колонок на 1440 */
   .chains-props::before,
   .chains-created::before {
-    content: attr(data-cap) " ";
+    content: none;
     color: var(--ink-faint);
     opacity: 0.7;
     text-transform: uppercase;
