@@ -1373,6 +1373,8 @@ html[data-look="console"] .home-composer-row:focus-within {
   /* сдвиг, а не вуаль: поиск и композер остаются целиком видимы
      (судья C-02: «оиск», «очешь научиться?» — обрезанные на 110px) */
   .shell:has(.sidebar-open) .map-home {
+    /* композер home живёт в .stage над канвасом — сдвигать надо и его
+       (замер C-11: left=202 при рейле до 268 — padding .map-home его не касался) */
     padding-inline-start: var(--drawer-w);
   }
   /* капсула position:fixed — margin на неё не действует, только calc от
@@ -1380,6 +1382,19 @@ html[data-look="console"] .home-composer-row:focus-within {
   .shell:has(.sidebar-open) .capsule {
     inset-inline-start: calc(var(--drawer-w) + (100vw - var(--drawer-w)) / 2);
     inline-size: min(560px, calc(100vw - var(--drawer-w) - 64px));
+  }
+  /* композер home — absolute: padding его не двигает, только inset
+     (замер C-11: left=202 при рейле до 268, padding 352 проигнорирован) */
+  .shell:has(.sidebar-open) .home-composer {
+    /* рамка композера — строго от края рейла до правого поля.
+       translate:none — базовый слой центрирует его свойством translate:-50%
+       (не transform!), которое съедало ровно половину ширины: 268−310=−42 */
+    inset-inline: var(--drawer-w) var(--space-6) !important;
+    width: auto !important;
+    max-width: none;
+    margin-inline: 0 !important;
+    transform: none !important;
+    translate: none !important;
   }
 }
 

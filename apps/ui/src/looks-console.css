@@ -1029,3 +1029,25 @@ html[data-look="console"] .session-link span {
     align-items: center;
   }
 }
+
+/* ширина рейла «Прибора» 268px — токен --drawer-w обязан знать правду,
+   иначе сдвиги контента (map.css) перелетают через рейл на 84px */
+html[data-look="console"] {
+  --drawer-w: min(268px, 86vw);
+}
+@media (max-width: 860px) {
+  html[data-look="console"] {
+    --drawer-w: min(320px, 92vw);
+  }
+}
+
+/* --drawer-w объявлен на .map-shell (map.css:312) — переопределять надо там же,
+   не на html: иначе сдвиги считают 352px, а рейл рисует 268px */
+html[data-look="console"] .map-shell {
+  --drawer-w: min(268px, 86vw);
+}
+@media (max-width: 860px) {
+  html[data-look="console"] .map-shell {
+    --drawer-w: min(320px, 92vw);
+  }
+}
