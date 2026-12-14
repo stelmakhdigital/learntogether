@@ -126,6 +126,7 @@ const ru: Dictionary = {
   "decks.cards": "Карт.",
   "decks.due": "Повтор",
   "decks.new": "Новые",
+  "decks.actions": "Действия",
   "decks.review": "Повторить",
   "decks.import": "Импорт",
   "decks.delete": "Удалить",

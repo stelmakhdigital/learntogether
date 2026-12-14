@@ -563,14 +563,11 @@ html[data-look="console"] .map-notes summary:hover {
   .sheet-half {
     height: 50dvh;
   }
-  /* три состояния на маленьком экране — перебор: half/full, peek скрыт */
-  .sheet .seg button:first-child {
-    display: none;
-  }
+  /* контролы шапки — 44px (A-16); все три состояния на месте (A-16 вернул ▾) */
   .sheet .seg button,
   .sheet-close {
-    min-height: 40px;
-    min-width: 40px;
+    min-height: 44px;
+    min-width: 44px;
   }
   .seg button {
     min-height: 34px;

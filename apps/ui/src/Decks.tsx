@@ -99,6 +99,7 @@ export function Decks(props: {
               <th>{props.t("decks.cards")}</th>
               <th>{props.t("decks.due")}</th>
               <th>{props.t("decks.new")}</th>
+              <th>{props.t("decks.actions")}</th>
               <td aria-hidden="true" />
             </tr>
           </thead>

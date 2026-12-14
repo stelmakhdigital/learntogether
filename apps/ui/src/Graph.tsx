@@ -468,7 +468,7 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       let pick: [number, number] | null = null;
       for (const [cx, cy] of cands) {
         const clamped: [number, number] = [
-          Math.min(Math.max(cx, railLeft + w / 2 + 18), size.w - w / 2 - 18),
+          Math.min(Math.max(cx, railLeft + w / 2 + 20), size.w - w / 2 - 20),
           cy,
         ];
         if (fits(clamped[0], clamped[1])) { pick = clamped; break; }
@@ -490,7 +490,7 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
         ];
         for (const [cx, cy] of cands2) {
           const cl: [number, number] = [
-            Math.min(Math.max(cx, railLeft + w2 / 2 + 18), size.w - w2 / 2 - 18),
+            Math.min(Math.max(cx, railLeft + w2 / 2 + 20), size.w - w2 / 2 - 20),
             cy,
           ];
           if (fits(cl[0], cl[1])) {

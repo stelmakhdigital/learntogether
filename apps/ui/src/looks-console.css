@@ -1136,3 +1136,13 @@ html[data-look="console"] .sheet-head .seg {
     display: none;
   }
 }
+
+/* ── r17 ───────────────────────────────────────────────────────────────── */
+@media (max-width: 860px) {
+  /* заголовок урока переносится в две строки целиком — без «…» (A-16 п.3) */
+  .lesson-head .lesson-topic {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+  }
+}
