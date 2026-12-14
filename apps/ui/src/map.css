@@ -245,7 +245,10 @@
 }
 
 html[data-look="console"] .map-notes summary:hover {
-  border-color: var(--ink-dim);
+  /* дельта hover легенды была на грани заметности: плита слоями + кант
+     до muted — читается с дистанции кадра */
+  border-color: var(--ink-muted);
+  background: color-mix(in srgb, var(--bg-raised) 70%, #ffffff0f);
 }
 .map-notes .graph-legend {
   position: static;
@@ -1153,10 +1156,9 @@ html[data-look="console"] .map-notes summary:hover {
 
 .home-composer-chips .model-menu > button:hover {
   border-color: var(--accent);
-  /* с дистанции кадра кант +единица яркости не читался: hover чипа —
-     ещё и голос (muted → ink) и слабая плита */
-  color: var(--ink);
-  background: rgb(255 255 255 / 0.06);
+  /* плита + accent-кант = состояние; чернила сняты: hover-чип выходил
+     ярче поднятого активного чипа (219 против 206) — неподнятый кричал */
+  background: rgb(255 255 255 / 0.08);
 }
 
 /* the strip lifts over the map: blur plate like the composer row itself */
@@ -1271,4 +1273,19 @@ html[data-look="console"] .home-composer-row:focus-within {
 }
 .map-shell:has(input.capsule-search:focus) .sidebar {
   opacity: 0.45;
+}
+
+/* console-рейл с padded-строками: бренд и капшены списков держат тот же
+   gutter 16, что и строки — x0-2 у «УЧИМСЯ ВМЕСТЕ»/«РАНЕЕ» был последний
+   сдвиг рейла */
+.brand,
+.list-caption {
+  padding-inline: var(--space-4);
+}
+
+/* один gutter на весь рейл: строки сессий 16, а кнопки были 8, капшен
+   агентов — 0; три линии на одной колонке судьи читали как «x=5» */
+.rail-action,
+.agents-head {
+  padding-inline: var(--space-4);
 }

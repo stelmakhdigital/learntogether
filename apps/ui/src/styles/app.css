@@ -2999,7 +2999,7 @@ html[data-theme="sepia"] {
 /* ---------- иконки: один размер на класс контрола ---------- */
 /* the SVG family is sized only from CSS: a 24-grid path with no box would
    fill whatever the parent is, which is how a search glyph once ate the map */
-..icon {
+.icon {
   inline-size: var(--icon-size, 15px);
   block-size: var(--icon-size, 15px);
   flex: none;
