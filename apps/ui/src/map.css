@@ -39,6 +39,7 @@
   flex: none;
 }
 .capsule-search {
+  anchor-name: --lth-search;
   flex: 1;
   min-width: 0;
   border: none;
@@ -61,6 +62,11 @@
   /* право не越过 счётчика и бургера: плита шире поля ввода на 100px была
      «плита сама по себе, поле само по себе» */
   inset-inline-end: 76px;
+  /* где браузер умеет — плита приматывается к самому полю (anchor
+     positioning), статический отступ остаётся фолбэком */
+  position-anchor: --lth-search;
+  inset-inline-start: anchor(left);
+  inset-inline-end: anchor(right);
   z-index: 6;
   margin: 0;
   padding: 4px;
@@ -1082,9 +1088,11 @@ html[data-look="console"] .map-notes summary:hover {
   gap: 4px;
 }
 
+/* пунктир в чипе ломал приборный язык: чип = сплошная волосковая рамка,
+   выбранный — заливка; dashed остаётся там, где значит «открытый вопрос» */
 .mode-chip {
   transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
-  border: 1px dashed var(--line-strong);
+  border: 1px solid var(--line-strong);
   background: transparent;
   color: var(--ink-muted);
   border-radius: var(--r-md);
@@ -1167,8 +1175,9 @@ html[data-look="console"] .map-notes summary:hover {
   /* the legend pill steps aside: under the composer it would sit in the fold;
      it docks to the right margin of the composer block, so the pair reads
      as one footer instead of a plate lost in the canvas */
+  /* к подошве канваса: над композером, не посреди поля */
   .map-notes {
-    inset-block-end: 204px;
+    inset-block-end: 156px;
     inset-inline-start: auto;
     inset-inline-end: var(--space-4);
   }

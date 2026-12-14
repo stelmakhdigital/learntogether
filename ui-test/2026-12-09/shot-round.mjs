@@ -118,7 +118,9 @@ await p.click('[data-hint="свернуть"] ~ *, .sheet-controls >> nth=-1').c
 const ctl = p.locator(".sheet button", { hasText: "∧" });
 await ctl.first().click({ timeout: 3000 }).catch(() => {});
 await p.waitForTimeout(600);
-await p.screenshot({ path: `${OUT}/10b-empty-full.png`, clip: { x: 360, y: 60, width: 720, height: 640 } });
+/* кадр без кроя: пластина центрирована по ПОЛЮ шторки, крой 720 резал
+     заголовок и нижнюю половину — судьи меряли клип, а не шторку */
+await p.screenshot({ path: `${OUT}/10b-empty-full.png` });
 
 // 14: focus-visible и hover легенды — слои, которых судьи не видели ни разу
 await open("#reviews");
@@ -126,7 +128,11 @@ await p.waitForSelector(".empty-plate a, .empty-plate button, .reviews .btn-prim
 await p.keyboard.press("Tab").catch(() => {});
 await p.keyboard.press("Tab").catch(() => {});
 await p.waitForTimeout(150);
-await p.screenshot({ path: `${OUT}/14-focus-empty.png`, clip: { x: 380, y: 280, width: 700, height: 420 } });
+const sheet = await p.locator(".sheet").boundingBox().catch(() => null);
+await p.screenshot({
+  path: `${OUT}/14-focus-empty.png`,
+  clip: sheet && { x: sheet.x, y: sheet.y, width: sheet.width, height: Math.min(sheet.height, 900 - sheet.y) },
+});
 await open("#");
 await p.waitForSelector(".map-notes > summary", { timeout: 5000 }).catch(() => {});
 await p.locator(".map-notes > summary").hover({ timeout: 5000 }).catch(() => {});

@@ -77,6 +77,7 @@ html[data-look="console"] .section-note {
   color: var(--ink-muted);
 }
 html[data-look="console"] .rail-action,
+html[data-look="console"] .list-caption,
 html[data-look="console"] .phase,
 html[data-look="console"] .deck-table thead th,
 html[data-look="console"] .tool-label {
@@ -347,6 +348,13 @@ html[data-look="console"] select {
     outline-color var(--motion-fast) ease,
     border-color var(--motion-fast) ease,
     background-color var(--motion-fast) ease;
+}
+
+/* кольцо единственное: рамка поля остаётся чернильной, иначе два лайма
+   подряд (рамка + кольцо) читаются двойным фокусом */
+html[data-look="console"] input:focus-visible,
+html[data-look="console"] textarea:focus-visible {
+  border-color: var(--line-strong);
 }
 
 html[data-look="console"] button:focus-visible,

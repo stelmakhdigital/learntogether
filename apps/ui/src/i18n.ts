@@ -20,7 +20,7 @@ const ru: Dictionary = {
   "home.practice": "Практика",
   "chains.count": "{count} цеп. · {nodes} узл.",
   "chains.col.name": "Название",
-  "chains.col.props": "Props",
+  "chains.col.props": "Свойства",
   "chains.col.created": "Создано",
   "chains.search": "Поиск по цепочкам",
   "chains.empty": "цепочек пока нет: они растут из принятых проверок",
