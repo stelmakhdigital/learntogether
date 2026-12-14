@@ -321,7 +321,7 @@ main {
 .rail-stats {
   margin-block-start: auto;
   margin-block-end: 0;
-  padding: var(--space-2) 0 var(--space-1);
+  padding: var(--space-2) var(--space-1) var(--space-1);
   font-family: var(--font-mono);
   font-size: 11px;
   color: var(--ink-muted);
@@ -3543,6 +3543,11 @@ button > .icon {
   text-align: end;
 }
 
+/* desktop: обёртка прозрачна для сетки — дети живут в своих колонках */
+.chains-meta {
+  display: contents;
+}
+
 .chains-expand {
   margin-top: var(--space-1);
 }
@@ -3740,16 +3745,38 @@ input[type="search"]::-webkit-search-cancel-button {
     grid-area: 1 / 2 / 3 / 3;
   }
 
-  .chains-props {
+  /* мета — одна flex-строка справа: дата, разделитель, счётчик;
+     второй этаж и наложение (кадр 08 раунда 16) физически невозможны */
+  .chains-meta {
+    display: flex;
     grid-area: 1 / 3 / 2 / 4;
     align-self: start;
+    align-items: baseline;
+    gap: 5px;
+    white-space: nowrap;
+  }
+
+  .chains-props {
+    order: 2;
+    text-align: start;
   }
 
   .chains-created {
-    /* третья линия всегда: даже под двухстрочным props дата не посередине стопки */
-    grid-area: 3 / 3 / 4 / 4;
+    order: 1;
     font-size: 10px;
-    align-self: start;
+  }
+
+  .chains-meta::before {
+    content: "·";
+    order: 2;
+    color: var(--line-strong);
+    font-size: 10px;
+    align-self: baseline;
+  }
+
+  /* год — лишний на узком экране: «СОЗДАНО 12-09» садится в одну линию */
+  .chain-year {
+    display: none;
   }
 
   .chains-chip {

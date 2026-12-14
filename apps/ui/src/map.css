@@ -560,7 +560,11 @@ html[data-look="console"] .map-notes summary:hover {
 
 /* opening the sheet is an event the eye should follow: the panel rises from
    its own edge once, on mount; state changes ride the height transition */
-.sheet {
+/* движение несёт содержание, а не фон: плита непрозрачна с первого кадра,
+   края закрыты всегда — «рамка плитки» на кромке в середине раскрытия
+   (призрак рейла в 11) физически неоткуда взяться */
+.sheet-head,
+.sheet-body {
   animation: sheet-in 300ms var(--ease-drawer) both;
 }
 
@@ -568,8 +572,8 @@ html[data-look="console"] .map-notes summary:hover {
    узлы и легенду канваса — «призраки из-под листа»; путь делает travel */
 @keyframes sheet-in {
   from {
-    opacity: 0.96;
-    transform: translateY(28px);
+    opacity: 0.92;
+    transform: translateY(16px);
   }
   to {
     opacity: 1;
@@ -1149,6 +1153,10 @@ html[data-look="console"] .map-notes summary:hover {
 
 .home-composer-chips .model-menu > button:hover {
   border-color: var(--accent);
+  /* с дистанции кадра кант +единица яркости не читался: hover чипа —
+     ещё и голос (muted → ink) и слабая плита */
+  color: var(--ink);
+  background: rgb(255 255 255 / 0.06);
 }
 
 /* the strip lifts over the map: blur plate like the composer row itself */
@@ -1254,4 +1262,13 @@ html[data-look="console"] .home-composer-row:focus-within {
   z-index: 2;
   pointer-events: none;
   background: rgb(8 9 8 / 0.55);
+}
+
+/* мир под поиском — это и рейл: raycast-эталон гасит всё, кроме плиты;
+   поле поиска (в шапке) остаётся ярким */
+.sidebar {
+  transition: opacity 200ms ease;
+}
+.map-shell:has(input.capsule-search:focus) .sidebar {
+  opacity: 0.45;
 }

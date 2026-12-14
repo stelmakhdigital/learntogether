@@ -154,12 +154,18 @@ export function Chains(props: {
                 </details>
               )}
             </div>
-            <span className="chains-props" data-cap={props.t("chains.col.props")}>
-                  {chain.premises.length}
-                </span>
-            <span className="chains-created" data-cap={props.t("chains.col.created")}>
-                  {chain.created.slice(0, 10)}
-                </span>
+            {/* на десктопе обёртка display:contents — колонки сетки те же;
+                на 375 мета становится одной flex-строкой: без второго этажа
+                и без наложения даты на счётчик */}
+            <span className="chains-meta">
+              <span className="chains-props" data-cap={props.t("chains.col.props")}>
+                {chain.premises.length}
+              </span>
+              <span className="chains-created" data-cap={props.t("chains.col.created")}>
+                <span className="chain-year">{chain.created.slice(0, 5)}</span>
+                {chain.created.slice(5, 10)}
+              </span>
+            </span>
           </li>
         ))}
       </ul>
