@@ -221,8 +221,8 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
     const covered = sheet !== null && sheet.getBoundingClientRect().height < window.innerHeight * 0.9 ? sheet.getBoundingClientRect().height : 0;
     // живой прямоугольник: поверх канваса сидит хром экрана — поиск сверху и
     // композер снизу; узлы и подписи не должны под них уходить (A/B-17 п.1)
-    const search = document.querySelector<HTMLElement>(".map-search");
-    const composer = document.querySelector<HTMLElement>(".map-composer");
+    const search = document.querySelector<HTMLElement>("input.capsule-search");
+    const composer = document.querySelector<HTMLElement>(".home-composer");
     const top = search !== null ? search.getBoundingClientRect().bottom + 16 : 0;
     const bottomPad = composer !== null ? size.h - composer.getBoundingClientRect().top + 8 : 0;
     const w = Math.max(80, size.w - left);
