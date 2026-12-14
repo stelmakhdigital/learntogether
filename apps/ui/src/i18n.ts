@@ -602,6 +602,7 @@ const en: Dictionary = {
   "decks.cards": "Cards",
   "decks.due": "Due",
   "decks.new": "New",
+  "decks.actions": "Actions",
   "decks.review": "Review",
   "decks.import": "Import",
   "decks.delete": "Delete",
