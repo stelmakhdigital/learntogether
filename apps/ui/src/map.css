@@ -1381,7 +1381,9 @@ html[data-look="console"] .home-composer-row:focus-within {
      вьюпорта: центр оставшегося после рейла поля (судья C-08: «margin-inline-start» не сработал) */
   .shell:has(.sidebar-open) .capsule {
     inset-inline-start: calc(var(--drawer-w) + (100vw - var(--drawer-w)) / 2);
-    inline-size: min(560px, calc(100vw - var(--drawer-w) - 64px));
+    /* минус 300, а не 64: справа живёт кнопка «Цепочки» (замер C-12:
+       капсула лежала на ней, виднелись только «КИ») */
+    inline-size: min(560px, calc(100vw - var(--drawer-w) - 300px));
   }
   /* композер home — absolute: padding его не двигает, только inset
      (замер C-11: left=202 при рейле до 268, padding 352 проигнорирован) */
