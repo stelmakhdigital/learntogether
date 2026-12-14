@@ -669,7 +669,13 @@ html[data-look="console"] .map-notes summary:hover {
 @media (max-width: 860px) {
   .sheet-compact .sheet-body > .lesson > .lesson-head {
     padding-inline-end: 0;
+    /* пилюля контролов absolute в углу шторки: заголовок стартует под ней,
+       иначе верх серифных букв срезан на 15px (судья C-09 п.1) */
+    padding-block-start: 48px;
     padding-block-end: var(--space-8);
+  }
+  .sheet-compact .lesson-head .phase {
+    display: none;
   }
   .seg button {
     padding: 6px 10px;

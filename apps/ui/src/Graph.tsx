@@ -66,7 +66,7 @@ const VIEW_DEFAULT: GraphView = {
   /* карта обязана давать воздух подписям: при 64px рёбрах восьмёрка узлов
      сбивалась в кластер, куда не садилась ни одна подпись (rect-коллизии
      честно резали всё). Штатный мир — просторнее */
-  repulsion: -1600,
+  repulsion: -2000,
   attraction: 0.6,
   edgeLength: 420,
   centerPull: 0.05,
@@ -384,7 +384,7 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
     // read as a stray dot on the glyphs (кадр 01, судья B раунда 04)
     for (const n of nodes) {
       if (n.x === undefined || n.y === undefined) continue;
-      const hw = Math.max(3.6, radiusOf(n, v) * t.k) / 2;
+      const hw = Math.max(4.5, radiusOf(n, v) * t.k) / 2;
       placed.push({ x: t.applyX(n.x), y: t.applyY(n.y), hw, hh: hw });
     }
     const want = nodes
@@ -438,7 +438,7 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       while (lines.length > 0 && lines[lines.length - 1] === "…") lines.pop();
       if (lines.length === 0) continue;
       const w = Math.max(...lines.map((l) => ctx.measureText(l).width));
-      const r = Math.max(3.6, radiusOf(n, v) * t.k);
+      const r = Math.max(4.5, radiusOf(n, v) * t.k);
       const blockH = lines.length * ls + (lines.length - 1) * 2 + 2;
       const own = t.apply([n.x ?? 0, n.y ?? 0]);
       /* кандидат = центр подписи (lx, mid). Перебираем стороны: под, над,
@@ -446,7 +446,7 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
        (Obsidian/Cosmograph делают так же); раньше была одна сторона «под», и
        узел без воздуха снизу молча оставался без имени */
       const fits = (lx: number, mid: number): boolean => {
-        if (lx - w / 2 < railLeft + 14 || lx + w / 2 > size.w - 14) return false;
+        if (lx - w / 2 < railLeft + 18 || lx + w / 2 > size.w - 18) return false;
         if (mid - blockH / 2 < box().y + 4 || mid + blockH / 2 > box().y + box().h - 6) return false;
         return !placed.some(
           (q) =>
@@ -468,7 +468,7 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       let pick: [number, number] | null = null;
       for (const [cx, cy] of cands) {
         const clamped: [number, number] = [
-          Math.min(Math.max(cx, railLeft + w / 2 + 14), size.w - w / 2 - 14),
+          Math.min(Math.max(cx, railLeft + w / 2 + 18), size.w - w / 2 - 18),
           cy,
         ];
         if (fits(clamped[0], clamped[1])) { pick = clamped; break; }
@@ -488,7 +488,7 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
         ];
         for (const [cx, cy] of cands2) {
           const cl: [number, number] = [
-            Math.min(Math.max(cx, railLeft + w2 / 2 + 14), size.w - w2 / 2 - 14),
+            Math.min(Math.max(cx, railLeft + w2 / 2 + 18), size.w - w2 / 2 - 18),
             cy,
           ];
           if (fits(cl[0], cl[1])) {
@@ -503,7 +503,7 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       const [lx, mid] = pick;
       const ly = mid - blockH / 2 + ls;
       placed.push({ x: lx, y: mid, hw: w / 2, hh: blockH });
-      ctx.globalAlpha = focusId !== null && !near.has(n.id) ? 0.2 : 0.9;
+      ctx.globalAlpha = focusId !== null && !near.has(n.id) ? 0.25 : 0.95;
       /* уехавшую дальше, чем на палец от диска, подписи ведся тонкая
        выноска к владельцу: подпись без точки-хозяина читается как ошибка */
       const dOwner = Math.hypot(lx - own[0], mid - own[1]);
@@ -598,7 +598,7 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
     const ys = nodes.map((n) => n.y ?? 0);
     const w = Math.max(...xs) - Math.min(...xs) + 220;
     const h = Math.max(...ys) - Math.min(...ys) + 220;
-    const k = Math.min(2.2, Math.max(0.25, 0.85 * Math.min(box().w / w, box().h / h)));
+    const k = Math.min(2.2, Math.max(0.25, 0.95 * Math.min(box().w / w, box().h / h)));
     const cx = (Math.max(...xs) + Math.min(...xs)) / 2;
     const cy = (Math.max(...ys) + Math.min(...ys)) / 2;
     const b = box();

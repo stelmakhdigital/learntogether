@@ -106,9 +106,9 @@ export function Decks(props: {
             {decks.map((deck) => (
               <tr key={deck.id}>
                 <th scope="row">{deck.title}</th>
-                <td>{deck.cards}</td>
-                <td>{deck.due}</td>
-                <td>{deck.news}</td>
+                <td>{deck.cards}<span className="deck-col-tag"> {props.t("decks.cards")}</span></td>
+                <td>{deck.due}<span className="deck-col-tag"> {props.t("decks.due")}</span></td>
+                <td>{deck.news}<span className="deck-col-tag"> {props.t("decks.new")}</span></td>
                 <td>
                   <button disabled={deck.due === 0} onClick={() => props.onReview(deck.id, deck.title)}>
                     {props.t("decks.review")}

@@ -955,3 +955,18 @@ html[data-look="console"] .sheet-body {
     order: 4;
   }
 }
+
+/* ── r10 ───────────────────────────────────────────────────────────────── */
+html[data-look="console"] .deck-col-tag {
+  display: none;
+}
+@media (max-width: 640px) {
+  html[data-look="console"] .deck-col-tag {
+    display: inline;
+    font-size: 9px;
+    color: var(--ink-faint);
+  }
+  html[data-look="console"] .providers li {
+    min-height: 34px;
+  }
+}

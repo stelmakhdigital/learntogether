@@ -133,7 +133,7 @@ const ru: Dictionary = {
   "decks.imported": "Заведено карточек",
   "decks.skipped": "строк пропущено",
   "decks.create": "Создать колоду",
-  "decks.placeholder": "Название новой колоды",
+  "decks.placeholder": "Новая колода…",
   "decks.empty": "Колод пока нет — заведите первую и набросайте карточек на уроке",
   "reviews.empty": "Повторять пока нечего — карточки рождаются из принятых узлов",
   "reviews.empty.title": "Повторять нечего",
