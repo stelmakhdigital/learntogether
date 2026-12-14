@@ -1289,3 +1289,11 @@ html[data-look="console"] .home-composer-row:focus-within {
 .agents-head {
   padding-inline: var(--space-4);
 }
+
+/* открытая шторка гасит рейл (0.4, переход 200ms): мир уходит в фон,
+   кромочные осколки рейла в середине раскрытия (x0-8 все пять серий)
+   гаснут до 3 против листа — overlay-dim как в linear/raycast, а не
+   fighting пикселя на кромке */
+.stage:has(.sheet) .sidebar {
+  opacity: 0.4;
+}
