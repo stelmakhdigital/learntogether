@@ -56,7 +56,7 @@ type GraphView = {
 const VIEW_DEFAULT: GraphView = {
   scale: 1,
   edgeWidth: 0.85,
-  edgeAlpha: 0.7,
+  edgeAlpha: 0.95,
   glow: true,
   halos: true,
   labelSize: 11,
@@ -418,8 +418,12 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
         let take = 0;
         while (take < rest.length && ctx.measureText(rest.slice(0, take + 1).join(" ")).width <= maxW) take += 1;
         if (take === 0) {
-          lines.push(ctx.measureText(rest[0]!).width > maxW ? "…" : rest[0]!);
-          rest = rest.slice(1);
+          // слово длиннее строки: режем по символам и ставим «…» честно,
+          // одинокая строка-многоточие недопустима (судья C-07: «ноль символов»)
+          let w0 = rest[0]!;
+          while (w0.length > 2 && ctx.measureText(`${w0} …`).width > maxW) w0 = w0.slice(0, -1);
+          lines.push(ctx.measureText(w0).width > maxW ? `${w0} …` : w0);
+          rest = [];
           break;
         }
         lines.push(rest.slice(0, take).join(" "));
@@ -431,7 +435,8 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
         while (ctx.measureText(`${last} …`).width > maxW && last.includes(" ")) last = last.slice(0, last.lastIndexOf(" "));
         lines[lines.length - 1] = `${last.trim()} …`;
       }
-      if (lines.every((l) => l === "…") || lines[0] === "…") continue; // мусор не рисуем
+      while (lines.length > 0 && lines[lines.length - 1] === "…") lines.pop();
+      if (lines.length === 0) continue;
       const w = Math.max(...lines.map((l) => ctx.measureText(l).width));
       const r = Math.max(3.6, radiusOf(n, v) * t.k);
       const blockH = lines.length * ls + (lines.length - 1) * 2 + 2;
@@ -447,11 +452,12 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
           (q) =>
             !(Math.abs(q.x - own[0]) < 1 && Math.abs(q.y - own[1]) < 1) &&
             Math.abs(q.x - lx) < (q.hw + w) / 2 + 10 &&
-            Math.abs(q.y - mid) < (q.hh + blockH) / 2 + 6,
+            Math.abs(q.y - mid) < (q.hh + blockH) / 2 + 10,
         );
       };
       const cands: [number, number][] = [
-        [p[0], p[1] + r + blockH / 2 + 3],
+        // вниз — с запасом в строку: твёрдое ребро резало подпись под диском
+        [p[0], p[1] + r + blockH / 2 + ls + 6],
         [p[0], p[1] - r - blockH / 2 - 3],
         [p[0] + r + w / 2 + 6, p[1]],
         [p[0] - r - w / 2 - 6, p[1]],

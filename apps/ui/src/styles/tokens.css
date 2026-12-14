@@ -88,7 +88,7 @@
   --ink-muted: #5c5348;
   /* faint carries the 13px uppercase meta rows; raised from the concept's
      #7d7062, which lands under 4.5:1 on paper */
-  --ink-faint: #6c6153;
+  --ink-faint: #8f8478;
   --line: rgb(34 28 22 / 14%);
   --line-strong: #b9ab97;
   --accent: #a8711d;

@@ -867,3 +867,53 @@ html[data-look="console"] .deck-table th:last-child {
     min-height: 32px;
   }
 }
+
+/* ── r08: корневые селекторы «Прибора», которые перебивали тап-цели ────── */
+@media (max-width: 640px) {
+  html[data-look="console"] .seg button {
+    min-block-size: 36px;
+    min-inline-size: 36px;
+  }
+  html[data-look="console"] .composer-chips button,
+  html[data-look="console"] .composer-chips .tab,
+  html[data-look="console"] .composer-send {
+    min-height: 34px;
+    min-width: 34px;
+  }
+  /* карточка провайдера на телефоне — во всю ширину, URL не рвём посредине */
+  html[data-look="console"] .providers fieldset.presets {
+    display: block;
+    min-inline-size: 0;
+  }
+  html[data-look="console"] .providers li {
+    min-inline-size: 0;
+  }
+  html[data-look="console"] .providers li code,
+  html[data-look="console"] .providers li span.mono {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    word-break: normal;
+    max-inline-size: 100%;
+  }
+  /* таблица колод на телефоне: имя сверху, цифры и действия второй строкой */
+  html[data-look="console"] .deck-table thead {
+    display: none;
+  }
+  html[data-look="console"] .deck-table tr {
+    display: grid;
+    grid-template-columns: auto auto auto 1fr;
+    column-gap: 10px;
+    align-items: center;
+    padding-block: 8px;
+    border-block-end: 1px solid var(--line);
+  }
+  html[data-look="console"] .deck-table tr > th {
+    grid-column: 1 / -1;
+    text-align: start;
+  }
+  html[data-look="console"] .deck-table tr > td:last-child {
+    justify-self: end;
+  }
+}
