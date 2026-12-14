@@ -585,8 +585,8 @@ html[data-look="console"] .map-notes summary:hover {
 @media (max-width: 640px) {
   input[type="checkbox"],
   .chains-pick input[type="checkbox"] {
-    width: 24px;
-    height: 24px;
+    width: 30px;
+    height: 30px;
   }
 }
 .btn-danger {
