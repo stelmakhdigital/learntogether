@@ -219,9 +219,15 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
     const left = rail !== null && getComputedStyle(rail).transform === "none" ? rail.getBoundingClientRect().width : 0;
     const sheet = document.querySelector<HTMLElement>(".map-shell .sheet");
     const covered = sheet !== null && sheet.getBoundingClientRect().height < window.innerHeight * 0.9 ? sheet.getBoundingClientRect().height : 0;
+    // живой прямоугольник: поверх канваса сидит хром экрана — поиск сверху и
+    // композер снизу; узлы и подписи не должны под них уходить (A/B-17 п.1)
+    const search = document.querySelector<HTMLElement>(".map-search");
+    const composer = document.querySelector<HTMLElement>(".map-composer");
+    const top = search !== null ? search.getBoundingClientRect().bottom + 16 : 0;
+    const bottomPad = composer !== null ? size.h - composer.getBoundingClientRect().top + 8 : 0;
     const w = Math.max(80, size.w - left);
-    const h = Math.max(80, size.h - covered);
-    return { x: left, y: 0, w, h };
+    const h = Math.max(80, size.h - covered - top - bottomPad);
+    return { x: left, y: top, w, h };
   };
 
   const draw = useCallback((): void => {

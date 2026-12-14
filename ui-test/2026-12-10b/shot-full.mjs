@@ -31,7 +31,8 @@ for (const [w, h, tag] of WIDTHS) {
     const r = await fetch("/v1/sessions");
     const d = await r.json();
     const list = Array.isArray(d) ? d : d.sessions;
-    return list[0]?.id ?? "";
+    // урок = живой урок, не «повторения»/тестовый мусор (судья B-17)
+    return (list.find((x) => /указател/i.test(x.title ?? "")) ?? list[0])?.id ?? "";
   });
   if (sid !== "") {
     await p.goto(`${B}/${Q}#${sid}`, { waitUntil: "networkidle" });

@@ -369,7 +369,7 @@ html[data-look="console"] .map-notes summary:hover {
 .sheet-half {
   /* 50% и на десктопе: полоса графа над шторкой становится осмысленной
      (450px хватает и дискам, и подписям; 283px был «облоком», судья C-03) */
-  height: 50dvh;
+  height: 48dvh;
 }
 .sheet-peek {
   height: 96px;
@@ -561,7 +561,7 @@ html[data-look="console"] .map-notes summary:hover {
   }
   /* half на телефоне — половина, а не «почти всё» (судья C-01: 89%) */
   .sheet-half {
-    height: 50dvh;
+    height: 48dvh;
   }
   /* контролы шапки — 44px (A-16); все три состояния на месте (A-16 вернул ▾) */
   .sheet .seg button,

@@ -614,7 +614,7 @@ html[data-look="console"] .icon {
   /* half на телефоне = половина экрана (судья C-01); 68vh был до того,
      как «half» договорились держать ≤50% на узких */
   html[data-look="console"] .sheet-half {
-    height: 50dvh;
+    height: 48dvh;
   }
 
   html[data-look="console"] .sheet-head {
