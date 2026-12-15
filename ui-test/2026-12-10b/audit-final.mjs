@@ -1,5 +1,4 @@
 // Финальная приёмка без судей: DOM-замеры по всем ширинам и экранам.
-import fs from "node:fs";
 import { chromium } from "playwright";
 const B = "http://127.0.0.1:8789";
 const Q = "?look=console&theme=coal-paper";

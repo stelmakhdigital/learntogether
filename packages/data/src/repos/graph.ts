@@ -42,10 +42,8 @@ export function upsertNode(
 ): NodeRow {
   const title = input.title.trim();
   if (title === "") throw new Error("узел без названия не рождается");
-  const existing = db.prepare("select id from node where lower(title) = lower(?)").get(title) as
-    | { id: string }
-    | undefined;
-  if (existing !== undefined) return getNode(db, existing.id) as NodeRow;
+  const existing = findByTitle(db, title);
+  if (existing !== undefined) return existing;
   const id = newId("nd");
   db.prepare(
     "insert into node (id, kind, title, summary, source_session, created_at) values (?, ?, ?, ?, ?, ?)",
@@ -327,11 +325,19 @@ export function reviewNode(
   return getNode(db, id) as NodeRow;
 }
 
+/** SQLite lower()/NOCASE знают только латиницу — «Указатель» и «указатель»
+ * для них разные. Регистронезависимая сверка идёт в JS (ru-locale); граф мал,
+ * линейный проход дешевле миграции с title_norm. */
+export function findByTitle(db: Db, title: string): NodeRow | undefined {
+  const key = title.trim().toLocaleLowerCase("ru");
+  if (key === "") return undefined;
+  const rows = db.prepare("select id, title from node").all() as { id: string; title: string }[];
+  const hit = rows.find((r) => r.title.toLocaleLowerCase("ru") === key);
+  return hit === undefined ? undefined : getNode(db, hit.id);
+}
+
 export function getNodeByTitle(db: Db, title: string): NodeRow | undefined {
-  const row = db.prepare("select id from node where lower(title) = lower(?)").get(title.trim()) as
-    | { id: string }
-    | undefined;
-  return row === undefined ? undefined : getNode(db, row.id);
+  return findByTitle(db, title);
 }
 
 /** Every graded answer with a stated confidence is one observation for the

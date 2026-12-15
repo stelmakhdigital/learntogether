@@ -176,6 +176,71 @@ export const TOOLS: Record<string, Tool> = {
     },
   },
 
+  node_add: {
+    capability: "graph.write",
+    description:
+      "Записать в граф новое понятие или вопрос, появившиеся в диалоге: назовал термин (ты или ученик) — запиши его сразу, иначе урок пройдёт, а карта не пополнится. Название сверяется регистронезависимо: дубликат не плодится, а возвращает существующий узел. Ссылку на существующий узел давай его именем с графа.",
+    parameters: {
+      type: "object",
+      properties: {
+        title: { type: "string", description: "название понятия (коротко, 2–7 слов)" },
+        summary: { type: "string", description: "что это — одно предложение" },
+        kind: { type: "string", enum: ["concept", "question"], description: "понятие или открытый вопрос" },
+        link_to: { type: "string", description: "название существующего узла-основы (например, цель урока)" },
+        link_kind: { type: "string", enum: ["supports", "requires"], description: "supports: опирается на link_to; requires: link_to нужно раньше" },
+      },
+      required: ["title"],
+    },
+    run: (db, sessionId, args) => {
+      const title = capField(str(args.title), MODEL_FIELD_LIMITS.stem);
+      if (title === "") return { ok: false, message: "узел без названия не рождается" };
+      const kind = str(args.kind) === "question" ? "question" : "concept";
+      const node = upsertNode(db, { title, kind, summary: capField(str(args.summary), MODEL_FIELD_LIMITS.reference), sessionId });
+      let linked = "";
+      const linkTo = str(args.link_to);
+      if (linkTo !== "") {
+        const parent = getNodeByTitle(db, linkTo);
+        if (parent === undefined) {
+          return { ok: true, message: `узел «${node.title}» записан; основу «${linkTo}» на графе нет — связал без неё` };
+        }
+        const edgeKind = str(args.link_kind) === "requires" ? "requires" : "supports";
+        linkNodes(db, { from: node.id, to: parent.id, kind: edgeKind });
+        linked = `, связь ${edgeKind} → «${parent.title}»`;
+      }
+      appendEvent(db, {
+        sessionId,
+        type: "node_add",
+        actor: "server",
+        payload: { node_id: node.id, title: node.title, kind, link_to: linkTo || null },
+      });
+      return { ok: true, message: `узел «${node.title}»${linked}` };
+    },
+  },
+
+  link_add: {
+    capability: "graph.write",
+    description:
+      "Связать два уже существующих узла графа (именами с графа): «опирается» (supports) или «требует предварительно» (requires). Противоречие — отдельным инструментом contradict.",
+    parameters: {
+      type: "object",
+      properties: {
+        from: { type: "string", description: "название узла-источника" },
+        to: { type: "string", description: "название узла-цели" },
+        kind: { type: "string", enum: ["supports", "requires"] },
+      },
+      required: ["from", "to", "kind"],
+    },
+    run: (db, sessionId, args) => {
+      const a = getNodeByTitle(db, str(args.from));
+      const b = getNodeByTitle(db, str(args.to));
+      if (a === undefined || b === undefined) return { ok: false, message: "оба узла должны существовать: связь проводят между тем, что уже названо" };
+      if (a.id === b.id) return { ok: false, message: "узел сам с собой не связывается" };
+      linkNodes(db, { from: a.id, to: b.id, kind: str(args.kind) === "requires" ? "requires" : "supports" });
+      appendEvent(db, { sessionId, type: "link", actor: "server", payload: { from: a.title, to: b.title, kind: str(args.kind) } });
+      return { ok: true, message: `связь: ${a.title} → ${b.title}` };
+    },
+  },
+
   contradict: {
     capability: "contradict.raise",
     description:
@@ -387,9 +452,9 @@ export function teacherBriefing(phase: Phase, kind: LessonKind = "teach"): strin
     case "planned":
       return "Фаза planned: опиши маршрут урока (say) и начинай обучение (phase_set teaching).";
     case "teaching":
-      return "Фаза teaching: объясняй кратко (say), проверяй пониманием (check_ask) после каждого куска, reference проверки — эталон того, что ученик должен уметь сказать; не переходи дальше без вердикта.";
+      return "Фаза teaching: объясняй кратко (say), проверяй пониманием (check_ask) после каждого куска, reference проверки — эталон того, что ученик должен уметь сказать; не переходи дальше без вердикта. Назвал или услышал от ученика новое понятие — сразу node_add с основой (цель урока или предущее понятие); карта растёт из диалога, не из твоих воспоминаний в конце.";
     case "held":
-      return "Фаза held: подведи итог (say) и предложи, что повторить позже.";
+      return "Фаза held: подведи итог (say) и предложи, что повторить позже. Всё выученное уже должно быть на карте (node_add в teaching) — здесь граф только читаем.";
   }
 }
 
