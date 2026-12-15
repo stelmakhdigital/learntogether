@@ -32,7 +32,7 @@ const PHASE_CAPABILITIES: Record<Phase, readonly Capability[]> = {
   start: ["say", "graph.read", "lesson.read", "aim.set", "phase.move", "plugin"],
   probing: ["say", "graph.read", "lesson.read", "aim.set", "check.ask", "check.grade", "phase.move", "plugin"],
   planned: ["say", "graph.read", "lesson.read", "plan.write", "phase.move", "plugin"],
-  teaching: ["say", "graph.read", "lesson.read", "step.open", "check.ask", "check.grade", "graph.write", "card.create", "contradict.raise", "phase.move", "plugin"],
+  teaching: ["say", "graph.read", "lesson.read", "step.open", "check.ask", "check.grade", "graph.write", "plan.write", "card.create", "contradict.raise", "phase.move", "plugin"],
   held: ["say", "graph.read", "lesson.read", "card.create", "phase.move", "plugin"],
 };
 

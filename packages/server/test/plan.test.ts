@@ -83,3 +83,44 @@ test("удержание урока ставит добычу графа в оч
   const job = s.db.prepare("select kind from job where session_id = ?").get(id) as { kind: string } | undefined;
   assert.equal(job?.kind, "graph_extract");
 });
+
+test("удержанный урок добывается дешёвой моделью в граф", async () => {
+  const { scriptedTransport } = await import("@lth/models");
+  const up = startServer({
+    dbFile: ":memory:",
+    token: "t",
+    transport: scriptedTransport([
+      '{"nodes":[{"title":"Стек растёт линейно","claim":"каждый вызов добавляет кадр, глубина равна числу вызовов"}],"chains":[{"premises":["Каждый вызов занимает кадр","Кадр конечен"],"conclusion":"Глубина рекурсии ограничена стеком","note":"конечные части складываются в конечную глубину"}]}',
+    ]),
+  });
+  const auth = { authorization: `Bearer ${up.token}` };
+  const sid = (
+    await up.app.inject({ method: "POST", url: "/v1/sessions", headers: auth, payload: { title: "рекурсия" } })
+  ).json<{ id: string }>().id;
+  up.db.prepare("update node set title = title where 1=0").run();
+  const { upsertNode: up2 } = await import("@lth/data");
+  up2(up.db, { title: "Каждый вызов занимает кадр", sessionId: sid });
+  up2(up.db, { title: "Кадр конечен", sessionId: sid });
+  up2(up.db, { title: "Глубина рекурсии ограничена стеком", sessionId: sid });
+  const { TOOLS: T } = await import("../src/teach.ts");
+  T.node_add!.run(up.db, sid, { title: "Каждый вызов занимает кадр" });
+  setAim(up.db, sid, "цель", "готов");
+  setPhase(up.db, sid, "probing");
+  setPhase(up.db, sid, "planned");
+  setPhase(up.db, sid, "teaching");
+  const held = T.phase_set!.run(up.db, sid, { phase: "held" }) as { ok: boolean; message: string };
+  assert.ok(held.ok, held.message);
+  let status = "";
+  for (let i = 0; i < 100 && status !== "done" && status !== "failed"; i += 1) {
+    const row = up.db.prepare("select status from job where session_id = ?").get(sid) as { status: string } | undefined;
+    status = row?.status ?? "";
+    if (status === "") break;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  assert.equal(status, "done");
+  const ev = up.db.prepare("select payload from event where type = 'extract'").get() as { payload: string } | undefined;
+  assert.ok(ev !== undefined, "добыча названа в ленте");
+  const detail = JSON.parse(ev!.payload) as { nodes: number; chains: number };
+  assert.ok(detail.nodes >= 1, "новое понятие добыто");
+  assert.ok(detail.chains >= 1, "цепочка добыта");
+});

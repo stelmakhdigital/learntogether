@@ -454,9 +454,9 @@ export const TOOLS: Record<string, Tool> = {
         correct_index: { type: "integer", description: "индекс правильного варианта, 0-based (choice)" },
         points: { type: "array", items: { type: "string" }, description: "обязательные пункты ответа (free)" },
         reference: { type: "string", description: "эталон объяснения: что ученик должен уметь сказать после; пишется ДО показа вопроса" },
-        plan_node: { type: "string", description: "id шага из плана урока, про который этот вопрос (обязателен, когда план нарисован)" },
+        plan_node: { type: "string", description: "id шага из плана урока, про который этот вопрос; до рисования плана — «вне плана»" },
       },
-      required: ["prompt", "reference"],
+      required: ["prompt", "reference", "plan_node"],
     },
     run: (db, sessionId, args) => {
       try {
