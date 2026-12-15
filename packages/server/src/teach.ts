@@ -25,6 +25,10 @@ import {
   unpositionedNodeIds,
   reviewNode,
   upsertNode,
+  addChain,
+  enqueueJob,
+  getSetting,
+  listChains,
   type Db,
   type EventRow,
   getFsrsSettings,
@@ -134,6 +138,11 @@ export const TOOLS: Record<string, Tool> = {
         }
         const lesson = setPhase(db, sessionId, to);
         appendEvent(db, { sessionId, type: "phase", actor: "server", payload: { phase: lesson.phase } });
+        // Урок удержан — карта дополняется из него в фоне (дешёвой моделью),
+        // пока урок занят: job ждёт своей очереди в feed.
+        if (to === "held" && (getSetting(db, "graph_extract") ?? "") !== "off") {
+          enqueueJob(db, { kind: "graph_extract", sessionId, instruction: "извлечь из урока понятия и цепочки вывода" });
+        }
         return { ok: true, message: `фаза ${lesson.phase}` };
       } catch (error) {
         return { ok: false, message: errMessage(error) };
@@ -241,6 +250,114 @@ export const TOOLS: Record<string, Tool> = {
     },
   },
 
+  plan_set: {
+    capability: "plan.write",
+    description:
+      "Нарисовать путь урока: минимальное дерево понятий от того, что ученик уже держит, до цели. Узлы: id — твой короткий slug (строчные латинские буквы, цифры, дефисы), он же метка на проверках; title — как шаг называется; summary — что шаг покрывает. Ребро [from, to]: from нужно раньше, чем to. Дерево можно переписать позже — новый план отменяет старый. Не больше 12 узлов: путь, а не энциклопедия; ничего вне пути к цели не преподаётся.",
+    parameters: {
+      type: "object",
+      properties: {
+        nodes: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              id: { type: "string", description: "slug: [a-z0-9-], 2-30 знаков" },
+              title: { type: "string", description: "короткое название шага" },
+              summary: { type: "string", description: "1-2 предложения: что шаг покрывает" },
+            },
+            required: ["id", "title"],
+          },
+        },
+        edges: {
+          type: "array",
+          items: { type: "array", items: { type: "string" }, minItems: 2, maxItems: 2 },
+          description: "[предпосылка, зависимый] — id узлов",
+        },
+      },
+      required: ["nodes", "edges"],
+    },
+    run: (db, sessionId, args) => {
+      const rawNodes = Array.isArray(args.nodes) ? args.nodes : [];
+      const nodes: { id: string; title: string; summary: string }[] = [];
+      for (const raw of rawNodes.slice(0, 13)) {
+        const n = raw as Record<string, unknown>;
+        const id = str(n.id).trim();
+        const title = capField(str(n.title), MODEL_FIELD_LIMITS.stem);
+        if (!/^[a-z0-9-]{2,30}$/.test(id) || title === "") {
+          return { ok: false, message: `узел «${id || "?"}»: нужен slug [a-z0-9-]{2,30} и непустой title` };
+        }
+        if (nodes.some((x) => x.id === id)) return { ok: false, message: `дубль id «${id}»` };
+        nodes.push({ id, title, summary: capField(str(n.summary), MODEL_FIELD_LIMITS.reference) });
+      }
+      if (nodes.length === 0) return { ok: false, message: "план без узлов не рисуется" };
+      if (nodes.length > 12) return { ok: false, message: "больше 12 узлов — это конспект, а не путь" };
+      const edges: [string, string][] = [];
+      const known = new Set(nodes.map((n) => n.id));
+      for (const raw of Array.isArray(args.edges) ? args.edges : []) {
+        const pair = asStringArray(raw);
+        const from = pair[0] ?? "";
+        const to = pair[1] ?? "";
+        if (pair.length !== 2 || !known.has(from) || !known.has(to)) {
+          return { ok: false, message: `ребро [${pair.join(", ")}]: концы должны быть id из nodes` };
+        }
+        if (from !== to) edges.push([from, to]);
+      }
+      // цикл в дереве пути — путь без конца; проверяем DFS по «раньше → позже»
+      const adj = new Map<string, string[]>();
+      for (const [from, to] of edges) adj.set(from, [...(adj.get(from) ?? []), to]);
+      const state = new Map<string, number>();
+      const acyclic = (id: string): boolean => {
+        const s = state.get(id) ?? 0;
+        if (s === 1) return false;
+        if (s === 2) return true;
+        state.set(id, 1);
+        for (const next of adj.get(id) ?? []) if (!acyclic(next)) return false;
+        state.set(id, 2);
+        return true;
+      };
+      for (const n of nodes) if (!acyclic(n.id)) return { ok: false, message: "в пути цикл — уберите ребро, которое опирается на следствие" };
+      const version = (db.prepare("select count(*) c from event where session_id = ? and type = 'plan'").get(sessionId) as { c: number }).c + 1;
+      appendEvent(db, { sessionId, type: "plan", actor: "teacher", payload: { version, nodes, edges } });
+      return { ok: true, message: `план v${version}: ${nodes.length} шагов, ${edges.length} связей` };
+    },
+  },
+
+  chain_add: {
+    capability: "graph.write",
+    description:
+      "Записать цепочку вывода: посылки, которые вместе влекут заключение («связь между фактами — сама связь, её тоже можно знать»). Все узлы должны уже быть на карте (node_add сперва); note — одним предложением, почему посылки влекуют заключение.",
+    parameters: {
+      type: "object",
+      properties: {
+        premises: { type: "array", items: { type: "string" }, description: "1-4 названия узлов-посылок" },
+        conclusion: { type: "string", description: "название узла-заключения" },
+        note: { type: "string", description: "почему посылки влекут заключение" },
+      },
+      required: ["premises", "conclusion"],
+    },
+    run: (db, sessionId, args) => {
+      const premiseTitles = asStringArray(args.premises).slice(0, 4).filter((p) => p !== "");
+      const conclusionTitle = str(args.conclusion);
+      if (premiseTitles.length === 0 || conclusionTitle === "") return { ok: false, message: "нужны посылки и заключение" };
+      const missing = [premiseTitles[0]!, ...premiseTitles.slice(1), conclusionTitle].filter(
+        (t) => getNodeByTitle(db, t) === undefined,
+      );
+      if (missing.length > 0) return { ok: false, message: `нет на карте: ${missing.slice(0, 3).join(", ")} — сперва node_add` };
+      const conclusion = getNodeByTitle(db, conclusionTitle)!;
+      const premiseIds = premiseTitles.map((t) => getNodeByTitle(db, t)!.id);
+      const chain = addChain(db, { conclusionId: conclusion.id, premiseIds, note: capField(str(args.note), MODEL_FIELD_LIMITS.why), session: sessionId });
+      if (chain === undefined) return { ok: true, message: "такая цепочка уже есть" };
+      appendEvent(db, {
+        sessionId,
+        type: "chain",
+        actor: "server",
+        payload: { premises: premiseTitles, conclusion: conclusionTitle, note: str(args.note) },
+      });
+      return { ok: true, message: `цепочка: ${premiseTitles.join(" ∧ ")} ⟹ ${conclusionTitle}` };
+    },
+  },
+
   contradict: {
     capability: "contradict.raise",
     description:
@@ -337,6 +454,7 @@ export const TOOLS: Record<string, Tool> = {
         correct_index: { type: "integer", description: "индекс правильного варианта, 0-based (choice)" },
         points: { type: "array", items: { type: "string" }, description: "обязательные пункты ответа (free)" },
         reference: { type: "string", description: "эталон объяснения: что ученик должен уметь сказать после; пишется ДО показа вопроса" },
+        plan_node: { type: "string", description: "id шага из плана урока, про который этот вопрос (обязателен, когда план нарисован)" },
       },
       required: ["prompt", "reference"],
     },
@@ -359,6 +477,7 @@ export const TOOLS: Record<string, Tool> = {
               reference,
               kind: "free",
               points: asStringArray(args.points).map((p) => capField(p, MODEL_FIELD_LIMITS.option)),
+              planNode: str(args.plan_node),
             })
           : createCheck(db, {
               sessionId,
@@ -366,13 +485,14 @@ export const TOOLS: Record<string, Tool> = {
               reference,
               options: asStringArray(args.options).map((o) => capField(o, MODEL_FIELD_LIMITS.option)),
               correctIndex: Number(args.correct_index) | 0,
+              planNode: str(args.plan_node),
             });
         if (check.kind === "free") {
           appendEvent(db, {
             sessionId,
             type: "check",
             actor: "teacher",
-            payload: { check_id: check.id, prompt: check.prompt, options: [], free: true },
+            payload: { check_id: check.id, prompt: check.prompt, options: [], free: true, plan_node: check.plan_node },
           });
           return { ok: true, message: `проверка ${check.id} задана (свободный ответ)` };
         }
@@ -382,7 +502,7 @@ export const TOOLS: Record<string, Tool> = {
           sessionId,
           type: "check",
           actor: "teacher",
-          payload: { check_id: check.id, prompt: check.prompt, options: shown },
+          payload: { check_id: check.id, prompt: check.prompt, options: shown, plan_node: check.plan_node },
         });
         return { ok: true, message: `проверка ${check.id} задана` };
       } catch (error) {
@@ -450,11 +570,11 @@ export function teacherBriefing(phase: Phase, kind: LessonKind = "teach"): strin
     case "probing":
       return "Фаза probing: одной проверкой (check_ask) оцени уровень; эталон объяснения пиши в reference до показа вопроса; по результату поймай цель и иди в planned (phase_set).";
     case "planned":
-      return "Фаза planned: опиши маршрут урока (say) и начинай обучение (phase_set teaching).";
+      return "Фаза planned: нарисуй путь: plan_set — минимальное дерево от того, что ученик держит, до цели (ничего вне пути не преподаём); коротко опиши маршрут ученику (say) и иди в teaching.";
     case "teaching":
-      return "Фаза teaching: объясняй кратко (say), проверяй пониманием (check_ask) после каждого куска, reference проверки — эталон того, что ученик должен уметь сказать; не переходи дальше без вердикта. Назвал или услышал от ученика новое понятие — сразу node_add с основой (цель урока или предущее понятие); карта растёт из диалога, не из твоих воспоминаний в конце.";
+      return "Фаза teaching: объясняй кратко (say), проверяй пониманием (check_ask) после каждого куска, reference проверки — эталон того, что ученик должен уметь сказать; не переходи дальше без вердикта. Назвал или услышал от ученика новое понятие — сразу node_add с основой (цель урока или предущее понятие); карта растёт из диалога, не из твоих воспоминаний в конце. Учил связи между фактами — chain_add. Каждый check_ask тегни plan_node шага, про который вопрос: по тегам карта пути знает, где ты идёшь.";
     case "held":
-      return "Фаза held: подведи итог (say) и предложи, что повторить позже. Всё выученное уже должно быть на карте (node_add в teaching) — здесь граф только читаем.";
+      return "Фаза held: подведи итог (say): цель должна ощущаться ученику очевидной истиной, а не заученным ответом — спроси, видит ли он, что цель следует из пройденного, и предложи, что повторить позже. Всё выученное уже должно быть на карте (node_add/chain_add в teaching) — здесь граф только читаем.";
   }
 }
 
@@ -783,7 +903,7 @@ export function readGraph(db: Db, limit?: number) {
       fresh.map((point) => ({ id: point.id, x: point.x, y: point.y })),
     );
   }
-  return graphWindow(db, limit);
+  return { ...graphWindow(db, limit), chains: listChains(db) };
 }
 
 /** Rebuild the whole picture at another spacing and by another physics. The

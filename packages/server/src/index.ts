@@ -9,9 +9,9 @@ import {
   coverage,
   FEED_PAGE,
   getNodeByTitle,
-  linkContradiction, activePreset, getFsrsSettings, headSeq, LEGACY_ID, listProviders, nodeFragments, providerKey, recordMaterial, saveProviders, setProviderKey, listPracticeNodes, removePracticeNode, claimQueuedJob, createCard, createDeck, deleteDeck, DEFAULT_DECK_ID, dueCardCount, dueCards, ensureLesson, enqueueJob, finishJob, freshSession, getDeck, getLesson, getProvider, backupCopy, ImportError, importDump, schemaVersion, listJobs, reviewStats, getSetting, deleteSession, listDecks, listEvents, migrate, renameSession, nodeNeighbors, nodeObservations, openDb, savePositions, getNode, searchNodes, setModel, setProvider, setSetting, tailSeq, upsertNode, type Db, type ProviderConfig } from "@lth/data";
+  linkContradiction, activePreset, getFsrsSettings, headSeq, LEGACY_ID, listProviders, nodeFragments, providerKey, recordMaterial, saveProviders, setProviderKey, listPracticeNodes, removePracticeNode, claimQueuedJob, createCard, createDeck, deleteDeck, DEFAULT_DECK_ID, dueCardCount, dueCards, ensureLesson, enqueueJob, finishJob, freshSession, getDeck, getLesson, getProvider, backupCopy, ImportError, importDump, schemaVersion, listJobs, reviewStats, getSetting, addChain, deleteSession, listDecks, listEvents, migrate, renameSession, nodeNeighbors, nodeObservations, openDb, savePositions, getNode, searchNodes, setModel, setProvider, setSetting, tailSeq, upsertNode, type Db, type ProviderConfig } from "@lth/data";
 import { summarizeCalibration } from "@lth/domain";
-import { capField, costFor, newId, outboundPlan, parseCardPairs, parseExtractedPairs, parseFsrsSettings, parseThemePresetList, PRESET_ID_RE, PRESET_LIMIT, PRESET_NAME_MAX, presetError, type Clock, type ProviderPreset } from "@lth/domain";
+import { capField, costFor, MODEL_FIELD_LIMITS, newId, outboundPlan, parseCardPairs, parseExtractedPairs, parseFsrsSettings, parseThemePresetList, PRESET_ID_RE, PRESET_LIMIT, PRESET_NAME_MAX, presetError, type Clock, type ProviderPreset } from "@lth/domain";
 import { openaiCompatible, type ChatRequest, type Message, type Transport } from "@lth/models";
 import {
   answerCheck,
@@ -897,6 +897,16 @@ export function startServer(options: ServerOptions): RunningServer {
   // Dictation: audio in, text out, through an OpenAI-compatible
   // /audio/transcriptions endpoint — which is exactly what a local whisper.cpp
   // serves. The key rides only on this request; the screen never reads it back.
+  // Добыча графа из удержанных уроков: выключатель честности карты
+  // («off = карта растёт только руками учителя»).
+  app.get("/v1/settings/graph-extract", () => ({
+    enabled: (getSetting(db, "graph_extract") ?? "") !== "off",
+  }));
+  app.put<{ Body: { enabled?: unknown } }>("/v1/settings/graph-extract", (request) => {
+    setSetting(db, "graph_extract", request.body?.enabled === false ? "off" : "on");
+    return { ok: true };
+  });
+
   app.get("/v1/settings/dictation", () => {
     const raw = getSetting(db, "dictation");
     if (raw === null || raw === "") return { dictation: null };
@@ -1152,6 +1162,75 @@ export function startServer(options: ServerOptions): RunningServer {
     return { created, skipped };
   }
 
+  // Добыча графа из урока (референс: extraction как фоновая работа дешёвой
+  // модели, а не долг учителя). Берём события после последнего watermark'а,
+  // просим JSON {nodes,chains}, склеиваем через upsertNode/addChain — дубли
+  // гасит регистронезависимая сверка titles и уникальный индекс цепочек.
+  async function extractGraphFromLesson(db: Db, sessionId: string, cheap: Transport) {
+    const watermark = (db
+      .prepare("select coalesce(max(json_extract(payload,'$.watermark')), 0) m from event where session_id = ? and type = 'extract'")
+      .get(sessionId) as { m: number }).m;
+    const events = listEvents(db, sessionId, { limit: 2000 }).filter((e) => e.seq > watermark);
+    const txt = (v: unknown): string => (typeof v === "string" ? v : "");
+    const lines: string[] = [];
+    for (const event of events) {
+      const p = event.payload as Record<string, unknown>;
+      const text =
+        event.type === "say" ? txt(p.text) :
+        event.type === "check" ? `проверка: ${txt(p.prompt)}` :
+        event.type === "verdict" ? `вердикт: ${txt(p.verdict)}` :
+        event.type === "aim" ? `цель: ${txt(p.aim)}` :
+        event.type === "node_add" ? `узёл: ${txt(p.title)}` :
+        event.type === "chain" ? `цепочка: ${Array.isArray(p.premises) ? p.premises.map(txt).join(" ∧ ") : ""} ⟹ ${txt(p.conclusion)}` :
+        event.type === "plan" ? "план пути" : "";
+      if (text !== "") lines.push(`${event.actor}: ${text}`);
+    }
+    const transcript = lines.join("\n").slice(-14_000);
+    if (transcript === "") return { nodes: 0, chains: 0, watermark };
+    const titles = (db.prepare("select title from node limit 300").all() as { title: string }[]).map((r) => r.title);
+    const reply = await cheap.chat({
+      messages: [
+        {
+          role: "system",
+          content:
+            'Ты добытчик карты знаний. Из стенограммы урока возьми только то, что на уроке реально утверждалось. ' +
+            'Ответь строго JSON без пояснений: {"nodes":[{"title":"2-7 слов","claim":"одно истинное утверждение"}],' +
+            '"chains":[{"premises":["title"],"conclusion":"title","note":"почему посылки влекут заключение"}]}. ' +
+            'Если понятие уже есть в списке существующих узлов — копируй название дословно (иначе создашь дубль). ' +
+            'Цепочку давай только если вывод прозвучал в уроке. Пустые массивы, если нового ничего нет. До 20 узлов, до 10 цепочек.\n\nСуществующие узлы: ' +
+            titles.join("; "),
+        },
+        { role: "user", content: transcript },
+      ],
+      tools: [],
+    });
+    const cleaned = reply.text.replace(/^\s*```[a-z]*\s*/i, "").replace(/\s*```\s*$/, "");
+    const start = cleaned.indexOf("{");
+    const end = cleaned.lastIndexOf("}");
+    if (start < 0 || end <= start) throw new Error("добыча: модель не вернула JSON");
+    const parsed = JSON.parse(cleaned.slice(start, end + 1)) as {
+      nodes?: { title?: unknown; claim?: unknown }[];
+      chains?: { premises?: unknown; conclusion?: unknown; note?: unknown }[];
+    };
+    let nodes = 0;
+    for (const raw of (parsed.nodes ?? []).slice(0, 20)) {
+      const title = capField(txt(raw.title), MODEL_FIELD_LIMITS.stem);
+      if (title === "" || getNodeByTitle(db, title) !== undefined) continue;
+      upsertNode(db, { title, summary: capField(txt(raw.claim), MODEL_FIELD_LIMITS.reference), sessionId });
+      nodes += 1;
+    }
+    let chains = 0;
+    for (const raw of (parsed.chains ?? []).slice(0, 10)) {
+      const conclusionTitle = txt(raw.conclusion);
+      const premiseTitles = Array.isArray(raw.premises) ? raw.premises.map(txt).slice(0, 4) : [];
+      const conclusion = getNodeByTitle(db, conclusionTitle);
+      const premiseIds = premiseTitles.map((t) => getNodeByTitle(db, t)?.id ?? "");
+      if (conclusion === undefined || premiseIds.length === 0 || premiseIds.some((id) => id === "")) continue;
+      if (addChain(db, { conclusionId: conclusion.id, premiseIds, note: txt(raw.note).slice(0, 300), session: sessionId }) !== undefined) chains += 1;
+    }
+    return { nodes, chains, watermark: tailSeq(db, sessionId) };
+  }
+
   // One turn per lesson at a time (M-09): the server is the single writer, so
   // an in-process set is the whole lock.
   const inFlight = new Set<string>();
@@ -1339,6 +1418,15 @@ export function startServer(options: ServerOptions): RunningServer {
                 payload: { created: done.created, skipped: done.skipped },
               });
               finishJob(db, job.id, "done", `карточек: ${done.created}${done.skipped > 0 ? `, пропущено: ${done.skipped}` : ""}`, options.now);
+            } else if (job.kind === "graph_extract") {
+              const done = await extractGraphFromLesson(db, job.session_id, resolveTransport("cheap") ?? transport);
+              appendEvent(db, {
+                sessionId: job.session_id,
+                type: "extract",
+                actor: "server",
+                payload: { nodes: done.nodes, chains: done.chains, watermark: done.watermark },
+              });
+              finishJob(db, job.id, "done", `узлов: ${done.nodes}, цепочек: ${done.chains}`, options.now);
             } else {
               await runTurn(db, transport, job.session_id, transcriptRequest(job.session_id), undefined, "background");
               finishJob(db, job.id, "done", "ход записан в урок", options.now);

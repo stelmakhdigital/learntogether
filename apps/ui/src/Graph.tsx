@@ -182,6 +182,46 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
   const [hover, setHover] = useState<string | null>(null);
   const [hoverAt, setHoverAt] = useState<{ x: number; y: number } | null>(null);
   const [view, setView] = useState<GraphView>(readView);
+  // Путь активного урока: всё вне пути отступает (методика C-19 — карта
+  // показывает дорогу до цели, а не только облако). Прогресс не хранится —
+  // берём последний plan-событие из ленты открытого урока.
+  const pathRef = useRef<Set<string> | null>(null);
+  const [pathTick, setPathTick] = useState(0);
+  useEffect(() => {
+    const update = (): void => {
+      const sid = location.hash.slice(1);
+      if (!sid.startsWith("ses_")) {
+        if (pathRef.current !== null) {
+          pathRef.current = null;
+          setPathTick((x) => x + 1);
+        }
+        return;
+      }
+      api
+        .events(sid)
+        .then((r) => {
+          const plan = [...r.events].reverse().find((e) => e.type === "plan");
+          const raw = plan === undefined ? [] : ((plan.payload.nodes as { title?: unknown }[] | undefined) ?? []);
+          const titles = raw
+            .map((n) => (typeof n.title === "string" ? n.title : ""))
+            .filter((x) => x !== "")
+            .map((x) => x.toLocaleLowerCase("ru"));
+          const next = titles.length > 0 ? new Set(titles) : null;
+          const prev = pathRef.current;
+          const same =
+            (next === null && prev === null) ||
+            (next !== null && prev !== null && next.size === prev.size && [...next].every((x) => prev.has(x)));
+          if (!same) {
+            pathRef.current = next;
+            setPathTick((x) => x + 1);
+          }
+        })
+        .catch(() => undefined);
+    };
+    update();
+    window.addEventListener("hashchange", update);
+    return () => window.removeEventListener("hashchange", update);
+  }, []);
   const [tuning, setTuning] = useState(false);
   const [reloadTick, setReloadTick] = useState(0);
   const [applying, setApplying] = useState(false);
@@ -254,6 +294,7 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
     const nodes = nodesRef.current;
     const byId = new Map(nodes.map((n) => [n.id, n]));
     const edges = data?.edges ?? [];
+    const pathDim = pathRef.current;
 
     // hover answers the way Obsidian does: the touched node and its neighbours
     // keep their light, the rest steps back
@@ -313,7 +354,10 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       const pb = t.apply([b.x, b.y ?? 0]);
       const style = edgeStyle[e.kind] ?? edgeStyle["relates"]!;
       const lit = focusId === null || near.has(e.from_node) || near.has(e.to_node);
-      ctx.globalAlpha = v.edgeAlpha * (focusId === null ? 1 : lit ? 1 : 0.15);
+      const onPath =
+        pathDim === null ||
+        (pathDim.has((a.title ?? "").toLocaleLowerCase("ru")) && pathDim.has((b.title ?? "").toLocaleLowerCase("ru")));
+      ctx.globalAlpha = v.edgeAlpha * (focusId === null ? 1 : lit ? 1 : 0.15) * (onPath ? 1 : 0.15);
       ctx.strokeStyle = style.color;
       ctx.setLineDash(style.dash.map((d) => d * Math.max(0.5, t.k)));
       ctx.beginPath();
@@ -322,6 +366,38 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       ctx.stroke();
     }
     ctx.setLineDash([]);
+
+    // Цепочки вывода: ромб в центре посылок ⟹ заключение. «Связь между
+    // фактами — тоже факт», её видно на карте отдельным знаком.
+    for (const c of data?.chains ?? []) {
+      const b = byId.get(c.conclusion);
+      if (b === undefined || b.x === undefined) continue;
+      const ps = c.premises
+        .map((p) => byId.get(p.id))
+        .filter((n) => n !== undefined && n.x !== undefined);
+      if (ps.length === 0) continue;
+      const cx = ps.reduce((sum, n) => sum + (n?.x ?? 0), 0) / ps.length;
+      const cy = ps.reduce((sum, n) => sum + (n?.y ?? 0), 0) / ps.length;
+      const pc = t.apply([cx, cy]);
+      const pb = t.apply([b.x, b.y ?? 0]);
+      const onPath = pathDim === null || pathDim.has((b.title ?? "").toLocaleLowerCase("ru"));
+      ctx.globalAlpha = v.edgeAlpha * (onPath ? 0.9 : 0.12);
+      ctx.strokeStyle = cssVar(el, "--graph-relates");
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(pc[0], pc[1]);
+      ctx.lineTo(pb[0], pb[1]);
+      ctx.stroke();
+      const s = 3.5 * Math.max(0.6, t.k);
+      ctx.fillStyle = cssVar(el, "--graph-relates");
+      ctx.beginPath();
+      ctx.moveTo(pc[0], pc[1] - s);
+      ctx.lineTo(pc[0] + s, pc[1]);
+      ctx.lineTo(pc[0], pc[1] + s);
+      ctx.lineTo(pc[0] - s, pc[1]);
+      ctx.closePath();
+      ctx.fill();
+    }
     ctx.globalAlpha = 1;
 
     const kindColors: Record<string, string> = {
@@ -336,7 +412,9 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       const p = t.apply([n.x, n.y]);
       if (p[0] < -40 || p[0] > size.w + 40 || p[1] < -40 || p[1] > size.h + 40) continue;
       const r = Math.max(3.6, radiusOf(n, v) * t.k);
-      const dim = focusId !== null && !near.has(n.id);
+      const dim =
+        (focusId !== null && !near.has(n.id)) ||
+        (pathDim !== null && n.kind !== "aim" && !pathDim.has(n.title.toLocaleLowerCase("ru")));
       // один акцент — лайм (судья C-02): узлы урока нейтральные, оттенок урока
       // читается только по яркости; цель (aim) всегда лаймовая
       const paint =
@@ -541,7 +619,7 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
 
   useEffect(() => {
     draw();
-  }, [draw, hover, selected, theme, view]);
+  }, [draw, hover, selected, theme, view, pathTick]);
 
 
   // ── the simulation ─────────────────────────────────────────────────────────
@@ -870,7 +948,16 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       {/* The map is a canvas: everything a person could read off it has to exist
           as text somewhere too. The legend and the list of links live in one
           quiet pill at the bottom-left instead of a strip of chrome. */}
-      <details className="map-notes" defaultOpen={size.w < 640}>
+      <details
+          className="map-notes"
+          ref={(el) => {
+            // на телефоне легенда нужна сразу — раскрыть один раз, дальше воля ученика
+            if (el !== null && size.w < 640 && !el.dataset.touched) {
+              el.dataset.touched = "1";
+              el.open = true;
+            }
+          }}
+        >
         <summary>{translate(lang, "graph.notes")}</summary>
         <div className="graph-legend">
           <span className="chip" data-shape="circle" style={{ ["--chip-color"]: "var(--graph-node)" } as React.CSSProperties}>{translate(lang, "node.kind.concept")}</span>

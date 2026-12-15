@@ -79,7 +79,7 @@ export type TurnResult = {
 };
 export type GraphData = {
   nodes: { id: string; kind: string; title: string; summary: string; rating: number; due_at: string | null; x: number; y: number; session: string }[];
-  edges: { id: string; from_node: string; to_node: string; kind: string; weight: number }[];
+  edges: { id: string; from_node: string; to_node: string; kind: string; weight: number }[];  chains?: { id: string; conclusion: string; conclusionTitle: string; premises: { id: string; title: string }[]; note: string; session: string }[];
 };
 
 export const api = {
@@ -117,6 +117,8 @@ export const api = {
   material: (id: string, name: string, text: string): Promise<{ seq: number }> =>
     request("POST", `/v1/sessions/${id}/material`, { name, text }),
   graph: (): Promise<GraphData> => request("GET", "/v1/graph"),
+  graphExtract: (): Promise<{ enabled: boolean }> => request("GET", "/v1/settings/graph-extract"),
+  setGraphExtract: (enabled: boolean): Promise<{ ok: true }> => request("PUT", "/v1/settings/graph-extract", { enabled }),
   graphPositions: (positions: { id: string; x: number; y: number }[]): Promise<{ ok: boolean }> =>
     request("POST", "/v1/graph/positions", { positions }),
   relayout: (

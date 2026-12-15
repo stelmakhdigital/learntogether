@@ -1405,3 +1405,92 @@ html[data-look="console"] .home-composer-row:focus-within {
     max-width: calc(100% - 280px);
   }
 }
+
+/* ── путь урока: диаграмма в ленте, цепочки, добыча ─────────────────────── */
+.plan-block {
+  border: 1px solid var(--line);
+  padding: var(--space-3);
+  margin-block: var(--space-3);
+}
+
+.plan-cap {
+  margin: 0 0 var(--space-2);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ink-muted);
+}
+
+.plan-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  justify-content: center;
+}
+
+.plan-arrows {
+  text-align: center;
+  color: var(--ink-muted);
+  line-height: 1;
+  padding-block: 2px;
+}
+
+.plan-node {
+  border: 1px solid var(--line-strong);
+  padding: 6px 10px;
+  font-size: 13px;
+  max-width: 220px;
+}
+
+.plan-node.s-visited {
+  opacity: 0.55;
+  border-style: solid;
+}
+
+.plan-node.s-current {
+  border-color: var(--accent);
+  border-width: 2px;
+}
+
+.plan-node.s-upcoming {
+  border-style: dashed;
+  opacity: 0.8;
+}
+
+.check-path {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-muted);
+  border: 1px dashed var(--line-strong);
+  padding: 2px 6px;
+  margin-inline-end: var(--space-2);
+}
+
+.chain-note {
+  font-size: 12px;
+  color: var(--ink-muted);
+  padding-inline-start: var(--space-3);
+  border-inline-start: 2px solid var(--line-strong);
+}
+
+.chain-cap {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.chain-form {
+  font-family: var(--font-mono);
+  color: var(--ink);
+}
+
+.switch-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 13px;
+}

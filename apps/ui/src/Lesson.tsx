@@ -761,7 +761,7 @@ function Feed(props: {
   /** the graded card offers «→ continue» only where the lesson actually waits */
   onContinue: () => void;
   busy: boolean;
-  t: (key: string) => string;
+  t: (key: string, vars?: Record<string, string>) => string;
 }): React.ReactElement {
   // Words the learner wrote as reasoning live under the card they were about.
   const claimed = new Set(
@@ -864,6 +864,29 @@ function Feed(props: {
             </li>
           );
         }
+        if (item.kind === "plan") {
+          // живой только последний план: прежние версии — черновики пути
+          if (props.feed.some((later) => later.kind === "plan" && later.seq > item.seq)) {
+            return <li key={item.seq} hidden />;
+          }
+          return <PlanBlock key={item.seq} plan={item} statuses={planStatuses(props.feed, item.seq)} t={props.t} />;
+        }
+        if (item.kind === "chain") {
+          return (
+            <li key={item.seq} className="chain-note">
+              <span className="chain-cap">{props.t("feed.chain")}</span>{" "}
+              <span className="chain-form">{item.premises.join(" ∧ ")} ⟹ {item.conclusion}</span>
+              {item.note !== "" && <span className="chain-why"> — {item.note}</span>}
+            </li>
+          );
+        }
+        if (item.kind === "extract") {
+          return (
+            <li key={item.seq} className="node-note">
+              {props.t("feed.extract.done", { nodes: String(item.nodes), chains: String(item.chains) })}
+            </li>
+          );
+        }
         if (item.kind === "check") {
           const settled = props.feed.find((other) => other.kind === "verdict" && other.checkId === item.checkId);
           // the next-step button belongs to the frontier of the lesson, not to
@@ -873,6 +896,7 @@ function Feed(props: {
             <CheckCard
               key={item.seq}
               item={item}
+              pathTitle={planTitleOf(props.feed, item)}
               verdict={settled?.kind === "verdict" ? settled : null}
               state={props.onAnswer === null ? "history" : checkState(props.feed, item.checkId)}
               last={atEnd}
@@ -912,10 +936,82 @@ function Feed(props: {
   );
 }
 
+// ── путь урока ─────────────────────────────────────────────────────────────
+// Прогресс нигде не хранится: visited/current выводятся из ленты — из того,
+// узлы каких проверок учитель тегнул plan_node (методика C-19).
+
+function planStatuses(feed: readonly FeedItem[], planSeq: number): Map<string, "current" | "visited"> {
+  const tags: string[] = [];
+  for (const item of feed) if (item.kind === "check" && item.seq > planSeq && item.planNode !== "") tags.push(item.planNode);
+  const statuses = new Map<string, "current" | "visited">();
+  for (const tag of tags.slice(0, -1)) statuses.set(tag, "visited");
+  const lastTag = tags[tags.length - 1];
+  if (lastTag !== undefined) statuses.set(lastTag, "current");
+  return statuses;
+}
+
+function planTitleOf(feed: readonly FeedItem[], item: Extract<FeedItem, { kind: "check" }>): string | null {
+  if (item.planNode === "") return null;
+  const plan = [...feed].reverse().find((other) => other.kind === "plan" && other.seq < item.seq);
+  if (plan === undefined || plan.kind !== "plan") return null;
+  return plan.nodes.find((node) => node.id === item.planNode)?.title ?? item.planNode;
+}
+
+/** Слоистая диаграмма пути: слой за слоем, предпосылки над зависимыми. */
+function PlanBlock(props: {
+  plan: Extract<FeedItem, { kind: "plan" }>;
+  statuses: ReadonlyMap<string, "current" | "visited">;
+  t: (key: string, vars?: Record<string, string>) => string;
+}): React.ReactElement {
+  const depth = new Map<string, number>();
+  for (const node of props.plan.nodes) depth.set(node.id, 0);
+  for (let pass = 0; pass <= props.plan.nodes.length; pass += 1) {
+    let moved = false;
+    for (const [from, to] of props.plan.edges) {
+      const d = (depth.get(from) ?? 0) + 1;
+      if (d > (depth.get(to) ?? 0)) {
+        depth.set(to, d);
+        moved = true;
+      }
+    }
+    if (!moved) break;
+  }
+  const rows = new Map<number, typeof props.plan.nodes>();
+  for (const node of props.plan.nodes) {
+    const d = depth.get(node.id) ?? 0;
+    rows.set(d, [...(rows.get(d) ?? []), node]);
+  }
+  return (
+    <li className="plan-block">
+      <p className="plan-cap">{props.t("plan.cap", { v: String(props.plan.version) })}</p>
+      {[...rows.entries()]
+        .sort((a, b) => a[0] - b[0])
+        .map(([d, list]) => (
+          <div key={d}>
+            {d > 0 && (
+              <div className="plan-arrows" aria-hidden="true">
+                ↓
+              </div>
+            )}
+            <div className="plan-row">
+              {list.map((node) => (
+                <span key={node.id} className={`plan-node s-${props.statuses.get(node.id) ?? "upcoming"}`} title={node.summary}>
+                  {node.title}
+                </span>
+              ))}
+            </div>
+          </div>
+        ))}
+    </li>
+  );
+}
+
 /** The answer is more than the verdict: the learner says how sure they were
  * and how they reasoned — the raw material of wave 4 calibration. */
 function CheckCard(props: {
   item: Extract<FeedItem, { kind: "check" }>;
+  /** Название шага пути, про который этот вопрос (null — вопрос вне пути). */
+  pathTitle: string | null;
   /** The verdict for this check, when it has already been graded: the card
    * reads the graded picture from the transcript, so a restart shows it too. */
   verdict: Extract<FeedItem, { kind: "verdict" }> | null;
@@ -926,7 +1022,7 @@ function CheckCard(props: {
   last: boolean;
   busy: boolean;
   onContinue: () => void;
-  t: (key: string) => string;
+  t: (key: string, vars?: Record<string, string>) => string;
   onSubmit: (answer: number | string, meta?: { reasoning?: string; confidence?: number }) => void;
 }): React.ReactElement {
   const [picked, setPicked] = useState<number | null>(null);
@@ -993,6 +1089,9 @@ function CheckCard(props: {
       <div className="check-head">
         {/* the settled card changes its own name: «Проверка» was a door,
             «Завершено» is the outcome standing in the same place */}
+        {props.pathTitle !== null && (
+          <span className="check-path">{props.t("check.path", { title: props.pathTitle })}</span>
+        )}
         <span className="check-kind">{graded !== null ? props.t("check.done") : props.t("check.kind")}</span>
         {graded !== null && (
           <span className={`check-outcome outcome-${graded.verdict}`}>{props.t(`verdict.${graded.verdict}`)}</span>

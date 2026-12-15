@@ -1210,6 +1210,13 @@ function ThemesSection(props: {
  * their honest state — waiting, running, done, or the named reason they failed. */
 function JobsSection(props: { t: (key: string) => string }): React.ReactElement {
   const [jobs, setJobs] = useState<JobView[] | null>(null);
+  const [extractOn, setExtractOn] = useState<boolean | null>(null);
+  useEffect(() => {
+    api
+      .graphExtract()
+      .then((r) => setExtractOn(r.enabled))
+      .catch(() => setExtractOn(true));
+  }, []);
   const load = (): void => {
     api
       .jobs()
@@ -1220,6 +1227,19 @@ function JobsSection(props: { t: (key: string) => string }): React.ReactElement 
   return (
     <div className="plugins-section">
       <h3>{props.t("jobs.title")}</h3>
+      <label className="switch-line">
+        <span>{props.t("jobs.extract")}</span>
+        <input
+          type="checkbox"
+          checked={extractOn ?? true}
+          onChange={(event) => {
+            const next = event.target.checked;
+            setExtractOn(next);
+            api.setGraphExtract(next).catch(() => undefined);
+          }}
+        />
+      </label>
+      <p className="section-note">{props.t("jobs.extract.hint")}</p>
       {jobs === null ? (
         <p className="state">{props.t("settings.loading")}</p>
       ) : jobs.length === 0 ? (

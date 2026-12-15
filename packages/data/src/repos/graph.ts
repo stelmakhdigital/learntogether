@@ -366,3 +366,53 @@ export function nodeObservations(db: Db, nodeId: string): { confidence: number; 
     return { confidence: Number(p.confidence), correct: p.verdict === "correct" };
   });
 }
+
+// ── цепочки вывода ───────────────────────────────────────────────────────────
+// «Связи между фактами — сами факты»: аргумент {посылки ⇒ заключение} хранится
+// отдельно от рёбер, дубль опознаётся по (conclusion, sorted premises).
+
+export type ChainRow = {
+  id: string;
+  conclusion: string;
+  conclusionTitle: string;
+  premises: { id: string; title: string }[];
+  note: string;
+  session: string;
+  created_at: string;
+};
+
+export function addChain(
+  db: Db,
+  input: { conclusionId: string; premiseIds: string[]; note?: string; session?: string },
+  now: Clock = systemClock,
+): ChainRow | undefined {
+  const premises = [...new Set(input.premiseIds)].filter((p) => p !== input.conclusionId).sort();
+  if (premises.length === 0) return undefined;
+  const id = newId("arg");
+  const inserted = db
+    .prepare(
+      "insert into chain (id, conclusion, premises, note, session, created_at) values (?, ?, ?, ?, ?, ?) on conflict (conclusion, premises) do nothing",
+    )
+    .run(id, input.conclusionId, JSON.stringify(premises), input.note ?? "", input.session ?? "", now().toISOString());
+  if (inserted.changes === 0) return undefined;
+  return listChains(db).find((c) => c.id === id);
+}
+
+export function listChains(db: Db, limit = 2_000): ChainRow[] {
+  const rows = db
+    .prepare("select id, conclusion, premises, note, session, created_at from chain order by created_at limit ?")
+    .all(limit) as { id: string; conclusion: string; premises: string; note: string; session: string; created_at: string }[];
+  const title = db.prepare("select title from node where id = ?");
+  return rows.map((r) => {
+    const ids = JSON.parse(r.premises) as string[];
+    return {
+      id: r.id,
+      conclusion: r.conclusion,
+      conclusionTitle: (title.get(r.conclusion) as { title: string } | undefined)?.title ?? "",
+      premises: ids.map((id) => ({ id, title: (title.get(id) as { title: string } | undefined)?.title ?? "" })),
+      note: r.note,
+      session: r.session,
+      created_at: r.created_at,
+    };
+  });
+}

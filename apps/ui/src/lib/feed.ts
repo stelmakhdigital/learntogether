@@ -6,7 +6,12 @@ export type FeedItem =
   | { kind: "say"; actor: "teacher" | "learner"; text: string; seq: number }
   | { kind: "aim"; aim: string; ready: string; seq: number }
   | { kind: "node"; title: string; seq: number }
-  | { kind: "check"; checkId: string; prompt: string; options: string[]; free: boolean; seq: number }
+  | { kind: "check"; checkId: string; prompt: string; options: string[]; free: boolean; planNode: string; seq: number }
+  /** План-путь: дерево шагов от того, что ученик держит, до цели. Версия
+   * растёт при переписывании; старая версия остаётся в ленте как факт урока. */
+  | { kind: "plan"; version: number; nodes: { id: string; title: string; summary: string }[]; edges: [string, string][]; seq: number }
+  | { kind: "chain"; premises: string[]; conclusion: string; note: string; seq: number }
+  | { kind: "extract"; nodes: number; chains: number; seq: number }
   | { kind: "sidechat"; quote: string; question: string; answer: string; seq: number }
   | {
       kind: "verdict";
@@ -76,6 +81,7 @@ export function toFeed(events: readonly EventRow[]): FeedItem[] {
         prompt: asText(event.payload["prompt"]),
         options: rawOptions.map(asText),
         free: event.payload["free"] === true,
+        planNode: asText(event.payload["plan_node"]),
         seq: event.seq,
       });
     } else if (event.type === "verdict") {
@@ -140,6 +146,35 @@ export function toFeed(events: readonly EventRow[]): FeedItem[] {
         preview: text.slice(0, 200),
         seq: event.seq,
       });
+    } else if (event.type === "plan") {
+      const rawNodes = Array.isArray(event.payload["nodes"]) ? (event.payload["nodes"] as Record<string, unknown>[]) : [];
+      items.push({
+        kind: "plan",
+        version: Number(event.payload["version"]) || 1,
+        nodes: rawNodes.map((n) => ({ id: asText(n["id"]), title: asText(n["title"]), summary: asText(n["summary"]) })),
+        edges: (Array.isArray(event.payload["edges"]) ? (event.payload["edges"] as unknown[]) : [])
+          .filter((e): e is unknown[] => Array.isArray(e) && e.length === 2)
+          .map((e) => [asText(e[0]), asText(e[1])] as [string, string]),
+        seq: event.seq,
+      });
+    } else if (event.type === "chain") {
+      const raw = Array.isArray(event.payload["premises"]) ? (event.payload["premises"] as unknown[]) : [];
+      items.push({
+        kind: "chain",
+        premises: raw.map(asText),
+        conclusion: asText(event.payload["conclusion"]),
+        note: asText(event.payload["note"]),
+        seq: event.seq,
+      });
+    } else if (event.type === "extract") {
+      items.push({
+        kind: "extract",
+        nodes: Number(event.payload["nodes"]) || 0,
+        chains: Number(event.payload["chains"]) || 0,
+        seq: event.seq,
+      });
+    } else if (event.type === "node_add") {
+      items.push({ kind: "node", title: asText(event.payload["title"]), seq: event.seq });
     } else if (event.type === "thinking") {
       items.push({ kind: "thinking", text: asText(event.payload["text"]), seq: event.seq });
     } else if (event.type === "node") {
