@@ -1173,8 +1173,12 @@ export function startServer(options: ServerOptions): RunningServer {
     // Stop means stop: the window closing or the button pressed cuts the
     // model call, not just the browser's patience.
     const turn = new AbortController();
-    request.raw.once("close", () => {
-      if (!reply.sent) turn.abort(new Error("ход остановлен на клиенте"));
+    // «close» на request в Node 22 приходит, когда прочитано тело запроса,
+    // а не когда умерло соединение: подписка на request резала каждый ход
+    // на старте (aborted за 4 мс, 0 токенов). Соединение живёт в reply.raw.
+    request.raw.once("aborted", () => turn.abort(new Error("ход остановлен на клиенте")));
+    reply.raw.once("close", () => {
+      if (!reply.raw.writableEnded) turn.abort(new Error("ход остановлен на клиенте"));
     });
     try {
       const result = await runTurn(db, transport, sessionId, transcriptRequest(sessionId), turn.signal);

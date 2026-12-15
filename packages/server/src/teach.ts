@@ -727,7 +727,10 @@ export async function answerCheck(
   });
   // M-08 minimal: a correct answer births a knowledge node, tied to the lesson.
   if (graded.verdict === "correct") {
-    const node = upsertNode(db, { title: open.prompt, sessionId });
+    // заголовок узла — первая строка проверки: весь текст задачи в title
+    // делал на карте нечитаемую простыню (урок «срезы», C-19)
+    const firstLine = open.prompt.split("\n").find((l) => l.trim() !== "") ?? open.prompt;
+    const node = upsertNode(db, { title: capField(firstLine.trim(), MODEL_FIELD_LIMITS.stem), sessionId });
     // M-22: the dispute ends where it is settled — by a defended side, not by
     // silence. Each settled edge is named in the transcript as it leaves the map.
     for (const edge of resolveContradictions(db, { nodeId: node.id, seq: verdictSeq.seq })) {
