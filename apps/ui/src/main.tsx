@@ -289,12 +289,20 @@ function App(): React.ReactElement {
         const last = items[items.length - 1];
         if (first === undefined || last === undefined) return;
         event.preventDefault();
-        const top = body.getBoundingClientRect().top;
+        // Опорная линия — верх того контейнера, который действительно крутится.
+        // В уроке лента живёт в .lesson-main, а .sheet-body не скроллится вовсе:
+        // считали от него — «следующее» сообщение оказывалось за последним, и j
+        // прыгал в конец ленты вместо шага.
+        const scroller = body.querySelector<HTMLElement>(".feed")?.closest<HTMLElement>(".lesson-main") ?? body;
+        const line = scroller.getBoundingClientRect().top;
+        // Шаг — по верху сообщения, а не по низу: короткое сообщение (одна строка)
+        // целиком влезает в зазор «линия + 40», и на k оно же и выбиралось —
+        // лента стояла на месте.
         if (action === "feedDown") {
-          const next = items.find((el) => el.getBoundingClientRect().top > top + 40) ?? last;
+          const next = items.find((el) => el.getBoundingClientRect().top > line + 6) ?? last;
           next.scrollIntoView({ block: "start" });
         } else {
-          const prev = [...items].reverse().find((el) => el.getBoundingClientRect().bottom < top + 40) ?? first;
+          const prev = [...items].reverse().find((el) => el.getBoundingClientRect().top < line - 6) ?? first;
           prev.scrollIntoView({ block: "start" });
         }
       } else if (action === "sheetUp" || action === "sheetDown") {
