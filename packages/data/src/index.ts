@@ -86,6 +86,16 @@ export {
 } from "./repos/graph.ts";
 
 export {
+  createRoadmap,
+  listRoadmaps,
+  renameRoadmap,
+  deleteRoadmap,
+  pathToGoal,
+  type RoadmapRow,
+  type RoadmapStep,
+} from "./repos/roadmap.ts";
+
+export {
   abandonRunningJobs,
   claimQueuedJob,
   enqueueJob,

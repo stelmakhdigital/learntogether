@@ -9,7 +9,7 @@ import {
   coverage,
   FEED_PAGE,
   getNodeByTitle,
-  linkContradiction, activePreset, getFsrsSettings, headSeq, LEGACY_ID, listProviders, nodeFragments, providerKey, recordMaterial, saveProviders, setProviderKey, listPracticeNodes, removePracticeNode, claimQueuedJob, createCard, createDeck, deleteDeck, DEFAULT_DECK_ID, dueCardCount, dueCards, ensureLesson, enqueueJob, finishJob, freshSession, getDeck, getLesson, getProvider, backupCopy, ImportError, importDump, schemaVersion, listJobs, reviewStats, getSetting, addChain, deleteSession, listDecks, listEvents, migrate, renameSession, nodeNeighbors, nodeObservations, openDb, savePositions, getNode, searchNodes, setModel, setProvider, setSetting, tailSeq, upsertNode, type Db, type ProviderConfig } from "@lth/data";
+  linkContradiction, activePreset, getFsrsSettings, headSeq, LEGACY_ID, listProviders, nodeFragments, providerKey, recordMaterial, saveProviders, setProviderKey, listPracticeNodes, removePracticeNode, claimQueuedJob, createCard, createDeck, deleteDeck, DEFAULT_DECK_ID, dueCardCount, dueCards, ensureLesson, enqueueJob, finishJob, freshSession, getDeck, getLesson, getProvider, backupCopy, ImportError, importDump, schemaVersion, listJobs, reviewStats, getSetting, addChain, deleteSession, listDecks, listEvents, migrate, renameSession, nodeNeighbors, nodeObservations, openDb, savePositions, getNode, searchNodes, setModel, setProvider, setSetting, tailSeq, upsertNode, createRoadmap, listRoadmaps, renameRoadmap, deleteRoadmap, type Db, type ProviderConfig } from "@lth/data";
 import { summarizeCalibration } from "@lth/domain";
 import { capField, costFor, MODEL_FIELD_LIMITS, newId, outboundPlan, parseCardPairs, parseExtractedPairs, parseFsrsSettings, parseThemePresetList, PRESET_ID_RE, PRESET_LIMIT, PRESET_NAME_MAX, presetError, type Clock, type ProviderPreset } from "@lth/domain";
 import { openaiCompatible, type ChatRequest, type Message, type Transport } from "@lth/models";
@@ -514,6 +514,30 @@ export function startServer(options: ServerOptions): RunningServer {
       })),
     };
   });
+
+  // Учебные планы: цель + путь из рёбер requires. Прогресс не хранится —
+  // статус шага выводится из FSRS-состояния узла при каждом чтении.
+  app.get("/v1/roadmaps", () => ({ roadmaps: listRoadmaps(db) }));
+
+  app.post<{ Body: { title?: unknown; goal?: unknown } }>("/v1/roadmaps", (request, reply) => {
+    const title = typeof request.body?.title === "string" ? request.body.title.trim() : "";
+    const goal = typeof request.body?.goal === "string" ? request.body.goal.trim() : "";
+    if (title === "") return reply.code(400).send({ error: "название не может быть пустым", code: "title_empty" });
+    const roadmap = createRoadmap(db, { title, goal });
+    if (roadmap === undefined) return reply.code(404).send({ error: "цели нет в графе", code: "no_goal" });
+    return roadmap;
+  });
+
+  app.patch<{ Params: { id: string }; Body: { title?: unknown } }>("/v1/roadmaps/:id", (request, reply) => {
+    const title = typeof request.body?.title === "string" ? request.body.title.trim() : "";
+    if (title === "") return reply.code(400).send({ error: "название не может быть пустым", code: "title_empty" });
+    if (!renameRoadmap(db, request.params.id, title)) return reply.code(404).send({ error: "плана нет", code: "no_roadmap" });
+    return { ok: true };
+  });
+
+  app.delete<{ Params: { id: string } }>("/v1/roadmaps/:id", (request) => ({
+    ok: deleteRoadmap(db, request.params.id),
+  }));
 
   app.get<{ Params: { id: string } }>("/v1/nodes/:id", (request, reply) => {
     const screen = nodeNeighbors(db, request.params.id);
