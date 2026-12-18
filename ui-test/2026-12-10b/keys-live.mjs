@@ -129,13 +129,18 @@ ok("Ctrl+K открывает палитру", paletteUp === 1);
 if (paletteUp === 1) {
   await paletteInput.type("Почему", { delay: 10 });
   await page.waitForTimeout(700);
-  // подписи в тестовой базе одинаковые — сравниваем позицию выбора, а не текст
+  // поиск обязана сузить список, а стрелка — двигать выбор по полному списку:
+  // на чистой базе по запросу может быть ровно один пункт, и там стрелке
+  // некуда идти — это не поломка
   const pickedIndex = () => page.evaluate(() => [...document.querySelectorAll(".palette-item")].findIndex((el) => el.classList.contains("is-picked")));
-  const sel0 = await pickedIndex();
+  const allCount = await page.locator(".palette-item").count();
+  await page.locator(".palette input").first().fill("");
+  await page.waitForTimeout(400);
+  ok("поиск сужает палитру", allCount > 0 && allCount < (await page.locator(".palette-item").count()), `${allCount} из ${(await page.locator(".palette-item").count())}`);
   await page.keyboard.press("ArrowDown");
   await page.waitForTimeout(300);
   const sel1 = await pickedIndex();
-  ok("стрелки двигают выбор в палитре", sel0 === 0 && sel1 === 1, `выбран ${sel0} → ${sel1}`);
+  ok("стрелки двигают выбор в палитре", sel1 === 1, `выбран ${sel1}`);
   await page.keyboard.press("Enter");
   await page.waitForTimeout(900);
   const afterEnter = await page.evaluate(() => ({ hash: location.hash, palette: document.querySelectorAll(".palette").length }));
@@ -179,27 +184,20 @@ await page.waitForTimeout(600);
 ok("стрелки меняют положение шторки", c0 !== c1, `${c0} → ${c1}`);
 
 /* ── повторения: Enter отправляет, Shift+Enter переносит ─────────────── */
-// Живой урок даёт карточку узлу с вердиктом, то есть с датой повтора; в этом
-// прогоне до вердикта дело не дошло. Карточку заводим настоящим импортом
-// словаря, а дату просрочиваем в файле базы — это фикстура, а не продуктовый
-// путь: очередь смотрит на due_at, у «новой» карточки её нет вовсе.
-let due = await jget("/v1/reviews/count").catch(() => ({}));
-let dueN = Number(due.due ?? due.count ?? 0);
+// Карточкy берём настоящим продуктовым путём — импорт словаря. Раньше такая
+// карточка («новая», без даты) в очередь не попадала вовсе и проверить ответ
+// было не на чем; теперь она ждёт за просроченными.
+let dueN = Number((await jget("/v1/reviews/count").catch(() => ({}))).due ?? 0);
 if (dueN === 0) {
-  const seeded = process.env.DB ?? ".tmp/keys-live.db";
   await post("/v1/decks/deck_default/cards/import", { text: "Что держит горутину\tЧтение или запись в канал без второй стороны" });
-  const { DatabaseSync } = await import("node:sqlite");
-  const db = new DatabaseSync(seeded);
-  db.prepare("update node set due_at = ? where due_at is null and reps = 0").run(new Date().toISOString());
-  db.close();
-  due = await jget("/v1/reviews/count");
-  dueN = Number(due.due ?? 0);
+  dueN = Number((await jget("/v1/reviews/count")).due ?? 0);
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForTimeout(1200);
 }
 if (dueN === 0) {
-  ok("карточка к повтору появилась в очереди", false, "из «новых» в очередь не попадает ничего — Enter в ответе не проверен");
+  ok("импортированная карточка попала в очередь повторений", false, "«к повтору» всё ещё ноль");
 } else {
+  ok("импортированная карточка попала в очередь повторений", true, `к повтору: ${dueN}`);
   await page.keyboard.press("Control+k");
   await page.waitForTimeout(400);
   const rIn = page.locator(".palette input").first();
