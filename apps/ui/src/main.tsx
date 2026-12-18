@@ -437,6 +437,34 @@ function App(): React.ReactElement {
 
   return (
     <div className="shell map-shell">
+
+      {helpOpen && <ShortcutsOverlay t={t} onClose={() => setHelpOpen(false)} />}
+      {paletteOpen && (
+        <Palette
+          t={t}
+          sessions={screen.kind === "ready" ? screen.sessions : []}
+          actions={[
+            { id: "new", label: t("palette.new"), run: () => {
+              mutate((current) => openShell(current, "lessons"));
+              setTimeout(() => document.querySelector<HTMLTextAreaElement>(".desk textarea")?.focus({ preventScroll: true }), 0);
+            } },
+            { id: "graph", label: t("nav.graph"), run: () => mutate((current) => closeShell(current)) },
+            { id: "lessons", label: t("nav.lessons"), run: () => mutate((current) => openShell(current, "lessons")) },
+            { id: "reviews", label: t("nav.reviews"), run: () => mutate((current) => openShell(current, "reviews")) },
+            { id: "decks", label: t("nav.decks"), run: () => mutate((current) => openShell(current, "decks")) },
+            { id: "chains", label: t("nav.chains"), run: () => mutate((current) => openShell(current, "chains")) },
+            { id: "plans", label: t("nav.plans"), run: () => mutate((current) => openShell(current, "plans")) },
+            { id: "settings", label: t("settings.title"), run: () => mutate((current) => openShell(current, "settings")) },
+          ]}
+          onPickLesson={(id) => mutate((current) => openShell(current, "lesson", id))}
+          onPickNode={(id) => {
+            mutate((current) => closeShell(current));
+            setFocusOn({ id, nonce: Date.now() });
+          }}
+          onClose={() => setPaletteOpen(false)}
+        />
+      )}
+      <div className="stage">
       {/* One pill over the map: find a node, and a handle to the list of lessons.
           The band of chrome that used to sit across the top lived here — the map
           is the screen, so the chrome floats over it or goes into the drawer. */}
@@ -527,34 +555,6 @@ function App(): React.ReactElement {
           </ul>
         )}
       </div>
-
-      {helpOpen && <ShortcutsOverlay t={t} onClose={() => setHelpOpen(false)} />}
-      {paletteOpen && (
-        <Palette
-          t={t}
-          sessions={screen.kind === "ready" ? screen.sessions : []}
-          actions={[
-            { id: "new", label: t("palette.new"), run: () => {
-              mutate((current) => openShell(current, "lessons"));
-              setTimeout(() => document.querySelector<HTMLTextAreaElement>(".desk textarea")?.focus({ preventScroll: true }), 0);
-            } },
-            { id: "graph", label: t("nav.graph"), run: () => mutate((current) => closeShell(current)) },
-            { id: "lessons", label: t("nav.lessons"), run: () => mutate((current) => openShell(current, "lessons")) },
-            { id: "reviews", label: t("nav.reviews"), run: () => mutate((current) => openShell(current, "reviews")) },
-            { id: "decks", label: t("nav.decks"), run: () => mutate((current) => openShell(current, "decks")) },
-            { id: "chains", label: t("nav.chains"), run: () => mutate((current) => openShell(current, "chains")) },
-            { id: "plans", label: t("nav.plans"), run: () => mutate((current) => openShell(current, "plans")) },
-            { id: "settings", label: t("settings.title"), run: () => mutate((current) => openShell(current, "settings")) },
-          ]}
-          onPickLesson={(id) => mutate((current) => openShell(current, "lesson", id))}
-          onPickNode={(id) => {
-            mutate((current) => closeShell(current));
-            setFocusOn({ id, nonce: Date.now() });
-          }}
-          onClose={() => setPaletteOpen(false)}
-        />
-      )}
-      <div className="stage">
       {/* The map never unmounts: camera, zoom and the chosen region survive every sheet.
           It is the main region of the app — sheets are dialogs over it, not the page. */}
       <main className="map-home">

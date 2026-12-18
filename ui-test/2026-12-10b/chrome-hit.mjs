@@ -59,6 +59,25 @@ for (const look of LOOKS) {
         seen.map((r) => `${r.name} ${r.скрыт ? "—" : r.сам ? "·" : "✗"}`).join("  "),
     );
     for (const b of broken) bad.push(`${look} ${w}px — «${b.name}» принимает клик «${String(b.чем).slice(0, 40)}»`);
+    // капсула живёт внутри .stage, а затемнение под поиском — .stage::after:
+    // стоило капсуле угодить под scrim, поиск стал бы тёмным пятном. Пиксели
+    // лупы до и после фокуса обязаны совпасть побитово, а ряд карты — измениться
+    if (w === 1440 || w === 375) {
+      const box = await page.evaluate(() => {
+        const b = document.querySelector(".capsule").getBoundingClientRect();
+        const m = document.querySelector(".graph-wrap").getBoundingClientRect();
+        return { лупа: { x: b.x + 6, y: b.y + b.height / 2 - 8, width: 16, height: 16 },
+                 карта: { x: m.x + 40, y: m.y + m.height / 2, width: 16, height: 16 } };
+      });
+      const до = await page.screenshot({ clip: box.лупа });
+      const картаДо = await page.screenshot({ clip: box.карта });
+      await page.focus(".capsule-search");
+      await page.waitForTimeout(400);
+      if (Buffer.compare(до, await page.screenshot({ clip: box.лупа })) !== 0)
+        bad.push(`${look} ${w}px — затемнение поиска легло поверх самой капсулы`);
+      if (Buffer.compare(картаДо, await page.screenshot({ clip: box.карта })) === 0)
+        bad.push(`${look} ${w}px — поиск не гасит карту (scrim не лёг на мир)`);
+    }
     await page.close();
   }
 }

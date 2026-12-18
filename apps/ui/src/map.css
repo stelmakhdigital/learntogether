@@ -440,7 +440,8 @@ html[data-look="console"] .map-notes summary:hover {
 }
 /* the maximized sheet closed the map: the search pill over it would be chrome
    without a surface, so it steps out until the sheet lowers itself.
-   the capsule is a sibling of the stage, so the :has lives on the shell */
+   :has живёт на шелле: капсула теперь внутри .stage, но условие держим на
+   общем предке — оно про «открыт урок», а не про соседей */
 .shell:has(.sheet-full) .capsule {
   opacity: 0;
   pointer-events: none;
@@ -1228,9 +1229,11 @@ html[data-look="console"] .map-notes summary:hover {
   /* the legend pill steps aside: under the composer it would sit in the fold;
      it docks to the right margin of the composer block, so the pair reads
      as one footer instead of a plate lost in the canvas */
-  /* к подошве канваса: над композером, не посреди поля */
+  /* к подошве канваса: над композером, не посреди поля. 150 — композер на
+     768 занял 131 px (чипы режима и модели в два ряда), 106 из прошлого замера
+     не хватало: легенда проваливалась под форму (chrome-hit.mjs, 768) */
   .map-notes {
-    inset-block-end: calc(var(--space-4) + 106px + var(--space-2));
+    inset-block-end: calc(var(--space-4) + 150px + var(--space-2));
     inset-inline-start: auto;
     inset-inline-end: var(--space-4);
   }
@@ -1270,10 +1273,13 @@ html[data-look="console"] .home-composer-row:focus-within {
   inset-block-end: calc(100% + 6px);
 }
 
-/* мобильная легенда — над композером с воздухом, не впритык к полю */
+/* мобильная легенда — над композером с воздухом, не впритык к полю. 230 — на
+   375 композер вырос до 211 px (длинное имя модели + три ряда чипов), 167 не
+   хватало (chrome-hit.mjs, 375). Числа сторожит эта проба: вырастут чипы —
+   она и поймёт */
 @media (width <= 640px) {
   .map-notes {
-    inset-block-end: calc(var(--space-4) + 167px + var(--space-2));
+    inset-block-end: calc(var(--space-4) + 230px + var(--space-2));
   }
 }
 
@@ -1355,13 +1361,14 @@ html[data-look="console"] .home-composer-row:focus-within {
        (замер C-11: left=202 при рейле до 268 — padding .map-home его не касался) */
     padding-inline-start: var(--drawer-w);
   }
-  /* капсула position:fixed — margin на неё не действует, только calc от
-     вьюпорта: центр оставшегося после рейла поля (судья C-08: «margin-inline-start» не сработал) */
+  /* капсула position:fixed — margin на неё не действует; растягиваем её по
+     полю, оставшемуся после рейла, с тем же резервом в 168px, что и в v2:
+     центр по calc выезжал за правый край вьюпорта (замер 880: 574→886 при
+     ширине 880), а «Цепочки» и шестерёнка оставались под ней */
   .shell:has(.sidebar-open) .capsule {
-    inset-inline-start: calc(var(--drawer-w) + (100dvw - var(--drawer-w)) / 2);
-    /* минус 300, а не 64: справа живёт кнопка «Цепочки» (замер C-12:
-       капсула лежала на ней, виднелись только «КИ») */
-    inline-size: min(560px, calc(100dvw - var(--drawer-w) - 300px));
+    inset-inline: calc(var(--drawer-w) + var(--space-4)) 168px;
+    inline-size: auto;
+    transform: none;
   }
   /* композер home — absolute: padding его не двигает, только inset
      (замер C-11: left=202 при рейле до 268, padding 352 проигнорирован) */

@@ -1553,10 +1553,39 @@ html[data-look="v2"] input[type="range"] {
   }
 
   html[data-look="v2"] .capsule {
-    inset-inline: var(--space-4) 168px;
+    /* капсула — элемент сетки сцены: в ряду карты она начинается ровно там,
+       где кончается блок навигации и очереди, без магической высоты. До этого
+       была приколочена к верху вьюпорта и лежала под шторкой: на 375–880 поиск
+       и меню не нажимались (chrome-hit.mjs) */
+    position: static;
+    grid-row: 2;
+    grid-column: 1;
+    align-self: start;
+    justify-self: stretch;
+    min-inline-size: 0; /* иначе min-content капсулы + 168px резерва раздувают
+                           колонку сетки: на 375 ряд карты стал 422px, и правый
+                           хром уехал за край вьюпорта */
+    max-inline-size: none; /* map.css на ≤900 резервирует 280px под открытую
+                              шторку; здесь капсула в сетке, шторки над ней нет,
+                              и резерв резал её до 95px (поле поиска — 0px) */
+    margin-block-start: var(--space-4);
+    margin-inline-end: 168px; /* ряд «Цепочек» и шестерёнки */
     inline-size: auto;
     transform: none;
-    inset-block-start: var(--space-4);
+    z-index: 4;
+
+    /* на телефоне ряд «Цепочки + шестерёнка» забирает верх карты: при резерве
+       в 168px полю поиска не оставалось ни пикселя (замер 375: поле 0px,
+       наружу торчали лупа и меню). Капсула уходит вторым рядом под этот ряд */
+    @media (max-width: 640px) {
+      margin-block-start: calc(var(--space-4) + 30px + var(--space-2));
+      margin-inline: var(--space-4);
+    }
+  }
+
+  html[data-look="v2"] .capsule .capsule-search {
+    min-inline-size: 0;
+    inline-size: auto;
   }
 
   html[data-look="v2"] .sheet-head {
