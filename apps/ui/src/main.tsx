@@ -14,6 +14,8 @@ import {
   type SideFilter,
 } from "./lib/sessions.ts";
 import { Chains } from "./Chains.tsx";
+import { Plans } from "./Plans.tsx";
+import { Palette } from "./Palette.tsx";
 import { DictateButton, Lesson, ModelMenu } from "./Lesson.tsx";
 import { Graph } from "./Graph.tsx";
 import { Reviews } from "./Reviews.tsx";
@@ -48,6 +50,7 @@ import "./looks-paper.css";
 import "./looks-studio.css";
 import "./looks-console.css";
 import "./map.css";
+import "./looks-v2.css";
 
 function useLang(): [Lang, (lang: Lang) => void] {
   const [lang, setLang] = useState<Lang>((localStorage.getItem("lth.lang") as Lang) ?? "ru");
@@ -76,7 +79,7 @@ function useTheme(): [string, (theme: string) => void] {
       window.history.replaceState(null, "", url);
       return fromUrl;
     }
-    return localStorage.getItem("lth.theme") ?? "coal-paper";
+    return localStorage.getItem("lth.theme") ?? "dark-ink";
   });
   useEffect(() => {
     document.documentElement.dataset["theme"] = theme;
@@ -84,7 +87,7 @@ function useTheme(): [string, (theme: string) => void] {
   return [theme, (next: string) => (localStorage.setItem("lth.theme", next), setTheme(next))];
 }
 
-const LOOKS = ["modern", "paper", "studio", "console", "ref", "hybrid", "tight", "base"] as const;
+const LOOKS = ["v2", "modern", "paper", "studio", "console", "ref", "hybrid", "tight", "base"] as const;
 
 /** Interface variant: ?look= wins once, then the choice is local. A variant
  * is a lens over one component tree — html[data-look], never a fork. */
@@ -99,8 +102,8 @@ function useLook(): [string, (look: string) => void] {
       window.history.replaceState(null, "", url);
       return fromUrl;
     }
-    const stored = localStorage.getItem("lth.look") ?? "console";
-    return (LOOKS as readonly string[]).includes(stored) ? stored : "console";
+    const stored = localStorage.getItem("lth.look") ?? "v2";
+    return (LOOKS as readonly string[]).includes(stored) ? stored : "v2";
   });
   useEffect(() => {
     if (look === "base") delete document.documentElement.dataset["look"];
@@ -111,6 +114,27 @@ function useLook(): [string, (look: string) => void] {
 
 /** The picker for variants — in Appearance, where looks live. Choosing is
  * instant and reversible; nothing is saved server-side. */
+/** Язык интерфейса — та же пара кнопок, что и у вида: привычное движение рук. */
+function LanguageSection(props: { t: (key: string) => string; lang: Lang; setLang: (lang: Lang) => void }): React.ReactElement {
+  return (
+    <div className="plugins-section">
+      <h3>{props.t("lang.title")}</h3>
+      <div className="filters" role="group" aria-label={props.t("lang.title")}>
+        {LANG_OPTIONS.map((option) => (
+          <button
+            key={option.code}
+            className={props.lang === option.code ? "tab tab-on" : "tab"}
+            aria-pressed={props.lang === option.code}
+            onClick={() => props.setLang(option.code)}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function LookSection(props: { t: (key: string) => string; look: string; setLook: (look: string) => void }): React.ReactElement {
   return (
     <div className="plugins-section">
@@ -213,6 +237,9 @@ function App(): React.ReactElement {
     thinking: null,
   });
   const [helpOpen, setHelpOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const paletteOpenRef = useRef(false);
+  paletteOpenRef.current = paletteOpen;
   // The capsule owns node search; the map only receives «focus this node».
   const [nodeQuery, setNodeQuery] = useState("");
   // the search answers late; a late answer must not answer for an older keystroke
@@ -244,6 +271,9 @@ function App(): React.ReactElement {
       if (action === "help") {
         event.preventDefault();
         setHelpOpen((v) => !v);
+      } else if (action === "palette") {
+        event.preventDefault();
+        setPaletteOpen((v) => !v);
       } else if (action === "new") {
         event.preventDefault();
         setShell((current) => openShell(current, "lessons"));
@@ -251,11 +281,29 @@ function App(): React.ReactElement {
           () => document.querySelector<HTMLTextAreaElement>(".desk textarea")?.focus({ preventScroll: true }),
           0,
         );
+      } else if (action === "feedDown" || action === "feedUp") {
+        const body = document.querySelector<HTMLElement>(".sheet-body");
+        if (body === null) return;
+        const items = [...body.querySelectorAll<HTMLElement>(".feed > li")];
+        const first = items[0];
+        const last = items[items.length - 1];
+        if (first === undefined || last === undefined) return;
+        event.preventDefault();
+        const top = body.getBoundingClientRect().top;
+        if (action === "feedDown") {
+          const next = items.find((el) => el.getBoundingClientRect().top > top + 40) ?? last;
+          next.scrollIntoView({ block: "start" });
+        } else {
+          const prev = [...items].reverse().find((el) => el.getBoundingClientRect().bottom < top + 40) ?? first;
+          prev.scrollIntoView({ block: "start" });
+        }
       } else if (action === "sheetUp" || action === "sheetDown") {
         event.preventDefault();
         setShell((current) => (current.surface === "none" ? current : stepSheet(current, action === "sheetUp" ? "up" : "down")));
       } else if (action === "blur") {
         (document.activeElement as HTMLElement | null)?.blur();
+      } else if (action === "close" && paletteOpenRef.current) {
+        setPaletteOpen(false);
       } else if (action === "close" && helpOpenRef.current) {
         setHelpOpen(false);
       } else if (action === "close") {
@@ -373,6 +421,8 @@ function App(): React.ReactElement {
           ? t("nav.decks")
           : shell.surface === "chains"
             ? t("nav.chains")
+            : shell.surface === "plans"
+            ? t("nav.plans")
             : shell.surface === "settings"
             ? t("settings.title")
             : t("nav.lessons");
@@ -471,6 +521,31 @@ function App(): React.ReactElement {
       </div>
 
       {helpOpen && <ShortcutsOverlay t={t} onClose={() => setHelpOpen(false)} />}
+      {paletteOpen && (
+        <Palette
+          t={t}
+          sessions={screen.kind === "ready" ? screen.sessions : []}
+          actions={[
+            { id: "new", label: t("palette.new"), run: () => {
+              mutate((current) => openShell(current, "lessons"));
+              setTimeout(() => document.querySelector<HTMLTextAreaElement>(".desk textarea")?.focus({ preventScroll: true }), 0);
+            } },
+            { id: "graph", label: t("nav.graph"), run: () => mutate((current) => closeShell(current)) },
+            { id: "lessons", label: t("nav.lessons"), run: () => mutate((current) => openShell(current, "lessons")) },
+            { id: "reviews", label: t("nav.reviews"), run: () => mutate((current) => openShell(current, "reviews")) },
+            { id: "decks", label: t("nav.decks"), run: () => mutate((current) => openShell(current, "decks")) },
+            { id: "chains", label: t("nav.chains"), run: () => mutate((current) => openShell(current, "chains")) },
+            { id: "plans", label: t("nav.plans"), run: () => mutate((current) => openShell(current, "plans")) },
+            { id: "settings", label: t("settings.title"), run: () => mutate((current) => openShell(current, "settings")) },
+          ]}
+          onPickLesson={(id) => mutate((current) => openShell(current, "lesson", id))}
+          onPickNode={(id) => {
+            mutate((current) => closeShell(current));
+            setFocusOn({ id, nonce: Date.now() });
+          }}
+          onClose={() => setPaletteOpen(false)}
+        />
+      )}
       <div className="stage">
       {/* The map never unmounts: camera, zoom and the chosen region survive every sheet.
           It is the main region of the app — sheets are dialogs over it, not the page. */}
@@ -510,6 +585,12 @@ function App(): React.ReactElement {
             void create();
           }}
         >
+          <HomeToday
+            t={t}
+            waiting={(screen.kind === "ready" ? screen.sessions : []).filter((s) => s.waiting === 1).length}
+            onOpenReviews={() => mutate((current) => openShell(current, "reviews"))}
+            onOpenLessons={() => mutate((current) => openShell(current, "lessons"))}
+          />
           <div className="home-composer-row">
             <input
               value={draft}
@@ -575,9 +656,24 @@ function App(): React.ReactElement {
 
       <Sidebar
         drawerOpen={shell.drawer}
+        look={look}
+        active={active}
+        onChains={() => mutate((c) => openShell(c, "chains"))}
         menu={(
           <>
-            <h1 className="brand">{t("app.title")}</h1>
+            {/* шапка панели: бренд и сворачивание — действия самой панели,
+                им место у её края, а не посередине списка */}
+            <div className="brand-row">
+              <h1 className="brand">{t("app.title")}</h1>
+              <button
+                className="rail-collapse"
+                aria-label={t("rail.collapse")}
+                title={t("rail.collapse")}
+                onClick={() => mutate((c) => setDrawer(c, false))}
+              >
+                <Icon name="collapse" />
+              </button>
+            </div>
             <nav className="drawer-nav" aria-label={t("app.title")}>
               <button className={active === "lessons" ? "drawer-link drawer-link-on" : "drawer-link"} aria-current={active === "lessons" ? "page" : undefined} onClick={() => mutate((c) => openShell(c, "lessons"))}>
                 <Icon name="book" className="nav-icon" />
@@ -590,6 +686,10 @@ function App(): React.ReactElement {
               <button className={active === "decks" ? "drawer-link drawer-link-on" : "drawer-link"} aria-current={active === "decks" ? "page" : undefined} onClick={() => mutate((c) => openShell(c, "decks"))}>
                 <Icon name="stack" className="nav-icon" />
                 {t("nav.decks")}
+              </button>
+              <button className={active === "plans" ? "drawer-link drawer-link-on" : "drawer-link"} aria-current={active === "plans" ? "page" : undefined} onClick={() => mutate((c) => openShell(c, "plans"))}>
+                <Icon name="frame" className="nav-icon" />
+                {t("nav.plans")}
               </button>
               <button
                 className={active === "reviews" ? "drawer-link drawer-link-on" : "drawer-link"}
@@ -604,34 +704,10 @@ function App(): React.ReactElement {
                 {dueReviews > 0 && <span className="tab-badge">{dueReviews}</span>}
               </button>
             </nav>
-            <div className="drawer-tools">
-              <label className="tool-label">
-                <select className="tool-select" aria-label={t("lang.label")} value={lang} onChange={(event) => setLang(event.target.value as Lang)}>
-                  {LANG_OPTIONS.map((option) => (
-                    <option key={option.code} value={option.code}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="tool-label tool-theme">
-                <select className="tool-select" aria-label={t("theme.label")} value={theme} onChange={(event) => setTheme(event.target.value)}>
-                  <option value="coal-paper">{t("theme.coal-paper")}</option>
-                  <option value="dark-ink">{t("theme.dark-ink")}</option>
-                  <option value="light-paper">{t("theme.light-paper")}</option>
-                  <option value="high-contrast">{t("theme.high-contrast")}</option>
-                  <option value="sepia">{t("theme.sepia")}</option>
-                  {presets.map((preset) => (
-                    <option key={preset.name} value={`custom:${preset.name}`}>
-                      {preset.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
+            {/* язык и тема живут в «Настройках»: панели они не навигация,
+                а посередине меню выглядели чужими */}
           </>
         )}
-        onCollapse={() => mutate((c) => setDrawer(c, false))}
         t={t}
         onStart={startFrom}
         onCards={toCards}
@@ -672,9 +748,27 @@ function App(): React.ReactElement {
               onError={(message) => window.alert(message)}
             />
           )}
+          {shell.surface === "plans" && (
+            <Plans
+              t={(key, vars) => t(key, vars ?? {})}
+              onPickNode={(id) => {
+                mutate((current) => closeShell(current));
+                setFocusOn({ id, nonce: Date.now() });
+              }}
+              onStudy={(title) => {
+                void api.createSession(title, "teach").then(({ id }) => {
+                  setReload((n) => n + 1);
+                  mutate((current) => openShell(current, "lesson", id));
+                });
+              }}
+              onError={(message) => window.alert(message)}
+            />
+          )}
           {shell.surface === "settings" && (
             <SettingsPanel
               t={t}
+              lang={lang}
+              setLang={setLang}
               presets={presets}
               setPresets={setPresets}
               theme={theme}
@@ -738,10 +832,12 @@ function App(): React.ReactElement {
 
 type SidebarProps = {
   drawerOpen: boolean;
+  look: string;
+  active: Surface | "graph";
   /** Brand, sections, language and theme: whatever used to be a band across the
    * top of the screen now rides at the head of the drawer. */
   menu: React.ReactNode;
-  onCollapse: () => void;
+  onChains: () => void;
   t: (key: string) => string;
   onStart: (kind: "teach" | "practice") => void;
   onCards: () => void;
@@ -766,6 +862,46 @@ type SidebarProps = {
 /* Живые числа вместо угля: «к повтору» — сегодняшняя очередь, «узлов» —
    покрыто картой. Подвал рейла (статы + настройки) прижат к низу, уголь
    собирается над ним одной осмысленной щелью. */
+/* «Сегодня»: карта не должна выглядеть холодной, когда есть что делать.
+   Одна строка над композером: к повтору и ждут ответа; при нуле молчит. */
+function HomeToday(props: {
+  t: (key: string, vars?: Record<string, string>) => string;
+  waiting: number;
+  onOpenReviews: () => void;
+  onOpenLessons: () => void;
+}): React.ReactElement | null {
+  const [due, setDue] = useState<number | null>(null);
+  useEffect(() => {
+    let live = true;
+    api
+      .reviewStats()
+      .then((s) => {
+        if (live) setDue(s.dueToday);
+      })
+      .catch(() => {
+        /* без цифр строки нет */
+      });
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (due === null || (due === 0 && props.waiting === 0)) return null;
+  return (
+    <div className="home-today" role="status">
+      {due > 0 && (
+        <button type="button" className="btn-ghost btn-sm" onClick={props.onOpenReviews}>
+          {props.t("home.today.due", { n: String(due) })}
+        </button>
+      )}
+      {props.waiting > 0 && (
+        <button type="button" className="btn-ghost btn-sm" onClick={props.onOpenLessons}>
+          {props.t("home.today.waiting", { n: String(props.waiting) })}
+        </button>
+      )}
+    </div>
+  );
+}
+
 function RailStats() {
   const [stats, setStats] = useState<{ due: number; nodes: number } | null>(null);
   const [lang] = useLang();
@@ -842,26 +978,61 @@ function AgentsPanel(props: { t: (key: string) => string }): React.ReactElement 
 function Sidebar(props: SidebarProps): React.ReactElement {
   const now = Date.now();
   const t = props.t;
-  return (
-    <aside className={props.drawerOpen ? "sidebar sidebar-open" : "sidebar"}>
-      {props.menu}
-      <div className="rail-actions">
-        <button className="rail-action" onClick={() => props.onStart("teach")}>
-          <Icon name="plus" className="nav-icon" />
-          {t("kind.teach")}
-        </button>
-        <button className="rail-action" onClick={() => props.onStart("practice")}>
-          <Icon name="plus" className="nav-icon" />
-          {t("kind.practice")}
-        </button>
-        <button className="rail-action" onClick={props.onCards}>
-          <Icon name="stack" className="nav-icon" />
-          {t("rail.cards")}
-        </button>
-        <button className="rail-collapse btn-ghost" aria-label={props.t("rail.collapse")} onClick={props.onCollapse}>
-          <Icon name="collapse" />
-        </button>
-      </div>
+  const queueActs = (
+    <span className="queue-actions">
+      <button className="queue-act" aria-label={t("rail.cards")} title={t("rail.cards")} onClick={props.onCards}>
+        <Icon name="stack" />
+      </button>
+      <button className="queue-act" aria-label={t("rail.new")} title={t("rail.new")} onClick={() => props.onStart("teach")}>
+        <Icon name="plus" />
+      </button>
+    </span>
+  );
+  const sessionList = (
+    <ul className="sessions">
+      {props.visible.flatMap((session, index) => {
+        // the rail is a shelf, not a log: groups of the same-looking rows get
+        // a caption anchor, the way the Raycast panel names «Fallback Commands»
+        const day = 24 * 3600 * 1000;
+        const fresh = Date.parse(session.updated_at) > Date.now() - day;
+        const prev = props.visible[index - 1];
+        const caption =
+          index === 0 || (Date.parse(prev!.updated_at) > Date.now() - day) !== fresh;
+        return [
+          ...(caption
+            ? [
+                <li className="list-caption" key={`cap-${session.id}`}>
+                  {props.t(fresh ? "sessions.group.fresh" : "sessions.group.older")}
+                </li>,
+              ]
+            : []),
+          <li key={session.id}>
+            <button
+              className={session.id === props.opened ? "session-link session-link-on" : "session-link"}
+              onClick={() => props.open(session.id)}
+            >
+              <span className="session-title">{session.title}</span>
+              <span className="session-meta">
+                <span>{props.t(`phase.${session.phase}`)}</span>
+                <span>{formatWhen(session.updated_at, now)}</span>
+                {session.waiting === 1 && <span className="session-waiting">{props.t("sessions.waiting")}</span>}
+              </span>
+            </button>
+            <span className="session-actions">
+              <button className="icon-btn" aria-label={props.t("session.rename")} onClick={() => props.rename(session.id, session.title)}>
+                <Icon name="pencil" />
+              </button>
+              <button className="icon-btn" aria-label={props.t("session.delete")} onClick={() => props.remove(session.id, session.title)}>
+                <Icon name="trash" />
+              </button>
+            </span>
+          </li>,
+        ];
+      })}
+    </ul>
+  );
+  const queueBody = (
+    <>
       <input
         className="search"
         aria-label={props.t("sessions.search")}
@@ -901,48 +1072,56 @@ function Sidebar(props: SidebarProps): React.ReactElement {
         </p>
       )}
       {props.screen.kind === "ready" && props.visible.length === 0 && <p className="state">{props.t("sessions.empty")}</p>}
-      <ul className="sessions">
-        {props.visible.flatMap((session, index) => {
-          // the rail is a shelf, not a log: groups of the same-looking rows get
-          // a caption anchor, the way the Raycast panel names «Fallback Commands»
-          const day = 24 * 3600 * 1000;
-          const fresh = Date.parse(session.updated_at) > Date.now() - day;
-          const prev = props.visible[index - 1];
-          const caption =
-            index === 0 || (Date.parse(prev!.updated_at) > Date.now() - day) !== fresh;
-          return [
-            ...(caption
-              ? [
-                  <li className="list-caption" key={`cap-${session.id}`}>
-                    {props.t(fresh ? "sessions.group.fresh" : "sessions.group.older")}
-                  </li>,
-                ]
-              : []),
-            <li key={session.id}>
-            <button
-              className={session.id === props.opened ? "session-link session-link-on" : "session-link"}
-              onClick={() => props.open(session.id)}
-            >
-              <span className="session-title">{session.title}</span>
-              <span className="session-meta">
-                <span>{props.t(`phase.${session.phase}`)}</span>
-                <span>{formatWhen(session.updated_at, now)}</span>
-                {session.waiting === 1 && <span className="session-waiting">{props.t("sessions.waiting")}</span>}
-              </span>
-            </button>
-            <span className="session-actions">
-              <button className="icon-btn" aria-label={props.t("session.rename")} onClick={() => props.rename(session.id, session.title)}>
-                <Icon name="pencil" />
-              </button>
-              <button className="icon-btn" aria-label={props.t("session.delete")} onClick={() => props.remove(session.id, session.title)}>
-                <Icon name="trash" />
-              </button>
-            </span>
-          </li>,
-          ];
-        })}
-      </ul>
+      {sessionList}
       <AgentsPanel t={props.t} />
+    </>
+  );
+  if (props.look === "v2") {
+    return (
+      <aside className="sidebar sidebar-v2">
+        <div className="v2-nav">
+          {props.menu}
+          <nav className="drawer-nav" aria-label={t("nav.chains")}>
+            <button
+              className={props.active === "chains" ? "drawer-link drawer-link-on" : "drawer-link"}
+              aria-current={props.active === "chains" ? "page" : undefined}
+              onClick={props.onChains}
+            >
+              <Icon name="graph" className="nav-icon" />
+              {t("nav.chains")}
+            </button>
+            <button
+              className={props.active === "settings" ? "drawer-link drawer-link-on" : "drawer-link"}
+              aria-current={props.active === "settings" ? "page" : undefined}
+              onClick={props.onSettings}
+            >
+              <Icon name="gear" className="nav-icon" />
+              {t("settings.title")}
+            </button>
+          </nav>
+          <RailStats />
+        </div>
+        <div className="v2-queue">
+          {/* команды списка — в шапке очереди: они про список, а не про меню;
+              практика выбирается на столе, где и родной KindPicker */}
+          <div className="queue-head">
+            <h2>{t("nav.lessons")}</h2>
+            {queueActs}
+          </div>
+          {queueBody}
+        </div>
+      </aside>
+    );
+  }
+  return (
+    <aside className={props.drawerOpen ? "sidebar sidebar-open" : "sidebar"}>
+      {props.menu}
+      {/* очередь с шапкой и своими командами — список не продолжается в меню */}
+      <div className="queue-head">
+        <h2>{t("nav.lessons")}</h2>
+        {queueActs}
+      </div>
+      {queueBody}
       <RailStats />
       <button className="rail-action rail-settings" onClick={props.onSettings}>
         <Icon name="gear" className="nav-icon" />
@@ -1629,8 +1808,10 @@ function ShortcutsOverlay(props: { t: (key: string) => string; onClose: () => vo
   }, [props]);
   const rows: [string, string][] = [
     ["Ctrl / Cmd + Enter", props.t("keys.send")],
+    ["Ctrl / Cmd + K", props.t("keys.palette")],
     ["Enter", props.t("keys.enter")],
     ["↑ ↓", props.t("keys.sheet")],
+    ["j k", props.t("keys.feed")],
     ["?", props.t("keys.help")],
     ["n", props.t("keys.new")],
     ["Esc", props.t("keys.close")],
@@ -1776,6 +1957,8 @@ type SettingsPane = (typeof SETTINGS_PANES)[number];
 
 function SettingsPanel(props: {
   t: (key: string) => string;
+  lang: Lang;
+  setLang: (lang: Lang) => void;
   presets: ThemePreset[];
   setPresets: (presets: ThemePreset[]) => void;
   theme: string;
@@ -1805,6 +1988,7 @@ function SettingsPanel(props: {
     {pane === "outbound" && <OutboundSection t={props.t} />}
     {pane === "appearance" && (
       <>
+        <LanguageSection t={props.t} lang={props.lang} setLang={props.setLang} />
         <LookSection t={props.t} look={props.look} setLook={props.setLook} />
         <AppearanceSection
           t={props.t}

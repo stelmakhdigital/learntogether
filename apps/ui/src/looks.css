@@ -74,13 +74,13 @@ html[data-look="hybrid"] input,
 html[data-look="hybrid"] textarea,
 html[data-look="hybrid"] select {
   font-family: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
-  font-size: 13px;
+  font-size: var(--fs-row);
 }
 
 /* ---- top bar: quiet, one line, mono ---- */
 html[data-look="ref"] .brand,
 html[data-look="hybrid"] .brand {
-  font-size: 15px;
+  font-size: var(--fs-prose);
   font-weight: 600;
   letter-spacing: 0;
   text-transform: none;
@@ -120,14 +120,14 @@ html[data-look="ref"] .tool-select,
 html[data-look="hybrid"] .tool-select {
   border-color: transparent;
   background-color: transparent;
-  font-size: 11px;
+  font-size: var(--fs-cap);
   text-transform: lowercase;
 }
 
 /* the model-list error: mono text, not a red balloon */
 html[data-look="ref"] .model-error,
 html[data-look="hybrid"] .model-error {
-  font-size: 11px;
+  font-size: var(--fs-cap);
   text-transform: none;
   letter-spacing: 0;
 }
@@ -155,11 +155,11 @@ html[data-look="hybrid"] .session-title {
 
 html[data-look="ref"] .session-title {
   font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  font-size: 13px;
+  font-size: var(--fs-row);
 }
 
 html[data-look="hybrid"] .session-title {
-  font-size: 14px;
+  font-size: var(--fs-body);
 }
 
 /* ---- primary: monochrome inversion (the reference has no color accent) ---- */
@@ -202,23 +202,23 @@ html[data-look="ref"] .say-teacher,
 html[data-look="ref"] .say-learner,
 html[data-look="ref"] .check-prompt {
   font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  font-size: 14px;
+  font-size: var(--fs-body);
   line-height: 1.65;
 }
 
 html[data-look="ref"] .say-learner {
-  font-size: 14px;
+  font-size: var(--fs-body);
   font-style: normal;
 }
 
 html[data-look="hybrid"] .say-teacher,
 html[data-look="hybrid"] .say-learner {
-  font-size: 16px;
+  font-size: var(--fs-lead);
 }
 
 html[data-look="ref"] .empty-caption,
 html[data-look="hybrid"] .empty-caption {
-  font-size: 15px;
+  font-size: var(--fs-prose);
 }
 
 html[data-look="ref"] .empty-caption {
@@ -236,7 +236,7 @@ html[data-look="hybrid"] .modal.modal-wide {
 html[data-look="ref"] .modal h2,
 html[data-look="hybrid"] .modal h2 {
   font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  font-size: 13px;
+  font-size: var(--fs-row);
   text-transform: uppercase;
   letter-spacing: 0.12em;
   color: var(--ink-muted);
@@ -245,7 +245,7 @@ html[data-look="hybrid"] .modal h2 {
 html[data-look="ref"] .settings-tab,
 html[data-look="hybrid"] .settings-tab {
   font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  font-size: 11px;
+  font-size: var(--fs-cap);
   text-transform: uppercase;
   letter-spacing: 0.08em;
   padding: var(--space-2);
@@ -255,14 +255,14 @@ html[data-look="hybrid"] .settings-tab {
 html[data-look="ref"] .settings-pane label,
 html[data-look="hybrid"] .settings-pane label {
   font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  font-size: 11px;
+  font-size: var(--fs-cap);
   letter-spacing: 0.06em;
 }
 
 /* reviews card keeps the ladder it always wanted */
 html[data-look="ref"] .review-cue {
   font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  font-size: 16px;
+  font-size: var(--fs-lead);
   font-weight: 500;
 }
 

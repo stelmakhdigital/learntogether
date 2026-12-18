@@ -298,7 +298,7 @@ export function OutboundSection(props: { t: Translator }): React.ReactElement {
     <section className="outbound" aria-label={t("settings.tab.outbound")}>
       <label className="outbound-pick">
         {t("outbound.pick")}
-        <select value={picked} onChange={(event) => setPicked(event.target.value)}>
+        <select className="outbound-select" value={picked} onChange={(event) => setPicked(event.target.value)}>
           {lessons.map((lesson) => (
             <option key={lesson.id} value={lesson.id}>
               {lesson.title}

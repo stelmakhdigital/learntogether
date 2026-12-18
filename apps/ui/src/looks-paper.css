@@ -11,10 +11,11 @@ html[data-look="paper"] {
   --r-sm: 2px;
   --r-md: 2px;
   --r-lg: 3px;
-  font-size: 15.5px;
+  font-size: var(--fs-prose);
 }
 
 html[data-look="paper"][data-theme="light-paper"] {
+  color-scheme: light;
   --bg: #f7f1e4;
   --bg-raised: #fbf7ee;
   --bg-sunken: #efe6d3;
@@ -31,6 +32,7 @@ html[data-look="paper"][data-theme="light-paper"] {
 
 html[data-look="paper"][data-theme="dark-ink"],
 html[data-look="paper"][data-theme="coal-paper"] {
+  color-scheme: dark;
   --bg: #17130d;
   --bg-raised: #1f1a12;
   --bg-sunken: #120f0a;
@@ -98,7 +100,7 @@ html[data-look="paper"] .deck-table thead th {
   font-variant-caps: all-small-caps;
   text-transform: none;
   letter-spacing: 0.06em;
-  font-size: 13px;
+  font-size: var(--fs-row);
 }
 
 /* ---------- capsule: a ruled heading, not a floating pill ---------- */
@@ -113,7 +115,7 @@ html[data-look="paper"] .capsule {
 
 html[data-look="paper"] .capsule-search {
   font-family: var(--font-body);
-  font-size: 15.5px;
+  font-size: var(--fs-prose);
 }
 
 /* ---------- sheet: a page laid on the table ---------- */
@@ -179,7 +181,7 @@ html[data-look="paper"] .drawer-link {
   border-radius: 0;
   font-variant-caps: all-small-caps;
   letter-spacing: 0.05em;
-  font-size: 16px;
+  font-size: var(--fs-lead);
 }
 
 html[data-look="paper"] .drawer-link-on {
@@ -212,7 +214,7 @@ html[data-look="paper"] .session-link-on {
 
 html[data-look="paper"] .session-title {
   font-family: var(--font-display);
-  font-size: 15.5px;
+  font-size: var(--fs-prose);
   font-weight: 600;
   /* a lesson title is a book title: capitalised words, not a stamped label */
   font-variant-caps: normal;
@@ -235,7 +237,7 @@ html[data-look="paper"] button {
   font-family: var(--font-body);
   font-variant-caps: all-small-caps;
   letter-spacing: 0.05em;
-  font-size: 15px;
+  font-size: var(--fs-prose);
   transition:
     background-color var(--motion-fast) var(--ease-out),
     color var(--motion-fast) var(--ease-out),
@@ -251,7 +253,7 @@ html[data-look="paper"] .btn-sm {
   font-variant-caps: normal;
   text-transform: none;
   letter-spacing: 0;
-  font-size: 14px;
+  font-size: var(--fs-body);
 }
 
 html[data-look="paper"] .btn-primary {
@@ -281,7 +283,7 @@ html[data-look="paper"] .filters .tab {
   border-radius: 0;
   border-inline-end: 1px solid var(--line);
   font-variant-caps: all-small-caps;
-  font-size: 14px;
+  font-size: var(--fs-body);
 }
 
 html[data-look="paper"] .tabs .tab:last-child,
@@ -309,7 +311,7 @@ html[data-look="paper"] .feed > li {
 }
 
 html[data-look="paper"] .say-teacher {
-  font-size: 17.5px;
+  font-size: 18px;
   line-height: 1.8;
 }
 
@@ -358,7 +360,7 @@ html[data-look="paper"] .composer-row input {
   border-block-end: 1px solid var(--line);
   border-radius: 0;
   font-family: var(--font-body);
-  font-size: 15.5px;
+  font-size: var(--fs-prose);
 }
 
 html[data-look="paper"] .btn-send {
@@ -377,7 +379,7 @@ html[data-look="paper"] .settings-tab {
   border-radius: 0;
   font-variant-caps: all-small-caps;
   letter-spacing: 0.05em;
-  font-size: 15px;
+  font-size: var(--fs-prose);
 }
 
 html[data-look="paper"] .settings-tab.active {

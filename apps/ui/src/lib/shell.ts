@@ -4,7 +4,7 @@
  * without a browser. The contract is docs/shell.md.
  */
 
-export type Surface = "none" | "lessons" | "lesson" | "reviews" | "decks" | "chains" | "settings";
+export type Surface = "none" | "lessons" | "lesson" | "reviews" | "decks" | "chains" | "plans" | "settings";
 export type SheetState = "peek" | "half" | "full";
 
 export type Shell = {
@@ -26,11 +26,13 @@ export const DEFAULT_SHEET: Record<Surface, SheetState> = {
   decks: "half",
   // цепочки — список во всю высоту, как список сессий в оригинале
   chains: "full",
+  // путь к цели читают целиком: на half steps режутся
+  plans: "full",
   // настройки читаются построчно: на half они режутся
   settings: "full",
 };
 
-const SURFACES: Surface[] = ["none", "lessons", "lesson", "reviews", "decks", "chains", "settings"];
+const SURFACES: Surface[] = ["none", "lessons", "lesson", "reviews", "decks", "chains", "plans", "settings"];
 
 export function shellFromHash(hash: string): Shell {
   const raw = hash.replace(/^#/, "");
@@ -42,6 +44,7 @@ export function shellFromHash(hash: string): Shell {
   if (raw === "reviews") return { ...overSheet, surface: "reviews" };
   if (raw === "decks") return { ...overSheet, surface: "decks" };
   if (raw === "chains") return { ...overSheet, surface: "chains" };
+  if (raw === "plans") return { ...overSheet, surface: "plans", sheet: "full" };
   if (raw === "settings") return { ...overSheet, surface: "settings", sheet: "full" };
   // An empty address is the map with the list at hand; #graph is the map alone.
   return { ...base, drawer: raw !== "graph" };

@@ -95,6 +95,13 @@ export function Reviews(props: {
               rows={5}
               disabled={busy}
               placeholder={props.t("reviews.answer")}
+              onKeyDown={(event) => {
+                // в карточке одна работа — Enter отправляет, Shift+Enter переносит
+                if (event.key === "Enter" && !event.shiftKey) {
+                  event.preventDefault();
+                  if (!busy && answer.trim() !== "") send();
+                }
+              }}
               onChange={(event) => setAnswer(event.target.value)}
             />
             <div className="confidence" role="group" aria-label={props.t("lesson.confidence")}>

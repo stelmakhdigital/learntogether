@@ -1,6 +1,7 @@
 import katex from "katex";
 import type { ReactNode } from "react";
 import { segmentText, splitEmph } from "./lib/math.ts";
+import { Mermaid } from "./Mermaid.tsx";
 
 /** Speech with formulas and code, rendered into real DOM: KaTeX's own API for
  * math, `<code>` for code — no HTML strings anywhere, so a lesson that talks
@@ -14,6 +15,8 @@ export function MathText({ text }: { text: string }): ReactNode {
   return segmentText(text).map((part, index) => {
     if (part.kind === "text") return <span key={index}>{emph(part.value)}</span>;
     if (part.kind === "code") return <code key={index} className="code-inline">{part.value}</code>;
+    if (part.kind === "code-block" && part.lang === "mermaid")
+      return <Mermaid key={index} source={part.value} />;
     if (part.kind === "code-block")
       return (
         <span key={index} className="code-wrap" {...(part.lang === undefined ? {} : { ["data-lang"]: part.lang })}>

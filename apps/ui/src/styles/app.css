@@ -31,6 +31,13 @@
   white-space: nowrap;
 }
 
+/* шапка панели: бренд тянется, сворачивание прижато к краю панели */
+.brand-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 .tabs {
   display: flex;
   gap: var(--space-1);
@@ -44,11 +51,6 @@
   margin-inline-start: auto;
   flex-wrap: wrap;
   justify-content: flex-end;
-}
-
-.tool-label {
-  color: var(--ink-muted);
-  font-size: 12px;
 }
 
 .tab {
@@ -97,7 +99,7 @@
   color: var(--accent-ink);
   border-radius: var(--r-pill);
   padding: 1px 7px;
-  font-size: 11px;
+  font-size: var(--fs-cap);
   font-weight: 600;
 }
 
@@ -169,7 +171,7 @@ button:disabled {
 
 .btn-sm {
   padding: 2px var(--space-2);
-  font-size: 12px;
+  font-size: var(--fs-control);
   min-height: 26px;
 }
 
@@ -206,7 +208,7 @@ select,
   border-radius: var(--r-md);
   padding: var(--space-1) 26px var(--space-1) var(--space-2);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--fs-row);
   cursor: pointer;
   transition:
     border-color var(--motion-fast) ease,
@@ -248,7 +250,7 @@ input {
 
 input:focus-visible,
 textarea:focus-visible {
-  outline: none;
+  outline: 2px solid transparent;
   border-color: var(--accent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 24%, transparent);
 }
@@ -283,15 +285,48 @@ main {
 
 /* ---------- sidebar: actions, search, filters, sessions ---------- */
 
-.rail-actions {
+/* шапка очереди: заголовок + свои команды; базовый чин, виды переопределяют */
+.queue-head {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
   align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-block: var(--space-3) var(--space-2);
 }
 
-.rail-actions .rail-collapse {
-  margin-inline-start: auto;
+.queue-head h2 {
+  margin: 0;
+  font-size: var(--fs-cap);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.queue-actions {
+  display: inline-flex;
+  gap: var(--space-1);
+}
+
+.queue-act {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 1.9rem;
+  block-size: 1.9rem;
+  border: 1px solid var(--line);
+  background: var(--bg-raised);
+  color: var(--ink-muted);
+  border-radius: var(--r-sm);
+  cursor: pointer;
+  transition:
+    color var(--motion-fast) ease,
+    border-color var(--motion-fast) ease;
+}
+
+.queue-act:hover {
+  color: var(--ink);
+  border-color: var(--line-strong);
 }
 
 .rail-action {
@@ -299,7 +334,7 @@ main {
   background: none;
   color: var(--ink-muted);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--fs-control);
   font-weight: 500;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -323,7 +358,7 @@ main {
   margin-block-end: 0;
   padding: var(--space-2) var(--space-4) var(--space-1);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--fs-cap);
   color: var(--ink-muted);
   border-block-start: 1px solid var(--line);
 }
@@ -352,7 +387,7 @@ main {
 
 .filters .tab {
   flex: 1;
-  font-size: 13px;
+  font-size: var(--fs-row);
   padding: var(--space-1) var(--space-2);
   border-radius: calc(var(--r-md) - 3px);
 }
@@ -409,7 +444,7 @@ main {
   -webkit-box-orient: vertical;
   overflow: hidden;
   line-height: 1.35;
-  font-size: 13.5px;
+  font-size: var(--fs-row);
 }
 
 .session-meta {
@@ -420,14 +455,14 @@ main {
   /* faint on light grounds is 4.1:1 — too quiet to read; muted carries the date
      without shouting over the title */
   color: var(--ink-muted);
-  font-size: 11px;
+  font-size: var(--fs-cap);
 }
 
 .session-waiting {
   /* amber says «waiting» but on dark grounds it is below the contrast bar on
      its own: lift it toward the ink, the hue keeps the meaning */
   color: color-mix(in srgb, var(--warn) 55%, var(--ink));
-  font-size: 11px;
+  font-size: var(--fs-cap);
   font-weight: 600;
 }
 
@@ -447,7 +482,7 @@ main {
   display: grid;
   gap: var(--space-2);
   margin: 0 0 var(--space-3);
-  font-size: 13px;
+  font-size: var(--fs-row);
   color: var(--ink-muted);
 }
 .coverage-item > summary {
@@ -476,12 +511,12 @@ main {
 .coverage-id,
 .node-fragment-id {
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: var(--fs-cap);
   color: var(--ink-faint);
 }
 .node-fragments {
   margin-block-start: var(--space-3);
-  font-size: 12.5px;
+  font-size: var(--fs-row);
   color: var(--ink-muted);
 }
 .node-fragments summary {
@@ -498,7 +533,7 @@ main {
 /* A conflict line is loud once, and quietly struck through when settled — the
    transcript keeps both, the map keeps only the open one (M-22). */
 .conflict-note {
-  border-inline-start: 3px solid var(--warn);
+  border-inline-start: 2px solid var(--warn);
   padding-inline-start: var(--space-3);
   color: var(--ink);
 }
@@ -506,7 +541,7 @@ main {
 /* Raising a conflict is a form, not a modal: it belongs to the lesson that will
    carry the dispute, and its refusal has to stay next to the field. */
 .conflict-form {
-  font-size: 12.5px;
+  font-size: var(--fs-row);
   color: var(--ink-muted);
 }
 .conflict-form > summary {
@@ -542,7 +577,7 @@ main {
   list-style: none;
   display: grid;
   gap: var(--space-1);
-  font-size: 12.5px;
+  font-size: var(--fs-row);
   color: var(--ink-muted);
 }
 .node-conflicts strong {
@@ -590,7 +625,7 @@ main {
   flex: 1;
   min-width: 200px;
   color: var(--ink-muted);
-  font-size: 13px;
+  font-size: var(--fs-row);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -599,7 +634,7 @@ main {
 /* a cap, like the kind chip in the dock: the phase is a state of the lesson,
    not a piece of code */
 .phase {
-  font-size: 11px;
+  font-size: var(--fs-cap);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -618,13 +653,13 @@ main {
   align-items: center;
   gap: var(--space-2);
   color: var(--ink-faint);
-  font-size: 12px;
+  font-size: var(--fs-control);
 }
 
 /* An unreachable model list is a named, retryable state — not a red siren. */
 .model-error {
   color: var(--bad);
-  font-size: 12px;
+  font-size: var(--fs-control);
   background: color-mix(in srgb, var(--bad) 14%, transparent);
   border: 1px solid transparent;
   border-radius: var(--r-pill);
@@ -684,7 +719,7 @@ section.lesson-main {
 
 .say-teacher {
   font-family: var(--font-book);
-  font-size: 16.5px;
+  font-size: var(--fs-lead);
   line-height: 1.65;
   white-space: pre-wrap;
   /* `anywhere`, not break-word: only it counts toward min-content, so one long
@@ -703,7 +738,7 @@ section.lesson-main {
   margin: 0;
   font-family: var(--font-book);
   font-style: italic;
-  font-size: 15px;
+  font-size: var(--fs-prose);
 }
 
 .aim-card {
@@ -713,7 +748,7 @@ section.lesson-main {
   box-shadow: var(--shadow-1);
   padding: var(--space-3) var(--space-4);
   color: var(--ink-muted);
-  font-size: 14px;
+  font-size: var(--fs-body);
   display: grid;
   gap: 2px;
 }
@@ -727,7 +762,7 @@ section.lesson-main {
 /* A rule line is spoken by the teacher, not dumped by a terminal: mono made the
    quietest lines of the lesson the loudest type on the sheet. */
 .system-note {
-  font-size: 11px;
+  font-size: var(--fs-cap);
   /* системная строка ленты читается: faint на угле — 3:1, судьи считали
      её мёртвой пятый раунд; маркер «•» остаётся тихим */
   color: var(--ink-muted);
@@ -750,7 +785,7 @@ section.lesson-main {
    learner is not moving; quiet grey made it read as part of the transcript */
 .system-note.is-fail {
   color: var(--bad);
-  font-size: 12.5px;
+  font-size: var(--fs-row);
   font-weight: 600;
   padding: var(--space-2) var(--space-3);
   border: 1px solid color-mix(in srgb, var(--bad) 55%, transparent);
@@ -773,11 +808,11 @@ section.lesson-main {
   padding: var(--space-3) var(--space-4);
   display: grid;
   gap: var(--space-2);
-  font-size: 14px;
+  font-size: var(--fs-body);
 }
 
 .sidechat-note .tag {
-  font-size: 11px;
+  font-size: var(--fs-cap);
   color: var(--ink-faint);
   letter-spacing: 0.04em;
 }
@@ -793,7 +828,7 @@ section.lesson-main {
   gap: var(--space-2);
   background: var(--bg-raised);
   border: 1px solid var(--line);
-  border-inline-start: 3px solid var(--accent);
+  border-inline-start: 2px solid var(--accent);
   border-radius: var(--r-lg);
   box-shadow: var(--shadow-2);
   padding: var(--space-4);
@@ -804,7 +839,7 @@ section.lesson-main {
 .sidechat-panel .sidechat-quote {
   font-family: var(--font-body);
   font-style: normal;
-  font-size: 14px;
+  font-size: var(--fs-body);
   color: var(--ink-muted);
   border-inline-start-color: var(--line-strong);
 }
@@ -829,7 +864,7 @@ section.lesson-main {
 }
 
 .tag {
-  font-size: 11px;
+  font-size: var(--fs-cap);
   color: var(--ink-faint);
 }
 
@@ -840,7 +875,7 @@ section.lesson-main {
 .check {
   background: transparent;
   border: 0;
-  border-inline-start: 3px solid color-mix(in srgb, var(--accent) 70%, var(--line));
+  border-inline-start: 2px solid color-mix(in srgb, var(--accent) 70%, var(--line));
   border-radius: 0;
   box-shadow: none;
   padding: var(--space-2) 0 var(--space-2) var(--space-5);
@@ -851,7 +886,7 @@ section.lesson-main {
 
 .check-prompt {
   font-family: var(--font-book);
-  font-size: 16px;
+  font-size: var(--fs-lead);
   line-height: 1.55;
   margin: 0;
   /* the question quotes code: its line breaks are the question, and a long token
@@ -881,7 +916,7 @@ section.lesson-main {
   content: attr(data-lang);
   display: block;
   font-family: var(--font-body);
-  font-size: 10.5px;
+  font-size: var(--fs-cap);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.07em;
@@ -901,10 +936,48 @@ section.lesson-main {
   border: 1px solid var(--line);
   border-radius: var(--r-md);
   font-family: var(--font-mono);
-  font-size: 13.5px;
+  font-size: var(--fs-row);
   line-height: 1.6;
   color: var(--ink);
   tab-size: 2;
+}
+
+/* схема в ленте: та же пластина, что код, но картинка живёт по центру и
+ * масштабуется своей шириной; пока строится — тихая строка-заглушка,
+ * если mermaid споткнулся — исходник остаётся видимым как код */
+.mm-diagram {
+  display: block;
+  margin-block: var(--space-3);
+  padding: var(--space-3);
+  background: var(--bg-sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  text-align: center;
+}
+.mm-diagram svg {
+  display: block;
+  margin-inline: auto;
+  /* height:auto — иначе viewBox-картинка растягивается на всю ширину плиты */
+  max-inline-size: 100%;
+  block-size: auto;
+}
+.mm-diagram[data-state="loading"]::before {
+  content: "схема…";
+  font-family: var(--font-mono);
+  font-size: var(--fs-cap);
+  letter-spacing: 0.08em;
+  color: var(--ink-faint);
+}
+html[lang="en"] .mm-diagram[data-state="loading"]::before {
+  content: "diagram…";
+}
+.mm-diagram[data-state="raw"] {
+  text-align: start;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  font-size: var(--fs-row);
+  color: var(--ink-muted);
 }
 
 .check .options {
@@ -990,14 +1063,14 @@ section.lesson-main {
 
 .check-kind {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--fs-cap);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--ink-faint);
 }
 
 .check-outcome {
-  font-size: 12px;
+  font-size: var(--fs-control);
   font-weight: 600;
   padding: 2px 8px;
   border-radius: 999px;
@@ -1023,7 +1096,7 @@ section.lesson-main {
   grid-template-columns: auto 1fr auto;
   align-items: center;
   gap: var(--space-2);
-  font-size: 12px;
+  font-size: var(--fs-control);
   color: var(--ink-faint);
 }
 
@@ -1050,7 +1123,7 @@ section.lesson-main {
 }
 
 .check-thinking {
-  font-size: 14px;
+  font-size: var(--fs-body);
   color: var(--ink-muted);
 }
 
@@ -1067,7 +1140,7 @@ section.lesson-main {
 
 .check-why {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--fs-body);
   color: var(--ink-muted);
   overflow-wrap: anywhere;
 }
@@ -1083,7 +1156,7 @@ section.lesson-main {
 
 .check-stale {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--fs-control);
   color: var(--ink-faint);
 }
 
@@ -1097,7 +1170,7 @@ section.lesson-main {
   border-radius: var(--r-md);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font-size: 14px;
+  font-size: var(--fs-body);
 }
 
 .free-answer textarea {
@@ -1120,7 +1193,7 @@ section.lesson-main {
   align-items: center;
   gap: var(--space-2);
   color: var(--ink-muted);
-  font-size: 13px;
+  font-size: var(--fs-row);
 }
 
 .confidence-slider {
@@ -1167,7 +1240,7 @@ section.lesson-main {
   border-radius: var(--r-md);
   background: color-mix(in srgb, var(--bad) 10%, var(--bg-raised));
   color: var(--bad);
-  font-size: 13px;
+  font-size: var(--fs-row);
 }
 
 .thinking {
@@ -1180,7 +1253,7 @@ section.lesson-main {
 .thinking summary {
   cursor: pointer;
   color: var(--ink-muted);
-  font-size: 13px;
+  font-size: var(--fs-row);
   transition: color var(--motion-fast) ease;
 }
 
@@ -1195,7 +1268,7 @@ section.lesson-main {
      behind a scroll a keyboard cannot reach */
   overflow-wrap: anywhere;
   color: var(--ink-muted);
-  font-size: 12.5px;
+  font-size: var(--fs-row);
   line-height: 1.55;
   font-family: var(--font-mono);
   /* the raw stream of thought is evidence, not an article: it scrolls inside
@@ -1220,13 +1293,13 @@ section.lesson-main {
   align-items: center;
   gap: var(--space-1) var(--space-2);
   flex-wrap: wrap;
-  font-size: 13px;
+  font-size: var(--fs-row);
   color: var(--ink-muted);
   margin: 0;
 }
 
 .verdict-chip {
-  font-size: 12px;
+  font-size: var(--fs-control);
   font-weight: 600;
   border-radius: var(--r-pill);
   padding: 2px var(--space-2);
@@ -1249,19 +1322,19 @@ section.lesson-main {
 .verdict-confidence {
   font-family: var(--font-mono);
   color: var(--ink-faint);
-  font-size: 12px;
+  font-size: var(--fs-control);
 }
 
 /* The reason is a sentence, not a chip's tail — it gets its own line. */
 .verdict-why {
   flex: 1 0 100%;
   color: var(--ink-muted);
-  font-size: 14px;
+  font-size: var(--fs-body);
 }
 
 .verdict-reference {
   flex: 1 0 100%;
-  font-size: 14px;
+  font-size: var(--fs-body);
   /* the reference answer is the text the learner argued with — lines matter */
   white-space: pre-wrap;
 }
@@ -1326,7 +1399,7 @@ section.lesson-main {
 }
 
 .composer-chips .btn-ghost {
-  font-size: 12px;
+  font-size: var(--fs-control);
   padding: 2px var(--space-2);
 }
 
@@ -1351,7 +1424,7 @@ section.lesson-main {
 .usage {
   grid-column: 1 / -1;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--fs-cap);
   color: var(--ink-faint);
 }
 
@@ -1404,7 +1477,7 @@ section.lesson-main {
   display: flex;
   gap: var(--space-3);
   padding: var(--space-1) var(--space-3);
-  font-size: 11px;
+  font-size: var(--fs-cap);
   color: var(--ink-muted);
 }
 
@@ -1424,6 +1497,12 @@ section.lesson-main {
 /* the same silhouette the renderer draws: a legend must tell the truth about the map */
 .graph-legend .chip[data-shape="square"]::before { border-radius: 1px; }
 .graph-legend .chip[data-shape="diamond"]::before { border-radius: 1px; transform: rotate(45deg); }
+/* сфера — не точка, а область: пунктирный контур без заливки, как на карте */
+.graph-legend .chip[data-shape="region"]::before {
+  border-radius: 3px;
+  background: transparent;
+  border: 1px dashed var(--ink-faint);
+}
 .graph-legend .chip[data-shape="triangle"]::before {
   border-radius: 0;
   clip-path: polygon(50% 0, 100% 100%, 0 100%);
@@ -1463,7 +1542,7 @@ section.lesson-main {
   border-radius: var(--r-md);
   background: color-mix(in srgb, var(--warn) 10%, transparent);
   color: var(--ink-muted);
-  font-size: 12px;
+  font-size: var(--fs-control);
   line-height: 1.4;
 }
 
@@ -1487,7 +1566,7 @@ section.lesson-main {
   top: 80px;
   inset-inline-end: var(--space-4);
   inset-block-end: var(--space-4);
-  width: min(376px, calc(100vw - 2 * var(--space-4)));
+  width: min(376px, calc(100dvw - 2 * var(--space-4)));
   overflow: auto;
   padding: var(--space-6);
   background: var(--bg-raised);
@@ -1509,7 +1588,7 @@ section.lesson-main {
 /* the cap above the name: what kind of thing this is */
 .node-kind {
   display: inline-block;
-  font-size: 11px;
+  font-size: var(--fs-cap);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -1529,7 +1608,7 @@ section.lesson-main {
 }
 
 .node-summary {
-  font-size: 15px;
+  font-size: var(--fs-prose);
   line-height: 1.55;
 }
 
@@ -1545,14 +1624,14 @@ section.lesson-main {
   gap: var(--space-2);
   flex-wrap: wrap;
   color: var(--ink-faint);
-  font-size: 12px;
+  font-size: var(--fs-control);
 }
 
 /* a plain line, not a plate: a box around every number turns a dock into a
    dashboard */
 .node-calibration {
   color: var(--ink-muted);
-  font-size: 12.5px;
+  font-size: var(--fs-row);
 }
 
 .node-links {
@@ -1584,12 +1663,12 @@ section.lesson-main {
 
 .node-link-kind {
   display: block;
-  font-size: 10.5px;
+  font-size: var(--fs-cap);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.07em;
   color: var(--ink-faint);
-  font-size: 11px;
+  font-size: var(--fs-cap);
 }
 
 /* ---------- reviews ---------- */
@@ -1610,7 +1689,7 @@ section.lesson-main {
 
 .reviews-summary {
   color: var(--ink-muted);
-  font-size: 13px;
+  font-size: var(--fs-row);
 }
 
 .review-card {
@@ -1626,7 +1705,7 @@ section.lesson-main {
 
 .review-node {
   color: var(--ink-faint);
-  font-size: 12px;
+  font-size: var(--fs-control);
   margin: 0;
 }
 
@@ -1644,7 +1723,7 @@ section.lesson-main {
 
 .review-reason {
   color: var(--ink-muted);
-  font-size: 14px;
+  font-size: var(--fs-body);
   margin: 0;
 }
 
@@ -1705,7 +1784,7 @@ section.lesson-main {
   background: none;
   color: var(--ink);
   font: inherit;
-  font-size: 15px;
+  font-size: var(--fs-prose);
   line-height: 1.5;
   min-height: 28px;
   max-height: 30vh;
@@ -1714,7 +1793,7 @@ section.lesson-main {
 }
 
 .desk textarea:focus {
-  outline: none;
+  outline: 2px solid transparent;
   box-shadow: none;
 }
 
@@ -1729,7 +1808,7 @@ section.lesson-main {
   width: 2.6rem;
   height: 2.6rem;
   border-radius: var(--r-md);
-  font-size: 16px;
+  font-size: var(--fs-lead);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -1745,7 +1824,7 @@ section.lesson-main {
 }
 
 .composer-chips .tab {
-  font-size: 12px;
+  font-size: var(--fs-control);
   padding: 2px var(--space-2);
 }
 
@@ -1821,6 +1900,92 @@ section.lesson-main {
   animation: fade-in var(--motion-base) var(--ease-out) both;
 }
 
+/* ---------- command palette: one plate, raycast rhythm ---------- */
+
+.palette {
+  inline-size: min(560px, 100%);
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-2);
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2);
+}
+
+.palette-field {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: var(--bg-sunken);
+  border: 1px solid var(--line-strong);
+}
+
+.palette-field input {
+  flex: 1;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-prose);
+}
+
+.palette-field input:focus {
+  outline: none;
+}
+
+.palette-kbd {
+  color: var(--ink-faint);
+  font-size: var(--fs-micro);
+}
+
+.palette-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+  max-block-size: 48dvh;
+  overflow-y: auto;
+}
+
+.palette-list .micro {
+  margin: var(--space-2) 0 2px;
+  padding-inline: var(--space-3);
+}
+
+.palette-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  inline-size: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  background: transparent;
+  color: var(--ink-muted);
+  font: inherit;
+  font-size: var(--fs-row);
+  text-align: start;
+  cursor: pointer;
+}
+
+.palette-item .nav-icon {
+  color: var(--ink-faint);
+}
+
+.palette-item:hover {
+  color: var(--ink);
+}
+
+.palette-item.is-picked {
+  background: var(--bg-active);
+  color: var(--ink);
+}
+
+.palette-item.is-picked .nav-icon {
+  color: var(--accent);
+}
+
 @keyframes fade-in {
   from {
     opacity: 0;
@@ -1867,7 +2032,7 @@ section.lesson-main {
   flex-direction: column;
   gap: var(--space-1);
   color: var(--ink-muted);
-  font-size: 13px;
+  font-size: var(--fs-row);
 }
 
 .modal-actions {
@@ -1877,7 +2042,7 @@ section.lesson-main {
 }
 
 .modal-status {
-  font-size: 13px;
+  font-size: var(--fs-row);
   color: var(--ink-muted);
   min-height: 1.2em;
 }
@@ -1901,7 +2066,7 @@ section.lesson-main {
   border: none;
   background: none;
   color: var(--ink-faint);
-  font-size: 15px;
+  font-size: var(--fs-prose);
   padding: var(--space-1);
   border-radius: var(--r-sm);
   min-width: 28px;
@@ -2006,7 +2171,7 @@ section.lesson-main {
 
 .deck-table thead th {
   color: var(--ink-muted);
-  font-size: 13px;
+  font-size: var(--fs-row);
 }
 
 .deck-table tbody tr {
@@ -2025,7 +2190,7 @@ section.lesson-main {
   border-inline-start: 2px solid var(--line);
   padding-inline-start: var(--space-2);
   color: var(--ink-muted);
-  font-size: 13px;
+  font-size: var(--fs-row);
 }
 
 .material-preview {
@@ -2052,7 +2217,7 @@ section.lesson-main {
 
 .plugins-section h3 {
   margin-block: 0 var(--space-2);
-  font-size: 15px;
+  font-size: var(--fs-prose);
 }
 
 .plugin-list {
@@ -2074,11 +2239,11 @@ section.lesson-main {
 
 .plugin-meta {
   color: var(--ink-muted);
-  font-size: 12px;
+  font-size: var(--fs-control);
 }
 
 .plugin-note {
-  font-size: 13px;
+  font-size: var(--fs-row);
   color: var(--ink-muted);
 }
 
@@ -2162,7 +2327,7 @@ section.lesson-main {
   border-radius: var(--r-pill);
   padding: 0.1rem 0.6rem;
   color: var(--ink-muted);
-  font-size: 12px;
+  font-size: var(--fs-control);
 }
 
 .stat-chip b {
@@ -2242,7 +2407,7 @@ section.lesson-main {
 .section-note {
   margin: 0;
   color: var(--ink-faint);
-  font-size: 13px;
+  font-size: var(--fs-row);
 }
 
 .presets {
@@ -2278,7 +2443,7 @@ section.lesson-main {
 .preset-models {
   margin: 0;
   font-family: var(--font-mono);
-  font-size: 13px;
+  font-size: var(--fs-row);
   color: var(--ink-muted);
   /* One long host name must not widen the pane: an address that pushes the
    * layout is an address nobody can read to the end. */
@@ -2290,7 +2455,7 @@ section.lesson-main {
   flex-wrap: wrap;
   gap: var(--space-2);
   margin: 0;
-  font-size: 13px;
+  font-size: var(--fs-row);
   color: var(--ink-faint);
 }
 
@@ -2336,7 +2501,7 @@ section.lesson-main {
 .outbound-table caption {
   padding-block-end: var(--space-1);
   color: var(--ink-faint);
-  font-size: 13px;
+  font-size: var(--fs-row);
   text-align: start;
 }
 
@@ -2350,7 +2515,7 @@ section.lesson-main {
 
 .outbound-table thead th {
   color: var(--ink-faint);
-  font-size: 12px;
+  font-size: var(--fs-control);
   font-weight: 500;
 }
 
@@ -2387,7 +2552,7 @@ section.lesson-main {
 .import-rows li {
   display: flex;
   gap: var(--space-2);
-  font-size: 13px;
+  font-size: var(--fs-row);
 }
 
 .import-table {
@@ -2451,7 +2616,7 @@ section.lesson-main {
 
 .tp-page {
   font-family: var(--font-display);
-  font-size: 16px;
+  font-size: var(--fs-lead);
   line-height: 1.4;
   padding: 0.1rem 0.5rem;
   background: var(--bg);
@@ -2486,7 +2651,7 @@ section.lesson-main {
 
 .theme-mode {
   color: var(--ink-faint);
-  font-size: 11px;
+  font-size: var(--fs-cap);
   letter-spacing: 0.06em;
 }
 
@@ -2628,7 +2793,7 @@ section.lesson-main {
   color: inherit;
   cursor: pointer;
   padding: 0 0.1rem;
-  font-size: 13px;
+  font-size: var(--fs-row);
   line-height: 1;
 }
 
@@ -2684,7 +2849,6 @@ section.lesson-main {
 
 /* The rail folds away for people who navigate by search, not by list. */
 .rail-collapse {
-  align-self: flex-end;
   flex: none;
   border: none;
   background: none;
@@ -2702,7 +2866,7 @@ section.lesson-main {
 
 .usage-line {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--fs-cap);
   color: var(--ink-faint);
   display: flex;
   gap: var(--space-3);
@@ -2799,7 +2963,7 @@ html[data-theme="sepia"] {
 
 .chains-group-title {
   margin: 0 0 var(--space-1);
-  font-size: 11px;
+  font-size: var(--fs-cap);
   font-weight: 600;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -2848,7 +3012,7 @@ html[data-theme="sepia"] {
   flex-wrap: wrap;
   align-items: baseline;
   gap: 4px 6px;
-  font-size: 13px;
+  font-size: var(--fs-row);
 }
 
 .chains-chip {
@@ -2858,7 +3022,7 @@ html[data-theme="sepia"] {
   padding: 1px 8px;
   border: 1px solid var(--line);
   color: var(--ink-dim);
-  font-size: 12px;
+  font-size: var(--fs-control);
 }
 
 .chains-and {
@@ -2873,12 +3037,12 @@ html[data-theme="sepia"] {
 
 .chains-summary {
   margin: 4px 0 0;
-  font-size: 11.5px;
+  font-size: var(--fs-cap);
   color: var(--ink-dim);
 }
 
 .chains-meta {
-  font-size: 10.5px;
+  font-size: var(--fs-cap);
   color: var(--ink-faint);
   white-space: nowrap;
 }
@@ -2890,6 +3054,130 @@ html[data-theme="sepia"] {
   justify-content: flex-end;
   padding-block: var(--space-2);
   background: linear-gradient(transparent, var(--bg) 40%);
+}
+
+/* ---------- планы: путь к цели ---------- */
+.plans {
+  display: grid;
+  gap: var(--space-4);
+  max-inline-size: 900px;
+  margin-inline: auto;
+}
+
+.plans-new {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: var(--space-2);
+}
+
+/* select держит ширину самой длинной цели: без min-width:0 он растягивает
+   всю колонку, и на мобильном карточки уезжают за правый край */
+.plans-new input,
+.plans-new select {
+  min-width: 0;
+}
+
+.plans-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-3);
+}
+
+.plans-card {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-lg);
+  padding: var(--space-3);
+  display: grid;
+  gap: var(--space-2);
+}
+
+.plans-card-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.plans-card-title {
+  margin: 0;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plans-card-progress {
+  font-family: var(--font-mono);
+  font-size: var(--fs-cap);
+  letter-spacing: 0.08em;
+  color: var(--ink-faint);
+}
+
+.plans-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.plans-step {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-2);
+  padding-block: var(--space-1);
+  border-block-end: 1px solid var(--line);
+}
+
+/* квадратик-отметка: пустой — не пройдено, залитый — узел пережит */
+.plans-step-mark {
+  inline-size: 12px;
+  block-size: 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 2px;
+}
+
+.plans-step.is-done .plans-step-mark {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.plans-step.is-done .plans-step-title {
+  color: var(--ink-dim);
+}
+
+.plans-step-title {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--ink);
+  text-align: start;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plans-step-title:hover {
+  color: var(--accent);
+}
+
+.plans-step-status {
+  font-family: var(--font-mono);
+  font-size: var(--fs-cap);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+@media (width <= 640px) {
+  .plans-new {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* ---------- модель: меню пресетов ---------- */
@@ -2952,7 +3240,7 @@ html[data-theme="sepia"] {
 }
 
 .mm-name {
-  font-size: 12.5px;
+  font-size: var(--fs-row);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2960,12 +3248,12 @@ html[data-theme="sepia"] {
 
 .mm-missing {
   color: var(--danger, var(--ink-faint));
-  font-size: 11px;
+  font-size: var(--fs-cap);
 }
 
 .mm-model {
   grid-column: 1 / -1;
-  font-size: 11px;
+  font-size: var(--fs-cap);
   color: var(--ink-faint);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2973,7 +3261,7 @@ html[data-theme="sepia"] {
 }
 
 .mm-price {
-  font-size: 11px;
+  font-size: var(--fs-cap);
   color: var(--ink-dim);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -2981,7 +3269,7 @@ html[data-theme="sepia"] {
 
 .mm-group {
   margin: var(--space-2) 0 var(--space-1);
-  font-size: 10px;
+  font-size: var(--fs-micro);
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--ink-faint);
@@ -3114,7 +3402,7 @@ button > .icon {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
-  font-size: 12px;
+  font-size: var(--fs-control);
 }
 
 .composer-meta .usage {
@@ -3143,7 +3431,7 @@ button > .icon {
 
 /* действия у композера — тихие подписи, не кнопки: главные на экране поле и ответ */
 .composer-chips .btn-ghost {
-  font-size: 11px;
+  font-size: var(--fs-cap);
   color: var(--ink-faint);
   border-color: transparent;
   padding: 2px 6px;
@@ -3166,7 +3454,7 @@ button > .icon {
 .thinking-quote figcaption {
   margin: 0 0 var(--space-1);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--fs-cap);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--ink-faint);
@@ -3199,7 +3487,7 @@ button > .icon {
   gap: 2px var(--space-4);
   margin: 0;
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--fs-control);
 }
 
 .meta-table > div {
@@ -3235,7 +3523,7 @@ button > .icon {
   border: 1px solid var(--line-strong);
   border-radius: var(--r-pill);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--fs-control);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--ink);
@@ -3268,7 +3556,7 @@ button > .icon {
   display: block;
   margin-bottom: var(--space-1);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--fs-cap);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--ink-faint);
@@ -3296,12 +3584,12 @@ button > .icon {
   align-items: center;
   gap: var(--space-2) var(--space-3);
   margin-top: var(--space-2);
-  font-size: 12px;
+  font-size: var(--fs-control);
 }
 
 .thinking-keys {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--fs-cap);
   color: var(--ink-faint);
 }
 
@@ -3399,7 +3687,7 @@ button > .icon {
 /* the actions row reads as printed tabs, not as buttons */
 .composer-tabs .btn-ghost {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--fs-cap);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--ink-faint);
@@ -3413,7 +3701,7 @@ button > .icon {
 
 .composer-tabs summary {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--fs-cap);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--ink-faint);
@@ -3428,7 +3716,7 @@ button > .icon {
 .composer-meta {
   justify-content: center;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--fs-cap);
   color: var(--ink-faint);
 }
 
@@ -3458,7 +3746,7 @@ button > .icon {
 .map-title {
   fill: var(--ink-muted);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--fs-control);
 }
 
 .map-link {
@@ -3476,7 +3764,7 @@ button > .icon {
 .chains-count,
 .chains-cols {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--fs-cap);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--ink-faint);
@@ -3516,7 +3804,7 @@ button > .icon {
 
 .chains-created {
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--fs-control);
   color: var(--ink-faint);
   white-space: nowrap;
   line-height: 1.45;
@@ -3541,7 +3829,7 @@ button > .icon {
 
 .chains-props {
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--fs-control);
   color: var(--ink-muted);
   text-align: end;
 }
@@ -3604,7 +3892,7 @@ button > .icon {
    в flex заголовок резался посреди глифа */
 .chains-title {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--fs-row);
   font-weight: 700;
   white-space: nowrap;
   overflow: hidden;
@@ -3668,12 +3956,12 @@ button > .icon {
   text-overflow: ellipsis;
   vertical-align: baseline;
   padding: 0 6px;
-  font-size: 11.5px;
+  font-size: var(--fs-cap);
 }
 
 .chains-arrow {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--fs-cap);
 }
 
 .chains-props,
@@ -3746,6 +4034,8 @@ input[type="search"]::-webkit-search-cancel-button {
 
   .chains-body {
     grid-area: 1 / 2 / 3 / 3;
+    /* усечённый заголовок не должен вставать впритык к дате справа */
+    padding-inline-end: var(--space-3);
   }
 
   /* мета — одна flex-строка справа: дата, разделитель, счётчик;
@@ -3766,14 +4056,14 @@ input[type="search"]::-webkit-search-cancel-button {
 
   .chains-created {
     order: 1;
-    font-size: 10px;
+    font-size: var(--fs-micro);
   }
 
   .chains-meta::before {
     content: "·";
     order: 2;
     color: var(--line-strong);
-    font-size: 10px;
+    font-size: var(--fs-micro);
     align-self: baseline;
   }
 
@@ -3792,7 +4082,7 @@ input[type="search"]::-webkit-search-cancel-button {
   padding-block: var(--space-4) var(--space-2);
   text-align: center;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--fs-micro);
   color: var(--ink-faint);
   opacity: 0.7;
 }
@@ -3813,7 +4103,7 @@ input[type="search"]::-webkit-search-cancel-button {
 
 .empty-title {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--fs-lead);
   font-weight: 700;
   color: var(--ink);
 }
@@ -3821,7 +4111,7 @@ input[type="search"]::-webkit-search-cancel-button {
 .empty-line {
   margin: 0;
   max-inline-size: 34ch;
-  font-size: 13px;
+  font-size: var(--fs-row);
   color: var(--ink-dim);
 }
 
@@ -3858,7 +4148,7 @@ input[type="search"]::-webkit-search-cancel-button {
   z-index: 60;
   padding: 4px 9px;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--fs-micro);
   letter-spacing: 0.04em;
   /* регистр словаря, не контрола: «ПОЛОВИНА ЛИСТА» капсом от seg-кнопки
     против смешанного регистра соседних подписей — third voice */
@@ -3932,7 +4222,7 @@ input[type="search"]::-webkit-search-cancel-button {
     color: var(--ink-faint);
     opacity: 0.7;
     text-transform: uppercase;
-    font-size: 8.5px;
+    font-size: var(--fs-nano);
     letter-spacing: 0.06em;
   }
 }
@@ -3942,5 +4232,8 @@ input[type="search"]::-webkit-search-cancel-button {
 .empty-title,
 .empty-line,
 .empty-plate h3 {
+  /* без размера был UA 1.17em = 16.4 — вне лесенки */
+  margin-block: 0;
+  font-size: var(--fs-lead);
   text-wrap: balance;
 }

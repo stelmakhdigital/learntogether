@@ -12,7 +12,7 @@ html[data-look="console"] {
   --r-sm: 0;
   --r-md: 0;
   --r-lg: 0;
-  font-size: 14px;
+  font-size: var(--fs-body);
   letter-spacing: 0;
 }
 
@@ -23,6 +23,13 @@ html[data-look="console"] .phase,
 html[data-look="console"] .usage-line,
 html[data-look="console"] .deck-table td,
 html[data-look="console"] .deck-table thead th,
+/* рельс — прибор целиком: бренд, капшены, навигация, таба и кнопки рейла
+   одним mono-голосом; гротеск остаётся прозе (фид, книга, плашки) */
+html[data-look="console"] .drawer-link,
+html[data-look="console"] .list-caption,
+html[data-look="console"] .queue-head h2,
+html[data-look="console"] .sidebar .filters .tab,
+html[data-look="console"] .rail-action,
 html[data-look="console"] .verdict-confidence {
   font-family: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, monospace;
   font-variant-numeric: tabular-nums;
@@ -30,6 +37,7 @@ html[data-look="console"] .verdict-confidence {
 
 html[data-look="console"][data-theme="dark-ink"],
 html[data-look="console"][data-theme="coal-paper"] {
+  color-scheme: dark;
   /* a deepened charcoal: layers read by lightness and by the one-pixel
      highlight a plate catches, not by borders doing all the work */
   --bg: #080908;
@@ -51,6 +59,7 @@ html[data-look="console"][data-theme="coal-paper"] {
 }
 
 html[data-look="console"][data-theme="light-paper"] {
+  color-scheme: light;
   --bg: #f2f3ef;
   --bg-raised: #ffffff;
   --bg-sunken: #e7e9e2;
@@ -73,7 +82,7 @@ html[data-look="console"] body {
    but .section-note is a sentence, and a capitalized wall of text on a phone
    is unreadable: captions shout, sentences speak */
 html[data-look="console"] .section-note {
-  font-size: 12px;
+  font-size: var(--fs-control);
   color: var(--ink-muted);
 }
 html[data-look="console"] .rail-action,
@@ -82,7 +91,7 @@ html[data-look="console"] .agents-head > span:first-child,
 html[data-look="console"] .phase,
 html[data-look="console"] .deck-table thead th,
 html[data-look="console"] .tool-label {
-  font-size: 11px;
+  font-size: var(--fs-cap);
   letter-spacing: 0.09em;
   text-transform: uppercase;
   font-weight: 600;
@@ -102,7 +111,7 @@ html[data-look="console"] .capsule {
 
 html[data-look="console"] .capsule-search {
   font-family: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, monospace;
-  font-size: 13.5px;
+  font-size: var(--fs-row);
   padding: 4px 0;
 }
 
@@ -110,7 +119,7 @@ html[data-look="console"] .capsule-search::placeholder {
   color: var(--ink-faint);
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  font-size: 11.5px;
+  font-size: var(--fs-cap);
 }
 
 html[data-look="console"] .capsule-menu {
@@ -156,6 +165,26 @@ html[data-look="console"] .sheet-compact .grabber {
   display: none;
 }
 
+/* пустое состояние — плита с путями действия (референс 11-empty-dark),
+   а не голая фраза посреди поля: рамка,raised-фон, главный путь подсвечен */
+html[data-look="console"] .sheet-body:has(> .empty-plate) > .empty-plate,
+html[data-look="console"] .sheet-body:has(> .reviews.empty-plate) > .reviews.empty-plate {
+  justify-self: center;
+  max-inline-size: min(480px, calc(100% - 2 * var(--space-4)));
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  box-shadow: inset 0 1px 0 var(--inset-highlight);
+  padding: var(--space-6) var(--space-4);
+}
+
+/* на касании контролы шторки — пилюля в шапке; grabber над ней читался
+   осколком (reviews-375: риска вша в шапку на 3px) — прячем его совсем */
+@media (width <= 640px) {
+  html[data-look="console"] .grabber {
+    display: none;
+  }
+}
+
 html[data-look="console"] .sheet-head {
   padding: var(--space-2) var(--space-4);
   gap: var(--space-3);
@@ -164,7 +193,7 @@ html[data-look="console"] .sheet-head {
 
 html[data-look="console"] .sheet-title {
   font-family: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, monospace;
-  font-size: 13px;
+  font-size: var(--fs-row);
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -222,6 +251,17 @@ html[data-look="console"] .sidebar {
   gap: var(--space-2);
 }
 
+/* рельс без боковых полей по определению — шапка очереди берёт те же 16,
+   что у пунктов навигации; шрифт — mono, голос заголовков блока в приборе
+   (РАНЕЕ, list-caption), а не телесный гротеск */
+html[data-look="console"] .queue-head {
+  padding-inline: var(--space-4);
+}
+
+html[data-look="console"] .queue-head h2 {
+  font-family: var(--font-mono);
+}
+
 html[data-look="console"] .drawer-nav {
   margin-block: 0 var(--space-2);
   gap: 0;
@@ -232,7 +272,7 @@ html[data-look="console"] .drawer-link {
   border-inline-start: 2px solid transparent;
   padding: 6px var(--space-4);
   min-height: 30px;
-  font-size: 13px;
+  font-size: var(--fs-row);
   text-transform: uppercase;
   letter-spacing: 0.08em;
   font-weight: 600;
@@ -278,13 +318,13 @@ html[data-look="console"] .session-link-on {
 
 html[data-look="console"] .session-title {
   font-family: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, monospace;
-  font-size: 12.5px;
+  font-size: var(--fs-row);
   font-weight: 500;
   letter-spacing: 0;
 }
 
 html[data-look="console"] .session-meta {
-  font-size: 10.5px;
+  font-size: var(--fs-cap);
   letter-spacing: 0.04em;
 }
 
@@ -293,7 +333,7 @@ html[data-look="console"] .search {
   border: 1px solid var(--line);
   background: var(--bg);
   font-family: ui-monospace, "SF Mono", monospace;
-  font-size: 12.5px;
+  font-size: var(--fs-row);
   padding: 6px 10px;
 }
 
@@ -302,7 +342,7 @@ html[data-look="console"] .search {
 html[data-look="console"] button {
   min-height: 26px;
   border-radius: 0;
-  font-size: 12px;
+  font-size: var(--fs-control);
   font-weight: 600;
   letter-spacing: 0.04em;
   transition:
@@ -361,7 +401,7 @@ html[data-look="console"] textarea:focus-visible {
 /* композер отвечает фокусом ПЛИТЫ, а не внутреннего input: иначе кольцо
    горит дважды — рамка пластины и кольцо поля (12d мерил это три раунда) */
 html[data-look="console"] .home-composer-row input:focus-visible {
-  outline: none;
+  outline: 2px solid transparent;
 }
 
 html[data-look="console"] .home-composer-row:focus-within {
@@ -397,7 +437,7 @@ html[data-look="console"] select {
   border-radius: 0;
   background: var(--bg);
   padding: 5px 8px;
-  font-size: 13px;
+  font-size: var(--fs-row);
   font-family: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, monospace;
 }
 
@@ -437,7 +477,7 @@ html[data-look="console"] .filters .tab {
   border: none;
   border-inline-end: 1px solid var(--line);
   border-radius: 0;
-  font-size: 11px;
+  font-size: var(--fs-cap);
   text-transform: uppercase;
   letter-spacing: 0.08em;
   min-height: 24px;
@@ -469,7 +509,7 @@ html[data-look="console"] .feed > li {
 }
 
 html[data-look="console"] .say-teacher {
-  font-size: 15px;
+  font-size: var(--fs-prose);
   line-height: 1.65;
 }
 
@@ -487,10 +527,10 @@ html[data-look="console"] .say-teacher::before {
 html[data-look="console"] .say-learner {
   background: none;
   border: 1px solid var(--line);
-  border-inline-start: 3px solid var(--ink-muted);
+  border-inline-start: 2px solid var(--ink-muted);
   border-radius: 0;
   font-style: normal;
-  font-size: 14px;
+  font-size: var(--fs-body);
   padding: var(--space-2) var(--space-3);
 }
 
@@ -498,7 +538,7 @@ html[data-look="console"] .say-learner {
  * the question keeps the teacher's serif */
 html[data-look="console"] li.check {
   border: 0;
-  border-inline-start: 3px solid var(--accent);
+  border-inline-start: 2px solid var(--accent);
   border-radius: 0;
   box-shadow: none;
   background: transparent;
@@ -529,7 +569,7 @@ html[data-look="console"] .composer-row input {
   border: 1px solid var(--line);
   border-radius: 0;
   padding: 7px 10px;
-  font-size: 13.5px;
+  font-size: var(--fs-row);
   font-family: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, monospace;
 }
 
@@ -552,7 +592,7 @@ html[data-look="console"] .settings-nav {
 html[data-look="console"] .settings-tab {
   border-radius: 0;
   border-inline-start: 2px solid transparent;
-  font-size: 11px;
+  font-size: var(--fs-cap);
   text-transform: uppercase;
   letter-spacing: 0.08em;
   min-height: 28px;
@@ -571,7 +611,7 @@ html[data-look="console"] .graph-labels span {
   border: 1px solid var(--line);
   border-radius: 0;
   font-family: ui-monospace, "SF Mono", monospace;
-  font-size: 11.5px;
+  font-size: var(--fs-cap);
   font-weight: 600;
   padding: 1px 6px;
   text-transform: uppercase;
@@ -582,7 +622,7 @@ html[data-look="console"] .map-notes {
   border: 1px solid var(--line);
   border-radius: 0;
   font-family: ui-monospace, "SF Mono", monospace;
-  font-size: 11px;
+  font-size: var(--fs-cap);
   text-transform: uppercase;
   letter-spacing: 0.06em;
 }
@@ -591,7 +631,7 @@ html[data-look="console"] .map-notes {
    the keyboard lives on the grabber — the lift pill lights, controls inside
    keep their own rings */
 html[data-look="console"] .sheet:focus-visible {
-  outline: none;
+  outline: 2px solid transparent;
 }
 
 /* focus does not light it: the sheet is focused the moment it opens, and a
@@ -716,7 +756,7 @@ html[data-look="console"] .plugin-meta {
   html[data-look="console"] .deck-table th,
   html[data-look="console"] .deck-table td {
     padding: 6px 3px;
-    font-size: 10px;
+    font-size: var(--fs-micro);
   }
   html[data-look="console"] .deck-table th:nth-child(4),
   html[data-look="console"] .deck-table td:nth-child(4) {
@@ -752,7 +792,7 @@ html[data-look="console"] .plugin-meta {
     inset-inline-end: 0;
     inset-block-end: -14px;
     font-family: var(--font-mono);
-    font-size: 8.5px;
+    font-size: var(--fs-nano);
     letter-spacing: 0.12em;
     color: var(--ink-faint);
   }
@@ -791,7 +831,7 @@ html[data-look="console"] .composer-chips .tab {
   html[data-look="console"] .providers .url,
   html[data-look="console"] .providers input[readonly] {
     word-break: break-all;
-    font-size: 11px;
+    font-size: var(--fs-cap);
   }
   html[data-look="console"] .providers .preset-row,
   html[data-look="console"] .providers form {
@@ -816,7 +856,7 @@ html[data-look="console"] .stats-forecast::after {
   inset-inline-end: 0;
   inset-block-end: 2px;
   font-family: var(--font-mono);
-  font-size: 8.5px;
+  font-size: var(--fs-nano);
   letter-spacing: 0.12em;
   color: var(--ink-faint);
 }
@@ -828,7 +868,7 @@ html[data-look="console"] .stats-forecast::after {
 @media (max-width: 640px) {
   html[data-look="console"] .composer-chips .tab {
     min-height: 32px;
-    font-size: 11px;
+    font-size: var(--fs-cap);
   }
   html[data-look="console"] .composer-pill button,
   html[data-look="console"] .composer-actions button {
@@ -1006,11 +1046,15 @@ html[data-look="console"] .composer-chips button {
     min-height: 8px;
   }
 }
-/* десктоп: настройки по центру высоты — 700px черноты снизу были «провалом» */
+/* десктоп: настройки по центру высоты — 700px черноты снизу были «провалом»;
+   align-content на flex-контейнере не работает, центрируем содержимое панели
+   auto-полями (короткое — по центру, длинное — скроллится без обрезки) */
 @media (min-width: 861px) {
-  html[data-look="console"] .settings-body {
-    min-height: 100%;
-    align-content: center;
+  html[data-look="console"] .settings-pane > :first-child {
+    margin-block-start: auto;
+  }
+  html[data-look="console"] .settings-pane > :last-child {
+    margin-block-end: auto;
   }
 }
 /* рейл: мета сессии не рвётся «идёт / ответа» — одна строка с точками */
@@ -1117,7 +1161,7 @@ html[data-look="console"] .deck-table .btn-ghost {
 /* textarea: 96px — компромисс «не схлопнуться» (B-15 п.1) и «влезть в half»;
    кнопка остаётся в экране, цепочка flex выше гасит переполнение */
 .sheet-body > .reviews .review-card textarea {
-  min-height: 96px !important;
+  min-height: 96px;
   flex: 1;
 }
 /* кластер контролов шторки — один анкер справа на всех ширинах (B-15 п.2) */
@@ -1131,7 +1175,6 @@ html[data-look="console"] .sheet-head .seg {
     font-size: 20px;
   }
   /* поднятая шторка съедает место — легенда не толкается (A-15 п.2) */
-  .map-home:has(~ .sheet),
   .shell:has(.sheet) .map-notes {
     display: none;
   }

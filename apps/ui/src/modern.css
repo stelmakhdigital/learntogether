@@ -23,12 +23,13 @@ html[data-look="modern"] {
   --font-display: "Source Serif 4", "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, serif;
   --font-body: "Manrope", system-ui, "Segoe UI", sans-serif;
   --font-serif: var(--font-display);
-  font-size: 15px;
+  font-size: var(--fs-prose);
   letter-spacing: -0.006em;
 }
 
 /* cool ink neutrals per theme — the look keeps the theme's role, not its hex */
 html[data-look="modern"][data-theme="dark-ink"] {
+  color-scheme: dark;
   --bg: #0b0e14;
   --bg-raised: #121724;
   --bg-sunken: #0e1320;
@@ -46,6 +47,7 @@ html[data-look="modern"][data-theme="dark-ink"] {
 }
 
 html[data-look="modern"][data-theme="light-paper"] {
+  color-scheme: light;
   --bg: #f5f6fb;
   --bg-raised: #ffffff;
   --bg-sunken: #eceff6;
@@ -98,7 +100,7 @@ html[data-look="modern"] .tabs {
    own and is more specific than the shared ring, so the ring never reached them */
 html[data-look="modern"] .tabs .tab:focus-visible,
 html[data-look="modern"] .filters .tab:focus-visible {
-  outline: none;
+  outline: 2px solid transparent;
   box-shadow:
     0 0 0 2px var(--bg),
     0 0 0 4px color-mix(in srgb, var(--accent) 65%, transparent);
@@ -115,7 +117,7 @@ html[data-look="modern"] .tabs .tab {
   border: none;
   background: none;
   color: var(--ink-muted);
-  font-size: 13.5px;
+  font-size: var(--fs-row);
   font-weight: 550;
   border-radius: 9px;
   padding: 6px 14px;
@@ -153,7 +155,7 @@ html[data-look="modern"] .sidebar {
 html[data-look="modern"] .rail-action {
   text-transform: none;
   letter-spacing: 0;
-  font-size: 13px;
+  font-size: var(--fs-row);
   font-weight: 550;
   color: var(--ink-muted);
   padding: 6px 10px;
@@ -195,7 +197,7 @@ html[data-look="modern"] .session-link-on {
 
 html[data-look="modern"] .session-title {
   font-family: var(--font-display);
-  font-size: 15px;
+  font-size: var(--fs-prose);
   font-weight: 600;
   letter-spacing: 0;
   line-height: 1.3;
@@ -218,7 +220,7 @@ html[data-look="modern"] .session-meta {
 /* One meta line, one voice: phase, age and waiting share size and family, so
  * the row stops reading as three different labels. */
 html[data-look="modern"] .session-meta {
-  font-size: 11.5px;
+  font-size: var(--fs-cap);
   color: var(--ink-faint);
 }
 
@@ -227,14 +229,14 @@ html[data-look="modern"] .session-meta .phase {
   text-transform: none;
   letter-spacing: 0;
   font-family: inherit;
-  font-size: 11.5px;
+  font-size: var(--fs-cap);
   border: none;
   background: none;
   padding: 0;
 }
 
 html[data-look="modern"] .session-waiting {
-  font-size: 11.5px;
+  font-size: var(--fs-cap);
 }
 
 /* ---------- controls: one ladder, soft glow ---------- */
@@ -278,7 +280,7 @@ html[data-look="modern"] button:focus-visible,
 html[data-look="modern"] input:focus-visible,
 html[data-look="modern"] textarea:focus-visible,
 html[data-look="modern"] select:focus-visible {
-  outline: none;
+  outline: 2px solid transparent;
   box-shadow:
     0 0 0 2px var(--bg),
     0 0 0 4px color-mix(in srgb, var(--accent) 65%, transparent);
@@ -291,7 +293,7 @@ html[data-look="modern"] select {
   border-color: var(--line);
   border-radius: 10px;
   padding: 9px 12px;
-  font-size: 14px;
+  font-size: var(--fs-body);
 }
 
 /* Exceptions to the field box above: the search inside the capsule is the pill
@@ -305,7 +307,7 @@ html[data-look="modern"] .model-picker select {
   border-color: transparent var(--line) var(--line) var(--line);
   border-radius: var(--r-sm);
   padding: 5px 8px;
-  font-size: 13px;
+  font-size: var(--fs-row);
 }
 
 html[data-look="modern"] .capsule-search,
@@ -316,7 +318,7 @@ html[data-look="modern"] .capsule-menu {
 }
 html[data-look="modern"] .capsule-search {
   padding: 9px 0;
-  font-size: 15px;
+  font-size: var(--fs-prose);
 }
 html[data-look="modern"] .drawer-link {
   min-height: 40px;
@@ -344,7 +346,7 @@ html[data-look="modern"] .filters .tab {
   color: var(--ink-muted);
   font-weight: 550;
   border-radius: 9px;
-  font-size: 13px;
+  font-size: var(--fs-row);
 }
 
 html[data-look="modern"] .filters .tab-on {
@@ -360,12 +362,12 @@ html[data-look="modern"] .usage-line {
   text-transform: none;
   letter-spacing: 0;
   font-family: var(--font-body);
-  font-size: 11.5px;
+  font-size: var(--fs-cap);
 }
 
 html[data-look="modern"] .verdict-chip {
   border-radius: 8px;
-  font-size: 12px;
+  font-size: var(--fs-control);
   padding: 3px 10px;
 }
 
@@ -377,7 +379,7 @@ html[data-look="modern"] .lesson-head {
 }
 
 html[data-look="modern"] .lesson-head .aim {
-  font-size: 14px;
+  font-size: var(--fs-body);
   font-weight: 600;
   letter-spacing: -0.01em;
 }
@@ -407,9 +409,9 @@ html[data-look="modern"] .say-teacher {
 
 html[data-look="modern"] .say-learner {
   font-family: var(--font-body);
-  font-size: 15px;
+  font-size: var(--fs-prose);
   font-style: normal;
-  border-inline-start: 3px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  border-inline-start: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
   border-radius: 0 var(--r-md) var(--r-md) 0;
   padding: var(--space-2) var(--space-3);
   background: var(--bg-sunken);
@@ -459,7 +461,7 @@ html[data-look="modern"] .composer-row input {
   border: none;
   border-radius: 12px;
   padding: 11px 14px;
-  font-size: 15px;
+  font-size: var(--fs-prose);
 }
 
 html[data-look="modern"] .btn-send {
@@ -502,7 +504,7 @@ html[data-look="modern"] .modal h2 {
 
 html[data-look="modern"] .plugins-section h3,
 html[data-look="modern"] .modal h3 {
-  font-size: 14px;
+  font-size: var(--fs-body);
   font-weight: 650;
   letter-spacing: -0.01em;
 }
@@ -539,7 +541,7 @@ html[data-look="modern"] .settings-tab {
   border-radius: 10px;
   color: var(--ink-muted);
   font-weight: 550;
-  font-size: 13.5px;
+  font-size: var(--fs-row);
   padding: 8px 12px;
   min-height: 36px;
   justify-content: flex-start;
@@ -562,12 +564,12 @@ html[data-look="modern"] .graph-labels span {
   backdrop-filter: blur(4px);
   border-radius: 6px;
   padding: 2px 7px;
-  font-size: 13px;
+  font-size: var(--fs-row);
   letter-spacing: 0;
 }
 
 html[data-look="modern"] .graph-legend {
-  font-size: 12px;
+  font-size: var(--fs-control);
   letter-spacing: 0;
 }
 

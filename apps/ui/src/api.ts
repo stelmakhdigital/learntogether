@@ -129,6 +129,11 @@ export const api = {
     request("POST", "/v1/graph/relayout", { spread, apply, params }),
   node: (id: string): Promise<NodeScreen> => request("GET", `/v1/nodes/${encodeURIComponent(id)}`),
   chains: (): Promise<{ chains: ChainRow[] }> => request("GET", "/v1/chains"),
+  roadmaps: (): Promise<{ roadmaps: RoadmapRow[] }> => request("GET", "/v1/roadmaps"),
+  createRoadmap: (title: string, goal: string): Promise<RoadmapRow> =>
+    request("POST", "/v1/roadmaps", { title, goal }),
+  deleteRoadmap: (id: string): Promise<{ ok: boolean }> =>
+    request("DELETE", `/v1/roadmaps/${encodeURIComponent(id)}`),
   /** Coverage comes from the server's rows: the number and the uncovered list
    * are the same query, so the header cannot promise what the list denies. */
   coverage: (id: string): Promise<{ materials: CoverageView[] }> => request("GET", `/v1/sessions/${id}/coverage`),
@@ -352,6 +357,17 @@ export type ProviderView = {
 };
 
 export type PresetView = ProviderView & { id: string; name: string };
+
+/** Путь к цели: steps идут от предков к потомку; done считается на сервере
+ * из FSRS-состояния узла, здесь только отображается. */
+export type RoadmapRow = {
+  id: string;
+  title: string;
+  goal: string;
+  goalTitle: string;
+  steps: { id: string; title: string; done: boolean }[];
+  created_at: string;
+};
 
 export type ChainRow = {
   node: { id: string; title: string; kind: string; rating: number; summary: string };

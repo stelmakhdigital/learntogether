@@ -10,6 +10,7 @@
   --bg-sunken: #0a0c0f;
   --bg-hover: rgb(255 255 255 / 5%);
   --bg-active: rgb(255 255 255 / 8%);
+  --inset-highlight: rgb(255 255 255 / 4%);
   --ink: #eae8e3;
   --ink-muted: #a8a6a0;
   --ink-faint: #8a8882;
@@ -58,6 +59,19 @@
   --space-5: 20px;
   --space-6: 24px;
   --space-8: 32px;
+  /* Типографская лесенка интерфейса: полупиксельных размеров нет —
+     micro подписи в углу, cap колпс-капшены и шапки блоков, control кнопки,
+     row строки и компактный текст, body настройки, prose читательский текст
+     плотных видов, lead заголовок плашки. Серафные display-заголовки живут
+     своей линией (18–26) и в лесенку не входят */
+  --fs-nano: 9px;
+  --fs-micro: 10px;
+  --fs-cap: 11px;
+  --fs-control: 12px;
+  --fs-row: 13px;
+  --fs-body: 14px;
+  --fs-prose: 15px;
+  --fs-lead: 16px;
   /* One motion family: duration by role, not by element (DESIGN.md «Движение»). */
   --motion-press: 100ms;
   /* темп входа ленты; ui-test замедляет её до секунд, чтобы снять середину
@@ -84,6 +98,7 @@
   --bg-sunken: #f3ecdf;
   --bg-hover: rgb(34 28 22 / 5%);
   --bg-active: rgb(34 28 22 / 8%);
+  --inset-highlight: rgb(255 255 255 / 4%);
   --ink: #221c16;
   --ink-muted: #5c5348;
   /* faint carries the 13px uppercase meta rows; raised from the concept's
@@ -130,6 +145,7 @@
   --bg-sunken: #e9e6dd;
   --bg-hover: rgb(35 33 25 / 5%);
   --bg-active: rgb(35 33 25 / 8%);
+  --inset-highlight: rgb(255 255 255 / 4%);
   --ink: #23231e;
   --ink-muted: #5c5b53;
   /* faint carries 11.5px meta lines: it must clear 4.5:1 on bg / raised / sunken */
@@ -160,6 +176,7 @@
   --bg-sunken: #000000;
   --bg-hover: rgb(255 255 255 / 14%);
   --bg-active: rgb(255 255 255 / 20%);
+  --inset-highlight: rgb(255 255 255 / 4%);
   --ink: #ffffff;
   --ink-muted: #d9d9d9;
   --ink-faint: #a6a6a6;
@@ -189,6 +206,7 @@
   --bg-sunken: #e4d8bf;
   --bg-hover: rgb(58 47 29 / 6%);
   --bg-active: rgb(58 47 29 / 10%);
+  --inset-highlight: rgb(255 255 255 / 4%);
   --ink: #3a2f1d;
   --ink-muted: #6d5c40;
   --ink-faint: #6d5b3c;
@@ -229,7 +247,7 @@ body {
   background: var(--bg);
   color: var(--ink);
   font-family: var(--font-body);
-  font-size: 14px;
+  font-size: var(--fs-body);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }

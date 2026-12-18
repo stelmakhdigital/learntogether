@@ -11,7 +11,7 @@ html[data-look="studio"] {
   --r-sm: 10px;
   --r-md: 14px;
   --r-lg: 20px;
-  font-size: 15px;
+  font-size: var(--fs-prose);
 }
 
 html[data-look="studio"][data-theme="light-paper"] {
@@ -31,6 +31,7 @@ html[data-look="studio"][data-theme="light-paper"] {
 
 html[data-look="studio"][data-theme="dark-ink"],
 html[data-look="studio"][data-theme="coal-paper"] {
+  color-scheme: dark;
   --bg: #14161c;
   --bg-raised: #1d2028;
   --bg-sunken: #101218;
@@ -86,7 +87,7 @@ html[data-look="studio"] .capsule {
 
 html[data-look="studio"] .sheet {
   inset-block-end: var(--space-4);
-  inline-size: min(820px, calc(100vw - 2 * var(--space-6)));
+  inline-size: min(820px, calc(100dvw - 2 * var(--space-6)));
   margin-inline: auto;
   border-radius: var(--r-lg);
   box-shadow: var(--shadow-2);
@@ -143,7 +144,7 @@ html[data-look="studio"] .sidebar {
   inset-block: var(--space-4) auto;
   inset-inline-start: var(--space-4);
   width: 300px;
-  max-height: calc(100vh - 2 * var(--space-6));
+  max-height: calc(100dvh - 2 * var(--space-6));
   border-radius: var(--r-lg);
   border: none;
   box-shadow: var(--shadow-2);
@@ -208,7 +209,7 @@ html[data-look="studio"] .session-link-on {
 }
 
 html[data-look="studio"] .session-title {
-  font-size: 14.5px;
+  font-size: var(--fs-body);
   font-weight: 700;
   letter-spacing: -0.01em;
 }
@@ -258,14 +259,14 @@ html[data-look="studio"] button:focus-visible,
 html[data-look="studio"] input:focus-visible,
 html[data-look="studio"] textarea:focus-visible,
 html[data-look="studio"] select:focus-visible {
-  outline: none;
+  outline: 2px solid transparent;
   box-shadow:
     0 0 0 3px var(--bg),
     0 0 0 6px color-mix(in srgb, var(--accent) 55%, transparent);
 }
 
 html[data-look="studio"] .sheet:focus-visible {
-  outline: none;
+  outline: 2px solid transparent;
   box-shadow:
     var(--shadow-2),
     0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent);
@@ -278,13 +279,13 @@ html[data-look="studio"] select {
   border-color: var(--line);
   background: var(--bg-raised);
   padding: 11px 16px;
-  font-size: 15px;
+  font-size: var(--fs-prose);
 }
 
 html[data-look="studio"] .capsule-search {
   background: transparent;
   border: none;
-  font-size: 16px;
+  font-size: var(--fs-lead);
   font-weight: 500;
 }
 
@@ -313,7 +314,7 @@ html[data-look="studio"] .filters .tab {
   border-radius: 999px;
   background: none;
   font-weight: 700;
-  font-size: 13.5px;
+  font-size: var(--fs-row);
   min-height: 34px;
 }
 
@@ -335,7 +336,7 @@ html[data-look="studio"] .feed > li {
 }
 
 html[data-look="studio"] .say-teacher {
-  font-size: 16.5px;
+  font-size: var(--fs-lead);
   line-height: 1.75;
   font-weight: 500;
 }
@@ -383,7 +384,7 @@ html[data-look="studio"] .composer-row input {
   border: none;
   border-radius: 999px;
   padding: 13px 18px;
-  font-size: 15.5px;
+  font-size: var(--fs-prose);
 }
 
 html[data-look="studio"] .btn-send {
@@ -401,7 +402,7 @@ html[data-look="studio"] .btn-send {
 html[data-look="studio"] .settings-tab {
   border-radius: 999px;
   font-weight: 700;
-  font-size: 13.5px;
+  font-size: var(--fs-row);
   min-height: 40px;
   letter-spacing: -0.01em;
 }

@@ -6,6 +6,7 @@ import { zoom, zoomIdentity, type ZoomBehavior, type ZoomTransform } from "d3-zo
 import { api, type GraphData, type NodeScreen } from "./api.ts";
 import { Icon } from "./Icon.tsx";
 import { adjacency } from "./lib/graph-view.ts";
+import { convexHull, inflateHull, sphereAnchor, spheresOf } from "./lib/spheres.ts";
 import { translate } from "./i18n.ts";
 import type { Lang } from "./i18n.ts";
 
@@ -26,6 +27,8 @@ type SimNode = SimulationNodeDatum & {
   rating: number;
   session: string;
   degree: number;
+  /** порядок рождения в мире: по нему стартует входная анимация */
+  bi: number;
 };
 
 type SimLink = { source: SimNode; target: SimNode; kind: string; weight: number };
@@ -70,7 +73,7 @@ const VIEW_DEFAULT: GraphView = {
   attraction: 0.6,
   edgeLength: 420,
   centerPull: 0.05,
-  clusterPull: 0.05,
+  clusterPull: 0.09,
   friction: 0.35,
 };
 
@@ -108,44 +111,73 @@ function lessonHue(session: string): number {
 
 function readView(): GraphView {
   try {
-    const raw = localStorage.getItem("lth.graphview2");
+    const raw = localStorage.getItem("lth.graphview3");
     return raw === null ? VIEW_DEFAULT : { ...VIEW_DEFAULT, ...(JSON.parse(raw) as Partial<GraphView>) };
   } catch {
     return VIEW_DEFAULT;
   }
 }
 
-/** Pull of every lesson's nodes toward their own centroid. A force of its own,
- * because d3 has no cluster primitive and the cloud-per-lesson is the point. */
-function clusterForce(getStrength: () => number) {
-  let nodes: SimNode[] = [];
+/**
+ * Территории: сферы держат себя вместе и не сливаются друг с другом.
+ * Сцепление — к своему центроиду; перекрывшиеся сферы расталкиваются телами,
+ * целиком и без потери внутреннего порядка — то, что человек сдвинул рукой,
+ * остаётся сдвинутым внутри своей области.
+ */
+function sphereForce(getGroups: () => Map<number, SimNode[]>, getStrength: () => number) {
   const force = (alpha: number): void => {
     const s = getStrength();
-    if (s <= 0) return;
-    const groups = new Map<string, SimNode[]>();
-    for (const n of nodes) {
-      if (n.session === "") continue;
-      const g = groups.get(n.session);
-      if (g === undefined) groups.set(n.session, [n]);
-      else g.push(n);
-    }
-    for (const g of groups.values()) {
-      let cx = 0;
-      let cy = 0;
-      for (const n of g) {
-        cx += n.x ?? 0;
-        cy += n.y ?? 0;
+    const bodies: { x: number; y: number; r: number; members: SimNode[] }[] = [];
+    for (const list of getGroups().values()) {
+      if (list.length < 2) continue;
+      let x = 0;
+      let y = 0;
+      for (const n of list) {
+        x += n.x ?? 0;
+        y += n.y ?? 0;
       }
-      cx /= g.length;
-      cy /= g.length;
-      for (const n of g) {
-        n.vx = (n.vx ?? 0) + (cx - (n.x ?? 0)) * s * alpha;
-        n.vy = (n.vy ?? 0) + (cy - (n.y ?? 0)) * s * alpha;
+      x /= list.length;
+      y /= list.length;
+      let r = 0;
+      for (const n of list) r = Math.max(r, Math.hypot((n.x ?? 0) - x, (n.y ?? 0) - y));
+      bodies.push({ x, y, r: r + 70, members: list });
+      if (s > 0) {
+        for (const n of list) {
+          n.vx = (n.vx ?? 0) + (x - (n.x ?? 0)) * s * alpha;
+          n.vy = (n.vy ?? 0) + (y - (n.y ?? 0)) * s * alpha;
+        }
+      }
+    }
+    for (let i = 0; i < bodies.length; i += 1) {
+      for (let j = i + 1; j < bodies.length; j += 1) {
+        const a = bodies[i]!;
+        const b = bodies[j]!;
+        let dx = b.x - a.x;
+        let dy = b.y - a.y;
+        let d = Math.hypot(dx, dy);
+        if (d < 0.001) {
+          dx = 1;
+          dy = 0;
+          d = 1;
+        }
+        const need = a.r + b.r;
+        if (d >= need) continue;
+        const push = ((need - d) / need) * 1.4 * alpha;
+        const ux = dx / d;
+        const uy = dy / d;
+        for (const n of a.members) {
+          n.vx = (n.vx ?? 0) - ux * push;
+          n.vy = (n.vy ?? 0) - uy * push;
+        }
+        for (const n of b.members) {
+          n.vx = (n.vx ?? 0) + ux * push;
+          n.vy = (n.vy ?? 0) + uy * push;
+        }
       }
     }
   };
-  force.initialize = (n: SimNode[]): void => {
-    nodes = n;
+  force.initialize = (): void => {
+    /* узлы читаются через getGroups — initialize не нужен */
   };
   return force;
 }
@@ -175,6 +207,7 @@ function radiusOf(n: SimNode, v: GraphView): number {
  */
 export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
   const canvas = useRef<HTMLCanvasElement | null>(null);
+  const notesRef = useRef<HTMLDetailsElement | null>(null);
   const [data, setData] = useState<GraphData | null>(null);
   const [error, setError] = useState(false);
   const [size, setSize] = useState({ w: 0, h: 0 });
@@ -243,8 +276,32 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
   selectedRef.current = selected;
   const dragRef = useRef<{ node: SimNode; sx: number; sy: number; moved: boolean } | null>(null);
   const probeRef = useRef<string[]>([]);
+  /* сферы: номер узла и состав сфер; перестраиваются вместе с миром */
+  const spheresRef = useRef<{ of: Map<string, number>; groups: Map<number, SimNode[]> } | null>(null);
+  /* входная анимация: ступенчатое появление узлов от этого момента */
+  const spawnRef = useRef(0);
+  /* плавное приглушение: текущая яркость узла, ease к цели каждый кадр */
+  const fadeRef = useRef(new Map<string, number>());
+  const fadeRaf = useRef(0);
+  const flyRaf = useRef(0);
+  const drawRef = useRef<() => void>(() => undefined);
+  /* названия уроков — имена сфер; без них сфера безымянная, не сломанная */
+  const [titles, setTitles] = useState<Record<string, string>>({});
   useEffect(() => {
-    localStorage.setItem("lth.graphview2", JSON.stringify(view));
+    api
+      .sessions()
+      .then((rows) => setTitles(Object.fromEntries(rows.map((r) => [r.id, r.title]))))
+      .catch(() => undefined);
+  }, []);
+  useEffect(
+    () => () => {
+      cancelAnimationFrame(fadeRaf.current);
+      cancelAnimationFrame(flyRaf.current);
+    },
+    [],
+  );
+  useEffect(() => {
+    localStorage.setItem("lth.graphview3", JSON.stringify(view));
   }, [view]);
 
   useEffect(() => {
@@ -263,8 +320,15 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
     // композер снизу; узлы и подписи не должны под них уходить (A/B-17 п.1)
     const search = document.querySelector<HTMLElement>("input.capsule-search");
     const composer = document.querySelector<HTMLElement>(".home-composer");
-    const top = search !== null ? search.getBoundingClientRect().bottom + 16 : 0;
-    const bottomPad = composer !== null ? size.h - composer.getBoundingClientRect().top + 8 : 0;
+    const notes = document.querySelector<HTMLElement>(".map-notes");
+    // скрытый шторкой хром не занимает место: rect у display:none — нули
+    const top = search !== null && search.getBoundingClientRect().height > 0 ? search.getBoundingClientRect().bottom + 16 : 0;
+    const composerPad = composer !== null && composer.getBoundingClientRect().height > 0 ? size.h - composer.getBoundingClientRect().top + 8 : 0;
+    // легенда у подошвы тоже занятое место: раскрытая на телефоне она отнимает
+    // нижнюю полосу карты, поэтому узлы и подписи живут над ней, а не под ней
+    const sheetTop = sheet !== null ? sheet.getBoundingClientRect().top : size.h;
+    const notesPad = notes !== null && notes.getBoundingClientRect().height > 0 && notes.getBoundingClientRect().top > size.h * 0.5 && notes.getBoundingClientRect().top < sheetTop ? size.h - notes.getBoundingClientRect().top + 8 : 0;
+    const bottomPad = Math.max(composerPad, notesPad);
     const w = Math.max(80, size.w - left);
     const h = Math.max(80, size.h - covered - top - bottomPad);
     return { x: left, y: top, w, h };
@@ -297,7 +361,8 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
     const pathDim = pathRef.current;
 
     // hover answers the way Obsidian does: the touched node and its neighbours
-    // keep their light, the rest steps back
+    // keep their light, the rest steps back — but steps back плавно: яркость
+    // каждого узла идёт к цели малым шагом каждый кадр (reduced-motion — скачком)
     const near = new Set<string>();
     const focusId = hoverRef.current ?? selectedRef.current;
     if (focusId !== null) {
@@ -307,35 +372,101 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
         if (e.to_node === focusId) near.add(e.from_node);
       }
     }
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const curFade = new Map<string, number>();
+    let fading = false;
+    for (const n of nodes) {
+      const dim =
+        (focusId !== null && !near.has(n.id)) ||
+        (pathDim !== null && n.kind !== "aim" && !pathDim.has(n.title.toLocaleLowerCase("ru")));
+      const target = dim ? 0.16 : 1;
+      const prev = fadeRef.current.get(n.id) ?? target;
+      let cur = reduce ? target : prev + (target - prev) * 0.22;
+      if (Math.abs(target - cur) < 0.015) cur = target;
+      else fading = true;
+      fadeRef.current.set(n.id, cur);
+      curFade.set(n.id, cur);
+    }
+    if (fading && fadeRaf.current === 0) {
+      fadeRaf.current = requestAnimationFrame(() => {
+        fadeRaf.current = 0;
+        drawRef.current();
+      });
+    }
+    // сфера, к которой смотрит человек: её территория светится, прочие гаснут
+    const focusSphere = focusId === null ? null : (spheresRef.current?.of.get(focusId) ?? null);
 
-    if (v.halos) {
-      const clouds = new Map<string, { x: number; y: number; n: number }>();
-      for (const n of nodes) {
-        if (n.session === "") continue;
-        const c = clouds.get(n.session) ?? { x: 0, y: 0, n: 0 };
-        c.x += n.x ?? 0;
-        c.y += n.y ?? 0;
-        c.n += 1;
-        clouds.set(n.session, c);
-      }
-      for (const [session, c] of clouds) {
-        const cx = c.x / c.n;
-        const cy = c.y / c.n;
-        let r = 0;
-        for (const n of nodes) {
-          if (n.session !== session) continue;
-          r = Math.max(r, Math.hypot((n.x ?? 0) - cx, (n.y ?? 0) - cy));
+    /* территории сфер: выпуклая оболочка с воздухом, hairline-пунктир,
+       имя моно-капителью сверху. Один акцент остаётся в узлах — территория
+       нейтральная, она объясняет состав, а не перетягивает внимание */
+    const caps: { x: number; y: number; hw: number; hh: number }[] = [];
+    const spheres = spheresRef.current;
+    if (v.halos && spheres !== null) {
+      const sphereName = (idx: number): string => {
+        const list = spheres.groups.get(idx);
+        if (list === undefined || list.length === 0) return "";
+        const counts = new Map<string, number>();
+        for (const n of list) {
+          if (n.session === "") continue;
+          counts.set(n.session, (counts.get(n.session) ?? 0) + 1);
         }
-        const p = t.apply([cx, cy]);
-        const sr = (r + 90) * t.k;
-        const grad = ctx.createRadialGradient(p[0], p[1], sr * 0.1, p[0], p[1], sr);
-        // облако урока — нейтральное: один акцент на карте (судья C-02)
-        grad.addColorStop(0, `hsla(80, 12%, 62%, ${0.12 * Math.max(0.35, v.edgeAlpha)})`);
-        grad.addColorStop(1, "hsla(0, 0%, 0%, 0)");
-        ctx.fillStyle = grad;
+        const top = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
+        if (top !== undefined && titles[top[0]] !== undefined) return titles[top[0]]!;
+        const big = [...list].sort((a, b) => b.degree - a.degree)[0];
+        return big?.title ?? "";
+      };
+      for (const [idx, list] of spheres.groups) {
+        if (list.length < 2) continue;
+        const litSphere = focusSphere === null || focusSphere === idx;
+        const pts = list.map((n) => ({ x: n.x ?? 0, y: n.y ?? 0 }));
+        const hull = inflateHull(convexHull(pts), 52);
+        const scr = hull.map((p) => ({ x: t.applyX(p.x), y: t.applyY(p.y) }));
         ctx.beginPath();
-        ctx.arc(p[0], p[1], sr, 0, Math.PI * 2);
+        if (scr.length >= 3) {
+          const mid = (a: { x: number; y: number }, b: { x: number; y: number }) => ({
+            x: (a.x + b.x) / 2,
+            y: (a.y + b.y) / 2,
+          });
+          const m0 = mid(scr[scr.length - 1]!, scr[0]!);
+          ctx.moveTo(m0.x, m0.y);
+          for (let i = 0; i < scr.length; i += 1) {
+            const cur = scr[i]!;
+            const nxt = scr[(i + 1) % scr.length]!;
+            const m = mid(cur, nxt);
+            ctx.quadraticCurveTo(cur.x, cur.y, m.x, m.y);
+          }
+        } else if (scr.length === 2) {
+          const cx = (scr[0]!.x + scr[1]!.x) / 2;
+          const cy = (scr[0]!.y + scr[1]!.y) / 2;
+          ctx.arc(cx, cy, Math.hypot(scr[1]!.x - scr[0]!.x, scr[1]!.y - scr[0]!.y) / 2 + 52 * t.k, 0, Math.PI * 2);
+        }
+        ctx.fillStyle = `hsla(80, 12%, 62%, ${(focusSphere === null ? 0.05 : litSphere ? 0.08 : 0.02).toFixed(3)})`;
         ctx.fill();
+        ctx.globalAlpha = litSphere ? 0.55 : 0.25;
+        ctx.strokeStyle = cssVar(el, litSphere ? "--line-strong" : "--line");
+        ctx.lineWidth = 1;
+        ctx.setLineDash([5 * Math.max(0.6, t.k), 7 * Math.max(0.6, t.k)]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.globalAlpha = 1;
+        if (t.k <= 0.3) continue;
+        const name = sphereName(idx).toLocaleUpperCase(lang);
+        if (name === "") continue;
+        const cut = name.length > 22 ? `${name.slice(0, 21)}…` : name;
+        const top = scr.reduce((a, b) => (b.y < a.y ? b : a));
+        const labelY = top.y - 16;
+        if (labelY < box().y + 14) continue;
+        ctx.font = `600 ${Math.min(12, Math.max(9, 10 * t.k))}px ${cssVar(el, "--font-mono")}`;
+        ctx.textAlign = "center";
+        const ls = (ctx as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing;
+        (ctx as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = "0.14em";
+        const w = ctx.measureText(cut).width;
+        ctx.globalAlpha = litSphere ? 0.7 : 0.3;
+        ctx.fillStyle = cssVar(el, litSphere ? "--ink-dim" : "--ink-faint");
+        ctx.fillText(cut, top.x, labelY);
+        (ctx as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = ls ?? "0px";
+        ctx.globalAlpha = 1;
+        caps.push({ x: top.x, y: labelY - 7, hw: w / 2 + 8, hh: 8 });
       }
     }
 
@@ -353,17 +484,34 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       const pa = t.apply([a.x, a.y ?? 0]);
       const pb = t.apply([b.x, b.y ?? 0]);
       const style = edgeStyle[e.kind] ?? edgeStyle["relates"]!;
-      const lit = focusId === null || near.has(e.from_node) || near.has(e.to_node);
       const onPath =
         pathDim === null ||
         (pathDim.has((a.title ?? "").toLocaleLowerCase("ru")) && pathDim.has((b.title ?? "").toLocaleLowerCase("ru")));
-      ctx.globalAlpha = v.edgeAlpha * (focusId === null ? 1 : lit ? 1 : 0.15) * (onPath ? 1 : 0.15);
+      // ребро гаснет вместе с узлами: тот же плавный шаг, что у ламп
+      const m = Math.min(curFade.get(e.from_node) ?? 1, curFade.get(e.to_node) ?? 1);
+      const focusF = focusId === null ? 1 : Math.max(0.15, Math.min(1, 0.15 + (m - 0.16) * 1.012));
+      ctx.globalAlpha = v.edgeAlpha * focusF * (onPath ? 1 : 0.15);
       ctx.strokeStyle = style.color;
       ctx.setLineDash(style.dash.map((d) => d * Math.max(0.5, t.k)));
       ctx.beginPath();
       ctx.moveTo(pa[0], pa[1]);
       ctx.lineTo(pb[0], pb[1]);
       ctx.stroke();
+      // направление «требует»: стрелка в середине — куда вести обучение
+      if (e.kind === "requires") {
+        const mx = (pa[0] + pb[0]) / 2;
+        const my = (pa[1] + pb[1]) / 2;
+        const ang = Math.atan2(pb[1] - pa[1], pb[0] - pa[0]);
+        const ah = 4.5 * Math.max(0.7, t.k);
+        ctx.setLineDash([]);
+        ctx.fillStyle = style.color;
+        ctx.beginPath();
+        ctx.moveTo(mx + Math.cos(ang) * ah, my + Math.sin(ang) * ah);
+        ctx.lineTo(mx + Math.cos(ang + 2.5) * ah, my + Math.sin(ang + 2.5) * ah);
+        ctx.lineTo(mx + Math.cos(ang - 2.5) * ah, my + Math.sin(ang - 2.5) * ah);
+        ctx.closePath();
+        ctx.fill();
+      }
     }
     ctx.setLineDash([]);
 
@@ -407,14 +555,20 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       question: cssVar(el, "--graph-question"),
     };
     const outline = cssVar(el, "--map-outline");
+    const now = performance.now();
+    // вход мира: узлы вырастают ступенчато, порядок — по рождению;
+    // reduced-motion получает картину сразу, без нарастания
+    const entranceUntil = spawnRef.current + (nodes.length * 14 + 300) * (reduce ? 0 : 1);
     for (const n of nodes) {
       if (n.x === undefined || n.y === undefined) continue;
+      const born = reduce
+        ? 1
+        : Math.min(1, Math.max(0, (now - spawnRef.current - n.bi * 14) / 300));
+      if (born <= 0.02) continue;
+      const grow = 1 - (1 - born) * (1 - born) * (1 - born);
       const p = t.apply([n.x, n.y]);
       if (p[0] < -40 || p[0] > size.w + 40 || p[1] < -40 || p[1] > size.h + 40) continue;
-      const r = Math.max(3.6, radiusOf(n, v) * t.k);
-      const dim =
-        (focusId !== null && !near.has(n.id)) ||
-        (pathDim !== null && n.kind !== "aim" && !pathDim.has(n.title.toLocaleLowerCase("ru")));
+      const r = Math.max(3.6, radiusOf(n, v) * t.k * grow);
       // один акцент — лайм (судья C-02): узлы урока нейтральные, оттенок урока
       // читается только по яркости; цель (aim) всегда лаймовая
       const paint =
@@ -423,7 +577,9 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
           : n.session === ""
             ? (kindColors[n.kind] ?? kindColors["concept"]!)
             : `hsl(80 9% ${57 + (lessonHue(n.session) % 4) * 4}%)`;
-      ctx.globalAlpha = dim ? 0.16 : 1;
+      const fade = curFade.get(n.id) ?? 1;
+      const dim = fade < 0.9;
+      ctx.globalAlpha = fade * grow;
       if (n.id === selectedRef.current) {
         ctx.strokeStyle = cssVar(el, "--map-ring");
         ctx.lineWidth = 2;
@@ -450,6 +606,14 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       ctx.strokeStyle = outline;
       ctx.lineWidth = 1;
       ctx.stroke();
+      // дуга знания: лаймовая доля окружности = rating/5, у цели дуги нет
+      if (n.kind !== "aim" && n.rating > 0) {
+        ctx.strokeStyle = cssVar(el, "--accent");
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(p[0], p[1], r + 4, -Math.PI / 2, -Math.PI / 2 + (n.rating / 5) * Math.PI * 2);
+        ctx.stroke();
+      }
     }
     ctx.globalAlpha = 1;
 
@@ -463,13 +627,24 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
     // полоса карты под открытой шторкой тоньше двух строк — подписи там
     // гарантированно сталкиваются, поэтому в узкой полосе их нет вовсе
     if (box().h < 340) return;
-    const placed: { x: number; y: number; hw: number; hh: number }[] = [];
+    // подписи молчат, пока мир входит: пусть сначала встанут лампы
+    if (!reduce && now < entranceUntil) return;
+    const placed: { x: number; y: number; hw: number; hh: number }[] = [...caps];
     // discs claim their ground first: a label glued over a neighbour's node
     // read as a stray dot on the glyphs (кадр 01, судья B раунда 04)
     for (const n of nodes) {
       if (n.x === undefined || n.y === undefined) continue;
-      const hw = Math.max(4.5, radiusOf(n, v) * t.k) / 2;
+      // диск — круг радиуса r: его прямоугольник r×r, а не r/2×r/2
+      const hw = Math.max(4.5, radiusOf(n, v) * t.k);
       placed.push({ x: t.applyX(n.x), y: t.applyY(n.y), hw, hh: hw });
+    }
+    // легенда и угловые кнопки — тоже занятое место: подпись под ними не читается
+    const chrome: { x: number; y: number; hw: number; hh: number }[] = [];
+    for (const sel of [".map-notes", ".map-chains", ".graph-gear", ".capsule", ".home-composer"]) {
+      const el = document.querySelector<HTMLElement>(sel);
+      if (el === null) continue;
+      const r = el.getBoundingClientRect();
+      chrome.push({ x: r.left + r.width / 2, y: r.top + r.height / 2, hw: r.width / 2, hh: r.height / 2 });
     }
     const want = nodes
       .filter((n) => {
@@ -521,22 +696,26 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       }
       while (lines.length > 0 && lines[lines.length - 1] === "…") lines.pop();
       if (lines.length === 0) continue;
-      const w = Math.max(...lines.map((l) => ctx.measureText(l).width));
+      let w = Math.max(...lines.map((l) => ctx.measureText(l).width));
       const r = Math.max(4.5, radiusOf(n, v) * t.k);
-      const blockH = lines.length * ls + (lines.length - 1) * 2 + 2;
+      let blockH = lines.length * ls + (lines.length - 1) * 2 + 2;
       const own = t.apply([n.x ?? 0, n.y ?? 0]);
       /* кандидат = центр подписи (lx, mid). Перебираем стороны: под, над,
        справа, слева, диагонали — первая неконфликтующая выигрывает
        (Obsidian/Cosmograph делают так же); раньше была одна сторона «под», и
        узел без воздуха снизу молча оставался без имени */
       const fits = (lx: number, mid: number): boolean => {
-        if (lx - w / 2 < railLeft + 18 || lx + w / 2 > size.w - 18) return false;
-        if (mid - blockH / 2 < box().y + 4 || mid + blockH / 2 > box().y + box().h - 6) return false;
+        if (lx - w / 2 < railLeft + 12 || lx + w / 2 > size.w - 12) return false;
+        if (mid - blockH / 2 < box().y + 2 || mid + blockH / 2 > box().y + box().h - 4) return false;
         return !placed.some(
           (q) =>
             !(Math.abs(q.x - own[0]) < 1 && Math.abs(q.y - own[1]) < 1) &&
-            Math.abs(q.x - lx) < (q.hw + w) / 2 + 10 &&
-            Math.abs(q.y - mid) < (q.hh + blockH) / 2 + 10,
+            Math.abs(q.x - lx) < q.hw + w / 2 + 6 &&
+            Math.abs(q.y - mid) < q.hh + blockH / 2 + 6,
+        ) && !chrome.some(
+          (q) =>
+            Math.abs(q.x - lx) < q.hw + w / 2 + 6 &&
+            Math.abs(q.y - mid) < q.hh + blockH / 2 + 6,
         );
       };
       const cands: [number, number][] = [
@@ -547,7 +726,20 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
         [p[0] - r - w / 2 - 6, p[1]],
         [p[0] + r * 0.7 + w / 2 + 4, p[1] + r * 0.7 + blockH / 2],
         [p[0] - r * 0.7 - w / 2 - 4, p[1] + r * 0.7 + blockH / 2],
+        [p[0] + r * 0.7 + w / 2 + 4, p[1] - r * 0.7 - blockH / 2],
+        [p[0] - r * 0.7 - w / 2 - 4, p[1] - r * 0.7 - blockH / 2],
         [p[0], p[1] + r * 2.4 + blockH / 2],
+        [p[0], p[1] - r * 2.4 - blockH / 2],
+        [p[0] + r * 2.4 + w / 2, p[1]],
+        [p[0] - r * 2.4 - w / 2, p[1]],
+        [p[0], p[1] + r * 3.4 + blockH / 2],
+        [p[0], p[1] - r * 3.4 - blockH / 2],
+        [p[0] + r * 3.4 + w / 2, p[1]],
+        [p[0] - r * 3.4 - w / 2, p[1]],
+        [p[0] + r * 2.2 + w / 2 + 4, p[1] + r * 2.2 + blockH / 2],
+        [p[0] - r * 2.2 - w / 2 - 4, p[1] + r * 2.2 + blockH / 2],
+        [p[0] + r * 2.2 + w / 2 + 4, p[1] - r * 2.2 - blockH / 2],
+        [p[0] - r * 2.2 - w / 2 - 4, p[1] - r * 2.2 - blockH / 2],
       ];
       let pick: [number, number] | null = null;
       for (const [cx, cy] of cands) {
@@ -565,31 +757,92 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
         if (word === "") continue;
         const w2 = ctx.measureText(word).width + 2;
         const bH2 = ls + 4;
+        const fits2 = (lx: number, mid: number): boolean => {
+          if (lx - w2 / 2 < railLeft + 12 || lx + w2 / 2 > size.w - 12) return false;
+          if (mid - bH2 / 2 < box().y + 2 || mid + bH2 / 2 > box().y + box().h - 4) return false;
+          return !placed.some(
+            (q) =>
+              !(Math.abs(q.x - own[0]) < 1 && Math.abs(q.y - own[1]) < 1) &&
+              Math.abs(q.x - lx) < q.hw + w2 / 2 + 6 &&
+              Math.abs(q.y - mid) < q.hh + bH2 / 2 + 6,
+          ) && !chrome.some(
+            (q) =>
+              Math.abs(q.x - lx) < q.hw + w2 / 2 + 6 &&
+              Math.abs(q.y - mid) < q.hh + bH2 / 2 + 6,
+          );
+        };
         const cands2: [number, number][] = [
           [p[0], p[1] + r + bH2 / 2 + 3],
           [p[0], p[1] - r - bH2 / 2 - 3],
           [p[0] + r + w2 / 2 + 6, p[1]],
           [p[0] - r - w2 / 2 - 6, p[1]],
+          [p[0] + r * 0.7 + w2 / 2 + 4, p[1] + r * 0.7 + bH2 / 2],
+          [p[0] - r * 0.7 - w2 / 2 - 4, p[1] + r * 0.7 + bH2 / 2],
+          [p[0] + r * 0.7 + w2 / 2 + 4, p[1] - r * 0.7 - bH2 / 2],
+          [p[0] - r * 0.7 - w2 / 2 - 4, p[1] - r * 0.7 - bH2 / 2],
           [p[0], p[1] + r * 2.4 + bH2 / 2],
+          [p[0], p[1] - r * 2.4 - bH2 / 2],
+          [p[0] + r * 2.4 + w2 / 2, p[1]],
+          [p[0] - r * 2.4 - w2 / 2, p[1]],
+          [p[0], p[1] + r * 3.4 + bH2 / 2],
+          [p[0], p[1] - r * 3.4 - bH2 / 2],
+          [p[0] + r * 3.4 + w2 / 2, p[1]],
+          [p[0] - r * 3.4 - w2 / 2, p[1]],
+          [p[0] + r * 2.2 + w2 / 2 + 4, p[1] + r * 2.2 + bH2 / 2],
+          [p[0] - r * 2.2 - w2 / 2 - 4, p[1] + r * 2.2 + bH2 / 2],
+          [p[0] + r * 2.2 + w2 / 2 + 4, p[1] - r * 2.2 - bH2 / 2],
+          [p[0] - r * 2.2 - w2 / 2 - 4, p[1] - r * 2.2 - bH2 / 2],
         ];
         for (const [cx, cy] of cands2) {
           const cl: [number, number] = [
-            Math.min(Math.max(cx, railLeft + w2 / 2 + 20), size.w - w2 / 2 - 20),
+            Math.min(Math.max(cx, railLeft + w2 / 2 + 12), size.w - w2 / 2 - 12),
             cy,
           ];
-          if (fits(cl[0], cl[1])) {
+          if (fits2(cl[0], cl[1])) {
             pick = cl;
             lines.length = 0;
             lines.push(word);
+            w = w2;
+            blockH = bH2;
             break;
           }
         }
-        if (pick === null) continue;
+        if (pick === null) {
+          // последний шанс: слово у точки, пусть даже с минимальным нахлёстом —
+          // молчащая точка хуже подписи, которая читается
+          let best: [number, number] | null = null;
+          let bestScore = Infinity;
+          for (const [cx, cy] of cands2) {
+            const cl: [number, number] = [
+              Math.min(Math.max(cx, railLeft + w2 / 2 + 12), size.w - w2 / 2 - 12),
+              Math.min(Math.max(cy, box().y + bH2 / 2 + 2), box().y + box().h - bH2 / 2 - 4),
+            ];
+            let score = 0;
+            for (const q of placed) {
+              if (Math.abs(q.x - own[0]) < 1 && Math.abs(q.y - own[1]) < 1) continue;
+              const ox = Math.max(0, Math.min(q.x + q.hw, cl[0] + w2 / 2) - Math.max(q.x - q.hw, cl[0] - w2 / 2));
+              const oy = Math.max(0, Math.min(q.y + q.hh, cl[1] + bH2 / 2) - Math.max(q.y - q.hh, cl[1] - bH2 / 2));
+              score += ox * oy;
+            }
+            for (const q of chrome) {
+              const ox = Math.max(0, Math.min(q.x + q.hw, cl[0] + w2 / 2) - Math.max(q.x - q.hw, cl[0] - w2 / 2));
+              const oy = Math.max(0, Math.min(q.y + q.hh, cl[1] + bH2 / 2) - Math.max(q.y - q.hh, cl[1] - bH2 / 2));
+              score += ox * oy;
+            }
+            if (score < bestScore) { bestScore = score; best = cl; }
+          }
+          if (best === null) continue;
+          pick = best;
+          lines.length = 0;
+          lines.push(word);
+          w = w2;
+          blockH = bH2;
+        }
       }
       const [lx, mid] = pick;
       const ly = mid - blockH / 2 + ls;
       placed.push({ x: lx, y: mid, hw: w / 2, hh: blockH });
-      ctx.globalAlpha = focusId !== null && !near.has(n.id) ? 0.25 : 0.95;
+      ctx.globalAlpha = 0.95 * (curFade.get(n.id) ?? 1);
       /* уехавшую дальше, чем на палец от диска, подписи ведся тонкая
        выноска к владельцу: подпись без точки-хозяина читается как ошибка */
       const dOwner = Math.hypot(lx - own[0], mid - own[1]);
@@ -615,7 +868,8 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       });
     }
     ctx.globalAlpha = 1;
-  }, [data, size]);
+  }, [data, size, lang, titles]);
+  drawRef.current = draw;
 
   useEffect(() => {
     draw();
@@ -630,10 +884,15 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       degrees.set(e.from_node, (degrees.get(e.from_node) ?? 0) + 1);
       degrees.set(e.to_node, (degrees.get(e.to_node) ?? 0) + 1);
     }
+    const of = spheresOf(
+      data.nodes.map((n) => ({ id: n.id, session: n.session, kind: n.kind })),
+      data.edges,
+    );
     const old = new Map(nodesRef.current.map((n) => [n.id, n]));
     const nodes: SimNode[] = data.nodes.map((n, i) => {
       const prior = old.get(n.id);
-      const angle = (i / Math.max(1, data.nodes.length)) * Math.PI * 2;
+      // невиданный сервером узел стартует у якоря своей сферы, а не в куче
+      const anchor = sphereAnchor(of.get(n.id) ?? 0, viewRef.current.spread);
       return {
         id: n.id,
         title: n.title,
@@ -642,12 +901,20 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
         rating: n.rating,
         session: n.session,
         degree: degrees.get(n.id) ?? 0,
-        // server positions seed the world; a node the server never placed
-        // starts on a ring so nothing begins stacked on the origin
-        x: prior?.x ?? (n.x !== 0 || n.y !== 0 ? n.x : Math.cos(angle) * 220),
-        y: prior?.y ?? (n.x !== 0 || n.y !== 0 ? n.y : Math.sin(angle) * 220),
+        bi: i,
+        x: prior?.x ?? (n.x !== 0 || n.y !== 0 ? n.x : anchor.x + ((i * 7919) % 60) - 30),
+        y: prior?.y ?? (n.x !== 0 || n.y !== 0 ? n.y : anchor.y + ((i * 104729) % 60) - 30),
       };
     });
+    const groups = new Map<number, SimNode[]>();
+    for (const n of nodes) {
+      const s = of.get(n.id) ?? 0;
+      const list = groups.get(s);
+      if (list === undefined) groups.set(s, [n]);
+      else list.push(n);
+    }
+    spheresRef.current = { of, groups };
+    spawnRef.current = performance.now();
     const byId = new Map(nodes.map((n) => [n.id, n]));
     const links: SimLink[] = data.edges.flatMap((e) => {
       const s = byId.get(e.from_node);
@@ -660,7 +927,7 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       .force("link", forceLink<SimNode, SimLink>(links).distance(v.edgeLength).strength(v.attraction))
       .force("x", forceX<SimNode>(0).strength(v.centerPull))
       .force("y", forceY<SimNode>(0).strength(v.centerPull))
-      .force("cluster", clusterForce(() => clusterStrength.current))
+      .force("cluster", sphereForce(() => spheresRef.current?.groups ?? new Map<number, SimNode[]>(), () => clusterStrength.current))
       .force("collide", forceCollide<SimNode>((n) => radiusOf(n, viewRef.current) + 16))
       .velocityDecay(Math.min(0.95, Math.max(0.05, v.friction)))
       .on("tick", () => draw());
@@ -831,6 +1098,10 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
     };
   }, [draw, nodeAt]);
 
+  // легенда стартует свёрнутой везде: раскрытая плашка отнимала у карты
+  // нижнюю полосу на телефоне (console-home-375), а на десктопе — место
+  // у подписей; pill-заголовок остаётся, раскрытие — воля ученика
+
   // Pressing a lamp grabs it: the node pins under the pointer, the simulation
   // stays warm, the neighbours stretch after it. Release lets go; a press that
   // never moved opens the node instead.
@@ -884,7 +1155,8 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
     event.currentTarget.style.cursor = node !== null ? "grab" : "default";
   };
 
-  // the capsule's Enter walks the camera to the strongest hit
+  // the capsule's Enter walks the camera to the strongest hit — пролётом:
+  // камера едет к узлу плавной дугой, а не телепортом (reduced — телепорт)
   useEffect(() => {
     if (focusOn === undefined || data === null) return;
     const node = nodesRef.current.find((n) => n.id === focusOn.id);
@@ -892,10 +1164,35 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
     if (node === undefined || el === null || zoomRef.current === null) return;
     const k = Math.max(1.1, transformRef.current.k);
     const b = box();
-    const t = zoomIdentity.translate(b.x + b.w / 2 - (node.x ?? 0) * k, b.y + b.h / 2 - (node.y ?? 0) * k).scale(k);
-    transformRef.current = t;
-    zoomRef.current.transform(select(el), t);
+    const target = zoomIdentity.translate(b.x + b.w / 2 - (node.x ?? 0) * k, b.y + b.h / 2 - (node.y ?? 0) * k).scale(k);
     setSelected(node.id);
+    const from = transformRef.current;
+    const jump = (): void => {
+      transformRef.current = target;
+      if (zoomRef.current !== null && canvas.current !== null) zoomRef.current.transform(select(canvas.current), target);
+    };
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      jump();
+      return;
+    }
+    cancelAnimationFrame(flyRaf.current);
+    const t0 = performance.now();
+    const step = (): void => {
+      const p = Math.min(1, (performance.now() - t0) / 380);
+      const e = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+      if (p >= 1) {
+        flyRaf.current = 0;
+        jump();
+        return;
+      }
+      const mid = zoomIdentity
+        .translate(from.x + (target.x - from.x) * e, from.y + (target.y - from.y) * e)
+        .scale(from.k * Math.pow(target.k / from.k, e));
+      transformRef.current = mid;
+      if (zoomRef.current !== null && canvas.current !== null) zoomRef.current.transform(select(canvas.current), mid);
+      flyRaf.current = requestAnimationFrame(step);
+    };
+    flyRaf.current = requestAnimationFrame(step);
   }, [focusOn, data]);
 
   // «apply» writes the physics to the server and lets it re-seat the stored
@@ -948,22 +1245,14 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       {/* The map is a canvas: everything a person could read off it has to exist
           as text somewhere too. The legend and the list of links live in one
           quiet pill at the bottom-left instead of a strip of chrome. */}
-      <details
-          className="map-notes"
-          ref={(el) => {
-            // на телефоне легенда нужна сразу — раскрыть один раз, дальше воля ученика
-            if (el !== null && size.w < 640 && !el.dataset.touched) {
-              el.dataset.touched = "1";
-              el.open = true;
-            }
-          }}
-        >
+      <details className="map-notes" ref={notesRef}>
         <summary>{translate(lang, "graph.notes")}</summary>
         <div className="graph-legend">
           <span className="chip" data-shape="circle" style={{ ["--chip-color"]: "var(--graph-node)" } as React.CSSProperties}>{translate(lang, "node.kind.concept")}</span>
           <span className="chip" data-shape="octagon" style={{ ["--chip-color"]: "var(--graph-aim)" } as React.CSSProperties}>{translate(lang, "node.kind.aim")}</span>
           <span className="chip" data-shape="square" style={{ ["--chip-color"]: "var(--graph-source)" } as React.CSSProperties}>{translate(lang, "node.kind.source")}</span>
           <span className="chip" data-shape="crossed-octagon" style={{ ["--chip-color"]: "var(--graph-question)" } as React.CSSProperties}>{translate(lang, "node.kind.question")}</span>
+          <span className="chip" data-shape="region">{translate(lang, "graph.legend.sphere")}</span>
         </div>
         {data !== null && (
           <details className="graph-list">
