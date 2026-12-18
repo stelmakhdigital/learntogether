@@ -48,17 +48,17 @@ test("a turn runs tools under phase rights and writes the transcript", async () 
   assert.equal(turn.statusCode, 200);
   const result = turn.json<{ tail: number; limitHit: boolean }>();
   assert.equal(result.limitHit, false);
-  // Финальная проза хода («готов спросить») — это слова учителя, они едут в
-  // ленту: без них нажатие «Продолжить» остаётся молчаливым.
-  assert.equal(result.tail, 7, "каждый акт — своя строка, плюс реплики");
+  // Переход фазы передаёт ход ученику: акт смены фазы — последний в ходе,
+  // финальная проза следующего хода дождётся своего хода.
+  assert.equal(result.tail, 6, "каждый акт — своя строка");
 
   const feed = (await s.call("GET", `/v1/sessions/${id}/events`)).json<{ events: { type: string }[] }>();
   // Contract of the transcript: every executed tool leaves a trace line next to
   // the rich event it produced — the feed can be read against the server log.
   assert.deepEqual(
     feed.events.map((e) => e.type),
-    ["say", "tool", "aim", "tool", "phase", "tool", "say"],
-    "финальный текст хода доходит до ленты, акт каждого инструмента — тоже",
+    ["say", "tool", "aim", "tool", "phase", "tool"],
+    "акт каждого инструмента — в ленте, ход закрыт передачей",
   );
   await s.close();
 });
@@ -95,13 +95,17 @@ test("while a question waits for an answer, the teacher may not stack a second o
     "",
   ]);
   const id = await s.newSession();
+  // ход 1: переход фазы (передаёт ход). ход 2: первая проверка — и на ней
+  // ход закрыт: вторая того же хода не заведена бы быть не могла
+  await s.call("POST", `/v1/sessions/${id}/turn`);
   await s.call("POST", `/v1/sessions/${id}/turn`);
   const feed = (await s.call("GET", `/v1/sessions/${id}/events`)).json<{ events: { type: string; payload: { tool?: string; check_id?: string } }[] }>();
   assert.deepEqual(
     feed.events.map((e) => e.type),
-    ["phase", "tool", "check", "tool", "tool_failed", "turn_failed"],
-    "повтор не заводится, и модель видит почему; сорванный ход — строка в ленте",
+    ["phase", "tool", "check", "tool"],
+    "один вопрос на ход: второй даже не дёрнулся",
   );
+  assert.equal(feed.events.filter((e) => e.type === "check").length, 1);
 
   const checkId = feed.events.find((e) => e.type === "check")?.payload.check_id;
   assert.ok(checkId !== undefined, "единственный вопрос заведён");
@@ -142,6 +146,8 @@ test("the learner answer is graded on the server, the wire never carries the key
   ]);
   const id = await s.newSession();
   await s.call("POST", `/v1/sessions/${id}/turn`);
+  // проверка — следующий ход: переход фазы передал ход ученику
+  await s.call("POST", `/v1/sessions/${id}/turn`);
 
   const feed = (await s.call("GET", `/v1/sessions/${id}/events`)).json<{ events: { type: string; payload: Record<string, unknown> }[] }>();
   const checkEvent = feed.events.find((e) => e.type === "check")!;
@@ -169,6 +175,8 @@ test("probing closes only over a graded check — words do not open planned", as
     call_("say", { text: "проверку словами не заменишь" }),
   ]);
   const id = await s.newSession();
+  await s.call("POST", `/v1/sessions/${id}/turn`);
+  // переход start→probing закрыл первый ход; отказ planned — второй
   await s.call("POST", `/v1/sessions/${id}/turn`);
   const feed = (await s.call("GET", `/v1/sessions/${id}/events`)).json<{ events: { type: string }[] }>();
   assert.deepEqual(
@@ -365,5 +373,8 @@ test("the teacher is told how the app reads its text — code fences and formula
   assert.match(system.content, /```/, "сказано, что код дают блоком в заборе");
   assert.match(system.content, /\$…\$/, "сказано, что формулы — в долларах");
   assert.match(system.content, /HTML не пиши/, "HTML запрещён: вывод модели — данные, не разметка");
+  // ```mermaid лента рисует схемой (securityLevel strict + DOMPurify) — модель обязана знать формат
+  assert.match(system.content, /```mermaid|mermaid/, "сказано, что схему дают блоком mermaid");
+  assert.match(system.content, /flowchart|stateDiagram/, "названы диаграммы, которые лента поднимет в картинку");
   await s.close();
 });

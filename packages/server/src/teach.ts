@@ -542,7 +542,7 @@ export function backgroundBriefing(kind: string, instruction: string): string {
  * elements, never into HTML. Said at the seam (not in the voice prefix), so a
  * stored override of the teacher's words cannot drop it. */
 export const OUTPUT_BRIEFING =
-  "Как читать твой текст: код давай блоком в ``` (с языком) или `костями` внутри строки, формулы — $…$ (отдельная формула — $$…$$); HTML не пиши.";
+  "Как читать твой текст: код давай блоком в ``` (с языком) или `костями` внутри строки, формулы — $…$ (отдельная формула — $$…$$); HTML не пиши. Когда связь понятнее картинкой (процесс, состояния, ветвление) — схема блоком ```mermaid (flowchart или stateDiagram, до ~8 узлов, без стилизации, подписи со спецсимволами вроде & или * бери в кавычки); где слов хватает — схемой не засоряй.";
 
 /** What the teacher is told about the current phase — short, per-phase, and
  * always true because the tools enforce the same rules. */
@@ -617,6 +617,15 @@ export async function runTurn(
   let calls = 0;
   let stop = "stop";
   let limitHit = false;
+  /* Проверка или переход фазы — передача хода ученику. Раз флаг поднят,
+   * учитель до конца этого POST /turn не заводит новых вопросов: ни say,
+   * ни check_ask, в том числе в следующих раундах того же хода — иначе
+   * фаза сменилась в раунде 0, а проверка свалилась в раунде 1, и
+   * открытый прозовый вопрос start столкнулся лоб в лоб с проверкой
+   * probing: два канала ответа разом, «непонятно, на что отвечать».
+   * Тихие акты (узлы, карточки, отметки) и финальная строка канала —
+   * проходят: they не просят у ученика ответа. */
+  let handed = false;
 
   for (let round = 0; round <= MAX_TOOL_CALLS_PER_TURN; round += 1) {
     const phase = getLesson(db, sessionId).phase;
@@ -663,7 +672,15 @@ export async function runTurn(
     }
 
     messages.push({ role: "assistant", content: reply.text, toolCalls: reply.toolCalls });
+    /* Акт после передачи хода: вопрос не заводится, модель видит почему. */
     for (const call of reply.toolCalls) {
+      if (handed && (call.name === "say" || call.name === "check_ask")) {
+        messages.push({
+          role: "user",
+          content: `[сервер] результат ${call.name}: ход ждёт ответа ученика — новых вопросов не заводим`,
+        });
+        continue;
+      }
       const tool = TOOLS[call.name];
       const currentPhase = getLesson(db, sessionId).phase;
       let result: { ok: boolean; message: string };
@@ -697,6 +714,9 @@ export async function runTurn(
             actor: "server",
             payload: { tool: call.name, note: capField(result.message, MODEL_FIELD_LIMITS.note) },
           });
+          if (call.name === "check_ask" || call.name === "phase_set") {
+            handed = true;
+          }
         }
         if (!result.ok) {
           // Why the model was refused is transcript, not a log line: the screen
@@ -715,6 +735,9 @@ export async function runTurn(
       messages.push({ role: "user", content: `[сервер] результат ${call.name}: ${result.message}` });
     }
     if (limitHit) break;
+    // ход передан: модель больше не дёргается — ни за новым вопросом,
+    // ни за повтором отказанного; тихие акты батча уже дописаны
+    if (handed) break;
   }
   return { tail: tailSeq(db, sessionId), usage, stop, limitHit, source: transport.label };
 }

@@ -64,6 +64,8 @@ test("an honest «не знаю» on a free check is an act, not text for the ev
   const s = server(free);
   const id = await s.newSession();
   await s.call("POST", `/v1/sessions/${id}/turn`);
+  // проверка — второй ход: переход фазы передал ход ученику
+  await s.call("POST", `/v1/sessions/${id}/turn`);
   const feed = (await s.call("GET", `/v1/sessions/${id}/events`)).json<{
     events: { type: string; payload: { check_id?: string } }[];
   }>();
@@ -88,6 +90,7 @@ test("an honest «не знаю» on a free check is an act, not text for the ev
   ]);
   const s2 = server(passed);
   const id2 = await s2.newSession();
+  await s2.call("POST", `/v1/sessions/${id2}/turn`);
   await s2.call("POST", `/v1/sessions/${id2}/turn`);
   const f2 = (await s2.call("GET", `/v1/sessions/${id2}/events`)).json<{
     events: { type: string; payload: { check_id?: string } }[];

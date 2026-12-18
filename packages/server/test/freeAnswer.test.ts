@@ -32,11 +32,12 @@ test("a free answer is graded by the parsed evaluator verdict, unparsable leaves
     call_("aim_set", { aim: "энтропия", ready_when: "объясню сам" }),
     call_("phase_set", { phase: "probing" }),
     call_("check_ask", { prompt: "что такое энтропия", kind: "free", points: ["мера беспорядка", "число микросостояний"], reference: "энтропия — мера беспорядка, число микросостояний" }),
-    "жду ответ",
     "это как беспорядок",
     '{"ok": false, "why": "нет про микросостояния"}',
   ]);
   const id = await s.newSession();
+  await s.call("POST", `/v1/sessions/${id}/turn`);
+  // проверка — следующий ход (переход фазы передал ход ученику)
   const turn = await s.call("POST", `/v1/sessions/${id}/turn`);
   assert.equal(turn.statusCode, 200);
   const feed1 = (await s.call("GET", `/v1/sessions/${id}/events`)).json<{
@@ -92,6 +93,7 @@ test("a choice check refuses a text answer", async () => {
   ]);
   const id = await s.newSession();
   await s.call("POST", `/v1/sessions/${id}/turn`);
+  await s.call("POST", `/v1/sessions/${id}/turn`);
   const feed = (await s.call("GET", `/v1/sessions/${id}/events`)).json<{
     events: { type: string; payload: { check_id?: string } }[];
   }>();
@@ -109,10 +111,11 @@ test("a check without a reference is refused; the reference arrives only with th
     call_("check_ask", { prompt: "без эталона" }),
     "жду",
     call_("check_ask", { prompt: "со эталоном", kind: "free", points: ["суть"], reference: "эталон: суть" }),
-    "жду",
     '{"ok": true, "why": "суть есть"}',
   ]);
   const id = await s.newSession();
+  await s.call("POST", `/v1/sessions/${id}/turn`);
+  // переход фазы закрыл ход; попытка проверки без эталона — следующий ход
   await s.call("POST", `/v1/sessions/${id}/turn`);
   let feed = (await s.call("GET", `/v1/sessions/${id}/events`)).json<{
     events: { type: string; payload: Record<string, unknown> }[];

@@ -180,23 +180,28 @@ test("a deleted lesson leaves its cards and nodes standing", async () => {
   const transport = scriptedTransport([
     {
       text: "",
+      toolCalls: [{ id: "p", name: "phase_set", args: { phase: "probing" } }],
+      stop: "unknown",
+    },
+    {
+      text: "",
       toolCalls: [
-        { id: "p", name: "phase_set", args: { phase: "probing" } },
         {
           id: "c1",
           name: "check_ask",
           args: { prompt: "Что растёт при неопределённости?", options: ["энтропия", "порядок"], correct_index: 0, reference: "энтропия" },
         },
       ],
-      stop: "stop",
+      stop: "unknown",
     },
-    "готово",
   ]);
   const s = startServer({ dbFile: ":memory:", token: "t", transport });
   const auth = { authorization: `Bearer ${s.token}` };
   const id = (
     await s.app.inject({ method: "POST", url: "/v1/sessions", headers: auth, payload: { title: "урок" } })
   ).json<{ id: string }>().id;
+  await s.app.inject({ method: "POST", url: `/v1/sessions/${id}/turn`, headers: auth });
+  // проверка — отдельный ход: переход фазы передал ход ученику
   await s.app.inject({ method: "POST", url: `/v1/sessions/${id}/turn`, headers: auth });
   const feed = (
     await s.app.inject({ method: "GET", url: `/v1/sessions/${id}/events`, headers: auth })

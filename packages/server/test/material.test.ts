@@ -49,6 +49,14 @@ test("coverage moves only when a node vouches for a fragment, in the phase that 
       toolCalls: [
         { id: "m1", name: "mark_covered", args: { node_title: "Энтропия", fragment_ids: ["1:1"] } },
         { id: "p1", name: "phase_set", args: { phase: "probing" } },
+      ],
+      stop: "unknown",
+    },
+    // проверка — уже следующий ход: переход фазы передал ход ученику,
+    // новых вопросов учитель в том же ходу не заводит
+    {
+      text: "",
+      toolCalls: [
         {
           id: "c1",
           name: "check_ask",
@@ -62,23 +70,29 @@ test("coverage moves only when a node vouches for a fragment, in the phase that 
       ],
       stop: "unknown",
     },
-    "жду ответа",
     {
       text: "",
       toolCalls: [
         { id: "p2", name: "phase_set", args: { phase: "planned" } },
+      ],
+      stop: "unknown",
+    },
+    {
+      text: "",
+      toolCalls: [
         { id: "p3", name: "phase_set", args: { phase: "teaching" } },
         { id: "m2", name: "mark_covered", args: { node_title: "Энтропия", fragment_ids: ["1:1", "9:9"] } },
       ],
       stop: "unknown",
     },
-    "разобрали введение",
   ]);
   const { s, auth, id } = await lessonWithMaterial(transport);
   upsertNode(s.db, { title: "Энтропия", kind: "concept", sessionId: id });
 
   const first = await s.app.inject({ method: "POST", url: `/v1/sessions/${id}/turn`, headers: auth, payload: {} });
   assert.equal(first.statusCode, 200);
+  // проверка заводится вторым ходом — первым был переход в probing
+  await s.app.inject({ method: "POST", url: `/v1/sessions/${id}/turn`, headers: auth, payload: {} });
   const checkId = (
     await s.app.inject({ method: "GET", url: `/v1/sessions/${id}/events`, headers: auth })
   ).json<{ events: { type: string; payload: { check_id?: string } }[] }>().events.find(
@@ -91,6 +105,11 @@ test("coverage moves only when a node vouches for a fragment, in the phase that 
     ).statusCode,
     200,
   );
+  assert.equal(
+    (await s.app.inject({ method: "POST", url: `/v1/sessions/${id}/turn`, headers: auth, payload: {} })).statusCode,
+    200,
+  );
+  // ещё ход: planned передал ход, teaching + отметка покрытия — следующим
   assert.equal(
     (await s.app.inject({ method: "POST", url: `/v1/sessions/${id}/turn`, headers: auth, payload: {} })).statusCode,
     200,

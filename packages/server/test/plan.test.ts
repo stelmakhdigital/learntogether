@@ -120,7 +120,7 @@ test("удержанный урок добывается дешёвой моде
   assert.equal(status, "done");
   const ev = up.db.prepare("select payload from event where type = 'extract'").get() as { payload: string } | undefined;
   assert.ok(ev !== undefined, "добыча названа в ленте");
-  const detail = JSON.parse(ev!.payload) as { nodes: number; chains: number };
+  const detail = JSON.parse(ev.payload) as { nodes: number; chains: number };
   assert.ok(detail.nodes >= 1, "новое понятие добыто");
   assert.ok(detail.chains >= 1, "цепочка добыта");
 });

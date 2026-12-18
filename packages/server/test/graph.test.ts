@@ -18,7 +18,21 @@ function server(replies: (string | ScriptedReply)[] = [], now?: () => Date) {
   };
   const newSession = async (): Promise<string> =>
     (await call("POST", "/v1/sessions", { body: { title: "урок" } })).json<{ id: string }>().id;
-  return { ...s, call, newSession };
+  /* Новый ритм метода: проверка или переход фазы передают ход ученику,
+   поэтому проверка заводится не тем же ходом, что смена фазы. Тесты заводят
+   её так: крутят ходы, пока в ленте не появится check. */
+  const turn = async (id: string): Promise<void> => {
+    await call("POST", `/v1/sessions/${id}/turn`);
+  };
+  const untilCheck = async (id: string): Promise<LightMyRequestResponse> => {
+    for (let i = 0; i < 4; i += 1) {
+      await call("POST", `/v1/sessions/${id}/turn`);
+      const f = await call("GET", `/v1/sessions/${id}/events`);
+      if (f.json<{ events: { type: string }[] }>().events.some((e) => e.type === "check")) return f;
+    }
+    throw new Error("проверка не завелась за четыре хода");
+  };
+  return { ...s, call, newSession, turn, untilCheck };
 }
 
 const call_ = (name: string, args: Record<string, unknown>): ScriptedReply => ({
@@ -39,8 +53,7 @@ test("a correct answer births a graph node, the graph comes back positioned", as
     "жду",
   ]);
   const id = await s.newSession();
-  await s.call("POST", `/v1/sessions/${id}/turn`);
-  const feed = (await s.call("GET", `/v1/sessions/${id}/events`)).json<{
+  const feed = (await s.untilCheck(id)).json<{
     events: { type: string; payload: Record<string, unknown> }[];
   }>();
   const checkId = feed.events.find((e) => e.type === "check")!.payload["check_id"] as string;
@@ -75,8 +88,7 @@ test("the node screen answers what holds the node without downloading the graph"
     call_("check_ask", { prompt: "Что такое энтропия", options: ["мера состояний", "мера тепла"], correct_index: 0, reference: "эталон: мера микросостояний" }),
   ]);
   const id = await s.newSession();
-  await s.call("POST", `/v1/sessions/${id}/turn`);
-  const feed = (await s.call("GET", `/v1/sessions/${id}/events`)).json<{
+  const feed = (await s.untilCheck(id)).json<{
     events: { type: string; payload: Record<string, unknown> }[];
   }>();
   const checkId = feed.events.find((e) => e.type === "check")!.payload["check_id"] as string;
@@ -104,8 +116,7 @@ test("node search finds by title prefix and refuses an empty query", async () =>
     call_("check_ask", { prompt: "Что такое энтропия", options: ["мера состояний", "мера тепла"], correct_index: 0, reference: "эталон: мера микросостояний" }),
   ]);
   const id = await s.newSession();
-  await s.call("POST", `/v1/sessions/${id}/turn`);
-  const feed = (await s.call("GET", `/v1/sessions/${id}/events`)).json<{
+  const feed = (await s.untilCheck(id)).json<{
     events: { type: string; payload: Record<string, unknown> }[];
   }>();
   const checkId = feed.events.find((e) => e.type === "check")!.payload["check_id"] as string;
@@ -127,8 +138,7 @@ test("a verdict sets the node rating and the review date the scheduler promised"
     call_("check_ask", { prompt: "Что такое энтропия", options: ["мера состояний", "мера тепла"], correct_index: 0, reference: "эталон: мера микросостояний" }),
   ]);
   const id = await s.newSession();
-  await s.call("POST", `/v1/sessions/${id}/turn`);
-  const feed = (await s.call("GET", `/v1/sessions/${id}/events`)).json<{
+  const feed = (await s.untilCheck(id)).json<{
     events: { type: string; payload: Record<string, unknown> }[];
   }>();
   const checkId = feed.events.find((e) => e.type === "check")!.payload["check_id"] as string;
@@ -168,13 +178,14 @@ test("cards wait for the node due date and the review answer moves the schedule"
     clock,
   );
   const id = await s.newSession();
-  await s.call("POST", `/v1/sessions/${id}/turn`);
-  const feed = (await s.call("GET", `/v1/sessions/${id}/events`)).json<{
+  const feed = (await s.untilCheck(id)).json<{
     events: { type: string; payload: Record<string, unknown> }[];
   }>();
   const checkId = feed.events.find((e) => e.type === "check")!.payload["check_id"] as string;
   await s.call("POST", `/v1/sessions/${id}/answer`, { body: { check_id: checkId, answer: shownKey(feed) } });
-  await s.call("POST", `/v1/sessions/${id}/turn`);
+  // новый ритм: проза «жду», затем planned, затем teaching, затем card_create —
+  // каждый акт, задающий вопрос или меняющий фазу, живёт своим ходом
+  for (let i = 0; i < 4; i += 1) await s.turn(id);
   const cardFeed = (await s.call("GET", `/v1/sessions/${id}/events`)).json<{
     events: { type: string; payload: Record<string, unknown> }[];
   }>();
@@ -215,8 +226,7 @@ test("the node screen tells confidence against reality, or says there is no data
     call_("check_ask", { prompt: "Что такое энтропия", options: ["мера состояний", "мера тепла"], correct_index: 0, reference: "эталон: мера микросостояний" }),
   ]);
   const id = await s.newSession();
-  await s.call("POST", `/v1/sessions/${id}/turn`);
-  const feed = (await s.call("GET", `/v1/sessions/${id}/events`)).json<{
+  const feed = (await s.untilCheck(id)).json<{
     events: { type: string; payload: Record<string, unknown> }[];
   }>();
   const checkId = feed.events.find((e) => e.type === "check")!.payload["check_id"] as string;
@@ -248,14 +258,12 @@ async function twoNodes(): Promise<{ s: ReturnType<typeof server>; nodes: { id: 
     "жду",
   ]);
   const first = await s.newSession();
-  await s.call("POST", `/v1/sessions/${first}/turn`);
-  const feed1 = (await s.call("GET", `/v1/sessions/${first}/events`)).json<{ events: { type: string; payload: Record<string, unknown> }[] }>();
+  const feed1 = (await s.untilCheck(first)).json<{ events: { type: string; payload: Record<string, unknown> }[] }>();
   const check1 = feed1.events.find((e) => e.type === "check")!.payload["check_id"] as string;
   const shown1 = (feed1.events.find((e) => e.type === "check")!.payload["options"] as string[]).indexOf("мера состояний");
   await s.call("POST", `/v1/sessions/${first}/answer`, { body: { check_id: check1, answer: shown1 } });
   const second = await s.newSession();
-  await s.call("POST", `/v1/sessions/${second}/turn`);
-  const feed2 = (await s.call("GET", `/v1/sessions/${second}/events`)).json<{ events: { type: string; payload: Record<string, unknown> }[] }>();
+  const feed2 = (await s.untilCheck(second)).json<{ events: { type: string; payload: Record<string, unknown> }[] }>();
   const check2 = feed2.events.find((e) => e.type === "check")!.payload["check_id"] as string;
   const shown2 = (feed2.events.find((e) => e.type === "check")!.payload["options"] as string[]).indexOf("квант действия");
   await s.call("POST", `/v1/sessions/${second}/answer`, { body: { check_id: check2, answer: shown2 } });
@@ -288,8 +296,7 @@ test("a node names the lesson it was born in", async () => {
     "жду",
   ]);
   const id = await s.newSession();
-  await s.call("POST", `/v1/sessions/${id}/turn`);
-  const feed = (await s.call("GET", `/v1/sessions/${id}/events`)).json<{ events: { type: string; payload: Record<string, unknown> }[] }>();
+  const feed = (await s.untilCheck(id)).json<{ events: { type: string; payload: Record<string, unknown> }[] }>();
   const checkId = feed.events.find((e) => e.type === "check")!.payload["check_id"] as string;
   const shown = (feed.events.find((e) => e.type === "check")!.payload["options"] as string[]).indexOf("мера состояний");
   await s.call("POST", `/v1/sessions/${id}/answer`, { body: { check_id: checkId, answer: shown } });
@@ -307,8 +314,7 @@ test("chains read the edge table as sentences: premises lean on a conclusion", a
     "жду",
   ]);
   const id = await s.newSession();
-  await s.call("POST", `/v1/sessions/${id}/turn`);
-  const feed = (await s.call("GET", `/v1/sessions/${id}/events`)).json<{ events: { type: string; payload: Record<string, unknown> }[] }>();
+  const feed = (await s.untilCheck(id)).json<{ events: { type: string; payload: Record<string, unknown> }[] }>();
   const checkId = feed.events.find((e) => e.type === "check")!.payload["check_id"] as string;
   const shown = (feed.events.find((e) => e.type === "check")!.payload["options"] as string[]).indexOf("мера состояний");
   await s.call("POST", `/v1/sessions/${id}/answer`, { body: { check_id: checkId, answer: shown } });

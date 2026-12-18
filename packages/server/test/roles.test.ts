@@ -65,6 +65,8 @@ test("strong carries the lesson, the cheap model grades the answer", async () =>
       payload: { title: "урок" },
     })
   ).json<{ id: string }>().id;
+  await s.app.inject({ method: "POST", url: `/v1/sessions/${id}/turn`, headers: { authorization: `Bearer ${s.token}` } });
+  // проверка — второй ход: переход фазы передал ход ученику
   const turn = await s.app.inject({
     method: "POST",
     url: `/v1/sessions/${id}/turn`,
