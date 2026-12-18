@@ -63,6 +63,13 @@ const lessonHash = await page.evaluate(() => location.hash);
 ok("Enter в поле темы открывает урок", /ses_/.test(lessonHash), lessonHash);
 
 const sessionId = (lessonHash.match(/ses_[\w-]+/) ?? [""])[0];
+// палитра водит по экранам и может увести с урока; шаги про шторки требуют его
+const backToLesson = async () => {
+  if (/ses_/.test(await page.evaluate(() => location.hash))) return;
+  await page.evaluate((id) => { location.hash = id; }, sessionId);
+  await page.waitForFunction(() => document.querySelector(".sheet textarea") !== null, null, { timeout: 20000 });
+  await page.waitForTimeout(800);
+};
 // экран урока стартует с подписи «урок начнётся с ваших вопросов» — ход
 // учителя поднимается кнопкой «Начать урок», не самим открытием
 await page.getByRole("button", { name: "Начать урок" }).first().click();
@@ -154,6 +161,9 @@ await page.waitForTimeout(400);
 ok("Esc гасит палитру", (await paletteCount()) === 0);
 
 /* ── Esc: черновик в поле сохраняет шторку ───────────────────────────── */
+// шаг выше водил палитру, а её второй пункт — «Граф»: шторка могла закрыться,
+// и поле урока в DOM пропадает. Возвращаемся на тот же урок, с которого начали
+await backToLesson();
 await composer.click();
 await page.keyboard.type("черновик", { delay: 5 });
 await page.keyboard.press("Escape");
@@ -172,6 +182,7 @@ await page.waitForTimeout(400);
 const pIn = page.locator(".palette input").first();
 if (await pIn.count() === 1) { await pIn.type("урок", { delay: 10 }); await page.waitForTimeout(600); await page.keyboard.press("Enter"); await page.waitForTimeout(1200); }
 const sheetClass = () => page.evaluate(() => document.querySelector(".sheet")?.className ?? "нет шторки");
+if ((await sheetClass()) === "нет шторки") await backToLesson();
 // фокус после палитры возвращается в поле, а стрелка в поле — текст, не шаг шторки
 await page.locator(".sheet-head, .lesson-head").first().click();
 await page.waitForTimeout(300);
