@@ -48,8 +48,9 @@ export function cardsOfNode(db: Db, nodeId: string): number {
 }
 
 export type DueCard = Omit<CardRow, "last_result" | "last_at"> & {
-  due_at: string;
-  reason: "due" | "questioned";
+  /** пустая у карточки, которую ещё ни разу не знакомил: даты нет до первого ответа */
+  due_at: string | null;
+  reason: "due" | "questioned" | "new";
   node_title: string;
   rating: number;
   reps: number;
@@ -57,32 +58,36 @@ export type DueCard = Omit<CardRow, "last_result" | "last_at"> & {
 };
 
 /** The queue is the node's due date speaking: a card never carries its own
- * schedule. «questioned» names the sharper case — the node fell recently. */
+ * schedule. «questioned» names the sharper case — the node fell recently.
+ * Cards that have never been introduced join behind the overdue ones: the deck
+ * screen counts them as «new», and a queue that hides them leaves them with no
+ * way to be learned at all. A new card has no date yet — the first answer
+ * gives it one. */
 export function dueCards(db: Db, now: Clock = systemClock, limit = 20, deckId?: string): DueCard[] {
   const capped = Math.max(1, Math.min(limit, 100));
   const rows = (deckId === undefined
     ? db.prepare(
         `select c.id, c.node_id, c.cue, c.variants, c.points, c.deck_id,
-                n.due_at, n.title as node_title, n.rating, n.reps
+                n.due_at, n.title as node_title, n.rating, n.reps, n.fsrs_state
          from card c join node n on n.id = c.node_id
-         where n.due_at is not null and n.due_at <= ?
-         order by n.due_at limit ?`,
+         where (n.due_at is not null and n.due_at <= ?) or n.fsrs_state = 'new'
+         order by n.due_at is null, coalesce(n.due_at, n.created_at) limit ?`,
       )
     : db.prepare(
         `select c.id, c.node_id, c.cue, c.variants, c.points, c.deck_id,
-                n.due_at, n.title as node_title, n.rating, n.reps
+                n.due_at, n.title as node_title, n.rating, n.reps, n.fsrs_state
          from card c join node n on n.id = c.node_id
-         where n.due_at is not null and n.due_at <= ? and c.deck_id = ?
-         order by n.due_at limit ?`,
+         where ((n.due_at is not null and n.due_at <= ?) or n.fsrs_state = 'new') and c.deck_id = ?
+         order by n.due_at is null, coalesce(n.due_at, n.created_at) limit ?`,
       )
   ).all(...(deckId === undefined ? [now().toISOString(), capped] : [now().toISOString(), deckId, capped])) as (
-    Omit<DueCard, "points" | "variants"> & { points: string; variants: string }
+    Omit<DueCard, "points" | "variants" | "reason"> & { points: string; variants: string; fsrs_state: string }
   )[];
-  return rows.map((row) => ({
+  return rows.map(({ fsrs_state, ...row }) => ({
     ...row,
     variants: JSON.parse(row.variants) as string[],
     points: JSON.parse(row.points) as string[],
-    reason: row.rating <= 1 ? "questioned" : "due",
+    reason: fsrs_state === "new" ? "new" : row.rating <= 1 ? "questioned" : "due",
   }));
 }
 
@@ -92,10 +97,14 @@ export function recordCardResult(db: Db, id: string, result: string, now: Clock 
 
 export type NodeDue = NodeRow & { cards: number };
 
-/** Count of due cards for badges; capped scan by due date, not a full walk. */
+/** Count of due cards for badges; capped scan by due date, not a full walk.
+ * The badge must name the same set the queue serves, new cards included. */
 export function dueCardCount(db: Db, now: Clock = systemClock): number {
   const row = db
-    .prepare("select count(*) as n from card c join node n on n.id = c.node_id where n.due_at is not null and n.due_at <= ?")
+    .prepare(
+      `select count(*) as n from card c join node n on n.id = c.node_id
+       where (n.due_at is not null and n.due_at <= ?) or n.fsrs_state = 'new'`,
+    )
     .get(now().toISOString()) as { n: number };
   return row.n;
 }

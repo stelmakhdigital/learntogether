@@ -111,7 +111,7 @@ export function Decks(props: {
                 <td>{deck.due}<span className="deck-col-tag"> {props.t("decks.due")}</span></td>
                 <td>{deck.news}<span className="deck-col-tag"> {props.t("decks.new")}</span></td>
                 <td>
-                  <button disabled={deck.due === 0} onClick={() => props.onReview(deck.id, deck.title)}>
+                  <button disabled={deck.due + deck.news === 0} onClick={() => props.onReview(deck.id, deck.title)}>
                     {props.t("decks.review")}
                   </button>
                   <button

@@ -293,11 +293,12 @@ export type ReviewCard = {
   cue: string;
   variants: string[];
   points: string[];
-  reason: "due" | "questioned";
+  reason: "due" | "questioned" | "new";
   node_title: string;
   rating: number;
   reps: number;
-  due_at: string;
+  /** пустой у карточки, которую ещё ни разу не знакомил */
+  due_at: string | null;
   deck_id: string | null;
 };
 

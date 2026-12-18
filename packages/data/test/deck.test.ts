@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { createCard, dueCards, DEFAULT_DECK_ID, listDecks } from "../src/index.ts";
+import { createCard, dueCards, dueCardCount, DEFAULT_DECK_ID, listDecks } from "../src/index.ts";
 import { createDeck, deleteDeck } from "../src/repos/deck.ts";
 import { reviewNode, upsertNode } from "../src/repos/graph.ts";
 import { migrate, openDb } from "../src/index.ts";
@@ -63,6 +63,29 @@ test("the queue filter answers only the asked deck", () => {
   assert.deepEqual(dueCards(db, clock, 20, deck.id).map((c) => c.id), [card.id]);
   assert.deepEqual(dueCards(db, clock, 20, DEFAULT_DECK_ID), [], "чужая колода не видит карточку");
   assert.equal(dueCards(db, clock).length, 1, "без фильтра видно всё");
+});
+
+test("карточка, с которой не знакомились, ждёт за просроченными, а не вне очереди", () => {
+  const db = freshDb();
+  const nowMs = Date.parse("2026-06-01T12:00:00Z");
+  const clock = () => new Date(nowMs);
+  const deck = createDeck(db, "Словарь", clock);
+
+  const stale = upsertNode(db, { title: "Знаменатель" }, clock);
+  createCard(db, { nodeId: stale.id, cue: "без чего нельзя", points: ["на ноль не делят"], deckId: deck.id }, clock);
+  db.prepare("update node set fsrs_state = 'review', due_at = ? where id = ?").run(
+    new Date(nowMs - 3_600_000).toISOString(),
+    stale.id,
+  );
+
+  const fresh = upsertNode(db, { title: "Микроразметка" }, clock);
+  createCard(db, { nodeId: fresh.id, cue: "чем обводят слово", points: ["тегом"], deckId: deck.id }, clock);
+
+  const queue = dueCards(db, clock, 20, deck.id);
+  assert.deepEqual(queue.map((c) => c.cue), ["без чего нельзя", "чем обводят слово"], "просроченная вперёд, новая за ней");
+  assert.equal(queue[1]?.due_at, null, "у новой карточки даты ещё нет");
+  assert.equal(queue[1]?.reason, "new", "экран называет новую карточку новой, а не «по сроку»");
+  assert.equal(dueCardCount(db, clock), queue.length, "значок «к повтору» называет ту же очередь, что и экран");
 });
 
 test("a card carries up to four extra wordings of its question", () => {
