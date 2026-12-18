@@ -440,8 +440,14 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
           const cy = (scr[0]!.y + scr[1]!.y) / 2;
           ctx.arc(cx, cy, Math.hypot(scr[1]!.x - scr[0]!.x, scr[1]!.y - scr[0]!.y) / 2 + 52 * t.k, 0, Math.PI * 2);
         }
-        ctx.fillStyle = `hsla(80, 12%, 62%, ${(focusSphere === null ? 0.05 : litSphere ? 0.08 : 0.02).toFixed(3)})`;
-        ctx.fill();
+        /* заливка — у одной подсвеченной территории. Девятнадцать заливок на
+           кадр стоят вдвое больше, чем все узлы вместе (замер 256 узлов: шаг
+           перетаскивания 152 ms против 87 ms), а wash в 5% поднимает тёмный
+           фон на восемь уровней из 255 — территорию объясняет пунктир, не он */
+        if (focusSphere !== null && litSphere) {
+          ctx.fillStyle = "hsla(80, 12%, 62%, 0.08)";
+          ctx.fill();
+        }
         ctx.globalAlpha = litSphere ? 0.55 : 0.25;
         ctx.strokeStyle = cssVar(el, litSphere ? "--line-strong" : "--line");
         ctx.lineWidth = 1;
