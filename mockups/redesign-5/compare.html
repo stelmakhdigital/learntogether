@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>5 вариантов redesign — side-by-side</title>
+<link rel="stylesheet" href="fonts.css">
+<style>
+:root {
+  --bg: #080908; --raised: #101310; --line: rgb(255 255 255 / 8%); --ink: #d8ded6; --muted: #9aa19a; --faint: #7c827a; --accent: #b8f24a;
+  --font-book: "DejaVu Serif", "Noto Sans SC", Georgia, "Times New Roman", serif;
+  --font-mono: "DejaVu Sans Mono", "Noto Sans SC", ui-monospace, monospace;
+  --font-body: "DejaVu Sans", "Noto Sans SC", system-ui, sans-serif;
+  --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 14px; line-height: 1.5; }
+header { padding: 16px 20px; border-bottom: 1px solid var(--line); display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+h1 { margin: 0; font-family: var(--font-book); font-size: 28px; font-weight: 400; letter-spacing: -.01em; }
+.sub { font-family: var(--font-mono); font-size: 10px; letter-spacing: .08em; color: var(--faint); }
+.grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; padding: 16px 20px; }
+.col { border: 1px solid var(--line); background: var(--raised); padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+.col h2 { margin: 0; font-family: var(--font-book); font-size: 18px; font-weight: 400; line-height: 1.2; }
+.col .take { font-family: var(--font-mono); font-size: 10px; color: var(--muted); line-height: 1.45; min-height: 44px; }
+.col img { width: 100%; display: block; border: 1px solid var(--line); }
+.col .meta { font-family: var(--font-mono); font-size: 9px; color: var(--faint); }
+table { width: 100%; border-collapse: collapse; margin: 0 20px 20px; font-family: var(--font-mono); font-size: 11px; }
+th { text-align: left; color: var(--faint); font-weight: 400; letter-spacing: .08em; padding: 8px 6px; border-bottom: 1px solid var(--line); font-size: 10px; }
+td { padding: 8px 6px; border-bottom: 1px solid var(--line); color: var(--ink); vertical-align: top; }
+td b { font-family: var(--font-book); font-size: 14px; font-weight: 400; }
+td .diff { color: var(--muted); }
+</style>
+</head>
+<body>
+<header><h1>5 вариантов redesign — side-by-side</h1><span class="sub">1440 home, scaled; 375/768/1440 + boundary в shots/</span></header>
+<div class="grid">
+  <div class="col"><h2>V1 Сцена</h2><div class="take">Igloo: мир-сцена + плоские плиты; Linear: hairline + inset + ambient; Kyun: серифные числа и капительные секции.</div><img src="shots/v1-home-1440.png" alt="V1"><div class="meta">рельс + список + канва · graphite/lime</div></div>
+  <div class="col"><h2>V2 Три колонки</h2><div class="take">Linear: слоистость тёмного; Coursify/Trenning: ритм строки; Analytics: метрики одной высотой, mono digits.</div><img src="shots/v2-home-1440.png" alt="V2"><div class="meta">навигация + очередь + деталь · ink-blue/blue</div></div>
+  <div class="col"><h2>V3 Одна колонка-документ</h2><div class="take">Типографические лауреаты: гигантский сериф vs mono-капитель; Linear flow: две строки заголовка; Kyun: серифные числа.</div><img src="shots/v3-home-1440.png" alt="V3"><div class="meta">документ 80ch + верхние вкладки · warm-paper/amber</div></div>
+  <div class="col"><h2>V4 Таблица на весь экран</h2><div class="take">Linear: hairline + tabular digits; Analytics: плотный бор; Coursify/Trenning: строка-ритм; Raycast: выбранная строка — светлая плита.</div><img src="shots/v4-home-1440.png" alt="V4"><div class="meta">таблица во весь экран · slate/teal</div></div>
+  <div class="col"><h2>V5 Мастер-деталь</h2><div class="take">Linear: слоистость и ambient; Raycast: выбранная строка + мета справа; Coursify/Trenning: ритм строки; Empty dark: пустой экран плитками.</div><img src="shots/v5-home-1440.png" alt="V5"><div class="meta">мастер + деталь · graphite/lime, mono-head</div></div>
+</div>
+<table>
+  <thead><tr><th>вариант</th><th>архетип</th><th>что берём</th><th>чем отличается</th></tr></thead>
+  <tbody>
+    <tr><td><b>V1 Сцена</b></td><td>рельс + список + канва</td><td>мир-сцена, плоские плиты, hairline, inset, ambient, серифные числа</td><td class="diff">узкий рельс иконок; список отдельной колонкой; карта — сцена; композер снизу</td></tr>
+    <tr><td><b>V2 Три колонки</b></td><td>навигация + очередь + деталь</td><td>слоистость тёмного, ритм строки, метрики одной высотой, mono digits</td><td class="diff">полная навигация отдельной колонкой; очередь и деталь рядом; ink-blue/blue</td></tr>
+    <tr><td><b>V3 Одна колонка-документ</b></td><td>документ 80ch + верхние вкладки</td><td>серифный заголовок vs mono-капитель, две строки заголовка, серифные числа</td><td class="diff">нет рельса; одна колонка; урок — книга; карта — плита внутри документа</td></tr>
+    <tr><td><b>V4 Таблица на весь экран</b></td><td>таблица во весь экран</td><td>hairline, tabular digits, плотный бор, строка-ритм, выбранная строка</td><td class="diff">данные — таблица, не карточки; sticky header; mobile — stacked rows без горизонтального скролла</td></tr>
+    <tr><td><b>V5 Мастер-деталь</b></td><td>мастер + деталь</td><td>слоистость, ambient, выбранная строка, мета справа, пустой экран плитками</td><td class="diff">мастер-список слева, деталь справа; mono-заголовки; карта в детали; композер в детали</td></tr>
+  </tbody>
+</table>
+</body>
+</html>

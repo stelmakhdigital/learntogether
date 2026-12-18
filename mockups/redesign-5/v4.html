@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>V4 — Таблица на весь экран (терминал)</title>
+<script src="fixtures.js"></script>
+<script src="common.js"></script>
+<link rel="stylesheet" href="fonts.css">
+<style>
+:root {
+  --bg: #0a0d12;
+  --raised: #121820;
+  --sunken: #070a0e;
+  --line: rgb(255 255 255 / 8%);
+  --line-strong: rgb(255 255 255 / 14%);
+  --ink: #e6e8e3;
+  --muted: #a0a6a4;
+  --faint: #7e8482;
+  --accent: #4fa3a5;
+  --accent-ink: #0a1214;
+  --ok: #7bc47f;
+  --warn: #d9a441;
+  --bad: #e0716b;
+  --font-book: "DejaVu Serif", "Noto Sans SC", Georgia, "Times New Roman", serif;
+  --font-mono: "DejaVu Sans Mono", "Noto Sans SC", ui-monospace, "Cascadia Mono", monospace;
+  --font-body: "DejaVu Sans", "Noto Sans SC", system-ui, "Segoe UI", sans-serif;
+  --fs-micro: 10px;
+  --fs-meta: 11px;
+  --fs-body: 14px;
+  --fs-h2: 24px;
+  --fs-h1: 28px;
+  --lh-tight: 1.18;
+  --lh-body: 1.55;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --r: 0;
+  --dur: 160ms;
+  --ease: cubic-bezier(0.23, 1, 0.32, 1);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: var(--fs-body); line-height: var(--lh-body); -webkit-font-smoothing: antialiased; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.icon { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.mono { font-family: var(--font-mono); font-size: var(--fs-meta); letter-spacing: .06em; }
+.micro { font-family: var(--font-mono); font-size: var(--fs-micro); letter-spacing: .08em; color: var(--faint); }
+.screen { display: none; }
+body[data-screen="home"] .screen-home { display: block; }
+body[data-screen="lesson"] .screen-lesson { display: block; }
+body[data-screen="reviews"] .screen-reviews { display: block; }
+body[data-screen="chains"] .screen-chains { display: block; }
+body[data-screen="decks"] .screen-decks { display: block; }
+body[data-screen="settings"] .screen-settings { display: block; }
+body[data-screen="boundary"] .screen-boundary { display: block; }
+.mock-switch { position: fixed; left: 12px; bottom: 12px; z-index: 20; display: flex; gap: 4px; flex-wrap: wrap; background: var(--raised); border: 1px solid var(--line-strong); padding: 6px; }
+.mock-switch a { font-family: var(--font-mono); font-size: 10px; color: var(--muted); text-decoration: none; padding: 4px 6px; border: 1px solid var(--line); }
+.mock-switch a[aria-current="true"] { color: var(--accent); border-color: var(--accent); }
+body.shot .mock-switch { display: none; }
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line); background: var(--raised); position: sticky; top: 0; z-index: 5; }
+.brand { display: flex; align-items: center; gap: 8px; }
+.brand-mark { width: 24px; height: 24px; border: 1px solid var(--line-strong); display: grid; place-items: center; color: var(--accent); font-family: var(--font-book); font-size: 14px; }
+.brand-name { font-family: var(--font-book); font-size: 18px; line-height: 1.2; }
+.tabs { display: flex; gap: 2px; flex-wrap: wrap; }
+.tabs a { font-family: var(--font-mono); font-size: var(--fs-meta); color: var(--muted); text-decoration: none; padding: 6px 8px; border: 1px solid transparent; }
+.tabs a:hover { color: var(--ink); border-color: var(--line); }
+.tabs a[aria-current="page"] { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--raised)); }
+.table-screen { display: flex; flex-direction: column; height: calc(100vh - 56px); min-height: 0; }
+.table-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line); background: var(--bg); }
+.table-toolbar h1 { margin: 0; font-family: var(--font-book); font-size: var(--fs-h1); font-weight: 400; letter-spacing: -.01em; line-height: var(--lh-tight); }
+.table-toolbar .micro { color: var(--faint); }
+.toolbar-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.btn { border: 1px solid var(--line-strong); background: transparent; color: var(--muted); padding: 7px 10px; font-family: var(--font-mono); font-size: var(--fs-meta); letter-spacing: .04em; }
+.btn:hover { color: var(--ink); border-color: var(--ink); }
+.btn-primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.btn-primary:hover { background: color-mix(in srgb, var(--accent) 82%, var(--ink)); }
+.btn-primary:active { transform: translateY(-1px); }
+.btn-ghost { border-color: var(--line); }
+.search { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); padding: 8px 10px; background: var(--sunken); }
+.search input { border: 0; background: transparent; outline: 0; width: 100%; font-family: var(--font-mono); font-size: var(--fs-meta); color: var(--ink); }
+.search input::placeholder { color: var(--faint); }
+.table-wrap { flex: 1; min-height: 0; overflow: auto; }
+.table { width: 100%; border-collapse: collapse; font-family: var(--font-mono); font-size: var(--fs-meta); }
+.table th { position: sticky; top: 0; text-align: left; color: var(--faint); font-weight: 400; letter-spacing: .06em; padding: 10px 8px; border-bottom: 1px solid var(--line-strong); background: var(--raised); font-size: var(--fs-micro); }
+.table td { padding: 10px 8px; border-bottom: 1px solid var(--line); color: var(--ink); vertical-align: top; }
+.table tr:hover td { background: var(--raised); }
+.table tr.selected td { background: color-mix(in srgb, var(--accent) 8%, var(--raised)); }
+.table .title { font-family: var(--font-book); font-size: 15px; line-height: 1.25; }
+.table .num { font-variant-numeric: tabular-nums; text-align: right; }
+.table .props { color: var(--muted); }
+.table .date { color: var(--faint); }
+.table .select { width: 18px; height: 18px; border: 1px solid var(--line-strong); display: inline-grid; place-items: center; color: var(--accent); font-family: var(--font-mono); font-size: 10px; }
+.table .select.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--raised)); }
+.table .row-rtl { direction: rtl; text-align: right; }
+.table .long { overflow-wrap: anywhere; }
+/* composer bar */
+.composer { display: flex; align-items: center; gap: 8px; padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line); background: var(--raised); flex-wrap: wrap; }
+.composer input { border: 1px solid var(--line-strong); background: var(--sunken); padding: 8px 10px; font-family: var(--font-book); font-size: 16px; color: var(--ink); width: 320px; }
+.composer input::placeholder { color: var(--faint); }
+.composer .label { font-family: var(--font-mono); font-size: var(--fs-micro); color: var(--faint); }
+/* lesson reading row */
+.lesson-row { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-5) var(--space-6); border-bottom: 1px solid var(--line); background: var(--bg); }
+.lesson-row .say { font-family: var(--font-book); font-size: 18px; line-height: 1.55; max-width: 78ch; }
+.lesson-row .say p { margin: 0 0 10px; }
+.lesson-row .say code { font-family: var(--font-mono); font-size: 12px; background: var(--sunken); padding: 2px 4px; border: 1px solid var(--line); }
+.check-block { border-top: 1px solid var(--accent); background: var(--raised); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
+.check-block .prompt { font-family: var(--font-book); font-size: 17px; line-height: 1.45; }
+.check-block .prompt code { font-family: var(--font-mono); font-size: 12px; background: var(--sunken); padding: 2px 4px; border: 1px solid var(--line); }
+.options { display: flex; flex-direction: column; gap: 6px; }
+.option { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); padding: 8px 10px; background: var(--sunken); font-family: var(--font-mono); font-size: var(--fs-meta); color: var(--ink); }
+.option:hover { border-color: var(--line-strong); }
+.option.selected { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--raised)); }
+.option .key { color: var(--faint); }
+.check-actions { display: flex; gap: 8px; align-items: center; }
+.confidence { display: flex; align-items: center; gap: 10px; font-family: var(--font-mono); font-size: var(--fs-micro); color: var(--faint); }
+.confidence input[type=range] { accent-color: var(--accent); width: 160px; }
+.verdict { display: inline-flex; align-items: center; gap: 6px; font-family: var(--font-mono); font-size: var(--fs-meta); }
+.verdict.ok { color: var(--ok); }
+.verdict.bad { color: var(--bad); }
+.verdict.warn { color: var(--warn); }
+.verdict .icon { width: 14px; height: 14px; }
+.empty-plate { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); padding: var(--space-6); border: 1px solid var(--line); background: var(--raised); }
+.empty-title { margin: 0; font-family: var(--font-book); font-size: var(--fs-h2); font-weight: 400; }
+.empty-line { margin: 0; font-family: var(--font-body); color: var(--muted); }
+.empty-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.review-card { border: 1px solid var(--line-strong); background: var(--raised); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
+.review-node { font-family: var(--font-mono); font-size: var(--fs-micro); color: var(--faint); margin: 0; }
+.review-cue { font-family: var(--font-book); font-size: 20px; line-height: 1.45; margin: 0; }
+.review-card textarea { border: 1px solid var(--line); background: var(--sunken); padding: 10px; font-family: var(--font-body); font-size: var(--fs-body); resize: vertical; min-height: 96px; }
+.reviews-summary { font-family: var(--font-mono); font-size: var(--fs-meta); color: var(--muted); margin: 0; }
+.deck-create { display: flex; gap: 8px; align-items: center; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line); }
+.deck-create input { border: 1px solid var(--line); background: var(--sunken); padding: 8px 10px; font-family: var(--font-body); font-size: var(--fs-body); width: 260px; }
+.privacy-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-family: var(--font-body); font-size: var(--fs-body); color: var(--ink); }
+.privacy-list li { border-bottom: 1px solid var(--line); padding: 6px 0; }
+.kv-row { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--line); padding: 6px 0; font-family: var(--font-mono); font-size: var(--fs-meta); color: var(--muted); }
+.kv-row b { color: var(--ink); font-weight: 400; font-variant-numeric: tabular-nums; }
+@media (max-width: 767px) {
+  .topbar { padding: 10px 12px; flex-wrap: wrap; }
+  .brand-name { font-size: 16px; }
+  .tabs { width: 100%; overflow-x: auto; }
+  .tabs a { font-size: 10px; padding: 6px 6px; white-space: nowrap; }
+  .table-screen { height: auto; min-height: 100vh; }
+  .table-toolbar { padding: 10px 12px; flex-wrap: wrap; }
+  .table-toolbar h1 { font-size: 22px; }
+  .table-wrap { overflow: visible; }
+  .table, .table tbody, .table tr, .table td { display: block; width: 100%; }
+  .table thead { display: none; }
+  .table tr { border-bottom: 1px solid var(--line); padding: 10px 12px; }
+  .table td { display: flex; justify-content: space-between; gap: 12px; border: 0; padding: 4px 0; font-size: var(--fs-micro); }
+  .table td::before { content: attr(data-label); color: var(--faint); font-family: var(--font-mono); font-size: var(--fs-micro); letter-spacing: .06em; }
+  .table .title { font-size: 14px; }
+  .table .num { text-align: right; }
+  .composer { padding: 10px 12px; }
+  .composer input { width: 100%; }
+  .lesson-row { padding: 16px 12px; }
+  .review-card, .empty-plate { padding: 12px; }
+  .deck-create { padding: 10px 12px; flex-wrap: wrap; }
+  .deck-create input { width: 100%; }
+}
+@media (min-width: 768px) and (max-width: 1023px) {
+  .table-toolbar h1 { font-size: 24px; }
+  .composer input { width: 260px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; }
+}
+.scene-in { animation: scene-in var(--dur) var(--ease) both; }
+@keyframes scene-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .scene-in { animation: none; opacity: 1; transform: none; } }
+</style>
+</head>
+<body data-screen="home">
+<div class="mock-switch" aria-label="mock screens">
+  <a href="#home">дом</a><a href="#lesson">урок</a><a href="#reviews">повторения</a><a href="#chains">цепочки</a><a href="#decks">колоды</a><a href="#settings">настройки</a><a href="#boundary">граничные</a>
+</div>
+
+<header class="topbar">
+  <div class="brand"><span class="brand-mark">У</span><span class="brand-name">Учимся вместе</span></div>
+  <nav class="tabs" aria-label="Разделы"><a href="#home" aria-current="page">Уроки</a><a href="#home">Граф</a><a href="#home">Повторения</a><a href="#home">Колоды</a><a href="#home">Цепочки</a><a href="#home">Настройки</a></nav>
+</header>
+
+<!-- HOME: node table + composer -->
+<section class="screen screen-home">
+  <div class="table-screen">
+    <div class="table-toolbar"><h1>Карта знаний</h1><div class="toolbar-actions"><button class="btn">вид графа</button><button class="btn">связи узлов</button></div></div>
+    <div class="table-wrap">
+      <table class="table" aria-label="Узлы графа">
+        <thead><tr><th>узел</th><th>тип</th><th>рейтинг</th><th>повтор</th><th>урок</th></tr></thead>
+        <tbody id="node-table"></tbody>
+      </table>
+    </div>
+    <div class="composer">
+      <input placeholder="Чему хочешь научиться?" aria-label="Чему хочешь научиться?">
+      <span class="label">режим</span><button class="btn btn-primary">Учить</button><button class="btn">Практика</button><button class="btn btn-ghost">Локальный стенд</button><button class="btn btn-ghost">Думать: авто</button>
+    </div>
+  </div>
+</section>
+
+<!-- LESSON: event table + reading row -->
+<section class="screen screen-lesson">
+  <div class="table-screen">
+    <div class="table-toolbar"><h1>Переменные в GO</h1><div class="toolbar-actions"><button class="btn">половина</button><button class="btn">закрыть</button></div></div>
+    <div class="table-wrap">
+      <table class="table" aria-label="События урока">
+        <thead><tr><th>seq</th><th>тип</th><th>текст</th><th>актор</th></tr></thead>
+        <tbody>
+          <tr><td class="num">2</td><td>say</td><td class="title">Привет! Сегодня будем разбираться с переменными в Go.</td><td>teacher</td></tr>
+          <tr><td class="num">14</td><td>check</td><td class="title">Какой из этих фрагментов кода на Go объявляет переменную правильно?</td><td>server</td></tr>
+          <tr class="selected"><td class="num">25</td><td>say</td><td class="title">Ты попал в точку — и, что важнее, рассуждал верно. Два уточнения, чтобы расставить всё по полочкам.</td><td>teacher</td></tr>
+          <tr><td class="num">31</td><td>say</td><td class="title">Идём по пункту 1. Держи три формы — они решают разные задачи.</td><td>teacher</td></tr>
+          <tr><td class="num">54</td><td>check</td><td class="title">Объясни своими словами: чем отличаются var x = 5 и x := 5? И почему нельзя написать x int := 5?</td><td>server</td></tr>
+        </tbody>
+      </table>
+      <div class="lesson-row">
+        <div class="say"><p>Привет! Сегодня будем разбираться с переменными в Go.</p><p>Прежде чем я предложу цель урока, расскажи: что ты уже знаешь про переменные в Go? Например — как объявить переменную, чем <code>var</code> отличается от <code>:=</code>, есть ли типы, можно ли менять значение… Любой уровень: «ничего» — тоже честный ответ.</p></div>
+        <div class="check-block">
+          <div class="prompt">Какой из этих фрагментов кода на Go объявляет переменную правильно?
+<pre style="margin:8px 0 0; font-family:var(--font-mono); font-size:12px; background:var(--sunken); border:1px solid var(--line); padding:10px;">// A
+var x = 10
+
+// B
+x = 5
+
+// C
+int x := 5</pre></div>
+          <div class="options"><div class="option selected"><span class="key">A</span> A</div><div class="option"><span class="key">B</span> A и B</div><div class="option"><span class="key">C</span> B</div><div class="option"><span class="key">D</span> C</div></div>
+          <div class="check-actions"><button class="btn btn-primary">Отправить ответ</button><div class="confidence"><span>уверенность</span><input type="range" min="0" max="100" value="0"><output>нет</output></div></div>
+        </div>
+        <div class="verdict ok"><span class="icon" data-icon="check"></span> верно</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- REVIEWS: queue table + card -->
+<section class="screen screen-reviews">
+  <div class="table-screen">
+    <div class="table-toolbar"><h1>Повторения</h1><div class="toolbar-actions"><button class="btn">закрыть</button></div></div>
+    <div class="table-wrap">
+      <p class="reviews-summary" style="padding:12px 16px; margin:0;">Осталось карточек: 1</p>
+      <table class="table" aria-label="Очередь повторений">
+        <thead><tr><th>карта</th><th>причина</th><th>узел</th><th>срок</th><th>действие</th></tr></thead>
+        <tbody>
+          <tr class="selected"><td class="title">Чем отличаются var x = 5 и x := 5?</td><td>по сроку</td><td>Переменные в Go</td><td class="date">14:03 MSK</td><td><button class="btn btn-primary">Отправить ответ</button></td></tr>
+        </tbody>
+      </table>
+      <div class="empty-plate" style="margin:16px;">
+        <p class="empty-title">Повторять нечего</p><p class="empty-line">Все карточки закрыты. Новые появятся из принятых проверок.</p>
+        <div class="empty-actions"><button class="btn btn-ghost">К урокам</button><button class="btn btn-ghost">Обновить</button><button class="btn btn-primary">К колодам</button></div>
+      </div>
+      <div class="review-card" style="margin:16px;">
+        <p class="review-node">по сроку — Переменные в Go</p>
+        <p class="review-cue">Чем отличаются <code>var x = 5</code> и <code>x := 5</code>?</p>
+        <textarea aria-label="Твой ответ" placeholder="Твой ответ"></textarea>
+        <div class="confidence"><span>уверенность</span><input type="range" min="0" max="100" value="0"><output>нет</output></div>
+        <div class="check-actions"><button class="btn btn-primary">Отправить ответ</button></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- CHAINS: full table -->
+<section class="screen screen-chains">
+  <div class="table-screen">
+    <div class="table-toolbar"><h1>Цепочки</h1><div class="toolbar-actions"><span class="micro">3 цеп. · 4 узл.</span><button class="btn btn-primary">В практику (0)</button></div></div>
+    <div class="table-wrap">
+      <table class="table" aria-label="Цепочки">
+        <thead><tr><th>выбор</th><th>название</th><th>свойства</th><th>создано</th></tr></thead>
+        <tbody>
+          <tr class="selected"><td><span class="select on">✓</span></td><td class="title">Тип при := задаётся только приведением</td><td class="props">Краткое объявление := — требует</td><td class="date">2026-12-15T03:06:58+03:00</td></tr>
+          <tr><td><span class="select">—</span></td><td class="title">Выведение типа из инициализатора</td><td class="props">Короткая форма var x = 5 — требует</td><td class="date">2026-12-15T03:06:56+03:00</td></tr>
+          <tr><td><span class="select">—</span></td><td class="title">Присваивание = не объявляет переменную</td><td class="props">Переменные в Go — требует</td><td class="date">2026-12-15T03:06:54+03:00</td></tr>
+        </tbody>
+      </table>
+      <p class="micro" style="padding:12px 16px; margin:0;">Отметь цепочки — внизу появится кнопка «в практику»</p>
+    </div>
+  </div>
+</section>
+
+<!-- DECKS: full table -->
+<section class="screen screen-decks">
+  <div class="table-screen">
+    <div class="table-toolbar"><h1>Колоды</h1><div class="toolbar-actions"><button class="btn">закрыть</button></div></div>
+    <div class="deck-create"><input placeholder="Новая колода…" aria-label="Новая колода…"><button class="btn btn-primary">Создать колоду</button></div>
+    <div class="table-wrap">
+      <table class="table" aria-label="Колоды">
+        <thead><tr><th>название</th><th>карт.</th><th>повтор</th><th>новые</th><th>действия</th></tr></thead>
+        <tbody>
+          <tr><td class="title">Уроки</td><td class="num">8</td><td class="num">0</td><td class="num">8</td><td><button class="btn btn-ghost">Повторить</button></td></tr>
+          <tr><td class="title long">Александра Константиновна Преображенская-Соколова, руководитель направления международных операций и стратегического планирования — 100+ символов для проверки переполнения</td><td class="num">12</td><td class="num">0</td><td class="num">12</td><td><button class="btn btn-ghost">Повторить</button></td></tr>
+        </tbody>
+      </table>
+      <p class="micro" style="padding:12px 16px; margin:0;">Колод пока нет — заведите первую и набросайте карточек на уроке</p>
+    </div>
+  </div>
+</section>
+
+<!-- SETTINGS: full table -->
+<section class="screen screen-settings">
+  <div class="table-screen">
+    <div class="table-toolbar"><h1>Настройки</h1><div class="toolbar-actions"><button class="btn">закрыть</button></div></div>
+    <div class="table-wrap">
+      <table class="table" aria-label="Настройки">
+        <thead><tr><th>раздел</th><th>значение</th><th>действие</th></tr></thead>
+        <tbody>
+          <tr><td class="title">Что уходит наружу</td><td class="props">протокол урока с проверками и ответами — на указанный адрес модели</td><td><button class="btn btn-ghost">открыть</button></td></tr>
+          <tr><td class="title">Что остаётся здесь</td><td class="props">ключ доступа: никуда не показывается, в экспорт не попадает</td><td><button class="btn btn-ghost">открыть</button></td></tr>
+          <tr><td class="title">Повторения</td><td class="num">0.9 · 1, 10 · 10 · 4</td><td><button class="btn btn-primary">Сохранить</button></td></tr>
+        </tbody>
+      </table>
+      <div style="padding:16px; display:flex; flex-direction:column; gap:12px;">
+        <ul class="privacy-list"><li>протокол урока с проверками и ответами — на указанный адрес модели</li><li>материал урока: в контекст едет шапка до 6 000 знаков, целиком остаётся здесь</li><li>выделенный фрагмент и вопрос side-chat — на адрес модели</li><li>список моделей: приложение спрашивает его у эндпоинта, когда открываешь урок</li></ul>
+        <ul class="privacy-list"><li>ключ доступа: никуда не показывается, в экспорт не попадает</li><li>база, граф, карточки, настройки — только на этой машине</li><li>«думать» из ответа модели показывается, но обратно модели не отдаётся</li></ul>
+        <div class="kv-row"><span>желаемая доля удержания</span><b>0.9</b></div><div class="kv-row"><span>шаги обучения, минуты</span><b>1, 10</b></div><div class="kv-row"><span>шаги возвращения, минуты</span><b>10</b></div><div class="kv-row"><span>час начала дня (0–23)</span><b>4</b></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- BOUNDARY: full table -->
+<section class="screen screen-boundary">
+  <div class="table-screen">
+    <div class="table-toolbar"><h1>Граничные данные</h1><div class="toolbar-actions"><button class="btn">закрыть</button></div></div>
+    <div class="table-wrap">
+      <table class="table" aria-label="Граничные данные">
+        <thead><tr><th>поле</th><th>значение</th><th>состояние</th></tr></thead>
+        <tbody>
+          <tr><td>длинное имя</td><td class="long" id="fx-long"></td><td>100+ символов</td></tr>
+          <tr><td>среднее имя</td><td id="fx-medium"></td><td>—</td></tr>
+          <tr><td>emoji</td><td id="fx-emoji"></td><td>—</td></tr>
+          <tr><td>RTL</td><td class="row-rtl" id="fx-rtl"></td><td>—</td></tr>
+          <tr><td>CJK</td><td class="long" id="fx-cjk"></td><td>—</td></tr>
+          <tr><td>email 30+</td><td class="long" id="fx-email"></td><td>—</td></tr>
+          <tr><td>домен</td><td class="long" id="fx-domain"></td><td>—</td></tr>
+          <tr><td>сумма +</td><td class="num" id="fx-amount-pos"></td><td>—</td></tr>
+          <tr><td>сумма −</td><td class="num" id="fx-amount-neg"></td><td>—</td></tr>
+          <tr><td>ноль</td><td class="num" id="fx-amount-zero"></td><td>—</td></tr>
+          <tr><td>дата с TZ</td><td id="fx-date"></td><td>—</td></tr>
+          <tr><td>пустое поле</td><td id="fx-empty"></td><td>—</td></tr>
+          <tr><td>нет прав</td><td id="fx-perm"></td><td>—</td></tr>
+          <tr><td>серия spike</td><td id="fx-series"></td><td>—</td></tr>
+          <tr><td>список 0</td><td>пусто</td><td>0 записей</td></tr>
+          <tr><td>список 1</td><td>Одна запись</td><td>1 запись</td></tr>
+          <tr><td>список 12</td><td id="fx-list"></td><td>12 записей</td></tr>
+          <tr><td>список 1000</td><td>Запись 1…1000</td><td>1000 записей</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<script>
+  const screen = location.hash.replace('#','') || 'home';
+  document.body.dataset.screen = screen;
+  if (new URLSearchParams(location.search).has('shot')) document.body.classList.add('shot');
+  document.querySelectorAll('.mock-switch a').forEach(a => a.setAttribute('aria-current', a.getAttribute('href') === '#' + screen ? 'true' : 'false'));
+  document.querySelectorAll('[data-icon]').forEach(el => el.innerHTML = window.icon(el.dataset.icon));
+  const fx = window.fx;
+  const nodes = [
+    ['Переменные в Go','concept','2','2026-12-14T17:40:31+03:00','Переменные в GO'],
+    ['Полная форма var x int = 5','concept','0','—','Переменные в GO'],
+    ['Краткое объявление :=','concept','0','—','Переменные в GO'],
+    ['Присваивание = не объявляет переменную','concept','0','—','Переменные в GO'],
+    ['Выведение типа из инициализатора','concept','0','—','Переменные в GO'],
+    ['Тип при := задаётся только приведением','concept','0','—','Переменные в GO'],
+    ['Срез в Go','concept','0','—','Что такое срез в Go'],
+    ['len и cap среза','concept','0','—','Что такое срез в Go'],
+    ['Правило роста append','concept','0','—','Что такое срез в Go'],
+    ['Расшаренный базовый массив','concept','0','—','Что такое срез в Go'],
+    [fx.names.long,'concept','0','—','Переменные в GO'],
+    [fx.names.rtl,'concept','0','—','Переменные в GO'],
+    [fx.names.cjk,'concept','0','—','Переменные в GO'],
+    [fx.names.emoji,'concept','0','—','Переменные в GO']
+  ];
+  const tbody = document.getElementById('node-table');
+  tbody.innerHTML = nodes.map((n, i) => `<tr ${i === 0 ? 'class="selected"' : ''}>
+    <td class="title ${n[0].startsWith('مستخدم') ? 'row-rtl' : ''}">${n[0]}</td><td>${n[1]}</td><td class="num">${n[2]}</td><td class="date">${n[3]}</td><td>${n[4]}</td>
+  </tr>`).join('');
+  document.getElementById('fx-long').textContent = fx.names.long;
+  document.getElementById('fx-medium').textContent = fx.names.medium;
+  document.getElementById('fx-emoji').textContent = fx.names.emoji;
+  document.getElementById('fx-rtl').textContent = fx.names.rtl;
+  document.getElementById('fx-cjk').textContent = fx.names.cjk;
+  document.getElementById('fx-email').textContent = fx.emails.long;
+  document.getElementById('fx-domain').textContent = fx.domains.long;
+  document.getElementById('fx-amount-pos').textContent = fx.amounts.positive;
+  document.getElementById('fx-amount-neg').textContent = fx.amounts.negative;
+  document.getElementById('fx-amount-zero').textContent = fx.amounts.zero;
+  document.getElementById('fx-date').textContent = fx.dates.withTimezone;
+  document.getElementById('fx-empty').textContent = fx.emptyField === '' ? '— пусто —' : fx.emptyField;
+  document.getElementById('fx-perm').textContent = fx.missingPermission;
+  document.getElementById('fx-series').textContent = fx.series.spike.join(' / ');
+  document.getElementById('fx-list').textContent = fx.lists.twelve.map(x => x.label).join(' · ');
+</script>
+</body>
+</html>

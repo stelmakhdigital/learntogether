@@ -1,0 +1,531 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>V2 — Три колонки (навигация + очередь + деталь)</title>
+<script src="fixtures.js"></script>
+<script src="common.js"></script>
+<link rel="stylesheet" href="fonts.css">
+<style>
+:root {
+  --bg: #0f1115;
+  --raised: #171a20;
+  --sunken: #0a0c0f;
+  --line: rgb(255 255 255 / 8%);
+  --line-strong: rgb(255 255 255 / 14%);
+  --ink: #eae8e3;
+  --muted: #a8a6a0;
+  --faint: #8a8882;
+  --accent: #7d9dff;
+  --accent-ink: #0b0e1a;
+  --ok: #6fbf73;
+  --warn: #d9a441;
+  --bad: #e0716b;
+  --font-book: "DejaVu Serif", "Noto Sans SC", Georgia, "Times New Roman", serif;
+  --font-mono: "DejaVu Sans Mono", "Noto Sans SC", ui-monospace, "Cascadia Mono", monospace;
+  --font-body: "DejaVu Sans", "Noto Sans SC", system-ui, "Segoe UI", sans-serif;
+  --fs-micro: 10px;
+  --fs-meta: 11px;
+  --fs-body: 14px;
+  --fs-h2: 24px;
+  --fs-h1: 28px;
+  --lh-tight: 1.18;
+  --lh-body: 1.55;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --r: 0;
+  --dur: 160ms;
+  --ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --nav: 220px;
+  --queue: 320px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: var(--fs-body); line-height: var(--lh-body); -webkit-font-smoothing: antialiased; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.icon { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.mono { font-family: var(--font-mono); font-size: var(--fs-meta); letter-spacing: .06em; }
+.micro { font-family: var(--font-mono); font-size: var(--fs-micro); letter-spacing: .08em; color: var(--faint); }
+.screen { display: none; }
+body[data-screen="home"] .screen-home { display: block; }
+body[data-screen="lesson"] .screen-lesson { display: block; }
+body[data-screen="reviews"] .screen-reviews { display: block; }
+body[data-screen="chains"] .screen-chains { display: block; }
+body[data-screen="decks"] .screen-decks { display: block; }
+body[data-screen="settings"] .screen-settings { display: block; }
+body[data-screen="boundary"] .screen-boundary { display: block; }
+.mock-switch { position: fixed; left: 12px; bottom: 12px; z-index: 20; display: flex; gap: 4px; flex-wrap: wrap; background: var(--raised); border: 1px solid var(--line-strong); padding: 6px; }
+.mock-switch a { font-family: var(--font-mono); font-size: 10px; color: var(--muted); text-decoration: none; padding: 4px 6px; border: 1px solid var(--line); }
+.mock-switch a[aria-current="true"] { color: var(--accent); border-color: var(--accent); }
+body.shot .mock-switch { display: none; }
+.app { display: grid; grid-template-columns: var(--nav) var(--queue) 1fr; height: 100vh; min-height: 0; }
+.nav { background: var(--raised); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: var(--space-4); gap: var(--space-4); }
+.brand { display: flex; align-items: center; gap: 10px; padding-bottom: var(--space-3); border-bottom: 1px solid var(--line); }
+.brand-mark { width: 28px; height: 28px; border: 1px solid var(--line-strong); display: grid; place-items: center; color: var(--accent); font-family: var(--font-book); font-size: 16px; }
+.brand-name { font-family: var(--font-book); font-size: 17px; line-height: 1.2; }
+.nav-group { display: flex; flex-direction: column; gap: 2px; }
+.nav-group .micro { margin-bottom: 4px; }
+.nav-group a { display: flex; align-items: center; gap: 8px; padding: 7px 8px; color: var(--muted); text-decoration: none; border: 1px solid transparent; font-family: var(--font-mono); font-size: var(--fs-meta); }
+.nav-group a:hover { color: var(--ink); border-color: var(--line); background: var(--raised); }
+.nav-group a[aria-current="page"] { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--raised)); }
+.nav-stats { margin-top: auto; display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--line); padding-top: var(--space-3); }
+.nav-stats .kv { display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: var(--fs-micro); color: var(--faint); }
+.nav-stats .kv b { color: var(--ink); font-weight: 400; font-variant-numeric: tabular-nums; }
+.queue { background: var(--raised); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; padding: var(--space-4); gap: var(--space-3); }
+.queue-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.queue-head h2 { margin: 0; font-family: var(--font-book); font-size: var(--fs-h2); font-weight: 400; letter-spacing: -.01em; line-height: var(--lh-tight); }
+.queue-head .micro { color: var(--faint); }
+.search { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); padding: 8px 10px; background: var(--sunken); }
+.search input { border: 0; background: transparent; outline: 0; width: 100%; font-family: var(--font-mono); font-size: var(--fs-meta); color: var(--ink); }
+.search input::placeholder { color: var(--faint); }
+.filters { display: flex; gap: 4px; }
+.filters button { border: 1px solid var(--line); background: transparent; color: var(--muted); padding: 4px 8px; font-family: var(--font-mono); font-size: var(--fs-micro); letter-spacing: .04em; }
+.filters button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.group-label { font-family: var(--font-mono); font-size: var(--fs-micro); letter-spacing: .08em; color: var(--faint); margin: 4px 0 2px; }
+.rows { display: flex; flex-direction: column; gap: 1px; overflow: auto; min-height: 0; }
+.row { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; padding: 8px 8px; border: 1px solid transparent; border-bottom: 1px solid var(--line); text-decoration: none; color: var(--ink); box-shadow: inset 0 1px 0 rgb(255 255 255 / 4%); }
+.row:hover { background: var(--raised); border-color: var(--line-strong); }
+.row[aria-current="true"] { background: color-mix(in srgb, var(--accent) 8%, var(--raised)); border-color: var(--accent); }
+.row-title { font-family: var(--font-book); font-size: 15px; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.row-meta { display: flex; gap: 6px; align-items: center; font-family: var(--font-mono); font-size: var(--fs-micro); color: var(--faint); grid-column: 1 / -1; }
+.row-badge { font-family: var(--font-mono); font-size: 9px; color: var(--accent); border: 1px solid var(--accent); padding: 2px 4px; }
+.row-badge.waiting { color: var(--warn); border-color: var(--warn); }
+.row-badge.practice { color: var(--muted); border-color: var(--line-strong); }
+.row-rtl { direction: rtl; text-align: right; }
+.detail { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg); }
+.detail-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line); background: var(--raised); }
+.detail-head h1 { margin: 0; font-family: var(--font-book); font-size: var(--fs-h1); font-weight: 400; letter-spacing: -.01em; line-height: var(--lh-tight); }
+.detail-head .micro { color: var(--faint); }
+.tools { display: flex; gap: 6px; align-items: center; }
+.tools button { border: 1px solid var(--line); background: var(--raised); color: var(--muted); padding: 5px 8px; font-family: var(--font-mono); font-size: var(--fs-micro); }
+.tools button:hover { color: var(--ink); border-color: var(--line-strong); }
+.scene { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.scene svg { width: 100%; height: 100%; display: block; }
+.scene::after { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 45%, transparent 35%, rgb(0 0 0 / 55%) 100%), repeating-linear-gradient(0deg, rgb(255 255 255 / 2%) 0 1px, transparent 1px 3px); pointer-events: none; }
+.node-label { font-family: var(--font-book); font-size: 13px; fill: var(--ink); }
+.node-label.active { fill: var(--accent); }
+.node-label.faint { fill: var(--muted); }
+.node-circle { fill: var(--raised); stroke: var(--line-strong); stroke-width: 1; }
+.node-circle.active { fill: var(--accent); stroke: var(--accent); filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 40%, transparent)); }
+.node-circle.aim { stroke: var(--warn); }
+.edge { stroke: var(--line-strong); stroke-width: 1; opacity: .55; }
+.edge.active { stroke: var(--accent); opacity: .8; }
+.composer { display: flex; flex-direction: column; gap: 8px; padding: var(--space-4); border-top: 1px solid var(--line); background: var(--raised); }
+.composer-row { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line-strong); background: var(--sunken); padding: 10px 12px; }
+.composer-row input { border: 0; background: transparent; outline: 0; width: 100%; font-family: var(--font-book); font-size: 16px; color: var(--ink); }
+.composer-row input::placeholder { color: var(--faint); }
+.composer-row .icon { color: var(--accent); }
+.modes { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.modes .label { font-family: var(--font-mono); font-size: var(--fs-micro); color: var(--faint); }
+.btn { border: 1px solid var(--line-strong); background: transparent; color: var(--muted); padding: 7px 10px; font-family: var(--font-mono); font-size: var(--fs-meta); letter-spacing: .04em; }
+.btn:hover { color: var(--ink); border-color: var(--ink); }
+.btn-primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.btn-primary:hover { background: color-mix(in srgb, var(--accent) 82%, var(--ink)); }
+.btn-primary:active { transform: translateY(-1px); }
+.btn-ghost { border-color: var(--line); }
+.verdict { display: inline-flex; align-items: center; gap: 6px; font-family: var(--font-mono); font-size: var(--fs-meta); }
+.verdict.ok { color: var(--ok); }
+.verdict.bad { color: var(--bad); }
+.verdict.warn { color: var(--warn); }
+.verdict .icon { width: 14px; height: 14px; }
+/* detail sheets */
+.sheet { display: flex; flex-direction: column; height: 100%; background: var(--bg); }
+.sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line); background: var(--raised); }
+.sheet-head h2 { margin: 0; font-family: var(--font-book); font-size: var(--fs-h2); font-weight: 400; line-height: var(--lh-tight); }
+.sheet-head .micro { color: var(--faint); }
+.sheet-body { flex: 1; min-height: 0; overflow: auto; padding: var(--space-5) var(--space-6); display: flex; flex-direction: column; gap: var(--space-4); }
+.say { font-family: var(--font-book); font-size: 18px; line-height: 1.55; max-width: 78ch; }
+.say p { margin: 0 0 10px; }
+.say code { font-family: var(--font-mono); font-size: 12px; background: var(--sunken); padding: 2px 4px; border: 1px solid var(--line); }
+.check-card { border: 1px solid var(--line-strong); background: var(--raised); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); box-shadow: inset 0 1px 0 rgb(255 255 255 / 4%); }
+.check-card .prompt { font-family: var(--font-book); font-size: 17px; line-height: 1.45; }
+.check-card .prompt code { font-family: var(--font-mono); font-size: 12px; background: var(--sunken); padding: 2px 4px; border: 1px solid var(--line); }
+.options { display: flex; flex-direction: column; gap: 6px; }
+.option { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); padding: 8px 10px; background: var(--sunken); font-family: var(--font-mono); font-size: var(--fs-meta); color: var(--ink); }
+.option:hover { border-color: var(--line-strong); }
+.option.selected { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--raised)); }
+.option .key { color: var(--faint); }
+.check-actions { display: flex; gap: 8px; align-items: center; }
+.confidence { display: flex; align-items: center; gap: 10px; font-family: var(--font-mono); font-size: var(--fs-micro); color: var(--faint); }
+.confidence input[type=range] { accent-color: var(--accent); width: 160px; }
+.review-card { border: 1px solid var(--line-strong); background: var(--raised); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); max-width: 720px; box-shadow: inset 0 1px 0 rgb(255 255 255 / 4%); }
+.review-node { font-family: var(--font-mono); font-size: var(--fs-micro); color: var(--faint); margin: 0; }
+.review-cue { font-family: var(--font-book); font-size: 20px; line-height: 1.45; margin: 0; }
+.review-card textarea { border: 1px solid var(--line); background: var(--sunken); padding: 10px; font-family: var(--font-body); font-size: var(--fs-body); resize: vertical; min-height: 96px; }
+.reviews-summary { font-family: var(--font-mono); font-size: var(--fs-meta); color: var(--muted); margin: 0 0 var(--space-3); }
+.empty-plate { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); padding: var(--space-6); border: 1px solid var(--line); background: var(--raised); max-width: 560px; box-shadow: inset 0 1px 0 rgb(255 255 255 / 4%); }
+.empty-title { margin: 0; font-family: var(--font-book); font-size: var(--fs-h2); font-weight: 400; }
+.empty-line { margin: 0; font-family: var(--font-body); color: var(--muted); }
+.empty-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.table-wrap { padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); min-height: 0; overflow: auto; }
+.table-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.table-head h2 { margin: 0; font-family: var(--font-book); font-size: var(--fs-h2); font-weight: 400; }
+.table-head .micro { color: var(--faint); }
+.table { width: 100%; border-collapse: collapse; font-family: var(--font-mono); font-size: var(--fs-meta); }
+.table th { text-align: left; color: var(--faint); font-weight: 400; letter-spacing: .06em; padding: 8px 6px; border-bottom: 1px solid var(--line-strong); font-size: var(--fs-micro); }
+.table td { padding: 8px 6px; border-bottom: 1px solid var(--line); color: var(--ink); vertical-align: top; }
+.table tr:hover td { background: var(--raised); }
+.table tr.selected td { background: color-mix(in srgb, var(--accent) 8%, var(--raised)); }
+.table .title { font-family: var(--font-book); font-size: 15px; line-height: 1.25; }
+.table .num { font-variant-numeric: tabular-nums; text-align: right; }
+.table .props { color: var(--muted); }
+.table .date { color: var(--faint); }
+.table-actions { display: flex; gap: 8px; align-items: center; }
+.deck-create { display: flex; gap: 8px; align-items: center; padding: var(--space-4); }
+.deck-create input { border: 1px solid var(--line); background: var(--sunken); padding: 8px 10px; font-family: var(--font-body); font-size: var(--fs-body); width: 260px; }
+.settings-grid { display: grid; grid-template-columns: 220px 1fr; height: 100%; }
+.settings-nav { background: var(--raised); border-right: 1px solid var(--line); padding: var(--space-4); display: flex; flex-direction: column; gap: 4px; }
+.settings-nav a { font-family: var(--font-mono); font-size: var(--fs-meta); color: var(--muted); text-decoration: none; padding: 7px 8px; border: 1px solid transparent; }
+.settings-nav a:hover { color: var(--ink); border-color: var(--line); }
+.settings-nav a[aria-current="page"] { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--raised)); }
+.settings-pane { padding: var(--space-6); overflow: auto; display: flex; flex-direction: column; gap: var(--space-4); }
+.settings-pane h2 { margin: 0; font-family: var(--font-book); font-size: var(--fs-h2); font-weight: 400; }
+.settings-pane h3 { margin: 0; font-family: var(--font-mono); font-size: var(--fs-micro); letter-spacing: .08em; color: var(--faint); }
+.privacy-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-family: var(--font-body); font-size: var(--fs-body); color: var(--ink); }
+.privacy-list li { border-bottom: 1px solid var(--line); padding: 6px 0; }
+.kv-row { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--line); padding: 6px 0; font-family: var(--font-mono); font-size: var(--fs-meta); color: var(--muted); }
+.kv-row b { color: var(--ink); font-weight: 400; font-variant-numeric: tabular-nums; }
+.boundary-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); padding: var(--space-6); overflow: auto; }
+.boundary-card { border: 1px solid var(--line); background: var(--raised); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); box-shadow: inset 0 1px 0 rgb(255 255 255 / 4%); }
+.boundary-card h3 { margin: 0; font-family: var(--font-book); font-size: 20px; font-weight: 400; }
+.boundary-card .kv { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--line); padding: 6px 0; font-family: var(--font-mono); font-size: var(--fs-meta); color: var(--muted); }
+.boundary-card .kv b { color: var(--ink); font-weight: 400; }
+.boundary-card .long { overflow-wrap: anywhere; }
+.boundary-card .rtl { direction: rtl; text-align: right; }
+.boundary-card .cjk { overflow-wrap: anywhere; }
+.boundary-card .list { max-height: 180px; overflow: auto; border: 1px solid var(--line); padding: 6px; font-family: var(--font-mono); font-size: var(--fs-micro); color: var(--muted); }
+@media (max-width: 767px) {
+  .app { grid-template-columns: 1fr; grid-template-rows: auto auto 1fr; height: 100vh; }
+  .nav { flex-direction: row; align-items: center; flex-wrap: wrap; padding: 6px 8px; border-right: 0; border-bottom: 1px solid var(--line); gap: 4px; min-width: 0; }
+  .brand { flex-direction: row; gap: 6px; padding: 0 6px 0 0; border-bottom: 0; border-right: 1px solid var(--line); }
+  .brand-name { display: none; }
+  .nav-group { flex-direction: row; flex-wrap: wrap; gap: 2px; overflow: visible; min-width: 0; }
+  .nav-group .micro { display: none; }
+  .nav-group a { padding: 6px 6px; font-size: 9px; white-space: nowrap; }
+  .nav-stats { display: none; }
+  .queue { grid-row: 2; max-height: 32vh; border-right: 0; border-top: 1px solid var(--line); padding: 10px; }
+  .queue-head h2 { font-size: 20px; }
+  .detail { grid-row: 3; }
+  .detail-head { padding: 10px 12px; }
+  .detail-head h1 { font-size: 22px; }
+  .composer { padding: 10px 12px; }
+  .sheet-body { padding: 16px; }
+  .settings-grid { grid-template-columns: 1fr; }
+  .settings-nav { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 8px; }
+  .boundary-grid { grid-template-columns: 1fr; padding: 16px; }
+}
+@media (min-width: 768px) and (max-width: 1023px) {
+  .app { grid-template-columns: 180px 260px 1fr; }
+  .queue { padding: 10px; }
+  .detail-head h1 { font-size: 24px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; }
+}
+.scene-in { animation: scene-in var(--dur) var(--ease) both; }
+@keyframes scene-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .scene-in { animation: none; opacity: 1; transform: none; } }
+</style>
+</head>
+<body data-screen="home">
+<div class="mock-switch" aria-label="mock screens">
+  <a href="#home">дом</a><a href="#lesson">урок</a><a href="#reviews">повторения</a><a href="#chains">цепочки</a><a href="#decks">колоды</a><a href="#settings">настройки</a><a href="#boundary">граничные</a>
+</div>
+
+<!-- HOME: nav + queue + detail -->
+<section class="screen screen-home">
+  <div class="app">
+    <aside class="nav">
+      <div class="brand"><span class="brand-mark">У</span><span class="brand-name">Учимся вместе</span></div>
+      <div class="nav-group">
+        <span class="micro">разделы</span>
+        <a href="#home" aria-current="page"><span class="icon" data-icon="book"></span>уроки</a>
+        <a href="#home"><span class="icon" data-icon="graph"></span>граф</a>
+        <a href="#home"><span class="icon" data-icon="clock"></span>повторения</a>
+        <a href="#home"><span class="icon" data-icon="cards"></span>колоды</a>
+        <a href="#home"><span class="icon" data-icon="chain"></span>цепочки</a>
+        <a href="#home"><span class="icon" data-icon="gear"></span>настройки</a>
+      </div>
+      <div class="nav-stats">
+        <div class="kv"><span>к повтору</span><b>0</b></div>
+        <div class="kv"><span>узлов</span><b>36</b></div>
+        <div class="kv"><span>записей</span><b>1000</b></div>
+      </div>
+    </aside>
+    <section class="queue" aria-label="Уроки">
+      <div class="queue-head"><h2>Уроки</h2><span class="micro">очередь</span></div>
+      <div class="search"><span class="icon" data-icon="search"></span><input placeholder="Поиск по урокам" aria-label="Поиск по урокам"></div>
+      <div class="filters" role="group" aria-label="Фильтр списка"><button aria-pressed="true">все</button><button>ждут</button><button>практика</button></div>
+      <div class="group-label">за сутки</div>
+      <div class="rows" id="rows"></div>
+    </section>
+    <main class="detail">
+      <div class="detail-head"><h1>Карта знаний</h1><div class="tools"><button>вид графа</button><button>связи узлов</button></div></div>
+      <div class="scene scene-in">
+        <svg viewBox="0 0 900 620" preserveAspectRatio="xMidYMid meet" aria-label="Граф знаний">
+          <g class="edges">
+            <line class="edge" x1="430" y1="300" x2="520" y2="220"/>
+            <line class="edge" x1="430" y1="300" x2="330" y2="220"/>
+            <line class="edge" x1="430" y1="300" x2="560" y2="390"/>
+            <line class="edge" x1="520" y1="220" x2="610" y2="150"/>
+            <line class="edge" x1="330" y1="220" x2="250" y2="150"/>
+            <line class="edge active" x1="430" y1="300" x2="470" y2="430"/>
+            <line class="edge" x1="560" y1="390" x2="650" y2="470"/>
+            <line class="edge" x1="560" y1="390" x2="480" y2="520"/>
+            <line class="edge" x1="470" y1="430" x2="330" y2="500"/>
+            <line class="edge" x1="470" y1="430" x2="610" y2="520"/>
+          </g>
+          <g class="nodes">
+            <circle class="node-circle active" cx="430" cy="300" r="5"/>
+            <text class="node-label active" x="430" y="318" text-anchor="middle">Переменные в Go</text>
+            <circle class="node-circle" cx="520" cy="220" r="4"/>
+            <text class="node-label" x="520" y="238" text-anchor="middle">Полная форма var x int = 5</text>
+            <circle class="node-circle" cx="330" cy="220" r="4"/>
+            <text class="node-label" x="330" y="238" text-anchor="middle">Краткое объявление :=</text>
+            <circle class="node-circle" cx="560" cy="390" r="4"/>
+            <text class="node-label" x="560" y="408" text-anchor="middle">Присваивание = не объявляет</text>
+            <circle class="node-circle" cx="610" cy="150" r="4"/>
+            <text class="node-label faint" x="610" y="168" text-anchor="middle">Выведение типа</text>
+            <circle class="node-circle" cx="250" cy="150" r="4"/>
+            <text class="node-label faint" x="250" y="168" text-anchor="middle">Короткая форма var x = 5</text>
+            <circle class="node-circle aim" cx="470" cy="430" r="4"/>
+            <text class="node-label" x="470" y="448" text-anchor="middle">Тип при := задаётся приведением</text>
+            <circle class="node-circle" cx="650" cy="470" r="4"/>
+            <text class="node-label faint" x="650" y="488" text-anchor="middle">Срез в Go</text>
+            <circle class="node-circle" cx="480" cy="520" r="4"/>
+            <text class="node-label faint" x="480" y="538" text-anchor="middle">len и cap среза</text>
+            <circle class="node-circle" cx="330" cy="500" r="4"/>
+            <text class="node-label faint" x="330" y="518" text-anchor="middle">Правило роста append</text>
+            <circle class="node-circle" cx="610" cy="520" r="4"/>
+            <text class="node-label faint" x="610" y="538" text-anchor="middle">Расшаренный базовый массив</text>
+          </g>
+        </svg>
+      </div>
+      <div class="composer">
+        <div class="composer-row"><span class="icon" data-icon="search"></span><input placeholder="Чему хочешь научиться?" aria-label="Чему хочешь научиться?"></div>
+        <div class="modes"><span class="label">режим</span><button class="btn btn-primary">Учить</button><button class="btn">Практика</button><button class="btn btn-ghost">Локальный стенд</button><button class="btn btn-ghost">Думать: авто</button></div>
+      </div>
+    </main>
+  </div>
+</section>
+
+<!-- LESSON -->
+<section class="screen screen-lesson">
+  <div class="app">
+    <aside class="nav">
+      <div class="brand"><span class="brand-mark">У</span><span class="brand-name">Учимся вместе</span></div>
+      <div class="nav-group"><span class="micro">разделы</span><a href="#home"><span class="icon" data-icon="book"></span>уроки</a><a href="#home"><span class="icon" data-icon="graph"></span>граф</a><a href="#home"><span class="icon" data-icon="clock"></span>повторения</a><a href="#home"><span class="icon" data-icon="cards"></span>колоды</a><a href="#home"><span class="icon" data-icon="chain"></span>цепочки</a><a href="#home"><span class="icon" data-icon="gear"></span>настройки</a></div>
+    </aside>
+    <section class="queue" aria-label="Уроки">
+      <div class="queue-head"><h2>Уроки</h2><span class="micro">очередь</span></div>
+      <div class="search"><span class="icon" data-icon="search"></span><input placeholder="Поиск по урокам" aria-label="Поиск по урокам"></div>
+      <div class="group-label">за сутки</div>
+      <div class="rows" id="rows-lesson"></div>
+    </section>
+    <main class="detail">
+      <div class="sheet">
+        <div class="sheet-head"><h2>Переменные в GO</h2><div class="tools"><button>половина</button><button>закрыть</button></div></div>
+        <div class="sheet-body">
+          <div class="say"><p>Привет! Сегодня будем разбираться с переменными в Go.</p><p>Прежде чем я предложу цель урока, расскажи: что ты уже знаешь про переменные в Go? Например — как объявить переменную, чем <code>var</code> отличается от <code>:=</code>, есть ли типы, можно ли менять значение… Любой уровень: «ничего» — тоже честный ответ.</p></div>
+          <div class="check-card">
+            <div class="prompt">Какой из этих фрагментов кода на Go объявляет переменную правильно?
+<pre style="margin:8px 0 0; font-family:var(--font-mono); font-size:12px; background:var(--sunken); border:1px solid var(--line); padding:10px;">// A
+var x = 10
+
+// B
+x = 5
+
+// C
+int x := 5</pre></div>
+            <div class="options"><div class="option selected"><span class="key">A</span> A</div><div class="option"><span class="key">B</span> A и B</div><div class="option"><span class="key">C</span> B</div><div class="option"><span class="key">D</span> C</div></div>
+            <div class="check-actions"><button class="btn btn-primary">Отправить ответ</button><div class="confidence"><span>уверенность</span><input type="range" min="0" max="100" value="0"><output>нет</output></div></div>
+          </div>
+          <div class="say"><p>Ты попал в точку — и, что важнее, рассуждал верно. Два уточнения, чтобы расставить всё по полочкам.</p><p>Про B (<code>x = 5</code>). Дело не в «вне функции / внутри функции». <code>=</code> — это присваивание, оно вообще нигде не создаёт переменную. Оно работает только там, где <code>x</code> уже объявлена — а объявлена она может быть и <code>var</code> на уровне пакета, и параметром функции, и выше по коду внутри функции.</p></div>
+          <div class="verdict ok"><span class="icon" data-icon="check"></span> верно</div>
+        </div>
+      </div>
+    </main>
+  </div>
+</section>
+
+<!-- REVIEWS -->
+<section class="screen screen-reviews">
+  <div class="app">
+    <aside class="nav">
+      <div class="brand"><span class="brand-mark">У</span><span class="brand-name">Учимся вместе</span></div>
+      <div class="nav-group"><span class="micro">разделы</span><a href="#home"><span class="icon" data-icon="book"></span>уроки</a><a href="#home"><span class="icon" data-icon="graph"></span>граф</a><a href="#reviews" aria-current="page"><span class="icon" data-icon="clock"></span>повторения</a><a href="#home"><span class="icon" data-icon="cards"></span>колоды</a><a href="#home"><span class="icon" data-icon="chain"></span>цепочки</a><a href="#home"><span class="icon" data-icon="gear"></span>настройки</a></div>
+    </aside>
+    <section class="queue" aria-label="Уроки">
+      <div class="queue-head"><h2>Уроки</h2><span class="micro">очередь</span></div>
+      <div class="rows" id="rows-reviews"></div>
+    </section>
+    <main class="detail">
+      <div class="sheet">
+        <div class="sheet-head"><h2>Повторения</h2><div class="tools"><button>закрыть</button></div></div>
+        <div class="sheet-body">
+          <div class="empty-plate"><p class="empty-title">Повторять нечего</p><p class="empty-line">Все карточки закрыты. Новые появятся из принятых проверок.</p><div class="empty-actions"><button class="btn btn-ghost">К урокам</button><button class="btn btn-ghost">Обновить</button><button class="btn btn-primary">К колодам</button></div></div>
+          <div class="reviews-summary">Осталось карточек: 1</div>
+          <div class="review-card"><p class="review-node">по сроку — Переменные в Go</p><p class="review-cue">Чем отличаются <code>var x = 5</code> и <code>x := 5</code>?</p><textarea aria-label="Твой ответ" placeholder="Твой ответ"></textarea><div class="confidence"><span>уверенность</span><input type="range" min="0" max="100" value="0"><output>нет</output></div><div class="check-actions"><button class="btn btn-primary">Отправить ответ</button></div></div>
+        </div>
+      </div>
+    </main>
+  </div>
+</section>
+
+<!-- CHAINS -->
+<section class="screen screen-chains">
+  <div class="app">
+    <aside class="nav">
+      <div class="brand"><span class="brand-mark">У</span><span class="brand-name">Учимся вместе</span></div>
+      <div class="nav-group"><span class="micro">разделы</span><a href="#home"><span class="icon" data-icon="book"></span>уроки</a><a href="#home"><span class="icon" data-icon="graph"></span>граф</a><a href="#home"><span class="icon" data-icon="clock"></span>повторения</a><a href="#home"><span class="icon" data-icon="cards"></span>колоды</a><a href="#chains" aria-current="page"><span class="icon" data-icon="chain"></span>цепочки</a><a href="#home"><span class="icon" data-icon="gear"></span>настройки</a></div>
+    </aside>
+    <section class="queue" aria-label="Уроки">
+      <div class="queue-head"><h2>Уроки</h2><span class="micro">очередь</span></div>
+      <div class="rows" id="rows-chains"></div>
+    </section>
+    <main class="detail">
+      <div class="sheet">
+        <div class="sheet-head"><h2>Цепочки</h2><div class="tools"><button>закрыть</button></div></div>
+        <div class="table-wrap">
+          <div class="table-head"><span class="micro">3 цеп. · 4 узл.</span><button class="btn btn-primary">В практику (0)</button></div>
+          <table class="table" aria-label="Цепочки"><thead><tr><th>название</th><th>свойства</th><th>создано</th></tr></thead><tbody>
+            <tr class="selected"><td class="title">Тип при := задаётся только приведением</td><td class="props">Краткое объявление := — требует</td><td class="date">2026-12-15T03:06:58+03:00</td></tr>
+            <tr><td class="title">Выведение типа из инициализатора</td><td class="props">Короткая форма var x = 5 — требует</td><td class="date">2026-12-15T03:06:56+03:00</td></tr>
+            <tr><td class="title">Присваивание = не объявляет переменную</td><td class="props">Переменные в Go — требует</td><td class="date">2026-12-15T03:06:54+03:00</td></tr>
+          </tbody></table>
+          <p class="micro">Отметь цепочки — внизу появится кнопка «в практику»</p>
+        </div>
+      </div>
+    </main>
+  </div>
+</section>
+
+<!-- DECKS -->
+<section class="screen screen-decks">
+  <div class="app">
+    <aside class="nav">
+      <div class="brand"><span class="brand-mark">У</span><span class="brand-name">Учимся вместе</span></div>
+      <div class="nav-group"><span class="micro">разделы</span><a href="#home"><span class="icon" data-icon="book"></span>уроки</a><a href="#home"><span class="icon" data-icon="graph"></span>граф</a><a href="#home"><span class="icon" data-icon="clock"></span>повторения</a><a href="#decks" aria-current="page"><span class="icon" data-icon="cards"></span>колоды</a><a href="#home"><span class="icon" data-icon="chain"></span>цепочки</a><a href="#home"><span class="icon" data-icon="gear"></span>настройки</a></div>
+    </aside>
+    <section class="queue" aria-label="Уроки">
+      <div class="queue-head"><h2>Уроки</h2><span class="micro">очередь</span></div>
+      <div class="rows" id="rows-decks"></div>
+    </section>
+    <main class="detail">
+      <div class="sheet">
+        <div class="sheet-head"><h2>Колоды</h2><div class="tools"><button>закрыть</button></div></div>
+        <div class="table-wrap">
+          <div class="deck-create"><input placeholder="Новая колода…" aria-label="Новая колода…"><button class="btn btn-primary">Создать колоду</button></div>
+          <table class="table" aria-label="Колоды"><thead><tr><th>название</th><th>карт.</th><th>повтор</th><th>новые</th><th>действия</th></tr></thead><tbody>
+            <tr><td class="title">Уроки</td><td class="num">8</td><td class="num">0</td><td class="num">8</td><td><button class="btn btn-ghost">Повторить</button></td></tr>
+            <tr><td class="title">Александра Константиновна Преображенская-Соколова, руководитель направления международных операций и стратегического планирования — 100+ символов для проверки переполнения</td><td class="num">12</td><td class="num">0</td><td class="num">12</td><td><button class="btn btn-ghost">Повторить</button></td></tr>
+          </tbody></table>
+          <p class="micro">Колод пока нет — заведите первую и набросайте карточек на уроке</p>
+        </div>
+      </div>
+    </main>
+  </div>
+</section>
+
+<!-- SETTINGS -->
+<section class="screen screen-settings">
+  <div class="app">
+    <aside class="nav">
+      <div class="brand"><span class="brand-mark">У</span><span class="brand-name">Учимся вместе</span></div>
+      <div class="nav-group"><span class="micro">разделы</span><a href="#home"><span class="icon" data-icon="book"></span>уроки</a><a href="#home"><span class="icon" data-icon="graph"></span>граф</a><a href="#home"><span class="icon" data-icon="clock"></span>повторения</a><a href="#home"><span class="icon" data-icon="cards"></span>колоды</a><a href="#home"><span class="icon" data-icon="chain"></span>цепочки</a><a href="#settings" aria-current="page"><span class="icon" data-icon="gear"></span>настройки</a></div>
+    </aside>
+    <section class="queue" aria-label="Настройки">
+      <div class="queue-head"><h2>Настройки</h2><span class="micro">разделы</span></div>
+      <div class="rows"><a class="row" href="#settings" aria-current="true"><span class="row-title">эндпоинты</span><span class="row-meta"><span>адрес и модель</span></span></a><a class="row" href="#settings"><span class="row-title">что уходит</span></a><a class="row" href="#settings"><span class="row-title">внешний вид</span></a><a class="row" href="#settings"><span class="row-title">повторения</span></a><a class="row" href="#settings"><span class="row-title">плагины</span></a><a class="row" href="#settings"><span class="row-title">фоновые работы</span></a><a class="row" href="#settings"><span class="row-title">приватность</span></a><a class="row" href="#settings"><span class="row-title">данные</span></a><a class="row" href="#settings"><span class="row-title">промпты</span></a><a class="row" href="#settings"><span class="row-title">диктовка</span></a></div>
+    </section>
+    <main class="detail">
+      <div class="settings-grid">
+        <nav class="settings-nav" aria-label="Настройки"><a href="#settings" aria-current="page">эндпоинты</a><a href="#settings">что уходит</a><a href="#settings">внешний вид</a><a href="#settings">повторения</a><a href="#settings">плагины</a><a href="#settings">фоновые работы</a><a href="#settings">приватность</a><a href="#settings">данные</a><a href="#settings">промпты</a><a href="#settings">диктовка</a></nav>
+        <div class="settings-pane">
+          <h2>Настройки</h2>
+          <div class="plugins-section"><h3>что уходит наружу</h3><ul class="privacy-list"><li>протокол урока с проверками и ответами — на указанный адрес модели</li><li>материал урока: в контекст едет шапка до 6 000 знаков, целиком остаётся здесь</li><li>выделенный фрагмент и вопрос side-chat — на адрес модели</li><li>список моделей: приложение спрашивает его у эндпоинта, когда открываешь урок</li></ul></div>
+          <div class="plugins-section"><h3>что остаётся здесь</h3><ul class="privacy-list"><li>ключ доступа: никуда не показывается, в экспорт не попадает</li><li>база, граф, карточки, настройки — только на этой машине</li><li>«думать» из ответа модели показывается, но обратно модели не отдаётся</li></ul></div>
+          <div class="plugins-section"><h3>повторения</h3><div class="kv-row"><span>желаемая доля удержания</span><b>0.9</b></div><div class="kv-row"><span>шаги обучения, минуты</span><b>1, 10</b></div><div class="kv-row"><span>шаги возвращения, минуты</span><b>10</b></div><div class="kv-row"><span>час начала дня (0–23)</span><b>4</b></div></div>
+        </div>
+      </div>
+    </main>
+  </div>
+</section>
+
+<!-- BOUNDARY -->
+<section class="screen screen-boundary">
+  <div class="app">
+    <aside class="nav">
+      <div class="brand"><span class="brand-mark">У</span><span class="brand-name">Учимся вместе</span></div>
+      <div class="nav-group"><span class="micro">разделы</span><a href="#home"><span class="icon" data-icon="book"></span>уроки</a><a href="#home"><span class="icon" data-icon="graph"></span>граф</a><a href="#home"><span class="icon" data-icon="clock"></span>повторения</a><a href="#home"><span class="icon" data-icon="cards"></span>колоды</a><a href="#home"><span class="icon" data-icon="chain"></span>цепочки</a><a href="#home"><span class="icon" data-icon="gear"></span>настройки</a></div>
+      <div class="nav-stats"><div class="kv"><span>к повтору</span><b>0</b></div><div class="kv"><span>узлов</span><b>36</b></div><div class="kv"><span>записей</span><b>1000</b></div></div>
+    </aside>
+    <section class="queue" aria-label="Уроки">
+      <div class="queue-head"><h2>Уроки</h2><span class="micro">граничные данные</span></div>
+      <div class="rows" id="rows-boundary"></div>
+    </section>
+    <main class="detail">
+      <div class="sheet">
+        <div class="sheet-head"><h2>Граничные данные</h2><div class="tools"><button>закрыть</button></div></div>
+        <div class="boundary-grid">
+          <div class="boundary-card"><h3>Имена и текст</h3><div class="kv"><span>длинное имя</span><b class="long" id="fx-long"></b></div><div class="kv"><span>среднее имя</span><b id="fx-medium"></b></div><div class="kv"><span>emoji</span><b id="fx-emoji"></b></div><div class="kv"><span>RTL</span><b class="rtl" id="fx-rtl"></b></div><div class="kv"><span>CJK</span><b class="cjk" id="fx-cjk"></b></div><div class="kv"><span>email 30+</span><b class="long" id="fx-email"></b></div><div class="kv"><span>домен</span><b class="long" id="fx-domain"></b></div></div>
+          <div class="boundary-card"><h3>Числа и даты</h3><div class="kv"><span>сумма +</span><b id="fx-amount-pos"></b></div><div class="kv"><span>сумма −</span><b id="fx-amount-neg"></b></div><div class="kv"><span>ноль</span><b id="fx-amount-zero"></b></div><div class="kv"><span>дата с TZ</span><b id="fx-date"></b></div><div class="kv"><span>пустое поле</span><b id="fx-empty"></b></div><div class="kv"><span>нет прав</span><b id="fx-perm"></b></div><div class="kv"><span>серия spike</span><b id="fx-series"></b></div></div>
+          <div class="boundary-card"><h3>Списки 0 / 1 / 12 / 1000</h3><div class="kv"><span>0 записей</span><b>пусто</b></div><div class="kv"><span>1 запись</span><b>Одна запись</b></div><div class="kv"><span>12 записей</span><b>Запись 1…12</b></div><div class="kv"><span>1000 записей</span><b>Запись 1…1000</b></div><div class="list" id="fx-list"></div></div>
+        </div>
+      </div>
+    </main>
+  </div>
+</section>
+
+<script>
+  const screen = location.hash.replace('#','') || 'home';
+  document.body.dataset.screen = screen;
+  if (new URLSearchParams(location.search).has('shot')) document.body.classList.add('shot');
+  document.querySelectorAll('.mock-switch a').forEach(a => a.setAttribute('aria-current', a.getAttribute('href') === '#' + screen ? 'true' : 'false'));
+  document.querySelectorAll('[data-icon]').forEach(el => el.innerHTML = window.icon(el.dataset.icon));
+  const fx = window.fx;
+  const sessionRows = [
+    { t: 'Переменные в GO', phase: 'teaching', when: '23h', badge: 'ждёт', badgeClass: 'waiting' },
+    { t: 'Почему рекурсия завершается', phase: 'teaching', when: '23h', badge: 'ждёт', badgeClass: 'waiting' },
+    { t: fx.names.long, phase: 'start', when: fx.dates.withTimezone, badge: '—', badgeClass: 'practice' },
+    { t: fx.names.rtl, phase: 'teaching', when: 'за сутки', badge: 'ждёт', badgeClass: 'waiting', rtl: true },
+    { t: fx.names.cjk, phase: 'start', when: 'за сутки', badge: '—', badgeClass: 'practice' },
+    { t: fx.names.emoji, phase: 'practice', when: 'ранее', badge: 'практика', badgeClass: 'practice' },
+    { t: 'Что такое срез в Go', phase: 'start', when: 'ранее', badge: '—', badgeClass: 'practice' },
+    { t: 'повторения', phase: 'start', when: 'ранее', badge: '—', badgeClass: 'practice' }
+  ];
+  function renderRows(id) {
+    const box = document.getElementById(id); if (!box) return;
+    box.innerHTML = sessionRows.map((r, i) => `<a class="row" href="#lesson" ${i === 0 ? 'aria-current="true"' : ''}>
+      <span class="row-title ${r.rtl ? 'row-rtl' : ''}">${r.t}</span>
+      <span class="row-badge ${r.badgeClass}">${r.badge}</span>
+      <span class="row-meta"><span>${r.phase}</span><span>${r.when}</span></span>
+    </a>`).join('');
+  }
+  ['rows','rows-lesson','rows-reviews','rows-chains','rows-decks','rows-boundary'].forEach(renderRows);
+  document.getElementById('fx-long').textContent = fx.names.long;
+  document.getElementById('fx-medium').textContent = fx.names.medium;
+  document.getElementById('fx-emoji').textContent = fx.names.emoji;
+  document.getElementById('fx-rtl').textContent = fx.names.rtl;
+  document.getElementById('fx-cjk').textContent = fx.names.cjk;
+  document.getElementById('fx-email').textContent = fx.emails.long;
+  document.getElementById('fx-domain').textContent = fx.domains.long;
+  document.getElementById('fx-amount-pos').textContent = fx.amounts.positive;
+  document.getElementById('fx-amount-neg').textContent = fx.amounts.negative;
+  document.getElementById('fx-amount-zero').textContent = fx.amounts.zero;
+  document.getElementById('fx-date').textContent = fx.dates.withTimezone;
+  document.getElementById('fx-empty').textContent = fx.emptyField === '' ? '— пусто —' : fx.emptyField;
+  document.getElementById('fx-perm').textContent = fx.missingPermission;
+  document.getElementById('fx-series').textContent = fx.series.spike.join(' / ');
+  document.getElementById('fx-list').textContent = fx.lists.twelve.map(x => x.label).join(' · ');
+</script>
+</body>
+</html>

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>5 вариантов redesign — mobile 375 side-by-side</title>
+<link rel="stylesheet" href="fonts.css">
+<style>
+:root { --bg:#080908; --raised:#101310; --line:rgb(255 255 255 / 8%); --ink:#d8ded6; --muted:#9aa19a; --faint:#7c827a; --font-book:"DejaVu Serif","Noto Sans SC",Georgia,serif; --font-mono:"DejaVu Sans Mono","Noto Sans SC",ui-monospace,monospace; --font-body:"DejaVu Sans","Noto Sans SC",system-ui,sans-serif; }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font-family:var(--font-body); font-size:14px; }
+header { padding:16px 20px; border-bottom:1px solid var(--line); display:flex; align-items:baseline; justify-content:space-between; gap:12px; }
+h1 { margin:0; font-family:var(--font-book); font-size:28px; font-weight:400; letter-spacing:-.01em; }
+.sub { font-family:var(--font-mono); font-size:10px; letter-spacing:.08em; color:var(--faint); }
+.grid { display:grid; grid-template-columns:repeat(5,1fr); gap:12px; padding:16px 20px; }
+.col { border:1px solid var(--line); background:var(--raised); padding:10px; display:flex; flex-direction:column; gap:8px; }
+.col h2 { margin:0; font-family:var(--font-book); font-size:18px; font-weight:400; line-height:1.2; }
+.col img { width:100%; display:block; border:1px solid var(--line); }
+.col .meta { font-family:var(--font-mono); font-size:9px; color:var(--faint); }
+</style>
+</head>
+<body>
+<header><h1>5 вариантов redesign — mobile 375 side-by-side</h1><span class="sub">375×700, scaled; 768/1440 в shots/</span></header>
+<div class="grid">
+  <div class="col"><h2>V1 Сцена</h2><img src="shots/v1-home-375.png" alt="V1 375"><div class="meta">рельс+список+канва</div></div>
+  <div class="col"><h2>V2 Три колонки</h2><img src="shots/v2-home-375.png" alt="V2 375"><div class="meta">навигация+очередь+деталь</div></div>
+  <div class="col"><h2>V3 Одна колонка</h2><img src="shots/v3-home-375.png" alt="V3 375"><div class="meta">документ 80ch</div></div>
+  <div class="col"><h2>V4 Таблица</h2><img src="shots/v4-home-375.png" alt="V4 375"><div class="meta">таблица во весь экран</div></div>
+  <div class="col"><h2>V5 Мастер-деталь</h2><img src="shots/v5-home-375.png" alt="V5 375"><div class="meta">мастер+деталь</div></div>
+</div>
+</body>
+</html>

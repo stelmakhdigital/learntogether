@@ -35,3 +35,9 @@ concepts/shots/
 concepts/refs/
 concepts/sheet-*.png
 concepts/.tmp/
+
+# мокапы redesign: кадры переснимаются shoot-скриптом, CJK-шрифт — 11M бинарь
+mockups/**/*.png
+mockups/**/fonts/
+# замеры и a11y-прогоны: кадры переснимаются, скрипты и отчёты — в репозитории
+ui-test/**/*.png

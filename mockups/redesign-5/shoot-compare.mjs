@@ -1,0 +1,11 @@
+import { chromium } from "playwright";
+import { resolve } from "node:path";
+const b = await chromium.launch();
+const p = await b.newPage({ viewport: { width: 1440, height: 1100 } });
+await p.goto(`file://${resolve("mockups/redesign-5/compare.html")}`, { waitUntil: "load" });
+await p.evaluate(() => document.fonts.ready);
+await p.waitForTimeout(150);
+await p.screenshot({ path: resolve("mockups/redesign-5/shots/compare-1440.png") });
+console.log("compare shot");
+await p.close();
+await b.close();
