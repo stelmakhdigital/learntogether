@@ -571,7 +571,11 @@ html[data-look="v2"] .home-think select {
 html[data-look="v2"] .capsule {
   inset-block-start: var(--space-4);
   inset-inline-start: calc(var(--v2-nav) + var(--v2-queue) + var(--space-4));
-  inset-inline-end: var(--space-4);
+  /* Правый край — до «Цепочек»: шестерёнка (44px) и цепочки (~91px) живут в том
+     же ряду над картой. Мобильная капсула резервирует ровно столько же
+     (inset-inline: … 168px); без резерва капсула лежала поверх обеих кнопок, и
+     они переставали нажиматься на 1024–1800 (ui-test/…/chrome-hit.mjs). */
+  inset-inline-end: 168px;
   transform: none;
   inline-size: auto;
   border-radius: 0;
