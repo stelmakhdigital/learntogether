@@ -20,14 +20,16 @@ function declaredParts(): string[] {
   return line.split(",").map((item) => item.trim().replace(/["']/g, "")).filter((item) => item !== "");
 }
 
-/** `t("key")` with a literal: dynamic keys are the family tests' business. */
+/** `t("key")` and `translate(lang, "key")` with a literal: dynamic keys are the
+ * family tests' business. Both forms name a key the same way and both render
+ * «?? key» when the dictionary lacks it. */
 function usedKeys(): { file: string; key: string }[] {
   const found: { file: string; key: string }[] = [];
   for (const name of readdirSync(SRC)) {
     if (!/\.(ts|tsx)$/.test(name) || name === "i18n.ts" || name.endsWith(".test.ts")) continue;
     const source = readFileSync(join(SRC, name), "utf8");
-    for (const match of source.matchAll(/\bt\(\s*"([a-z0-9_.]+)"/g)) {
-      found.push({ file: name, key: match[1] ?? "" });
+    for (const match of source.matchAll(/\bt\(\s*"([a-z0-9_.]+)"|\btranslate\([^,)]+,\s*"([a-z0-9_.]+)"/g)) {
+      found.push({ file: name, key: match[1] ?? match[2] ?? "" });
     }
   }
   return found;
