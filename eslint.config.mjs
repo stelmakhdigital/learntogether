@@ -4,6 +4,7 @@ import globals from "globals";
 export default tseslint.config(
   { ignores: ["**/node_modules/**", "**/dist/**", "**/release/**",
     "examples/**", "concepts/**", ".tmp/**", "apps/*/vite.config.ts",
+    "mockups/**",
     // QA artifacts: run scripts and vendored axe, not product code to lint.
     ] },
   ...tseslint.configs.recommendedTypeChecked,
