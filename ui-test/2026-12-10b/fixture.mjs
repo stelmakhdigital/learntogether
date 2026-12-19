@@ -73,23 +73,41 @@ export function seedGraph(target, DB) {
 
 /* Сервер на своей базе: собранный интерфейс, не vite — мерить надо то, что
    уезжает в пакет. */
-export function serve(DB, PORT) {
+export async function serve(DB, PORT) {
+  // чужой сервер на порту = прогон меряет не тот код: год назад оставленное
+  // окном пробы приложение отдавало интерфейс со старым кодом, и человек
+  // открывал не сборку, а «сервер не принял ключ доступа»
+  const taken = await fetch(`http://127.0.0.1:${PORT}/health`).then(() => true).catch(() => false);
+  if (taken) {
+    console.log(`FAIL  на :${PORT} уже кто-то отвечает — снимите его: ss -lptnH "sport = :${PORT}"`);
+    process.exit(1);
+  }
   const server = spawn("node", ["--experimental-strip-types", "packages/server/src/dev.ts"], {
     env: { ...process.env, LTH_DB: DB, LTH_PORT: String(PORT), LTH_UI_DIST: "apps/ui/dist" },
     stdio: ["ignore", "ignore", "ignore"],
+    detached: true, // своя группа: нас снимают вместе с сервером, а не наоборот
   });
-  const stop = () => server.kill("SIGKILL");
-  process.on("exit", stop);
-  const up = async (ms) => {
-    for (let i = 0; i < ms / 400; i += 1) {
-      try {
-        if ((await fetch(`http://127.0.0.1:${PORT}/health`)).ok) return true;
-      } catch {
-        /* окно ещё поднимает сервер */
-      }
-      await new Promise((r) => setTimeout(r, 400));
+  const stop = () => {
+    try {
+      process.kill(-server.pid, "SIGKILL");
+    } catch {
+      /* группа уже снята */
     }
-    return false;
   };
-  return { stop, up };
+  process.on("exit", stop);
+  process.on("SIGINT", () => {
+    stop();
+    process.exit(130);
+  });
+  for (let i = 0; i < 150; i += 1) {
+    try {
+      if ((await fetch(`http://127.0.0.1:${PORT}/health`)).ok) return { stop };
+    } catch {
+      /* окно ещё поднимает сервер */
+    }
+    await new Promise((r) => setTimeout(r, 400));
+  }
+  console.log("FAIL  сервер не поднялся за 60 с");
+  stop();
+  process.exit(1);
 }

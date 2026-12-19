@@ -13,12 +13,35 @@ const CDP = Number(process.env.CDP_PORT ?? 9344);
 const PORT = Number(process.env.LTH_PORT ?? 8891);
 const SHOTS = new URL("./shots/", import.meta.url).pathname;
 
+// Порт чужой — прогон меряет не пакет, а то, что уже сидит на порту: год назад
+// так окно пробы пережило свой прогон и отдавало интерфейс со старым кодом, а
+// открывший его человек видел «сервер не принял ключ доступа».
+const taken = await fetch(`http://127.0.0.1:${PORT}/health`).then(() => true).catch(() => false);
+if (taken) {
+  console.log(`FAIL  на :${PORT} уже кто-то отвечает — сначала снимите его (ss -lptnH "sport = :${PORT}")`);
+  process.exit(1);
+}
+
 const child = spawn("xvfb-run", ["-a", BIN, "--no-sandbox", "--disable-gpu", `--remote-debugging-port=${CDP}`], {
   env: { ...process.env, LTH_PORT: String(PORT), LTH_DB: "/tmp/lth-package-check.db" },
   stdio: ["ignore", "ignore", "ignore"],
+  // своя группа процессов: xvfb-run — только обёртка, SIGKILL ему оставляет
+  // ELECTRON-приложение сиротой на порту (так и произошло 2026-12-18: окно
+  // прожило 11 часов после прогона)
+  detached: true,
 });
-const stop = () => child.kill("SIGKILL");
+const stop = () => {
+  try {
+    process.kill(-child.pid, "SIGKILL");
+  } catch {
+    /* группа уже снята */
+  }
+};
 process.on("exit", stop);
+process.on("SIGINT", () => {
+  stop();
+  process.exit(130);
+});
 
 const up = async (ms) => {
   for (let i = 0; i < ms / 500; i += 1) {

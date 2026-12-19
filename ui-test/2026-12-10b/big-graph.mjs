@@ -14,26 +14,10 @@ const DB = ".tmp/big-graph.db";
 const PORT = Number(process.env.LTH_PORT ?? 8892);
 const SHOTS = new URL("./shots/", import.meta.url).pathname;
 
-const serve_up = async () => {
-  for (let i = 0; i < 150; i += 1) {
-    try {
-      if ((await fetch(`http://127.0.0.1:${PORT}/health`)).ok) return true;
-    } catch {
-      /* окно ещё поднимает сервер */
-    }
-    await new Promise((r) => setTimeout(r, 400));
-  }
-  return false;
-};
-
 const made = seedGraph(TARGET, DB);
 console.log(`посеяно: ${made.nodes} узлов, ${made.edges} рёбер`);
 
-const { stop } = serve(DB, PORT);
-if (!(await serve_up())) {
-  console.log("FAIL  сервер с большим графом не поднялся");
-  process.exit(1);
-}
+const { stop } = await serve(DB, PORT);
 
 const B = `http://127.0.0.1:${PORT}`;
 const graph = await (await fetch(`${B}/v1/graph`)).json();

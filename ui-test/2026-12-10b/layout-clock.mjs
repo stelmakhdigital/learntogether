@@ -17,23 +17,7 @@ const DIST = process.env.LTH_UI_DIST ?? "apps/ui/dist";
 const made = seedGraph(TARGET, DB);
 console.log(`посеяно: ${made.nodes} узлов, ${made.edges} рёбер · интерфейс ${DIST}`);
 
-const { stop } = serve(DB, PORT);
-const up = async () => {
-  for (let i = 0; i < 150; i += 1) {
-    try {
-      if ((await fetch(`http://127.0.0.1:${PORT}/health`)).ok) return true;
-    } catch {
-      /* окно ещё поднимает сервер */
-    }
-    await new Promise((r) => setTimeout(r, 400));
-  }
-  return false;
-};
-if (!(await up())) {
-  console.log("FAIL  сервер не поднялся");
-  stop();
-  process.exit(1);
-}
+const { stop } = await serve(DB, PORT);
 
 const b = await chromium.launch();
 const page = await b.newPage({ viewport: { width: 1440, height: 900 } });
