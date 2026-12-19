@@ -195,6 +195,9 @@ export function dueWhen(iso: string): string {
 
 const ADJACENCY_ROWS = 40;
 
+/* Порог, ниже которого симуляция считает мир остывшим (см. alphaMin в Graph) */
+const SIM_REST = 0.005;
+
 function radiusOf(n: SimNode, v: GraphView): number {
   return (n.kind === "aim" ? 6.5 : 3 + Math.sqrt(n.degree) * 1.7 + n.rating * 0.6) * v.scale;
 }
@@ -283,6 +286,7 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
   /* плавное приглушение: текущая яркость узла, ease к цели каждый кадр */
   const fadeRef = useRef(new Map<string, number>());
   const fadeRaf = useRef(0);
+
   const flyRaf = useRef(0);
   const drawRef = useRef<() => void>(() => undefined);
   /* названия уроков — имена сфер; без них сфера безымянная, не сломанная */
@@ -342,6 +346,7 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
     const v = viewRef.current;
     const t = transformRef.current;
     const dpr = window.devicePixelRatio || 1;
+
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = cssVar(el, "--map-bg");
     ctx.fillRect(0, 0, size.w, size.h);
@@ -935,6 +940,13 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       .force("y", forceY<SimNode>(0).strength(v.centerPull))
       .force("cluster", sphereForce(() => spheresRef.current?.groups ?? new Map<number, SimNode[]>(), () => clusterStrength.current))
       .force("collide", forceCollide<SimNode>((n) => radiusOf(n, viewRef.current) + 16))
+      /* d3 считает мир существующим, пока alpha не упадёт ниже alphaMin, и по
+         умолчанию это 0.001: на 256 узлах карта уже стоит (кадр не меняется с
+         4,3 с), а симуляция тикает ещё девять секунд на ~7 тика в секунду,
+         шестьдесят раз перерисовав одно и то же (layout-clock.mjs). 0.005 —
+         альфа, на которой картина перестала меняться по замеру; с неё же
+         раньше и срабатывает «остыла — примеряй камеру» */
+      .alphaMin(SIM_REST)
       .velocityDecay(Math.min(0.95, Math.max(0.05, v.friction)))
       .on("tick", () => draw());
     simRef.current = sim;
