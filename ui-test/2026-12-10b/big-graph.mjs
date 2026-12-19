@@ -1,97 +1,21 @@
 // Большой граф: что видит карта, когда узлов не шесть, а двести пятьдесят.
-// Фикстура сеется продуктами (upsertNode/linkNodes), сервер поднимается на своё
-// базе, прогон крутит драг в настоящем окне и меряет: сколько сфер, сколько
+// Фикстура и сервер — общие с layout-clock.mjs (fixture.mjs); прогон крутит
+// драг в настоящем окне и меряет: сколько сфер, сколько
 // раскладка успокаивается, какие кадры на перетаскивании, налезают ли
 // территории друг на друга.
 //   node --experimental-strip-types ui-test/2026-12-10b/big-graph.mjs
 //   NODES=400 node --experimental-strip-types ui-test/2026-12-10b/big-graph.mjs
-import { spawn } from "node:child_process";
-import { existsSync, rmSync } from "node:fs";
 import { chromium } from "playwright";
-import { openDb, migrate, freshSession, upsertNode, linkNodes, linkContradiction } from "../../packages/data/src/index.ts";
 import { sphereGroups, spheresOf } from "../../apps/ui/src/lib/spheres.ts";
+import { seedGraph, serve } from "./fixture.mjs";
 
 const TARGET = Number(process.env.NODES ?? 250);
 const DB = ".tmp/big-graph.db";
 const PORT = Number(process.env.LTH_PORT ?? 8892);
 const SHOTS = new URL("./shots/", import.meta.url).pathname;
-const MIGRATIONS = new URL("../../packages/data/migrations", import.meta.url).pathname;
 
-/* ── фикстура: уроки, которые действительно склеиваются в сферы ────────── */
-function seed() {
-  // следы прежнего прогона (сервер убит сигкиллом) — wal/shm переживают файл
-  // базы и на свежей базе превращаются в SQLITE_IOERR
-  for (const suffix of ["", "-wal", "-shm"]) {
-    if (existsSync(DB + suffix)) rmSync(DB + suffix);
-  }
-  const db = openDb(DB);
-  migrate(db, MIGRATIONS, DB);
-  let t = Date.parse("2026-01-01T00:00:00Z");
-  const clock = () => new Date((t += 1000));
-
-  const words = ["алгоритмы", "структуры", "потоки", "память", "индексы", "кэш"];
-  const lessons = 12;
-  const perLesson = Math.max(4, Math.round((TARGET - 16) / lessons));
-  const ids = [];
-  for (let l = 0; l < lessons; l += 1) {
-    const lesson = freshSession(db, `Урок ${l}`, clock); // узел ссылается на урок — без урока узла не бывает
-    const row = [];
-    for (let k = 0; k < perLesson; k += 1) {
-      row.push(
-        upsertNode(
-          db,
-          {
-            title: `Тема ${l}-${k} — ${words[l % words.length]}`,
-            summary: "короткое описание узла для big-graph",
-            sessionId: lesson.id,
-          },
-          clock,
-        ).id,
-      );
-    }
-    // внутри урока — цепочка «требует»: она и рисует ядро сферы
-    for (let k = 1; k < row.length; k += 1) {
-      linkNodes(db, { from: row[k], to: row[k - 1], kind: "requires" }, clock);
-    }
-    ids.push(row);
-  }
-  // склейка соседних уроков: две и более сильных связи — одна территория;
-  // на каждом четвёртом граница группы, чтобы сфер было несколько
-  for (let l = 1; l < lessons; l += 1) {
-    if (l % 4 === 0) continue;
-    const a = ids[l - 1];
-    const b = ids[l];
-    linkNodes(db, { from: a[1], to: b[0], kind: "requires" }, clock);
-    linkNodes(db, { from: a[2] ?? a[0], to: b[1], kind: "supports" }, clock);
-  }
-  const lonely = [];
-  for (let k = 0; k < 10; k += 1) lonely.push(upsertNode(db, { title: `Одинокий узел ${k}` }, clock).id);
-  for (let k = 0; k < 6; k += 1) {
-    const aim = upsertNode(db, { title: `Цель ${k}`, kind: "aim" }, clock);
-    linkNodes(db, { from: aim.id, to: ids[k][0], kind: "requires" }, clock);
-  }
-  for (let k = 0; k + 1 < lonely.length; k += 2) {
-    linkContradiction(db, { from: lonely[k], to: lonely[k + 1], note: "спор фикстуры" }, clock);
-  }
-  const nodes = db.prepare("select count(*) as n from node").get().n;
-  const edges = db.prepare("select count(*) as n from edge").get().n;
-  db.close();
-  return { nodes, edges };
-}
-
-const made = seed();
-console.log(`посеяно: ${made.nodes} узлов, ${made.edges} рёбер`);
-
-/* ── сервер на своей базе ─────────────────────────────────────────────── */
-const server = spawn("node", ["--experimental-strip-types", "packages/server/src/dev.ts"], {
-  // собранный интерфейс, не vite: мерить надо то, что уезжает в пакет
-  env: { ...process.env, LTH_DB: DB, LTH_PORT: String(PORT), LTH_UI_DIST: "apps/ui/dist" },
-  stdio: ["ignore", "ignore", "ignore"],
-});
-const stop = () => server.kill("SIGKILL");
-process.on("exit", stop);
-const up = async (ms) => {
-  for (let i = 0; i < ms / 400; i += 1) {
+const serve_up = async () => {
+  for (let i = 0; i < 150; i += 1) {
     try {
       if ((await fetch(`http://127.0.0.1:${PORT}/health`)).ok) return true;
     } catch {
@@ -101,7 +25,12 @@ const up = async (ms) => {
   }
   return false;
 };
-if (!(await up(60_000))) {
+
+const made = seedGraph(TARGET, DB);
+console.log(`посеяно: ${made.nodes} узлов, ${made.edges} рёбер`);
+
+const { stop } = serve(DB, PORT);
+if (!(await serve_up())) {
   console.log("FAIL  сервер с большим графом не поднялся");
   process.exit(1);
 }
@@ -110,6 +39,7 @@ const B = `http://127.0.0.1:${PORT}`;
 const graph = await (await fetch(`${B}/v1/graph`)).json();
 const spheres = spheresOf(graph.nodes, graph.edges);
 const groups = sphereGroups(graph.nodes, spheres);
+// отдача сервера
 console.log(`отдано: ${graph.nodes.length} узлов, ${graph.edges.length} рёбер, сфер: ${groups.length}`);
 
 /* территории по серверным позициям: хук живых позиций живёт только в dev-
@@ -202,11 +132,11 @@ const box = await page.locator("canvas.graph-canvas").boundingBox();
    показывается разбросround'ов, но медиана и p95 — по всем кадрам вместе
    (минимум из трёх прячет плохие подходы, а они и есть предмет разговора) */
 const measure = async (label, work, ms = 1500) => {
-  const rounds = work === null ? [null] : [null, null, null];
+  const rounds = work === null ? 1 : 3;
   const meds = [];
   let all = [];
   let ops = [];
-  for (const _r of rounds) {
+  for (let round = 0; round < rounds; round += 1) {
     await page.evaluate(() => { window.__frame = []; window.__ops = []; });
     if (work !== null) await work();
     else await page.waitForTimeout(ms);
