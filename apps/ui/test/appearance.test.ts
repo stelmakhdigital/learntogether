@@ -29,7 +29,7 @@ test("the produced stylesheet says exactly the truth it was given", () => {
   // 125% текстовой шкалы — это токены шрифта, посчитанные от базовых у них
   assert.equal(
     css,
-    "html{zoom:110%}:root{--fs-nano:11px;--fs-micro:13px;--fs-cap:14px;--fs-control:15px;--fs-row:16px;--fs-body:18px;--fs-prose:19px;--fs-lead:20px}:root{--ok:#00ff00}",
+    "html{--zoom:1.1;zoom:110%}:root{--fs-nano:11px;--fs-micro:13px;--fs-cap:14px;--fs-control:15px;--fs-row:16px;--fs-body:18px;--fs-prose:19px;--fs-lead:20px}:root{--ok:#00ff00}",
   );
   assert.equal(appearanceCss({ ...DEFAULT_APPEARANCE, text: 100, scale: 100 }), "");
 });

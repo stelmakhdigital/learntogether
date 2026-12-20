@@ -1,8 +1,19 @@
 /* Layout and components. Colors, radii, shadows, motion come from tokens.css only.
  * Motion roles and the no-move list: DESIGN.md «Движение». */
 
+/* Масштаб интерфейса — html{zoom}, и он не трогает вьюпортные единицы:
+   100dvh на 170% остаётся 900 собственными пикселями, то есть 1530 на экране,
+   и развёрнутый лист уезжает за нижний край. Высота вьюпорта берётся токеном,
+   который делит на множитель; --zoom переопределяет настройка вида — своим
+   `html{...}`, appended after this file. Hence html here, not :root: a
+   pseudo-class outranks the type selector and would win over the editor. */
+html {
+  --zoom: 1;
+  --vh-full: calc(100dvh / var(--zoom));
+}
+
 .shell {
-  min-height: 100dvh;
+  min-height: var(--vh-full);
   display: flex;
   flex-direction: column;
 }

@@ -1272,7 +1272,10 @@ html[data-look="v2"] .chains-actions {
 
 html[data-look="v2"] .settings-body {
   display: grid;
-  grid-template-columns: 220px 1fr;
+  /* 220px + 1fr в узкой колонке: 1fr не умеет быть меньше min-content, и
+     панель вылезала за край окна — на 170% масштаба на детали оставалось
+     307 px. Навигация отдаёт место, деталь сжимается. */
+  grid-template-columns: minmax(160px, 220px) minmax(0, 1fr);
   align-items: stretch;
   gap: 0;
   min-height: 0;

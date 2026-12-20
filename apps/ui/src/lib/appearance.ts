@@ -80,7 +80,7 @@ export function appearanceCss(a: Appearance): string {
   const body = Object.entries(a.overrides)
     .map(([key, value]) => `${key}:${value}`)
     .join(";");
-  const zoom = a.scale === 100 ? "" : `html{zoom:${a.scale}%}`;
+  const zoom = a.scale === 100 ? "" : `html{--zoom:${a.scale / 100};zoom:${a.scale}%}`;
   const type =
     a.text === 100
       ? ""

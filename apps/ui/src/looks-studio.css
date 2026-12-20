@@ -144,7 +144,7 @@ html[data-look="studio"] .sidebar {
   inset-block: var(--space-4) auto;
   inset-inline-start: var(--space-4);
   width: 300px;
-  max-height: calc(100dvh - 2 * var(--space-6));
+  max-height: calc(var(--vh-full) - 2 * var(--space-6));
   border-radius: var(--r-lg);
   border: none;
   box-shadow: var(--shadow-2);

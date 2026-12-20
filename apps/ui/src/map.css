@@ -4,7 +4,7 @@
    light-paper and high-contrast. */
 
 .map-shell {
-  height: 100dvh;
+  height: var(--vh-full);
   overflow: hidden; /* no page scroll: exactly one sheet scrolls */
 }
 
@@ -339,7 +339,7 @@ html[data-look="console"] .map-notes summary:hover {
 .sheet {
   /* full is the whole browser viewport (docs/shell.md); dvh, so a phone's
      collapsing address bar cannot cut the lesson off */
-  --sheet-full: 100dvh;
+  --sheet-full: var(--vh-full);
   position: absolute;
   inset-inline: 0;
   inset-block-end: 0;
@@ -550,7 +550,7 @@ html[data-look="console"] .map-notes summary:hover {
   .sheet {
     /* full на телефоне — весь экран: 65px чёрной полосы с лаймовой нитью
      сверху выглядели как недогруз (судья C-03) */
-    --sheet-full: 100dvh;
+    --sheet-full: var(--vh-full);
     border-radius: 12px 12px 0 0;
   }
   /* half на телефоне — половина, а не «почти всё» (судья C-01: 89%) */
