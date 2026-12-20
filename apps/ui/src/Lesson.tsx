@@ -297,6 +297,10 @@ export function Lesson(props: {
   const [screen, setScreen] = useState<Screen>({ kind: "loading" });
   const [busy, setBusy] = useState(false);
   const [askQuote, setAskQuote] = useState<string | null>(null);
+  /* Ответ side-chat живёт в двух местах: в панели (живой разговор) и в ленте
+     (запись, переживающая перезагрузку). Пока панель открыта, её собственный
+     ответ в ленте — дубль, и лента скрывает ровно его. */
+  const [askAnswered, setAskAnswered] = useState<number | null>(null);
   const turnAbort = useRef<AbortController | null>(null);
   const [answerError, setAnswerError] = useState("");
   const [turnError, setTurnError] = useState("");
@@ -588,12 +592,21 @@ export function Lesson(props: {
         {screen.kind === "ready" && (
           <div
             className="feed-selectable"
-            onMouseUp={() => {
-              const text = window.getSelection()?.toString() ?? "";
-              if (text.trim().length > 2) setAskQuote(text.trim());
+            onMouseUp={(event) => {
+              // клик внутри самой панели — не новый выбор: иначе каждое нажатие
+              // в поле сбрасывало бы скрытый ответ, и он снова рос двойнёй
+              if (event.target instanceof HTMLElement && event.target.closest(".sidechat-panel") !== null) return;
+              const text = (window.getSelection()?.toString() ?? "").trim();
+              // тот же фрагмент вторично выбран — панель та же, ответ в ленте
+              // остаётся скрытым; сбрасываем только на новом фрагменте
+              if (text.length > 2 && text !== askQuote) {
+                setAskQuote(text);
+                setAskAnswered(null);
+              }
             }}
           >
             <Feed
+              hiddenSidechat={askAnswered}
               feed={toFeed(screen.events)}
               onAnswer={busy ? null : onAnswer}
               onContinue={onTurn}
@@ -632,9 +645,14 @@ export function Lesson(props: {
             sessionId={props.sessionId}
             quote={askQuote}
             t={t}
-            onClose={() => setAskQuote(null)}
+            onAnswered={(seq) => setAskAnswered(seq)}
+            onClose={() => {
+              setAskQuote(null);
+              setAskAnswered(null);
+            }}
             onCarried={() => {
               setAskQuote(null);
+              setAskAnswered(null);
               void refresh().catch(() => {});
             }}
           />
@@ -757,6 +775,8 @@ export function Lesson(props: {
 
 function Feed(props: {
   feed: FeedItem[];
+  /** запись side-chat, которая сейчас открыта в своей панели: в ленте она дубль */
+  hiddenSidechat: number | null;
   onAnswer: ((checkId: string, answer: number | string, meta?: { reasoning?: string; confidence?: number }) => void) | null;
   /** the graded card offers «→ continue» only where the lesson actually waits */
   onContinue: () => void;
@@ -908,12 +928,17 @@ function Feed(props: {
           );
         }
         if (item.kind === "sidechat") {
+          if (item.seq === props.hiddenSidechat) return null;
           return (
             <li key={item.seq} className="sidechat-note">
               <span className="tag">{props.t("sidechat.title")}</span>
-              <q className="sidechat-quote">{item.quote}</q>
+              <q className="sidechat-quote">
+                <MathText text={item.quote} />
+              </q>
               <p className="sidechat-question">{item.question}</p>
-              <p className="sidechat-answer">{item.answer}</p>
+              <p className="sidechat-answer">
+                <MathText text={item.answer} />
+              </p>
             </li>
           );
         }
@@ -1263,6 +1288,8 @@ function SideChat(props: {
   t: (key: string) => string;
   onClose: () => void;
   onCarried: () => void;
+  /** куда смотрит лента, чтобы скрыть дубль этого ответа, пока панель открыта */
+  onAnswered: (seq: number) => void;
 }): React.ReactElement {
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState<{ seq: number; text: string } | null>(null);
@@ -1283,13 +1310,18 @@ function SideChat(props: {
     setError("");
     api
       .sidechat(props.sessionId, props.quote, question.trim())
-      .then((r) => setAnswer({ seq: r.seq, text: r.answer }))
+      .then((r) => {
+        setAnswer({ seq: r.seq, text: r.answer });
+        props.onAnswered(r.seq);
+      })
       .catch((error: unknown) => setError(failureText(error, props.t)))
       .finally(() => setBusy(false));
   };
   return (
     <aside className="sidechat-panel" aria-label={props.t("sidechat.title")} ref={panel}>
-      <p className="sidechat-quote">{props.quote}</p>
+      <p className="sidechat-quote">
+        <MathText text={props.quote} />
+      </p>
       <input
         ref={input}
         value={question}
@@ -1301,7 +1333,9 @@ function SideChat(props: {
       {error !== "" && <p className="state-error">{error}</p>}
       {answer !== null ? (
         <>
-          <p className="sidechat-answer">{answer.text}</p>
+          <p className="sidechat-answer">
+            <MathText text={answer.text} />
+          </p>
           <div className="check-actions">
             <button
               disabled={busy}
