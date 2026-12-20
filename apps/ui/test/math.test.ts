@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { segmentText, splitEmph } from "../src/lib/math.ts";
+import { inlineTree, segmentText, type InlineNode } from "../src/lib/math.ts";
 
 test("formulas split out of teacher speech, plain text stays plain", () => {
   assert.deepEqual(segmentText("просто текст"), [{ kind: "text", value: "просто текст" }]);
@@ -48,16 +48,29 @@ test("code beats math, and an unclosed fence is not swallowed", () => {
   assert.deepEqual(segmentText("1`2"), [{ kind: "text", value: "1`2" }]);
 });
 
-test("teacher's bold and italics split into marks, never into asterisks", () => {
-  const pieces = splitEmph("найди **производную**: это *правило цепи*");
-  assert.deepEqual(
-    pieces.map((piece) => [piece.mark, piece.text]),
-    [
-      ["plain", "найди "],
-      ["strong", "производную"],
-      ["plain", ": это "],
-      ["em", "правило цепи"],
-    ],
-  );
-  assert.deepEqual(splitEmph("без разметки"), [{ mark: "plain", text: "без разметки" }]);
+test("teacher's bold and italics become marks, never asterisks", () => {
+  const shape = (list: readonly InlineNode[]): string =>
+    list
+      .map((node) =>
+        node.kind === "part"
+          ? `${node.part.kind}:${node.part.value}`
+          : node.kind === "plain"
+            ? node.text
+            : `${node.kind}(${shape(node.nodes)})`,
+      )
+      .join("|");
+  const read = (text: string): string => shape(inlineTree(segmentText(text)));
+  assert.equal(read("найди **производную**: это *правило цепи*"), "найди |strong(производную)|: это |em(правило цепи)");
+  assert.equal(read("без разметки"), "без разметки");
+  // Жирное, держащее формулу или имя: marks stand on both sides of the atom, and
+  // splitting every text run on its own left «**» printed on screen.
+  assert.equal(read("даёт **формулу $x^2$** верно"), "даёт |strong(формулу |math:x^2)| верно");
+  assert.equal(read("**даёт `T`** потом"), "strong(даёт |code:T)| потом");
+  // A mark that never met its pair is a typo: it stays as typed, and no closing
+  // pair is invented for it — the screen shows what the teacher actually said.
+  assert.equal(read("незакрытый **жирный"), "незакрытый |**|жирный");
+  assert.equal(read("пусто **** и"), "пусто |****| и");
+  // A line break ends a run: bold does not eat the next paragraph.
+  assert.equal(read("**первый\nвторой**"), "**|первый\nвторой|**");
 });
+

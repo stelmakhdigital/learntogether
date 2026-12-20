@@ -91,18 +91,79 @@ export function segmentText(text: string): TextPart[] {
   return parts;
 }
 
-/** Teachers write **bold** and *italics* the markdown way in plain speech.
- * This splits a text run into marked pieces; the renderer turns them into real
- * elements, so the asterisks never reach the eye and no HTML string is built. */
-export type EmphPiece = { mark: "strong" | "em" | "plain"; text: string };
+/** Teacher speech marks words the markdown way: **bold**, *italics*. The marks
+ * are split here, into a tree, and the renderer turns the tree into real
+ * elements — so the asterisks never reach the eye and no HTML string is built.
+ *
+ * The tree takes the parts of segmentText, not a plain string: **«даёт `T`»**
+ * is one emphasis with a code atom inside it, and splitting each text run on
+ * its own would leave «**» stranded on both sides of the code and print them.
+ * Runs are therefore assembled across parts. A run that never met its closing
+ * mark, or that tried to cross a line or a code block, is put back as typed:
+ * a stray asterisk is a typo, not a reason to bold half the lesson. */
+export type InlineNode =
+  | { kind: "plain"; text: string }
+  | { kind: "strong"; nodes: InlineNode[] }
+  | { kind: "em"; nodes: InlineNode[] }
+  | { kind: "part"; part: TextPart };
 
-export function splitEmph(value: string): EmphPiece[] {
-  return value
-    .split(/(\*\*[^*\n]+\*\*|\*[^*\n]+\*)/g)
-    .filter((part) => part !== "")
-    .map((part) => {
-      if (part.startsWith("**") && part.endsWith("**")) return { mark: "strong", text: part.slice(2, -2) } as const;
-      if (part.startsWith("*") && part.endsWith("*")) return { mark: "em", text: part.slice(1, -1) } as const;
-      return { mark: "plain", text: part } as const;
-    });
+export function inlineTree(parts: readonly TextPart[]): InlineNode[] {
+  const out: InlineNode[] = [];
+  const open: { mark: "strong" | "em"; nodes: InlineNode[] }[] = [];
+  const target = (): InlineNode[] => {
+    const last = open[open.length - 1];
+    return last === undefined ? out : last.nodes;
+  };
+  const emit = (node: InlineNode): void => {
+    target().push(node);
+  };
+  /** The run met a line break, a block or the end of the text instead of its
+     closing mark: it was never markup, so its opening asterisks go back as
+     typed — and no closing pair is invented, the screen shows what was said. */
+  const dropLiteral = (): void => {
+    const run = open[open.length - 1];
+    if (run === undefined) return;
+    open.pop();
+    target().push({ kind: "plain", text: run.mark === "strong" ? "**" : "*" }, ...run.nodes);
+  };
+  /** Closes the innermost open run of this mark, whatever is nested inside it:
+     those runs never met their own mark and go back as typed. */
+  const close = (mark: "strong" | "em"): void => {
+    let index = open.length - 1;
+    while (index >= 0 && open[index]?.mark !== mark) index -= 1;
+    if (index < 0) return;
+    while (open.length - 1 > index) dropLiteral();
+    const run = open.pop() as { mark: "strong" | "em"; nodes: InlineNode[] };
+    if (run.nodes.length === 0) {
+      const sign = run.mark === "strong" ? "**" : "*";
+      target().push({ kind: "plain", text: `${sign}${sign}` });
+      return;
+    }
+    target().push({ kind: run.mark, nodes: run.nodes });
+  };
+  for (const part of parts) {
+    if (part.kind !== "text") {
+      // A block ends every run: bold never reaches around a code block.
+      const blockish = part.kind === "code-block" || part.kind === "math-block";
+      while (blockish && open.length > 0) dropLiteral();
+      emit({ kind: "part", part });
+      continue;
+    }
+    for (const piece of part.value.split(/(\*\*|\*)/)) {
+      if (piece === "**" || piece === "*") {
+        const mark = piece === "**" ? ("strong" as const) : ("em" as const);
+        if (open.some((run) => run.mark === mark)) close(mark);
+        else open.push({ mark, nodes: [] });
+        continue;
+      }
+      if (piece === "") continue;
+      // A line break ends every run, so a run never spans paragraphs.
+      if (piece.includes("\n")) {
+        while (open.length > 0) dropLiteral();
+      }
+      emit({ kind: "plain", text: piece });
+    }
+  }
+  while (open.length > 0) dropLiteral();
+  return out;
 }
