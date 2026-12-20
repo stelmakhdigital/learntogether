@@ -64,9 +64,9 @@ probe-chrome: preflight ## каждый элемент хрома карты п�
 	trap 'kill $$s 2>/dev/null' EXIT; sleep 7; \
 	BASE=http://127.0.0.1:8893 node ui-test/2026-12-10b/chrome-hit.mjs
 
-probe-composer: preflight ## открытая проверка сжимает композер, клик возвращает (нужен make ui)
+probe-composer: preflight ## открытая проверка сворачивает композёр в значок и обратно (нужен make ui)
 	@mkdir -p .tmp
-	node ui-test/2026-12-10b/composer-narrow.mjs
+	node ui-test/2026-12-10b/composer-fold.mjs
 
 probe-select: preflight ## список выбора раскрывается в стилях приложения (нужен make ui)
 	@mkdir -p .tmp

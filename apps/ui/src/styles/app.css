@@ -3735,20 +3735,46 @@ button > .icon {
   box-shadow: var(--shadow-2);
 }
 
-/* Открытая проверка: поле не спорит с карточкой за экран — одна строка,
-   всё лишнее (табы, затраты, модель, «думать») возвращается по клику. */
-.composer-narrow .composer-tabs,
-.composer-narrow .composer-meta {
+/* Свёрнутый композер: на экране остаётся только значок. Поле под ним не
+   размонтируется, поэтому начатый набросок переживает сворачивание. */
+.composer-folded > :not(.composer-fold) {
   display: none;
 }
 
-.composer-narrow .composer-pill {
-  padding-block: var(--space-1);
+.composer-folded {
+  grid-template-rows: none;
+  justify-items: end;
 }
 
-.composer-narrow .composer-pill textarea {
-  min-block-size: 0;
-  padding-block: 0;
+.composer-fold {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  background: var(--bg-raised);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-2);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.composer-fold:hover {
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--line));
+}
+
+/* набрано и не отправлено — значок об этом говорит */
+.composer-fold-dot {
+  inline-size: 7px;
+  block-size: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.composer-collapse {
+  margin-inline-start: auto;
 }
 
 .composer-pill:focus-within {

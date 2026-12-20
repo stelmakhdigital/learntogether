@@ -302,9 +302,10 @@ export function Lesson(props: {
      ответ в ленте — дубль, и лента скрывает ровно его. */
   const [askAnswered, setAskAnswered] = useState<number | null>(null);
   /* Пока проверка ждёт ответа, ответ принадлежит карточке, и композер не должен
-     спорить с ней за место на экране: он сжимается в одну строку и раскрывается
-     по клику или фокусу. */
-  const [composerWide, setComposerWide] = useState(false);
+     спорить с ней за место: он сворачивается в значок. Развернуть и свернуть можно
+     руками: «auto» следует за проверкой, два других значения — выбор человека. */
+  const [composerView, setComposerView] = useState<"auto" | "wide" | "folded">("auto");
+  const draftRef = useRef<HTMLTextAreaElement | null>(null);
   const turnAbort = useRef<AbortController | null>(null);
   const [answerError, setAnswerError] = useState("");
   const [turnError, setTurnError] = useState("");
@@ -488,7 +489,7 @@ export function Lesson(props: {
       });
       setSendError("");
       setDraft("");
-      setComposerWide(false);
+      setComposerView("auto");
       try {
         setLastTurn(await api.turn(props.sessionId));
         setTurnError("");
@@ -548,12 +549,17 @@ export function Lesson(props: {
 
   const feedItems = screen.kind === "ready" ? toFeed(screen.events) : [];
   const awaiting = openCheckId(feedItems) !== null;
-  /* «Стоп» живёт в табах: пока модель отвечает, композер не схлопываем —
-     остановить оборот должно быть можно и с открытой проверкой в ленте. */
-  const composerNarrow = awaiting && !composerWide && !busy;
-  // новая проверка застала композер раскрытым — снова узкий
+  /* «Стоп» живёт в табах: пока модель отвечает, не сворачиваем — остановить
+     оборот должно быть можно и с открытой проверкой в ленте. */
+  const composerFolded = !busy && (composerView === "folded" || (composerView === "auto" && awaiting));
+  const expandComposer = (): void => {
+    setComposerView("wide");
+    // набросок никуда не денется: поле то же, просто было скрыто
+    requestAnimationFrame(() => draftRef.current?.focus());
+  };
+  // проверка открылась или закрылась — состояние снова «auto»: новая сворачивает
   useEffect(() => {
-    setComposerWide(false);
+    setComposerView("auto");
   }, [awaiting]);
 
   return (
@@ -673,7 +679,22 @@ export function Lesson(props: {
           />
         )}
       </section>
-      <footer className={composerNarrow ? "composer composer-narrow" : "composer"}>
+      <footer className={composerFolded ? "composer composer-folded" : "composer"}>
+        {/* Значок — единственный, кто остаётся на экране: поле под ним не
+            размонтируется, поэтому начатый набросок переживает сворачивание. */}
+        {composerFolded && (
+          <button
+            type="button"
+            className="composer-fold"
+            aria-expanded={false}
+            aria-label={draft.trim() === "" ? t("lesson.fold.expand") : t("lesson.fold.expand.draft")}
+            title={t("lesson.fold.expand")}
+            onClick={expandComposer}
+          >
+            <Icon name="pencil" />
+            {draft.trim() !== "" && <span className="composer-fold-dot" />}
+          </button>
+        )}
         <div className="composer-chips composer-tabs">
           {screen.kind === "ready" && screen.events.length > 0 && !busy && (
             <button className="btn-ghost" onClick={onTurn}>
@@ -715,16 +736,25 @@ export function Lesson(props: {
             </button>
           )}
           <ConflictForm sessionId={props.sessionId} t={t} onRaised={() => void refresh()} />
+          <button
+            type="button"
+            className="btn-ghost composer-collapse"
+            aria-expanded
+            aria-label={t("lesson.fold.collapse")}
+            title={t("lesson.fold.collapse")}
+            onClick={() => setComposerView("folded")}
+          >
+            <Icon name="collapse" />
+          </button>
         </div>
         <div className="composer-pill">
           <textarea
-            aria-label={t(composerNarrow ? "lesson.placeholder.short" : "lesson.placeholder")}
-            aria-expanded={!composerNarrow}
+            ref={draftRef}
+            aria-label={t(awaiting ? "lesson.placeholder.short" : "lesson.placeholder")}
+            aria-expanded
             value={draft}
-            placeholder={t(composerNarrow ? "lesson.placeholder.short" : "lesson.placeholder")}
+            placeholder={t(awaiting ? "lesson.placeholder.short" : "lesson.placeholder")}
             rows={1}
-            onClick={() => setComposerWide(true)}
-            onFocus={() => setComposerWide(true)}
             onChange={(event) => {
               setDraft(event.target.value);
               // a field that grows with the sentence, up to four lines, then scrolls

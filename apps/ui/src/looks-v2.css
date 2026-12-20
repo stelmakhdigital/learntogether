@@ -909,6 +909,14 @@ html[data-look="v2"] .composer {
   padding: var(--space-2) var(--space-3);
 }
 
+/* свёрнутый композёр — только капсула: пустая панель-лоток под один значок
+   выглядит незавершённой стройкой, а не полем */
+html[data-look="v2"] .composer.composer-folded {
+  background: none;
+  border-color: transparent;
+  box-shadow: none;
+}
+
 html[data-look="v2"] .composer textarea,
 html[data-look="v2"] .desk textarea {
   font-family: var(--font-body);
