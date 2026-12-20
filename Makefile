@@ -1,0 +1,81 @@
+# learntogether — чем запускать и чем проверять.
+# Цель = команда; `make` без аргумента печатает список.
+# Перебивается на ходу: make run PORT=8900 DB=.tmp/proba.db, make probe-graph NODES=400
+
+PORT  ?= 8789            # API-сервер; vite (4200) и preview (4400) проксируют на него /v1
+DB    ?= data/app.db     # та же база, что берёт окно десктопа
+UI    ?= apps/ui/dist    # собранный интерфейс; без него сервер отдаёт один API
+NODES ?= 250             # размер фикстуры для проб тяжёлой карты
+DEV   = node --experimental-strip-types packages/server/src/dev.ts
+
+.DEFAULT_GOAL := help
+.PHONY: help run api web ui check probe-keys probe-graph probe-clock probe-chrome probe-pkg desktop smoke pkg ports clean
+
+help: ## список целей
+	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_.-]+:.*## /{printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+
+## ── запустить ────────────────────────────────────────────────────────────────
+
+run: ## API и собранный интерфейс на :8789 — один процесс, как в пакете
+	LTH_DB=$(DB) LTH_PORT=$(PORT) LTH_UI_DIST=$(UI) $(DEV)
+
+api: ## только API на :8789; рядом нужен make web
+	LTH_DB=$(DB) LTH_PORT=$(PORT) $(DEV)
+
+web: ## интерфейсы с горячей заменой на :4200 (жжёт /v1 на :8789)
+	cd apps/ui && pnpm dev
+
+ui: ## собрать интерфейс в apps/ui/dist
+	pnpm --filter @lth/ui build
+
+## ── проверить ────────────────────────────────────────────────────────────────
+
+check: ## линт, слои, i18n, типы, тесты
+	pnpm verify
+
+## ── прогоны на живом окне (ui-test/) ─────────────────────────────────────────
+
+probe-keys: ## живой урок настоящей моделью с клавиатуры (нужен .env с моделью)
+	@mkdir -p .tmp
+	LTH_DB=.tmp/keys-live.db LTH_PORT=8899 LTH_UI_DIST=$(UI) $(DEV) & s=$$!; \
+	trap 'kill $$s 2>/dev/null' EXIT; sleep 7; \
+	BASE=http://127.0.0.1:8899 DB=.tmp/keys-live.db node ui-test/2026-12-10b/keys-live.mjs
+
+probe-graph: ## кадры, сферы и наложение территорий на 250 узлах (NODES=…)
+	@mkdir -p .tmp
+	NODES=$(NODES) node --experimental-strip-types ui-test/2026-12-10b/big-graph.mjs
+
+probe-clock: ## часы входа карты: запрос, первый кадр, симуляция, тишина
+	@mkdir -p .tmp
+	node --experimental-strip-types ui-test/2026-12-10b/layout-clock.mjs
+
+probe-chrome: ## каждый элемент хрома карты принимает клик сам на себя
+	@mkdir -p .tmp
+	LTH_DB=.tmp/chrome-hit.db LTH_PORT=8893 LTH_UI_DIST=$(UI) $(DEV) & s=$$!; \
+	trap 'kill $$s 2>/dev/null' EXIT; sleep 7; \
+	BASE=http://127.0.0.1:8893 node ui-test/2026-12-10b/chrome-hit.mjs
+
+probe-pkg: ## схема mermaid в собранном пакете (нужен make pkg)
+	node ui-test/2026-12-10b/package-mermaid.mjs
+
+## ── десктоп ──────────────────────────────────────────────────────────────────
+
+desktop: ## окно из исходников (сервер внутри окна, токен заводится сам)
+	pnpm --filter @lth/desktop start
+
+smoke: ## окно под xvfb: сервер поднят, интерфейс отдан, запрос проходит
+	pnpm --filter @lth/desktop smoke
+
+pkg: ## пакет Linux: бандл сервера + AppImage в apps/desktop/release/
+	pnpm --filter @lth/desktop dist:linux
+
+## ── хозяйство ────────────────────────────────────────────────────────────────
+
+ports: ## кто сидит на девских и пробных портах (и что снять, если висит старое окно)
+	@busy=0; for p in 4200 4400 8789 8891 8892 8893 8894 8899; do \
+	  line=$$(ss -lptnH "sport = :$$p" 2>/dev/null); \
+	  if [ -n "$$line" ]; then busy=1; echo "  :$$p  $$line"; fi; \
+	done; if [ $$busy = 0 ]; then echo "  порты свободны"; fi
+
+clean: ## снять собранный интерфейс и временные базы проб (пакет и база не трогает)
+	rm -rf apps/ui/dist .tmp
