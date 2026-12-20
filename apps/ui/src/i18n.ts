@@ -428,6 +428,8 @@ const ru: Dictionary = {
   "lesson.send": "Ответить",
   "hint.send": "Отправить (Enter)",
   "lesson.placeholder": "Спроси, ответь или поведи урок…",
+  /* открытая проверка: ответ принадлежит её карточке, поле остаётся для вопроса */
+  "lesson.placeholder.short": "Спроси или поведи урок…",
   "lesson.keys": "↵ — отправить · ⇧↵ — новая строка",
   "lesson.usage": "токены в/из",
   "lesson.confidence": "Уверен на",
@@ -941,6 +943,7 @@ const en: Dictionary = {
   "lesson.send": "Answer",
   "hint.send": "Send (Enter)",
   "lesson.placeholder": "Ask, answer, or steer the lesson…",
+  "lesson.placeholder.short": "Ask or steer the lesson…",
   "lesson.keys": "↵ sends · ⇧↵ newline",
   "lesson.usage": "tokens in/out",
   "lesson.confidence": "Confidence",

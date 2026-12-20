@@ -3735,6 +3735,22 @@ button > .icon {
   box-shadow: var(--shadow-2);
 }
 
+/* Открытая проверка: поле не спорит с карточкой за экран — одна строка,
+   всё лишнее (табы, затраты, модель, «думать») возвращается по клику. */
+.composer-narrow .composer-tabs,
+.composer-narrow .composer-meta {
+  display: none;
+}
+
+.composer-narrow .composer-pill {
+  padding-block: var(--space-1);
+}
+
+.composer-narrow .composer-pill textarea {
+  min-block-size: 0;
+  padding-block: 0;
+}
+
 .composer-pill:focus-within {
   border-color: color-mix(in srgb, var(--accent) 60%, var(--line));
 }

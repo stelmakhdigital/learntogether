@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { api, type CoverageView, type EventRow, type LessonRow, type PresetView, type TurnResult } from "./api.ts";
 import { failureText } from "./lib/failure.ts";
 import { Icon } from "./Icon.tsx";
-import { checkState, confidenceLevel, mergeBySeq, toFeed, type FeedItem } from "./lib/feed.ts";
+import { checkState, confidenceLevel, mergeBySeq, openCheckId, toFeed, type FeedItem } from "./lib/feed.ts";
 import { keyAction } from "./lib/keys.ts";
 import { MathText } from "./MathText.tsx";
 import { translate, type Lang } from "./i18n.ts";
@@ -301,6 +301,10 @@ export function Lesson(props: {
      (запись, переживающая перезагрузку). Пока панель открыта, её собственный
      ответ в ленте — дубль, и лента скрывает ровно его. */
   const [askAnswered, setAskAnswered] = useState<number | null>(null);
+  /* Пока проверка ждёт ответа, ответ принадлежит карточке, и композер не должен
+     спорить с ней за место на экране: он сжимается в одну строку и раскрывается
+     по клику или фокусу. */
+  const [composerWide, setComposerWide] = useState(false);
   const turnAbort = useRef<AbortController | null>(null);
   const [answerError, setAnswerError] = useState("");
   const [turnError, setTurnError] = useState("");
@@ -484,6 +488,7 @@ export function Lesson(props: {
       });
       setSendError("");
       setDraft("");
+      setComposerWide(false);
       try {
         setLastTurn(await api.turn(props.sessionId));
         setTurnError("");
@@ -540,6 +545,16 @@ export function Lesson(props: {
       }
       setLastTurn(await api.turn(props.sessionId));
     });
+
+  const feedItems = screen.kind === "ready" ? toFeed(screen.events) : [];
+  const awaiting = openCheckId(feedItems) !== null;
+  /* «Стоп» живёт в табах: пока модель отвечает, композер не схлопываем —
+     остановить оборот должно быть можно и с открытой проверкой в ленте. */
+  const composerNarrow = awaiting && !composerWide && !busy;
+  // новая проверка застала композер раскрытым — снова узкий
+  useEffect(() => {
+    setComposerWide(false);
+  }, [awaiting]);
 
   return (
     <div className="lesson view-in">
@@ -607,7 +622,7 @@ export function Lesson(props: {
           >
             <Feed
               hiddenSidechat={askAnswered}
-              feed={toFeed(screen.events)}
+              feed={feedItems}
               onAnswer={busy ? null : onAnswer}
               onContinue={onTurn}
               busy={busy}
@@ -658,7 +673,7 @@ export function Lesson(props: {
           />
         )}
       </section>
-      <footer className="composer">
+      <footer className={composerNarrow ? "composer composer-narrow" : "composer"}>
         <div className="composer-chips composer-tabs">
           {screen.kind === "ready" && screen.events.length > 0 && !busy && (
             <button className="btn-ghost" onClick={onTurn}>
@@ -703,10 +718,13 @@ export function Lesson(props: {
         </div>
         <div className="composer-pill">
           <textarea
-            aria-label={t("lesson.placeholder")}
+            aria-label={t(composerNarrow ? "lesson.placeholder.short" : "lesson.placeholder")}
+            aria-expanded={!composerNarrow}
             value={draft}
-            placeholder={t("lesson.placeholder")}
+            placeholder={t(composerNarrow ? "lesson.placeholder.short" : "lesson.placeholder")}
             rows={1}
+            onClick={() => setComposerWide(true)}
+            onFocus={() => setComposerWide(true)}
             onChange={(event) => {
               setDraft(event.target.value);
               // a field that grows with the sentence, up to four lines, then scrolls

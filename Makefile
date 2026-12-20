@@ -13,7 +13,7 @@ NODES ?= 250
 DEV   = node --experimental-strip-types packages/server/src/dev.ts
 
 .DEFAULT_GOAL := help
-.PHONY: help preflight run api web ui check probe-keys probe-graph probe-clock probe-chrome probe-scale probe-select probe-pkg desktop smoke pkg ports clean
+.PHONY: help preflight run api web ui check probe-keys probe-graph probe-clock probe-chrome probe-scale probe-select probe-composer probe-pkg desktop smoke pkg ports clean
 
 help: ## список целей
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_.-]+:.*## /{printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -63,6 +63,10 @@ probe-chrome: preflight ## каждый элемент хрома карты п�
 	LTH_DB=.tmp/chrome-hit.db LTH_PORT=8893 LTH_UI_DIST=$(UI) $(DEV) & s=$$!; \
 	trap 'kill $$s 2>/dev/null' EXIT; sleep 7; \
 	BASE=http://127.0.0.1:8893 node ui-test/2026-12-10b/chrome-hit.mjs
+
+probe-composer: preflight ## открытая проверка сжимает композер, клик возвращает (нужен make ui)
+	@mkdir -p .tmp
+	node ui-test/2026-12-10b/composer-narrow.mjs
 
 probe-select: preflight ## список выбора раскрывается в стилях приложения (нужен make ui)
 	@mkdir -p .tmp
