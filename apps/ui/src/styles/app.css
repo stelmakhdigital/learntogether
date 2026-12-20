@@ -3252,6 +3252,55 @@ html[data-theme="sepia"] {
   background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
+/* Список выбора рисует операционная система: внутри нашей панели это чужое
+   окно — свой синий, своя галочка, свой шрифт. base-select отдаёт раскрывшийся
+   список CSS (Chromium 135+); где поддержки нет — остался нативный список,
+   управление то же. */
+select {
+  appearance: base-select;
+}
+
+select::picker(select) {
+  appearance: base-select;
+  min-inline-size: anchor-size(width);
+  margin-block-start: 4px;
+  padding: var(--space-2);
+  background: var(--bg-raised, var(--bg));
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-2);
+  color: var(--ink);
+  position-try-fallbacks: flip-block;
+}
+
+option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  color: var(--ink);
+  font: inherit;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+option:hover,
+option:focus-visible {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  outline: none;
+}
+
+/* --accent-ink сюда нельзя: он рассчитан на сплошную заливку акцентом,
+   а здесь лишь лёгкая подкраска тёмной подложки — текст остаётся своим */
+option:checked {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--ink);
+}
+
+option::checkmark {
+  color: var(--accent);
+}
+
 .mm-name {
   font-size: var(--fs-row);
   overflow: hidden;
