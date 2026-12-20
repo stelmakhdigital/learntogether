@@ -198,6 +198,27 @@ const ADJACENCY_ROWS = 40;
 /* Порог, ниже которого симуляция считает мир остывшим (см. alphaMin в Graph) */
 const SIM_REST = 0.005;
 
+/** Интерфейс человек увеличивает через `html{zoom}`: после этого и
+ * getBoundingClientRect, и координаты указателя приходят в визуальных
+ * пикселях (умноженных), а карта рисуется в CSS-пикселях элемента. Множитель
+ * мерится самим элементом, а не читается из стиля: делить надо на то, что
+ * вышло, а не на то, что просили. Без деления на 140% лампа ловится не там,
+ * где её нарисовали, и уезжает от пальца быстрее, чем рука доехала. */
+function zoomFactor(el: HTMLElement): number {
+  const visual = el.getBoundingClientRect().width;
+  return el.clientWidth === 0 || visual === 0 ? 1 : visual / el.clientWidth;
+}
+
+/** Камера d3 считает в визуальных пикселях, мир и рисунок — в CSS-пикселях:
+ * p_vis = k·w + x, значит в собственных единицах тот же мир это k/z и x/z. */
+function toOwn(t: ZoomTransform, z: number): ZoomTransform {
+  return z === 1 ? t : zoomIdentity.translate(t.x / z, t.y / z).scale(t.k / z);
+}
+
+function toVisual(t: ZoomTransform, z: number): ZoomTransform {
+  return z === 1 ? t : zoomIdentity.translate(t.x * z, t.y * z).scale(t.k * z);
+}
+
 function radiusOf(n: SimNode, v: GraphView): number {
   return (n.kind === "aim" ? 6.5 : 3 + Math.sqrt(n.degree) * 1.7 + n.rating * 0.6) * v.scale;
 }
@@ -1026,7 +1047,7 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       if (Math.abs(dx) < 2 && Math.abs(dy) < 2) return;
       const next = transformRef.current.translate(dx, dy);
       transformRef.current = next;
-      zb.transform(select(el), next);
+      zb.transform(select(el), toVisual(next, zoomFactor(el)));
     };
     /* лист меняется вместе с размером canvas (ResizeObserver сам дёргает
        setSize) — MutationObserver на весь shell лишним childList тряс
@@ -1057,8 +1078,9 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
     const el = canvas.current;
     if (el === null) return null;
     const rect = el.getBoundingClientRect();
-    const x = clientX - rect.left;
-    const y = clientY - rect.top;
+    const z = zoomFactor(el);
+    const x = (clientX - rect.left) / z;
+    const y = (clientY - rect.top) / z;
     const t = transformRef.current;
     let best: SimNode | null = null;
     let bestD = 0;
@@ -1089,14 +1111,14 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       })
       .on("zoom", (event: { transform: ZoomTransform; sourceEvent?: Event }) => {
         if (event.sourceEvent !== undefined && event.sourceEvent !== null) cameraTouched.current = true;
-        transformRef.current = event.transform;
+        transformRef.current = toOwn(event.transform, canvas.current === null ? 1 : zoomFactor(canvas.current));
         draw();
       });
     zoomRef.current = zb;
     select(el).call(zb);
     // the fit that ran before d3 attached must reach the behavior too,
     // or the first pan would snap the camera back to the identity
-    if (zoomRef.current !== null && canvas.current !== null) zoomRef.current.transform(select(canvas.current), transformRef.current);
+    if (zoomRef.current !== null && canvas.current !== null) zoomRef.current.transform(select(canvas.current), toVisual(transformRef.current, zoomFactor(el)));
     const apply = (): void => {
       const dpr = window.devicePixelRatio || 1;
       const w = el.clientWidth;
@@ -1138,7 +1160,8 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       if (grab === null || el === null) return;
       if (Math.hypot(e.clientX - grab.sx, e.clientY - grab.sy) > 4) grab.moved = true;
       const rect = el.getBoundingClientRect();
-      const p = transformRef.current.invert([e.clientX - rect.left, e.clientY - rect.top]);
+      const z = zoomFactor(el);
+      const p = transformRef.current.invert([(e.clientX - rect.left) / z, (e.clientY - rect.top) / z]);
       grab.node.fx = p[0];
       grab.node.fy = p[1];
     };
@@ -1169,7 +1192,8 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
     const node = nodeAt(event.clientX, event.clientY);
     const rect = event.currentTarget.getBoundingClientRect();
     setHover(node?.id ?? null);
-    setHoverAt(node !== null ? { x: event.clientX - rect.left, y: event.clientY - rect.top } : null);
+    const z = zoomFactor(event.currentTarget);
+    setHoverAt(node !== null ? { x: (event.clientX - rect.left) / z, y: (event.clientY - rect.top) / z } : null);
     event.currentTarget.style.cursor = node !== null ? "grab" : "default";
   };
 
@@ -1187,7 +1211,7 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
     const from = transformRef.current;
     const jump = (): void => {
       transformRef.current = target;
-      if (zoomRef.current !== null && canvas.current !== null) zoomRef.current.transform(select(canvas.current), target);
+      if (zoomRef.current !== null && canvas.current !== null) zoomRef.current.transform(select(canvas.current), toVisual(target, zoomFactor(canvas.current)));
     };
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       jump();
@@ -1207,7 +1231,7 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
         .translate(from.x + (target.x - from.x) * e, from.y + (target.y - from.y) * e)
         .scale(from.k * Math.pow(target.k / from.k, e));
       transformRef.current = mid;
-      if (zoomRef.current !== null && canvas.current !== null) zoomRef.current.transform(select(canvas.current), mid);
+      if (zoomRef.current !== null && canvas.current !== null) zoomRef.current.transform(select(canvas.current), toVisual(mid, zoomFactor(canvas.current)));
       flyRaf.current = requestAnimationFrame(step);
     };
     flyRaf.current = requestAnimationFrame(step);

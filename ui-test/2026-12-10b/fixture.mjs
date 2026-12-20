@@ -73,7 +73,7 @@ export function seedGraph(target, DB) {
 
 /* Сервер на своей базе: собранный интерфейс, не vite — мерить надо то, что
    уезжает в пакет. */
-export async function serve(DB, PORT) {
+export async function serve(DB, PORT, uiDist = "apps/ui/dist") {
   // чужой сервер на порту = прогон меряет не тот код: год назад оставленное
   // окном пробы приложение отдавало интерфейс со старым кодом, и человек
   // открывал не сборку, а «сервер не принял ключ доступа»
@@ -83,7 +83,7 @@ export async function serve(DB, PORT) {
     process.exit(1);
   }
   const server = spawn("node", ["--experimental-strip-types", "packages/server/src/dev.ts"], {
-    env: { ...process.env, LTH_DB: DB, LTH_PORT: String(PORT), LTH_UI_DIST: "apps/ui/dist" },
+    env: { ...process.env, LTH_DB: DB, LTH_PORT: String(PORT), LTH_UI_DIST: uiDist },
     stdio: ["ignore", "ignore", "ignore"],
     detached: true, // своя группа: нас снимают вместе с сервером, а не наоборот
   });

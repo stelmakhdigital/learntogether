@@ -13,7 +13,7 @@ NODES ?= 250
 DEV   = node --experimental-strip-types packages/server/src/dev.ts
 
 .DEFAULT_GOAL := help
-.PHONY: help preflight run api web ui check probe-keys probe-graph probe-clock probe-chrome probe-pkg desktop smoke pkg ports clean
+.PHONY: help preflight run api web ui check probe-keys probe-graph probe-clock probe-chrome probe-scale probe-pkg desktop smoke pkg ports clean
 
 help: ## список целей
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_.-]+:.*## /{printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)

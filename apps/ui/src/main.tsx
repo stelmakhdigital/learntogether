@@ -23,7 +23,15 @@ import { Decks } from "./Decks.tsx";
 import { OutboundSection, ProvidersSection } from "./Providers.tsx";
 import type { FsrsSettings, ImportTable, JobView, PluginView, PromptView, ThemePreset } from "./api.ts";
 import { presetCss } from "./lib/theme.ts";
-import { appearanceCss, loadAppearance, OVERRIDE_TOKENS, saveAppearance, type Appearance } from "./lib/appearance.ts";
+import {
+  appearanceCss,
+  loadAppearance,
+  OVERRIDE_TOKENS,
+  saveAppearance,
+  SCALE_RANGE,
+  TEXT_RANGE,
+  type Appearance,
+} from "./lib/appearance.ts";
 import { keyAction } from "./lib/keys.ts";
 import {
   closeShell,
@@ -2180,11 +2188,22 @@ function AppearanceSection(props: {
         {props.t("appearance.scale")} ({a.scale}%)
         <input
           type="range"
-          min={80}
-          max={160}
+          min={SCALE_RANGE.min}
+          max={SCALE_RANGE.max}
           step={5}
           value={a.scale}
           onChange={(event) => props.setAppearance({ ...a, scale: Number(event.target.value) })}
+        />
+      </label>
+      <label className="appearance-row">
+        {props.t("appearance.text")} ({a.text}%)
+        <input
+          type="range"
+          min={TEXT_RANGE.min}
+          max={TEXT_RANGE.max}
+          step={5}
+          value={a.text}
+          onChange={(event) => props.setAppearance({ ...a, text: Number(event.target.value) })}
         />
       </label>
       <h3>{props.t("appearance.overrides")}</h3>
