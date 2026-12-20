@@ -1,6 +1,6 @@
 import katex from "katex";
 import type { ReactNode } from "react";
-import { inlineTree, segmentText, type InlineNode, type TextPart } from "./lib/math.ts";
+import { inlineTree, layoutLines, segmentText, type InlineNode, type TextPart } from "./lib/math.ts";
 import { Mermaid } from "./Mermaid.tsx";
 
 /** Speech with formulas and code, rendered into real DOM: KaTeX's own API for
@@ -10,9 +10,44 @@ import { Mermaid } from "./Mermaid.tsx";
  *
  * Code parts are phrasing elements styled as blocks on purpose: the same text
  * lands in a paragraph, in a list item, in a `<button>` of an option and in a
- * `<span>` of the aim card, and a `<pre>` would be illegal in half of those. */
+ * `<span>` of the aim card, and a `<pre>` would be illegal in half of those.
+ *
+ * Lists are `<span>`s with list roles for the same reason — `<ul>` cannot live
+ * in an option button — and the marker stays what was said: «2)» is shown as
+ * «2)», not renumbered. Single-line speech renders exactly as before, without
+ * wrappers, so the ten quiet places of this component keep their own spacing. */
 export function MathText({ text }: { text: string }): ReactNode {
-  return nodes(inlineTree(segmentText(text)), "");
+  const lines = layoutLines(segmentText(text));
+  const alone = lines.length === 1 ? lines[0] : undefined;
+  if (alone !== undefined && alone.kind === "para") return nodes(inlineTree(alone.parts), "");
+
+  const out: ReactNode[] = [];
+  let run: { mark: string; parts: TextPart[] }[] = [];
+  const flushRun = (key: string): void => {
+    if (run.length === 0) return;
+    out.push(
+      <span className="md-list" role="list" key={`${key}list`}>
+        {run.map((item, index) => (
+          <span className="md-item" role="listitem" key={`${key}.${index}`}>
+            <span className="md-mark">{item.mark}</span>
+            <span>{nodes(inlineTree(item.parts), `${key}.${index}`)}</span>
+          </span>
+        ))}
+      </span>,
+    );
+    run = [];
+  };
+  lines.forEach((line, index) => {
+    if (line.kind === "item") {
+      run.push(line);
+      return;
+    }
+    flushRun(`${index}-`);
+    if (line.kind === "block") out.push(partView(line.part, `${index}`));
+    else out.push(<span className="md-para" key={index}>{nodes(inlineTree(line.parts), `${index}`)}</span>);
+  });
+  flushRun("tail");
+  return out;
 }
 
 function nodes(list: readonly InlineNode[], key: string): ReactNode {

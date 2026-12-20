@@ -906,6 +906,38 @@ section.lesson-main {
   overflow-wrap: anywhere;
 }
 
+/* Перечисления учител: колонка, а не куча. Маркер — тот, что сказан
+   («2)» остаётся «2)»), цифра в своей колонке, текст переносится под неё. */
+.md-list {
+  display: block;
+  margin-block: 0.4em;
+}
+
+.md-item {
+  display: grid;
+  grid-template-columns: 2.2em minmax(0, 1fr);
+  column-gap: 0.3em;
+  padding-inline-start: 0.6em;
+}
+
+.md-item + .md-item {
+  margin-block-start: 0.3em;
+}
+
+.md-mark {
+  color: var(--ink-muted);
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.md-para {
+  display: block;
+}
+
+.md-para + .md-para {
+  margin-block-start: 0.7em;
+}
+
 /* Inline code and code blocks: the lesson talks about `sum(s...)` and pastes
  * `func div(a, b int)`. Both are quoted speech, so they get their own face and
  * their own ground — never a black terminal tile over paper. */

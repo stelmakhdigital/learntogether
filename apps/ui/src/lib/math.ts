@@ -167,3 +167,137 @@ export function inlineTree(parts: readonly TextPart[]): InlineNode[] {
   while (open.length > 0) dropLiteral();
   return out;
 }
+
+/** Speech is not one paragraph. The teacher writes lists, and the eye needs a
+ * column, not a heap — so lines are found here: on real line breaks and on the
+ * markers the model crammed into one line («…ресивера:- `T` → … - `*T` → …»,
+ * «…путаю: 1. Магия с `*T` … 2. У value-ресивера …»). A marker stays exactly as
+ * it was said — «2)» remains «2)», nothing is renumbered by hand.
+ *
+ * One marker in the middle of a sentence is not a list: «5 - 3 = 2», «см. п. 1.
+ * ниже» stay prose. A split needs a second candidate on the same line and an
+ * item-looking start after the marker (a capital letter, a bracket, or code). */
+export type Line =
+  | { kind: "para"; parts: TextPart[] }
+  | { kind: "item"; mark: string; parts: TextPart[] }
+  | { kind: "block"; part: TextPart };
+
+const MARKER = /(?:^|(?<=[\s:;\u00a0]))([-*\u2022]|\d{1,2}[.)])(?=[ \t])/g;
+const ITEM_START = /^[\u0410-\u042fA-Z(\u201c\u00ab]/;
+
+const blockish = (part: TextPart): boolean => part.kind === "code-block" || part.kind === "math-block";
+
+type Piece = { mark: string | null; parts: TextPart[] };
+
+export function layoutLines(parts: readonly TextPart[]): Line[] {
+  const rows: (TextPart[] | { block: TextPart })[] = [];
+  let row: TextPart[] = [];
+  const endRow = (): void => {
+    rows.push(row);
+    row = [];
+  };
+  for (const part of parts) {
+    // a block stands on its own line: the blank lines around it are already eaten
+    if (blockish(part)) {
+      endRow();
+      rows.push({ block: part });
+      continue;
+    }
+    if (part.kind !== "text") {
+      row.push(part);
+      continue;
+    }
+    part.value.split("\n").forEach((seg, index) => {
+      if (index > 0) endRow();
+      if (seg !== "") row.push({ kind: "text", value: seg });
+    });
+  }
+  endRow();
+
+  const out: Line[] = [];
+  for (const item of rows) {
+    if ("block" in item) {
+      out.push({ kind: "block", part: item.block });
+      continue;
+    }
+    for (const piece of splitRow(item)) {
+      if (piece.parts.length === 0) continue;
+      out.push(
+        piece.mark === null
+          ? { kind: "para", parts: piece.parts }
+          : { kind: "item", mark: piece.mark, parts: piece.parts },
+      );
+    }
+  }
+  return out;
+}
+
+/** One row of speech into pieces: a paragraph and any number of items. */
+function splitRow(row: readonly TextPart[]): Piece[] {
+  const cuts: { part: number; at: number; mark: string; len: number }[] = [];
+  row.forEach((part, index) => {
+    if (part.kind !== "text") return;
+    MARKER.lastIndex = 0;
+    for (let m = MARKER.exec(part.value); m !== null; m = MARKER.exec(part.value)) {
+      cuts.push({ part: index, at: m.index, mark: m[1] as string, len: m[0].length });
+    }
+  });
+  const accepted = cuts.filter((cut, index) => {
+    if (index === 0 && cut.at === 0) return true;
+    if (cuts.length < 2) return false;
+    const owner = row[cut.part];
+    if (owner === undefined || owner.kind !== "text") return false;
+    const rest = owner.value.slice(cut.at + cut.len).replace(/^[ \t]+/, "");
+    // either a word that opens an item, or code / a formula right behind the mark
+    if (rest !== "") return ITEM_START.test(rest);
+    const next = row[cut.part + 1];
+    return next !== undefined && next.kind !== "text";
+  });
+
+  const pieces: Piece[] = [];
+  let mark: string | null = null;
+  let parts: TextPart[] = [];
+  const flush = (): void => {
+    const trimmed = trimEnds(parts);
+    if (trimmed.length > 0) pieces.push({ mark, parts: trimmed });
+    parts = [];
+  };
+  let next = 0;
+  row.forEach((part, index) => {
+    if (part.kind !== "text") {
+      parts.push(part);
+      return;
+    }
+    let from = 0;
+    while (next < accepted.length && accepted[next]?.part === index) {
+      const cut = accepted[next] as { part: number; at: number; mark: string; len: number };
+      parts.push({ kind: "text", value: part.value.slice(from, cut.at) });
+      flush();
+      mark = cut.mark;
+      const body = part.value.slice(cut.at + cut.len);
+      from = cut.at + cut.len + (/^[ \t]+/.exec(body)?.[0].length ?? 0);
+      next += 1;
+    }
+    if (from < part.value.length) parts.push({ kind: "text", value: part.value.slice(from) });
+  });
+  flush();
+  return pieces;
+}
+
+/** A row never carries a line break here, so its edges are plain spaces. */
+function trimEnds(parts: readonly TextPart[]): TextPart[] {
+  const out = [...parts];
+  const first = out[0];
+  if (first !== undefined && first.kind === "text") {
+    const value = first.value.replace(/^ +/, "");
+    if (value === "") out.shift();
+    else out[0] = { kind: "text", value };
+  }
+  const last = out[out.length - 1];
+  if (last !== undefined && last.kind === "text") {
+    const value = last.value.replace(/ +$/, "");
+    if (value === "") out.pop();
+    else out[out.length - 1] = { kind: "text", value };
+  }
+  return out.filter((part) => part.kind !== "text" || part.value !== "");
+}

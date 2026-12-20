@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { inlineTree, segmentText, type InlineNode } from "../src/lib/math.ts";
+import { inlineTree, layoutLines, segmentText, type InlineNode } from "../src/lib/math.ts";
 
 test("formulas split out of teacher speech, plain text stays plain", () => {
   assert.deepEqual(segmentText("просто текст"), [{ kind: "text", value: "просто текст" }]);
@@ -74,3 +74,55 @@ test("teacher's bold and italics become marks, never asterisks", () => {
   assert.equal(read("**первый\nвторой**"), "**|первый\nвторой|**");
 });
 
+
+/* Lists: the eye needs a column, not a heap. Both ways the teacher writes them
+   are lines — on real breaks and on markers squeezed into one line. */
+const shape = (text: string): string =>
+  layoutLines(segmentText(text))
+    .map((line) => {
+      const body =
+        line.kind === "block"
+          ? line.part.kind === "code-block"
+            ? `{${line.part.value}}`
+            : `{${line.part.kind}}`
+          : line.parts
+              .map((part) =>
+                part.kind === "text" ? part.value : part.kind === "code" ? `\`${part.value}\`` : `$${part.value}$`,
+              )
+              .join("");
+      return line.kind === "item" ? `[${line.mark}] ${body}` : `${line.kind}:${body}`;
+    })
+    .join(" ⏎ ");
+
+test("a list on separate lines becomes items, markers kept as said", () => {
+  assert.equal(shape("- раз\n- два"), "[разметка] раз ⏎ [разметка] два".replace(/разметка/g, "-"));
+  assert.equal(shape("1. Раз\n2) Два"), "[1.] Раз ⏎ [2)] Два");
+  assert.equal(shape("Список с кодом:\n- `c.n++` правит копию"), "para:Список с кодом: ⏎ [-] `c.n++` правит копию");
+  // a marker is a marker only outside a word: bold and italics stay markup
+  assert.equal(shape("**Жирный** текст"), "para:**Жирный** текст");
+});
+
+test("markers crammed into one line split it — that is how the heap happens", () => {
+  // the real lesson turn: dash items after a colon, code right behind the mark
+  assert.equal(
+    shape("Для ресивера:- `func (c Counter)` → копия - `func (c *Counter)` → адрес"),
+    "para:Для ресивера: ⏎ [-] `func (c Counter)` → копия ⏎ [-] `func (c *Counter)` → адрес",
+  );
+  // and numbered ones
+  assert.equal(
+    shape("Ещё детали, которые путают: 1. Магия с `*T` 2. У value-ресивера"),
+    "para:Ещё детали, которые путают: ⏎ [1.] Магия с `*T` ⏎ [2.] У value-ресивера",
+  );
+});
+
+test("one marker in a sentence is not a list", () => {
+  // subtraction, a reference to a point, and a dash with a lowercase word after
+  assert.equal(shape("5 - 3 = 2, а 7 - 4 = 3"), "para:5 - 3 = 2, а 7 - 4 = 3");
+  assert.equal(shape("Смотри п. 1. ниже"), "para:Смотри п. 1. ниже");
+  assert.equal(shape("Цена 5 . 5 рублей"), "para:Цена 5 . 5 рублей");
+  // code blocks and formulas keep their own lines around the list
+  assert.equal(
+    shape("Код:\n```go\nx := 1\n```\n- раз\n- два"),
+    "para:Код: ⏎ block:{x := 1} ⏎ [-] раз ⏎ [-] два",
+  );
+});
