@@ -2,21 +2,30 @@
 # Цель = команда; `make` без аргумента печатает список.
 # Перебивается на ходу: make run PORT=8900 DB=.tmp/proba.db, make probe-graph NODES=400
 
-PORT  ?= 8789            # API-сервер; vite (4200) и preview (4400) проксируют на него /v1
-DB    ?= data/app.db     # та же база, что берёт окно десктопа
-UI    ?= apps/ui/dist    # собранный интерфейс; без него сервер отдаёт один API
-NODES ?= 250             # размер фикстуры для проб тяжёлой карты
+# PORT   — API-сервер; vite (4200) и preview (4400) проксируют на него /v1
+# DB     — та же база, что берёт окно десктопа
+# UI     — собранный интерфейс; без него сервер отдаёт один API, а / — 404
+# NODES  — размер фикстуры для проб тяжёлой карты
+PORT  ?= 8789
+DB    ?= data/app.db
+UI    ?= apps/ui/dist
+NODES ?= 250
 DEV   = node --experimental-strip-types packages/server/src/dev.ts
 
 .DEFAULT_GOAL := help
-.PHONY: help run api web ui check probe-keys probe-graph probe-clock probe-chrome probe-pkg desktop smoke pkg ports clean
+.PHONY: help preflight run api web ui check probe-keys probe-graph probe-clock probe-chrome probe-pkg desktop smoke pkg ports clean
 
 help: ## список целей
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_.-]+:.*## /{printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 ## ── запустить ────────────────────────────────────────────────────────────────
 
-run: ## API и собранный интерфейс на :8789 — один процесс, как в пакете
+preflight:
+	@test -f $(UI)/index.html || { \
+	  echo "нет $(UI) — сервер поднимется и будет отдавать 404 на /"; \
+	  echo "сделай make ui, или работай через make api + make web"; exit 1; }
+
+run: preflight ## API и собранный интерфейс на :8789 — один процесс, как в пакете
 	LTH_DB=$(DB) LTH_PORT=$(PORT) LTH_UI_DIST=$(UI) $(DEV)
 
 api: ## только API на :8789; рядом нужен make web
@@ -35,21 +44,21 @@ check: ## линт, слои, i18n, типы, тесты
 
 ## ── прогоны на живом окне (ui-test/) ─────────────────────────────────────────
 
-probe-keys: ## живой урок настоящей моделью с клавиатуры (нужен .env с моделью)
+probe-keys: preflight ## живой урок настоящей моделью с клавиатуры (нужен .env с моделью)
 	@mkdir -p .tmp
 	LTH_DB=.tmp/keys-live.db LTH_PORT=8899 LTH_UI_DIST=$(UI) $(DEV) & s=$$!; \
 	trap 'kill $$s 2>/dev/null' EXIT; sleep 7; \
 	BASE=http://127.0.0.1:8899 DB=.tmp/keys-live.db node ui-test/2026-12-10b/keys-live.mjs
 
-probe-graph: ## кадры, сферы и наложение территорий на 250 узлах (NODES=…)
+probe-graph: preflight ## кадры, сферы и наложение территорий на 250 узлах (NODES=…)
 	@mkdir -p .tmp
 	NODES=$(NODES) node --experimental-strip-types ui-test/2026-12-10b/big-graph.mjs
 
-probe-clock: ## часы входа карты: запрос, первый кадр, симуляция, тишина
+probe-clock: preflight ## часы входа карты: запрос, первый кадр, симуляция, тишина
 	@mkdir -p .tmp
 	node --experimental-strip-types ui-test/2026-12-10b/layout-clock.mjs
 
-probe-chrome: ## каждый элемент хрома карты принимает клик сам на себя
+probe-chrome: preflight ## каждый элемент хрома карты принимает клик сам на себя
 	@mkdir -p .tmp
 	LTH_DB=.tmp/chrome-hit.db LTH_PORT=8893 LTH_UI_DIST=$(UI) $(DEV) & s=$$!; \
 	trap 'kill $$s 2>/dev/null' EXIT; sleep 7; \
