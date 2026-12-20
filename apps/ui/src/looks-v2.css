@@ -726,8 +726,13 @@ html[data-look="v2"] .lesson-main {
   padding: var(--space-5) var(--space-6);
 }
 
+/* Поле чтения: 78ch считаются от шрифта ленты (служебный, 15px), а речь
+   учителя набрана книжными 18px — колонка выходила ~60ch чтения между двумя
+   широкими полями. Правило берёт четверть свободного поля с каждой стороны;
+   на узком экране 100% остаётся потолком (если 78ch шире ленты, calc сам
+   уходит за 100% и min его обрезает). */
 html[data-look="v2"] .feed {
-  width: min(78ch, 100%);
+  width: min(calc(78ch + (100% - 78ch) * 0.25), 100%);
   gap: var(--space-4);
 }
 
@@ -895,6 +900,8 @@ html[data-look="v2"] .thinking-quote {
 }
 
 html[data-look="v2"] .composer {
+  /* та же четверть поля, что у ленты: поле ввода и текст стоят в одной колонке */
+  width: min(calc(90ch + (100% - 90ch) * 0.25), 100%);
   background: var(--bg-raised);
   border: 1px solid var(--line);
   border-radius: 0;
