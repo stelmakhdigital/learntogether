@@ -56,9 +56,10 @@ const read = () =>
 const folded = await read();
 check("открытая проверка сворачивает композёр", folded.folded && !folded.pillShown, `${folded.height} пикс.`);
 check("поле ввода и табы скрыты", !folded.pillShown && !folded.tabsShown);
-check("значок — кнопка не меньше 44×44", folded.hit !== null && folded.hit[0] >= 44 && folded.hit[1] >= 44, JSON.stringify(folded.hit));
+// 36px — выше минимума WCAG 2.2 AA (24px); 44px (AAA) просили раньше, значок уменьшен по фидбеку
+check("значок — кнопка не меньше 36×36", folded.hit !== null && folded.hit[0] >= 36 && folded.hit[1] >= 36, JSON.stringify(folded.hit));
 check("значок внутри колонки", folded.right > 0 && folded.right <= folded.edge, `правый край ${folded.right} против ${folded.edge}`);
-check("подпись значка не обещает ответ", !folded.label.toLowerCase().includes("ответь") && folded.label !== "", `«${folded.label}»`);
+check("подпись значка называет действие", folded.label.toLowerCase().includes("развернуть"), `«${folded.label}»`);
 console.log("значок:", JSON.stringify(await page.evaluate(() => { const r = document.querySelector(".composer-fold").getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }; })));
 await page.screenshot({ path: ".tmp/composer-folded.png" });
 

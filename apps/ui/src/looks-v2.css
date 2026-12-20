@@ -35,8 +35,11 @@ html[data-look="v2"] body {
 }
 
 html[data-look="v2"] .map-shell {
-  --v2-nav: 220px;
-  --v2-queue: 320px;
+  /* Очереди нужно место: заголовок урока в 320px резался на «Разобраться в
+     идее указателей в Go и научиться ос…». Вдвое (1080px) — на 1440-дюймовом
+     окне оставило бы карте 360px, а карта и есть продукт. */
+  --v2-nav: 260px;
+  --v2-queue: 440px;
 }
 
 /* ---------- three columns ---------- */
@@ -636,11 +639,27 @@ html[data-look="v2"] .graph-wrap::after {
 
 /* ---------- sheet: detail column ---------- */
 
+/* линяя под шапкой рисовала ещё одну рамку там, где и так есть подъём
+   --bg-raised; крестик — единственная кнопка, у которой есть право на
+   собственную пластину: он необратим, остальные нет */
 html[data-look="v2"] .sheet-head {
   padding: var(--space-3) var(--space-4);
   gap: var(--space-3);
-  border-block-end: 1px solid var(--line);
   background: var(--bg-raised);
+  border-block-end: 0;
+}
+
+/* .btn-ghost со своей обводкой перекрывал простую запись .sheet-close —
+   пластина крестика называется целиком, вместе с классом-наследником */
+html[data-look="v2"] .sheet-close.btn-ghost {
+  border: 1px solid color-mix(in srgb, var(--ink) 26%, transparent);
+  color: var(--ink-muted);
+}
+
+html[data-look="v2"] .sheet-close:hover {
+  border-color: color-mix(in srgb, var(--bad) 55%, var(--line-strong));
+  color: var(--bad);
+  background: color-mix(in srgb, var(--bad) 12%, transparent);
 }
 
 html[data-look="v2"] .sheet-title {
@@ -667,6 +686,8 @@ html[data-look="v2"] .sheet-body {
   gap: var(--space-4);
 }
 
+/* пластина над заголовком урока: обводка делала из неё рамку поверх рамки,
+   подъёма --bg-sunken достаточно, чтобы она читалась отдельным блоком */
 html[data-look="v2"] .sheet-compact .sheet-head {
   position: absolute;
   inset-inline-end: var(--space-4);
@@ -676,7 +697,7 @@ html[data-look="v2"] .sheet-compact .sheet-head {
   padding: 3px 4px;
   border-radius: 0;
   background: var(--bg-sunken);
-  border: 1px solid var(--line);
+  border: 0;
   box-shadow: none;
 }
 

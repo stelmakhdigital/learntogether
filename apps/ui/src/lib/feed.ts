@@ -218,13 +218,6 @@ export function toFeed(events: readonly EventRow[]): FeedItem[] {
   return collapsed;
 }
 
-/** The slider speaks percent, the calibration speaks 1..5 (D-008 stays).
- * Untouched (0) means "I am not stating it" and sends nothing. */
-export function confidenceLevel(percent: number): number {
-  if (percent <= 0) return 0;
-  return Math.min(5, Math.max(1, Math.round(percent / 20)));
-}
-
 /** What a check card looks like: an answer form, a graded echo, or history.
  * Decided from the transcript, so a reload shows the same card it showed before
  * — the picture of an answer must not live in component state. */

@@ -902,8 +902,11 @@ export function startServer(options: ServerOptions): RunningServer {
       if (transport === undefined) return reply.code(503).send({ error: "модель не настроена", code: "no_model" });
       const cardId = typeof request.body?.card_id === "string" ? request.body.card_id : "";
       const answer = typeof request.body?.answer === "string" ? request.body.answer : "";
+      // уверенность — процент; за его пределами значения нет, а не урезанное
       const confidence =
-        Number.isInteger(request.body?.confidence) && (request.body?.confidence as number) >= 1 && (request.body?.confidence as number) <= 5
+        Number.isInteger(request.body?.confidence) &&
+        (request.body?.confidence as number) >= 1 &&
+        (request.body?.confidence as number) <= 100
           ? (request.body?.confidence as number)
           : undefined;
       if (cardId === "") return reply.code(400).send({ error: "нужен card_id" });
@@ -1331,9 +1334,11 @@ export function startServer(options: ServerOptions): RunningServer {
       return await reply.code(400).send({ error: "нужны check_id и answer (число, текст, pass или unknown)", code: "answer_args" });
     }
     const reasoning = typeof body?.reasoning === "string" && body.reasoning.trim() !== "" ? capField(body.reasoning.trim(), 2000) : undefined;
-    const confidence = Number.isInteger(body?.confidence) && (body?.confidence as number) >= 1 && (body?.confidence as number) <= 5
-      ? (body?.confidence as number)
-      : undefined;
+    // уверенность — процент; за его пределами значения нет, а не урезанное
+    const confidence =
+      Number.isInteger(body?.confidence) && (body?.confidence as number) >= 1 && (body?.confidence as number) <= 100
+        ? (body?.confidence as number)
+        : undefined;
     const verdict = await answerCheck(db, sessionId, checkId, answer, resolveTransport("cheap"), {
       ...(reasoning === undefined ? {} : { reasoning }),
       ...(confidence === undefined ? {} : { confidence }),

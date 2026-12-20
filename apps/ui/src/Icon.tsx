@@ -91,6 +91,7 @@ export function Icon(props: { name: IconName; className?: string }): ReactNode {
   return (
     <svg
       className={props.className ? `icon ${props.className}` : "icon"}
+      data-icon={props.name}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"

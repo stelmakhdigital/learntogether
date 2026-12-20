@@ -3681,17 +3681,21 @@ button > .icon {
   font-size: var(--fs-control);
 }
 
+/* подсказка про ↵ — служба, а не содержимое: она слева от кнопок и тише их */
 .thinking-keys {
   font-family: var(--font-mono);
   font-size: var(--fs-cap);
-  color: var(--ink-faint);
+  color: color-mix(in srgb, var(--ink-faint) 72%, transparent);
 }
 
 .confidence-mini {
-  display: inline-flex;
+  /* ползунок уверенности — отдельной строкой на всю ширину: втиснутый между
+     подсказкой и кнопками, он давал три деления на палец */
+  display: flex;
+  flex-basis: 100%;
   align-items: center;
   gap: var(--space-2);
-  color: var(--ink-faint);
+  color: var(--ink-muted);
 }
 
 .confidence-mini output {
@@ -3700,7 +3704,9 @@ button > .icon {
 }
 
 .confidence-mini input[type="range"] {
-  inline-size: 90px;
+  flex: 1;
+  inline-size: auto;
+  min-inline-size: 120px;
 }
 
 .thinking-actions {
@@ -3751,8 +3757,12 @@ button > .icon {
   align-items: center;
   justify-content: center;
   gap: var(--space-1);
-  min-inline-size: 44px;
-  min-block-size: 44px;
+  /* 36 — это больше минимума WCAG 2.2 AA (24px) и меньше, чем 44px AAA;
+     сама кнопка рисует только значок, весь подвал под неё не отдаётся */
+  --icon-size: 16px;
+  min-inline-size: 36px;
+  min-block-size: 36px;
+  padding: var(--space-1);
   background: var(--bg-raised);
   border: 1px solid var(--line-strong);
   border-radius: var(--r-lg);

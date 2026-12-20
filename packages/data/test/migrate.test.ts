@@ -71,3 +71,31 @@ test("a data-bearing base is copied before a migration run touches it", () => {
   db.close();
   rmSync(dir, { recursive: true, force: true });
 });
+
+/* Миграция 023 переписывает уже сохранённые данные, поэтому она проверена на
+   данных, а не на наличии файла: мир до неё — каталог без 023. */
+test("stored confidence moves from the 1..5 ladder to percents", () => {
+  const root = mkdtempSync(join(tmpdir(), "lth-conf-"));
+  const migrations = join(root, "migrations");
+  mkdirSync(migrations);
+  const all = readdirSync(MIGRATIONS).filter((name) => name.endsWith(".sql")).sort();
+  for (const name of all.filter((name) => !name.startsWith("023"))) copyFileSync(join(MIGRATIONS, name), join(migrations, name));
+
+  const file = join(root, "app.db");
+  const db = openDb(file);
+  migrate(db, migrations, file);
+  const id = freshSession(db, "Тест", () => new Date(0)).id;
+  appendEvent(db, { sessionId: id, type: "verdict", actor: "server", payload: { verdict: "correct", confidence: 4 } });
+  appendEvent(db, { sessionId: id, type: "verdict", actor: "server", payload: { verdict: "correct", confidence: 1 } });
+  appendEvent(db, { sessionId: id, type: "verdict", actor: "server", payload: { verdict: "correct" } });
+
+  for (const name of all.filter((name) => name.startsWith("023"))) copyFileSync(join(MIGRATIONS, name), join(migrations, name));
+  assert.ok(migrate(db, migrations, file).length >= 1, "023 применилась");
+
+  const rows = db.prepare("select payload from event where type = 'verdict' order by seq").all() as { payload: string }[];
+  const values = rows.map((row) => (JSON.parse(row.payload) as { confidence?: number }).confidence);
+  assert.deepEqual(values, [80, 20, undefined], "лестница стала процентами, молчание осталось молчанием");
+
+  db.close();
+  rmSync(root, { recursive: true, force: true });
+});

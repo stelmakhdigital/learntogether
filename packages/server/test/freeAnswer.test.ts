@@ -55,7 +55,7 @@ test("a free answer is graded by the parsed evaluator verdict, unparsable leaves
   assert.equal(bad.statusCode, 503);
 
   const good = await s.call("POST", `/v1/sessions/${id}/answer`, {
-    body: { check_id: checkId, answer: "беспорядок, кажется", confidence: 4, reasoning: "вспомнил пример с газом" },
+    body: { check_id: checkId, answer: "беспорядок, кажется", confidence: 80, reasoning: "вспомнил пример с газом" },
   });
   assert.equal(good.statusCode, 200);
   assert.equal(good.json<{ verdict: string }>().verdict, "incorrect");
@@ -66,13 +66,13 @@ test("a free answer is graded by the parsed evaluator verdict, unparsable leaves
   const verdict = feed2.events.find((e) => e.type === "verdict");
   assert.equal(verdict?.payload.verdict, "incorrect");
   assert.equal(verdict?.payload.why, "нет про микросостояния");
-  assert.equal(verdict?.payload["confidence"], 4, "уверенность в вердикте");
+  assert.equal(verdict?.payload["confidence"], 80, "уверенность в вердикте — тем же процентом");
   const lastSay = feed2.events.filter((e) => e.type === "say").at(-1);
   assert.equal(lastSay?.actor, "learner");
   assert.equal(lastSay?.payload["text"], "вспомнил пример с газом");
-  // Confidence out of scale is dropped, not trusted.
+  // Закрытая проверка не принимает ответ — какой бы уверенности ни было.
   const wild = await s.call("POST", `/v1/sessions/${id}/answer`, {
-    body: { check_id: checkId, answer: "ещё", confidence: 9 },
+    body: { check_id: checkId, answer: "ещё", confidence: 150 },
   });
   assert.equal(wild.statusCode, 409);
 

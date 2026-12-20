@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from "react";
-import { confidenceLevel } from "./lib/feed.ts";
 import { api, type ReviewCard } from "./api.ts";
 import { failureKind, failureText, type FailureState } from "./lib/failure.ts";
 import { pickCue } from "./lib/cards.ts";
@@ -17,7 +16,7 @@ export function Reviews(props: {
   const [cards, setCards] = useState<ReviewCard[] | null>(null);
   const [broken, setBroken] = useState<FailureState | null>(null);
   const [answer, setAnswer] = useState("");
-  const [percent, setPercent] = useState(0);
+  const [percent, setPercent] = useState(50);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ verdict: string; why: string } | null>(null);
   const [failed, setFailed] = useState("");
@@ -65,7 +64,7 @@ export function Reviews(props: {
     setBusy(true);
     setFailed("");
     api
-      .reviewAnswer(card.id, answer.trim(), confidenceLevel(percent) > 0 ? { confidence: confidenceLevel(percent) } : undefined)
+      .reviewAnswer(card.id, answer.trim(), { confidence: percent })
       .then((v) => setResult({ verdict: v.verdict, why: "" }))
       .catch((error: unknown) => setFailed(failureText(error, props.t)))
       .finally(() => setBusy(false));
@@ -109,14 +108,14 @@ export function Reviews(props: {
                 <span>{props.t("lesson.confidence")}</span>
                 <input
                   type="range"
-                  min={0}
+                  min={5}
                   max={100}
                   step={5}
                   value={percent}
                   disabled={busy}
                   onChange={(event) => setPercent(Number(event.target.value))}
                 />
-                <output aria-live="polite">{percent === 0 ? props.t("lesson.confidence.none") : `${percent}%`}</output>
+                <output aria-live="polite">{`${percent}%`}</output>
               </label>
             </div>
             <div className="check-actions">

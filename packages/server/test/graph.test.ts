@@ -208,7 +208,7 @@ test("cards wait for the node due date and the review answer moves the schedule"
   assert.equal(typeof queue.cards[0]!.reps, "number");
 
   const answered = await s.call("POST", "/v1/reviews/answer", {
-    body: { card_id: queue.cards[0]!.id, answer: "это мера числа микросостояний", confidence: 4 },
+    body: { card_id: queue.cards[0]!.id, answer: "это мера числа микросостояний", confidence: 80 },
   });
   assert.equal(answered.json<{ verdict: string }>().verdict, "correct");
 
@@ -235,7 +235,7 @@ test("the node screen tells confidence against reality, or says there is no data
   const concept = before.nodes.find((n) => n.kind === "concept");
   assert.equal(concept, undefined, "до верного ответа узла нет");
 
-  await s.call("POST", `/v1/sessions/${id}/answer`, { body: { check_id: checkId, answer: shownKey(feed), confidence: 5 } });
+  await s.call("POST", `/v1/sessions/${id}/answer`, { body: { check_id: checkId, answer: shownKey(feed), confidence: 100 } });
   const graph = (await s.call("GET", "/v1/graph")).json<{ nodes: { id: string; kind: string }[] }>();
   const node = graph.nodes.find((n) => n.kind === "concept")!;
   const screen = (await s.call("GET", `/v1/nodes/${node.id}`)).json<{

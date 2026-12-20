@@ -1443,7 +1443,7 @@ function NodePanel(props: { id: string; t: (key: string, vars?: Record<string, s
           {screen.calibration !== null ? (
             <p className="node-calibration">
               {props.t("graph.node.calibration", {
-                conf: screen.calibration.meanConfidence.toFixed(1),
+                conf: screen.calibration.meanConfidence.toFixed(0),
                 hits: `${Math.round(screen.calibration.accuracy * screen.calibration.n)}/${screen.calibration.n}`,
                 brier: screen.calibration.brier.toFixed(2),
               })}

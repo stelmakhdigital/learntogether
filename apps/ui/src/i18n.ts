@@ -183,7 +183,7 @@ const ru: Dictionary = {
   "graph.node.rating": "рейтинг",
   "graph.node.due": "повтор",
   "graph.node.lonely": "Узел пока ни с чем не связан",
-  "graph.node.calibration": "Уверен в среднем {conf}/5, прав {hits} · Brier {brier} (0 — честно)",
+  "graph.node.calibration": "Уверен в среднем {conf}%, прав {hits} · Brier {brier} (0 — честно)",
   "graph.node.calibration.none": "Оценённых ответов с уверенностью пока нет",
   "node.kind.concept": "понятие",
   "node.kind.aim": "цель",
@@ -430,8 +430,9 @@ const ru: Dictionary = {
   "lesson.placeholder": "Спроси, ответь или поведи урок…",
   /* открытая проверка: ответ принадлежит её карточке, поле остаётся для вопроса */
   "lesson.placeholder.short": "Спроси или поведи урок…",
-  "lesson.fold.expand": "Спросить или повести урок",
-  "lesson.fold.expand.draft": "Спросить или повести урок — набросок сохранён",
+  /* значок и подпись называют действие, а не карандаш: непонятно, что он откроет */
+  "lesson.fold.expand": "Развернуть поле ввода",
+  "lesson.fold.expand.draft": "Развернуть поле ввода — набросок сохранён",
   "lesson.fold.collapse": "Свернуть поле ввода",
   "lesson.keys": "↵ — отправить · ⇧↵ — новая строка",
   "lesson.usage": "токены в/из",
@@ -455,7 +456,7 @@ const ru: Dictionary = {
   "check.continue": "Продолжить",
   "check.thinking.box": "Твоё рассуждение",
   "check.thinking.hint": "Почему такой ответ? Что приходит в голову.",
-  "check.thinking.keys": "↵ отправляет · ⇧↵ новая строка",
+  "check.thinking.keys": "↵ отправить · ⇧↵ строка",
   "check.thinking": "Мой ход мыслей",
   "check.stale": "Вопрос остался без ответа",
   "check.key": "правильный ответ",
@@ -519,7 +520,6 @@ const ru: Dictionary = {
   "lesson.cost": "стоимость",
   "lesson.cost.source": "по цене модели из настроек (за миллион токенов)",
   "lesson.cost.unknown": "Цена модели ещё не задана",
-  "lesson.confidence.none": "не указывать",
 };
 
 const en: Dictionary = {
@@ -701,7 +701,7 @@ const en: Dictionary = {
   "graph.node.rating": "rating",
   "graph.node.due": "review",
   "graph.node.lonely": "The node has no links yet",
-  "graph.node.calibration": "Confidence {conf}/5, right {hits} · Brier {brier} (0 is honest)",
+  "graph.node.calibration": "Confidence {conf}%, right {hits} · Brier {brier} (0 is honest)",
   "graph.node.calibration.none": "No graded answers with confidence yet",
   "node.kind.concept": "concept",
   "node.kind.aim": "aim",
@@ -947,8 +947,8 @@ const en: Dictionary = {
   "hint.send": "Send (Enter)",
   "lesson.placeholder": "Ask, answer, or steer the lesson…",
   "lesson.placeholder.short": "Ask or steer the lesson…",
-  "lesson.fold.expand": "Ask or steer the lesson",
-  "lesson.fold.expand.draft": "Ask or steer the lesson — draft kept",
+  "lesson.fold.expand": "Expand the input",
+  "lesson.fold.expand.draft": "Expand the input — draft kept",
   "lesson.fold.collapse": "Collapse the input",
   "lesson.keys": "↵ sends · ⇧↵ newline",
   "lesson.usage": "tokens in/out",
@@ -1036,7 +1036,6 @@ const en: Dictionary = {
   "lesson.cost": "cost",
   "lesson.cost.source": "at the configured model price (per million tokens)",
   "lesson.cost.unknown": "Model price is not set yet",
-  "lesson.confidence.none": "not stated",
 };
 
 const dictionaries: Record<Lang, Dictionary> = { ru, en };

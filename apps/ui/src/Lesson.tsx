@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { api, type CoverageView, type EventRow, type LessonRow, type PresetView, type TurnResult } from "./api.ts";
 import { failureText } from "./lib/failure.ts";
 import { Icon } from "./Icon.tsx";
-import { checkState, confidenceLevel, mergeBySeq, openCheckId, toFeed, type FeedItem } from "./lib/feed.ts";
+import { checkState, mergeBySeq, openCheckId, toFeed, type FeedItem } from "./lib/feed.ts";
 import { keyAction } from "./lib/keys.ts";
 import { MathText } from "./MathText.tsx";
 import { translate, type Lang } from "./i18n.ts";
@@ -688,10 +688,11 @@ export function Lesson(props: {
             className="composer-fold"
             aria-expanded={false}
             aria-label={draft.trim() === "" ? t("lesson.fold.expand") : t("lesson.fold.expand.draft")}
-            title={t("lesson.fold.expand")}
+            title={t("lesson.placeholder")}
             onClick={expandComposer}
           >
-            <Icon name="pencil" />
+            {/* значок рисует действие: панель раскрывается вверх */}
+            <Icon name="up" />
             {draft.trim() !== "" && <span className="composer-fold-dot" />}
           </button>
         )}
@@ -744,7 +745,7 @@ export function Lesson(props: {
             title={t("lesson.fold.collapse")}
             onClick={() => setComposerView("folded")}
           >
-            <Icon name="collapse" />
+            <Icon name="down" />
           </button>
         </div>
         <div className="composer-pill">
@@ -1100,17 +1101,18 @@ function CheckCard(props: {
 }): React.ReactElement {
   const [picked, setPicked] = useState<number | null>(null);
   const [text, setText] = useState("");
-  const [percent, setPercent] = useState(0);
+  /* 50 — не «не указано», а «не думал»: для калибровки это ровно то же, что
+     монета, и врать про него не надо — оно и уезжает в вердикт. */
+  const [percent, setPercent] = useState(50);
   const [reasoning, setReasoning] = useState("");
   const interactive = props.state === "open";
   const graded = props.state === "graded" ? props.verdict : null;
-  const meta = () => {
-    const level = confidenceLevel(percent);
-    return {
-      ...(level > 0 ? { confidence: level } : {}),
-      ...(reasoning.trim() !== "" ? { reasoning: reasoning.trim() } : {}),
-    };
-  };
+  const meta = () => ({
+    // уверенность уезжает тем же процентом, что человек выставил: число на
+    // экране и число в калибровке — одно и то же число
+    confidence: percent,
+    ...(reasoning.trim() !== "" ? { reasoning: reasoning.trim() } : {}),
+  });
   const sendReady = (props.item.free ? text.trim() !== "" : picked !== null) && interactive;
   /* A graded card answers back: green is the key, red is what was picked, the
      rest fades. The learner must see the outcome without opening anything. */
@@ -1229,11 +1231,11 @@ function CheckCard(props: {
               <span
                 className="confidence-bar"
                 role="img"
-                aria-label={`${props.t("lesson.confidence")} ${graded.confidence}/5`}
+                aria-label={`${props.t("lesson.confidence")} ${graded.confidence}%`}
               >
-                <span className="confidence-fill" style={{ width: `${(graded.confidence / 5) * 100}%` }} />
+                <span className="confidence-fill" style={{ width: `${graded.confidence}%` }} />
               </span>
-              <output>{graded.confidence}/5</output>
+              <output>{graded.confidence}%</output>
             </div>
           )}
           {/* every number the card knows, in one plain table — the verdict
@@ -1264,7 +1266,7 @@ function CheckCard(props: {
               {graded.confidence > 0 && (
                 <div>
                   <dt>{props.t("lesson.confidence")}</dt>
-                  <dd>{graded.confidence}/5</dd>
+                  <dd>{graded.confidence}%</dd>
                 </div>
               )}
             </dl>
@@ -1295,21 +1297,19 @@ function CheckCard(props: {
             }}
           />
           <div className="thinking-row">
-            <span className="thinking-keys">{props.t("check.thinking.keys")}</span>
             <label className="confidence confidence-mini">
               <span>{props.t("lesson.confidence")}</span>
               <input
                 type="range"
-                min={0}
+                min={5}
                 max={100}
-                step={20}
+                step={5}
                 value={percent}
                 onChange={(event) => setPercent(Number(event.target.value))}
               />
-              <output aria-live="polite">
-                {percent === 0 ? props.t("lesson.confidence.none") : `${Math.round((percent / 100) * 5)}/5`}
-              </output>
+              <output aria-live="polite">{`${percent}%`}</output>
             </label>
+            <span className="thinking-keys">{props.t("check.thinking.keys")}</span>
             <span className="thinking-actions">
               <button className="btn-ghost" onClick={() => props.onSubmit("unknown")}>
                 {props.t("lesson.answer.unknown")}
