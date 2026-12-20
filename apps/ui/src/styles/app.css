@@ -3203,8 +3203,10 @@ html[data-theme="sepia"] {
   overflow-y: auto;
 }
 
-/* on the desk the composer is pinned to the bottom: the menu opens upward */
-.desk-brain .model-menu-panel {
+/* both composers are pinned to the bottom of the window: a menu that opens
+   downward falls off the screen and its search box is all a person ever sees */
+.desk-brain .model-menu-panel,
+.composer-meta .model-menu-panel {
   inset-block-start: auto;
   inset-block-end: calc(100% + 4px);
 }
