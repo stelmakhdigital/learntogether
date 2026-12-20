@@ -13,6 +13,7 @@ export {
   gradeChoice,
   parseEvaluatorVerdict,
   nextRating,
+  nextPhases,
   shownOrder,
   PHASES,
   type Capability,

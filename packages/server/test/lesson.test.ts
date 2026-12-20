@@ -378,3 +378,23 @@ test("the teacher is told how the app reads its text — code fences and formula
   assert.match(system.content, /flowchart|stateDiagram/, "названы диаграммы, которые лента поднимет в картинку");
   await s.close();
 });
+
+test("отказ фазы называется словами, которыми можно поправиться", async () => {
+  const s = server([
+    call_("phase_set", {}),
+    call_("phase_set", { phase: "held" }),
+    "жду ответа",
+  ]);
+  const id = await s.newSession();
+  assert.equal((await s.call("POST", `/v1/sessions/${id}/turn`)).statusCode, 200);
+  const failed = (await s.call("GET", `/v1/sessions/${id}/events`))
+    .json<{ events: { type: string; payload: Record<string, string> }[] }>()
+    .events.filter((e) => e.type === "tool_failed")
+    .map((e) => e.payload["why"]);
+  // Фаза не названа: не «ход probing ->  запрещён методом», а список, откуда взять.
+  assert.deepEqual(failed.length, 2);
+  assert.match(failed[0] ?? "", /нужна фаза из списка: probing, planned, teaching, held/);
+  // Переход запрещён: отказ говорит, куда метод пускает отсюда.
+  assert.match(failed[1] ?? "", /из фазы start метод пускает в: probing/);
+  await s.close();
+});

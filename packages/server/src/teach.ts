@@ -37,9 +37,11 @@ import {
   capField,
   clampParams,
   computeLayout,
+  nextPhases,
   type LayoutParams,
   MODEL_FIELD_LIMITS,
   canRunInBackground,
+  canMove,
   canUse,
   parseEvaluatorVerdict,
   shownOrder,
@@ -48,6 +50,10 @@ import {
   type Verdict,
 } from "@lth/domain";
 import type { ChatRequest, Message, Transport } from "@lth/models";
+
+/** Phases the teacher may ask for; «start» the machine allows is the app's
+ * reset button, not a teaching move, so it is not offered. */
+const PHASE_CHOICES = ["probing", "planned", "teaching", "held"] as const;
 
 type Tool = {
   capability: Capability;
@@ -125,13 +131,24 @@ export const TOOLS: Record<string, Tool> = {
     description: "Перевести урок в фазу: probing, planned, teaching, held.",
     parameters: {
       type: "object",
-      properties: { phase: { type: "string", enum: ["probing", "planned", "teaching", "held"] } },
+      properties: { phase: { type: "string", enum: [...PHASE_CHOICES] } },
       required: ["phase"],
     },
     run: (db, sessionId, args) => {
       try {
         const from = getLesson(db, sessionId).phase;
-        const to = str(args.phase) as Phase;
+        const wanted = str(args.phase);
+        // Фаза вне списка доходила до репозитория и возвращалась как
+        // «ход probing ->  запрещён методом»: дырка вместо указания, и ученик
+        // читал это как сломанное приложение.
+        if (!(PHASE_CHOICES as readonly string[]).includes(wanted)) {
+          return { ok: false, message: `нужна фаза из списка: ${PHASE_CHOICES.join(", ")}; пришла «${wanted}»` };
+        }
+        const to = wanted as Phase;
+        if (!canMove(from, to)) {
+          const legal = nextPhases(from).filter((phase) => (PHASE_CHOICES as readonly string[]).includes(phase));
+          return { ok: false, message: `из фазы ${from} метод пускает в: ${legal.join(", ")}` };
+        }
         // The method holds the door: probing closes only over a graded check.
         if (from === "probing" && to === "planned" && gradedCheckCount(db, sessionId) === 0) {
           return { ok: false, message: "из probing в planned пускаем только после оценённой проверки" };
@@ -450,7 +467,7 @@ export const TOOLS: Record<string, Tool> = {
       properties: {
         prompt: { type: "string", description: "вопрос проверки" },
         kind: { type: "string", enum: ["choice", "free"], description: "тип проверки, по умолчанию choice" },
-        options: { type: "array", items: { type: "string" }, description: "2-4 варианта ответа (choice)" },
+        options: { type: "array", items: { type: "string" }, description: "2-4 варианта ответа (choice); в prompt их не перечисляй — список показывает интерфейс" },
         correct_index: { type: "integer", description: "индекс правильного варианта, 0-based (choice)" },
         points: { type: "array", items: { type: "string" }, description: "обязательные пункты ответа (free)" },
         reference: { type: "string", description: "эталон объяснения: что ученик должен уметь сказать после; пишется ДО показа вопроса" },
@@ -542,7 +559,7 @@ export function backgroundBriefing(kind: string, instruction: string): string {
  * elements, never into HTML. Said at the seam (not in the voice prefix), so a
  * stored override of the teacher's words cannot drop it. */
 export const OUTPUT_BRIEFING =
-  "Как читать твой текст: код давай блоком в ``` (с языком) или `костями` внутри строки, формулы — $…$ (отдельная формула — $$…$$); HTML не пиши. Когда связь понятнее картинкой (процесс, состояния, ветвление) — схема блоком ```mermaid (flowchart или stateDiagram, до ~8 узлов, без стилизации, подписи со спецсимволами вроде & или * бери в кавычки); где слов хватает — схемой не засоряй.";
+  "Как читать твой текст: код давай блоком в ``` (с языком) или `костями` внутри строки, формулы — $…$ (отдельная формула — $$…$$); HTML не пиши. Когда связь понятнее картинкой (процесс, состояния, ветвление) — схема блоком ```mermaid (flowchart или stateDiagram, до ~8 узлов, без стилизации, подписи со спецсимволами вроде & или * бери в кавычки); где слов хватает — схемой не засоряй. Варианты проверки перечисляй только в options инструмента — интерфейс рисует их списком под вопросом, и пересказывать их в тексте не надо.";
 
 /** What the teacher is told about the current phase — short, per-phase, and
  * always true because the tools enforce the same rules. */

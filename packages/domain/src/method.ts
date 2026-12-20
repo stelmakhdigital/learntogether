@@ -74,6 +74,12 @@ export function canMove(from: Phase, to: Phase): boolean {
   return NEXT_PHASES[from].includes(to);
 }
 
+/** Where the method lets a lesson go from here. A refusal names these: an
+ * argument the model can correct beats a rule it can only guess. */
+export function nextPhases(from: Phase): readonly Phase[] {
+  return NEXT_PHASES[from];
+}
+
 /**
  * Server-side verdict for a choice check (M-03): the key never leaves the
  * server, options are shuffled by a seed, and correctness is computed here —
