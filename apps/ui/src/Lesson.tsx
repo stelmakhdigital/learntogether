@@ -1101,16 +1101,16 @@ function CheckCard(props: {
 }): React.ReactElement {
   const [picked, setPicked] = useState<number | null>(null);
   const [text, setText] = useState("");
-  /* 50 — не «не указано», а «не думал»: для калибровки это ровно то же, что
-     монета, и врать про него не надо — оно и уезжает в вердикт. */
-  const [percent, setPercent] = useState(50);
+  /* 0 — «не отправлять»: про свою уверенность молчат, и в вердикт тогда
+     не летит ничего; дальше шаг в 1%, до ста */
+  const [percent, setPercent] = useState(0);
   const [reasoning, setReasoning] = useState("");
   const interactive = props.state === "open";
   const graded = props.state === "graded" ? props.verdict : null;
   const meta = () => ({
     // уверенность уезжает тем же процентом, что человек выставил: число на
     // экране и число в калибровке — одно и то же число
-    confidence: percent,
+    ...(percent === 0 ? {} : { confidence: percent }),
     ...(reasoning.trim() !== "" ? { reasoning: reasoning.trim() } : {}),
   });
   const sendReady = (props.item.free ? text.trim() !== "" : picked !== null) && interactive;
@@ -1301,13 +1301,13 @@ function CheckCard(props: {
               <span>{props.t("lesson.confidence")}</span>
               <input
                 type="range"
-                min={5}
+                min={0}
                 max={100}
-                step={5}
+                step={1}
                 value={percent}
                 onChange={(event) => setPercent(Number(event.target.value))}
               />
-              <output aria-live="polite">{`${percent}%`}</output>
+              <output aria-live="polite">{percent === 0 ? props.t("lesson.confidence.none") : `${percent}%`}</output>
             </label>
             <span className="thinking-keys">{props.t("check.thinking.keys")}</span>
             <span className="thinking-actions">

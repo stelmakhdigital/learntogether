@@ -22,6 +22,7 @@ const db = openDb(DB);
 const clock = () => new Date();
 const lesson = freshSession(db, "Меню и проценты", clock);
 const say = (type, actor, payload) => appendEvent(db, { sessionId: lesson.id, type, actor, payload });
+say("say", "learner", { text: "Хочу разобраться в указателях Go и понять, когда они нужны." });
 say("say", "teacher", { text: "Ресивер — обычный аргумент, записанный особым образом." });
 say("check", "teacher", { check_id: "chk_open", prompt: "Что напечатается?", options: [], free: true, plan_node: "" });
 
@@ -91,7 +92,11 @@ const conf = await page.evaluate(() => {
     keysRow: Math.abs((box(keys).top + box(keys).bottom) / 2 - (box(actions).top + box(actions).bottom) / 2) < 8,
   };
 });
-check("уверенность — проценты с шагом 5", conf.min === "5" && conf.max === "100" && conf.step === "5" && /^\d+%$/.test(conf.shown), `${conf.min}…${conf.max} шаг ${conf.step}, на экране «${conf.shown}»`);
+check(
+  "уверенность: ноль = «не отправлять», дальше шаг 1% до ста",
+  conf.min === "0" && conf.max === "100" && conf.step === "1" && conf.shown === "не отправлять",
+  `${conf.min}…${conf.max} шаг ${conf.step}, на экране «${conf.shown}»`,
+);
 check("ползунок уверенности занимает строку", conf.share >= 90, `${conf.share}% ширины строки`);
 check("подсказка про ↵ приглушена", conf.keysAlpha < conf.buttonAlpha, `прозрачность ${conf.keysAlpha} против ${conf.buttonAlpha} у кнопок`);
 check("подсказка слева от кнопок, в одной строке с ними", conf.keysLeft && conf.keysRow);
@@ -113,6 +118,19 @@ const collapse = await page.evaluate(() => document.querySelector(".composer-col
 check("кнопка сворачивания рисует стрелку вниз", collapse === "down", collapse);
 await page.locator(".composer-collapse").click();
 await page.waitForTimeout(250);
+
+// один голос чтения: объяснение и вопрос проверки набраны одинаково
+const voice = await page.evaluate(() => {
+  const pick = (sel) => {
+    const el = document.querySelector(sel);
+    if (el === null) return null;
+    const cs = getComputedStyle(el);
+    return `${cs.fontSize}/${Math.round(parseFloat(cs.lineHeight))}/${cs.fontFamily.split(",")[0]}`;
+  };
+  return { teacher: pick(".say-teacher"), prompt: pick(".check-prompt"), learner: pick(".say-learner") };
+});
+check("объяснение и вопрос проверки одним голосом", voice.teacher !== null && voice.teacher === voice.prompt, `учитель ${voice.teacher}, вопрос ${voice.prompt}`);
+check("реплика ученика читаема", voice.learner !== null && parseFloat(voice.learner) >= 14, voice.learner);
 
 // откалиброванный ответ: echo показывает проценты
 say("check", "teacher", { check_id: "chk_done", prompt: "Второй вопрос", options: [], free: true, plan_node: "" });

@@ -757,7 +757,11 @@ html[data-look="v2"] .feed {
   gap: var(--space-4);
 }
 
-html[data-look="v2"] .say-teacher {
+/* Один голос чтения: вопрос проверки набран ровно как объяснение. Два
+   правила с 18px и 17px давали скачок на каждом блоке, и глаз спотыкался;
+   вместе они и впрём не разъедутся. */
+html[data-look="v2"] .say-teacher,
+html[data-look="v2"] .check-prompt {
   font-family: var(--font-book);
   font-size: 18px;
   line-height: 1.55;
@@ -766,9 +770,11 @@ html[data-look="v2"] .say-teacher {
   margin: 0;
 }
 
+/* реплика ученика — не чек: 11px моно читались как технический лог, а это
+   текст, который он сам написал; моно остаётся знаком «это я» */
 html[data-look="v2"] .say-learner {
   font-family: var(--font-mono);
-  font-size: var(--fs-cap);
+  font-size: var(--fs-body);
   font-weight: 400;
   color: var(--ink);
   padding: 2px 8px;
@@ -787,15 +793,6 @@ html[data-look="v2"] .check {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-}
-
-html[data-look="v2"] .check-prompt {
-  font-family: var(--font-book);
-  font-size: 17px;
-  line-height: 1.45;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  margin: 0;
 }
 
 html[data-look="v2"] .check .options > * {
