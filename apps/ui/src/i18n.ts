@@ -189,6 +189,9 @@ const ru: Dictionary = {
   "node.kind.concept": "понятие",
   "node.kind.aim": "цель",
   "graph.legend.sphere": "сфера",
+  /** Граница понимания на карте; каждое число называет источник. */
+  "graph.frontier.count": "{held} держится · {miss} с открытым противоречием · {untouched} не тронуто",
+  "graph.frontier.source": "по карточкам повторения и нерешённым противоречиям",
   "node.kind.source": "источник",
   "node.kind.question": "вопрос",
   "link.supports.out": "опирается на",
@@ -722,6 +725,8 @@ const en: Dictionary = {
   "node.kind.concept": "concept",
   "node.kind.aim": "aim",
   "graph.legend.sphere": "sphere",
+  "graph.frontier.count": "{held} held · {miss} with an open contradiction · {untouched} untouched",
+  "graph.frontier.source": "from review cards and unresolved contradictions",
   "node.kind.source": "source",
   "node.kind.question": "question",
   "link.supports.out": "builds on",

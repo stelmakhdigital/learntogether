@@ -19,6 +19,16 @@ type Props = {
 };
 
 /** A node of the live picture: the server row plus whatever d3-force mutates. */
+/** Насколько тускнеет узел, до которого урок ещё не дошёл: достаточно, чтобы
+ * яркое ядро читалось ядром, но подпись оставалась дочитываемой при наведении. */
+const UNTOUCHED_FADE = 0.42;
+
+/** Одна мера для диска и его подписи: нетронутый узел тускнеет целиком, иначе
+ * граница понимания кончается на середине слова. */
+function frontierFade(n: { id: string; rating: number; kind: string }, clash: ReadonlySet<string>): number {
+  return n.rating === 0 && n.kind !== "aim" && !clash.has(n.id) ? UNTOUCHED_FADE : 1;
+}
+
 type SimNode = SimulationNodeDatum & {
   id: string;
   title: string;
@@ -288,6 +298,10 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
   sizeRef.current = size;
   const [worldGen, setWorldGen] = useState(0);
   const nodesRef = useRef<SimNode[]>([]);
+  /* Узлы, тронутые открытым противоречием: здесь человек споткнулся.
+     Разрешённые споры на карту не приходят (M-22), поэтому любое
+     contradicts-ребро в данных — живое. */
+  const clashRef = useRef<Set<string>>(new Set());
   const transformRef = useRef<ZoomTransform>(zoomIdentity);
   const zoomRef = useRef<ZoomBehavior<HTMLCanvasElement, unknown> | null>(null);
   const clusterStrength = useRef(view.clusterPull);
@@ -609,9 +623,20 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
           : n.session === ""
             ? (kindColors[n.kind] ?? kindColors["concept"]!)
             : `hsl(80 9% ${57 + (lessonHue(n.session) % 4) * 4}%)`;
-      const fade = curFade.get(n.id) ?? 1;
+      /* Граница понимания на карте: яркое ядро — то, что держат карточки
+         повторения, тусклое поле — куда урок ещё не дошёл. Без этого узла
+         «не тронут» светится так же, как узел «держу», и карта врёт. */
+      const clash = clashRef.current.has(n.id);
+      const fade = (curFade.get(n.id) ?? 1) * frontierFade(n, clashRef.current);
       const dim = fade < 0.9;
       ctx.globalAlpha = fade * grow;
+      if (clash) {
+        ctx.strokeStyle = cssVar(el, "--graph-conflict");
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(p[0], p[1], r + 7, 0, Math.PI * 2);
+        ctx.stroke();
+      }
       if (n.id === selectedRef.current) {
         ctx.strokeStyle = cssVar(el, "--map-ring");
         ctx.lineWidth = 2;
@@ -874,7 +899,7 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       const [lx, mid] = pick;
       const ly = mid - blockH / 2 + ls;
       placed.push({ x: lx, y: mid, hw: w / 2, hh: blockH });
-      ctx.globalAlpha = 0.95 * (curFade.get(n.id) ?? 1);
+      ctx.globalAlpha = 0.95 * (curFade.get(n.id) ?? 1) * frontierFade(n, clashRef.current);
       /* уехавшую дальше, чем на палец от диска, подписи ведся тонкая
        выноска к владельцу: подпись без точки-хозяина читается как ошибка */
       const dOwner = Math.hypot(lx - own[0], mid - own[1]);
@@ -891,7 +916,7 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
         ctx.moveTo(own[0] + ux * (r + 2), own[1] + uy * (r + 2));
         ctx.lineTo(lx - ux * tt, mid - uy * tt);
         ctx.stroke();
-        ctx.globalAlpha = focusId !== null && !near.has(n.id) ? 0.2 : 0.82;
+        ctx.globalAlpha = (focusId !== null && !near.has(n.id) ? 0.2 : 0.82) * frontierFade(n, clashRef.current);
       }
       ctx.fillStyle = cssVar(el, "--ink");
       ctx.textAlign = "center";
@@ -946,6 +971,9 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       else list.push(n);
     }
     spheresRef.current = { of, groups };
+    clashRef.current = new Set(
+      data.edges.filter((e) => e.kind === "contradicts").flatMap((e) => [e.from_node, e.to_node]),
+    );
     spawnRef.current = performance.now();
     const byId = new Map(nodes.map((n) => [n.id, n]));
     const links: SimLink[] = data.edges.flatMap((e) => {
@@ -1260,6 +1288,21 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
     (window as unknown as Record<string, unknown>).__lthGraphDebug = { nodes: nodesRef, transform: transformRef, probe: probeRef, sim: simRef, selected: selectedRef };
   }, []);
   const chartList = useMemo(() => (data === null ? [] : adjacency(data.nodes, data.edges).slice(0, ADJACENCY_ROWS)), [data]);
+  /* Граница понимания числами, и каждое число называет источник: держится —
+     по карточке повторения, спотыкание — по нерешённому противоречию. */
+  const frontier = useMemo(() => {
+    if (data === null) return null;
+    const clash = new Set(data.edges.filter((e) => e.kind === "contradicts").flatMap((e) => [e.from_node, e.to_node]));
+    let held = 0;
+    let miss = 0;
+    let untouched = 0;
+    for (const n of data.nodes) {
+      if (clash.has(n.id)) miss += 1;
+      else if (n.rating > 0 || n.kind === "aim") held += 1;
+      else untouched += 1;
+    }
+    return { held, miss, untouched };
+  }, [data]);
 
   return (
     <div className="graph-wrap view-in">
@@ -1295,6 +1338,31 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
           <span className="chip" data-shape="square" style={{ ["--chip-color"]: "var(--graph-source)" } as React.CSSProperties}>{translate(lang, "node.kind.source")}</span>
           <span className="chip" data-shape="crossed-octagon" style={{ ["--chip-color"]: "var(--graph-question)" } as React.CSSProperties}>{translate(lang, "node.kind.question")}</span>
           <span className="chip" data-shape="region">{translate(lang, "graph.legend.sphere")}</span>
+          {/* Состояния тем же языком, что и дерево пути: держу / тут ошибка /
+              не тронут. Кольцо — то же, что рисует карта. */}
+          <span className="graph-frontier">
+          <span className="graph-frontier-chips">
+            <span className="chip" data-shape="ring" style={{ ["--chip-color"]: "var(--accent)" } as React.CSSProperties}>
+              {translate(lang, "plan.state.held")}
+            </span>
+            <span className="chip" data-shape="ring" style={{ ["--chip-color"]: "var(--bad)" } as React.CSSProperties}>
+              {translate(lang, "plan.state.miss")}
+            </span>
+            <span className="chip" data-shape="ring" style={{ ["--chip-color"]: "var(--ink-faint)" } as React.CSSProperties}>
+              {translate(lang, "plan.state.untouched")}
+            </span>
+          </span>
+          {frontier !== null && (
+            <span className="graph-frontier-count">
+              {translate(lang, "graph.frontier.count", {
+                held: String(frontier.held),
+                miss: String(frontier.miss),
+                untouched: String(frontier.untouched),
+              })}
+              <span className="graph-frontier-source"> {translate(lang, "graph.frontier.source")}</span>
+            </span>
+          )}
+          </span>
         </div>
         {data !== null && (
           <details className="graph-list">
