@@ -183,34 +183,7 @@ const regionTones = (keyBySphere: Map<number, string>): Map<number, number> => {
   }
   return out;
 };
-/** обводка области — тот же тон, чуть светлее: край читается, но не ярче поля */
-const regionEdge = (index: number): string => {
-  const m = /^hsl\((\d+) 45% ([\d.]+)%\)$/.exec(regionTint(index));
-  const light = m === null ? 30 : Math.min(60, Number(m[2]) + 12);
-  return `hsl(${m?.[1] ?? 80} 50% ${light}%)`;
-};
 
-/** территория — не многоугольник с углами: вершины сглаживаются серединами
-    сторон, пятно выглядит мягким и не спорит с узлами */
-function blobPath(c: CanvasRenderingContext2D, pts: readonly { x: number; y: number }[], pad = 0): void {
-  c.beginPath();
-  if (pts.length >= 3) {
-    const mid = (a: { x: number; y: number }, b: { x: number; y: number }) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
-    const first = mid(pts[pts.length - 1]!, pts[0]!);
-    c.moveTo(first.x, first.y);
-    for (let i = 0; i < pts.length; i += 1) {
-      const cur = pts[i]!;
-      const nxt = pts[(i + 1) % pts.length]!;
-      const m = mid(cur, nxt);
-      c.quadraticCurveTo(cur.x, cur.y, m.x, m.y);
-    }
-    c.closePath();
-  } else if (pts.length === 2) {
-    const cx = (pts[0]!.x + pts[1]!.x) / 2;
-    const cy = (pts[0]!.y + pts[1]!.y) / 2;
-    c.arc(cx, cy, Math.hypot(pts[1]!.x - pts[0]!.x, pts[1]!.y - pts[0]!.y) / 2 + pad, 0, Math.PI * 2);
-  }
-}
 
 function sphereForce(getGroups: () => Map<number, SimNode[]>, getStrength: () => number) {
   const force = (alpha: number): void => {
@@ -401,6 +374,9 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
   const regionPaintedAt = useRef(0);
   const probeRef = useRef<string[]>([]);
   /* сферы: номер узла и состав сфер; перестраиваются вместе с миром */
+  /* Поле территорий: два буфера пониженного разрешения (fill → размытие
+     масштабированием → обратно). Держим в ref, чтобы не плодить по кадру. */
+  const fieldBuffers = useRef<{ a: HTMLCanvasElement; b: HTMLCanvasElement; w: number; h: number } | null>(null);
   const spheresRef = useRef<{
     of: Map<string, number>;
     groups: Map<number, SimNode[]>;
@@ -594,6 +570,27 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
         rctx.clearRect(0, 0, rEl.width / dpr, rEl.height / dpr);
       }
 
+      /* Область — не оболочка, а поле плотности: лампы сферы плюс её же рёбра,
+         толстые и с круглыми концами. Оболочка из 80 узлов на треть экрана
+         выглядела юридической границей и давала тёмные швы там, где две заливки
+         перемножали альфу; поле таких швов не знает. Рёбра нужны именно поэтому:
+         только диски оставляли дыры между удалёнными лампами (их же и
+         «раздутым скелетом» называют). */
+      const inner = new Map<number, [SimNode, SimNode][]>();
+      if (due && rctx !== null) {
+        const byId = new Map(nodes.map((n) => [n.id, n]));
+        for (const e of data?.edges ?? []) {
+          const a = byId.get(e.from_node);
+          const b = byId.get(e.to_node);
+          if (a === undefined || b === undefined) continue;
+          const sa = spheres.of.get(e.from_node);
+          if (sa === undefined || sa !== spheres.of.get(e.to_node)) continue;
+          const list = inner.get(sa) ?? [];
+          list.push([a, b]);
+          inner.set(sa, list);
+        }
+      }
+
       for (const [idx, list] of spheres.groups) {
         if (list.length < 2) continue;
         const litSphere = focusSphere === null || focusSphere === idx;
@@ -601,17 +598,70 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
         if (hull === undefined) continue;
         const scr = hull.map((p) => ({ x: t.applyX(p.x), y: t.applyY(p.y) }));
         if (due && rctx !== null) {
-          blobPath(rctx, scr, 26 * t.k);
-          /* 0.16 по луме 76 над фоном 14 даёт подъём ~10 уровней из 255: область
-             видно, а узел и подпись над ней — сильнее. 19 заливок за кадр
-             дороже всех узлов, поэтому они на своём холсте и не каждый кадр. */
-          rctx.globalAlpha = litSphere ? 0.16 : 0.06;
-          rctx.fillStyle = regionTint(spheres.tone.get(idx) ?? 0);
-          rctx.fill();
-          rctx.globalAlpha = litSphere ? 0.3 : 0.12;
-          rctx.lineWidth = 1;
-          rctx.strokeStyle = regionEdge(spheres.tone.get(idx) ?? 0);
-          rctx.stroke();
+          /* Разрешение поля — треть экрана: размытие приходит само при
+             растягивании, а стоимость падает в девять раз. Буферы общие,
+             перерисовка — на тех же кадрах-догонялках (раз в 150 мс). */
+          const S = 3;
+          const fw = Math.max(1, Math.ceil(size.w / S));
+          const fh = Math.max(1, Math.ceil(size.h / S));
+          let bufs = fieldBuffers.current;
+          if (bufs === null || bufs.w !== fw || bufs.h !== fh) {
+            const mk = () => {
+              const c = document.createElement("canvas");
+              c.width = fw;
+              c.height = fh;
+              return c;
+            };
+            bufs = { a: mk(), b: mk(), w: fw, h: fh };
+            fieldBuffers.current = bufs;
+          }
+          const ac = bufs.a.getContext("2d")!;
+          const bc = bufs.b.getContext("2d")!;
+          ac.setTransform(1, 0, 0, 1, 0, 0);
+          ac.clearRect(0, 0, fw, fh);
+          /* Всё поле сферы рисуется НЕПРОЗРАЧНЫМ: пересечения дисков и рёбер
+             внутри одной области складываются в единицу, а не в произведение
+             альф — иначе в местах, где лампа лежит на ребре, проступало бы
+             тёмное пятно. Прозрачность надевается один раз, в конце. */
+          ac.fillStyle = "#fff";
+          ac.strokeStyle = "#fff";
+          ac.lineCap = "round";
+          ac.lineWidth = Math.max(2.5, (34 * t.k) / S);
+          for (const [a, b] of inner.get(idx) ?? []) {
+            ac.beginPath();
+            ac.moveTo((t.applyX(a.x ?? 0) - 0.5) / S, (t.applyY(a.y ?? 0) - 0.5) / S);
+            ac.lineTo((t.applyX(b.x ?? 0) - 0.5) / S, (t.applyY(b.y ?? 0) - 0.5) / S);
+            ac.stroke();
+          }
+          for (const n of list) {
+            ac.beginPath();
+            ac.arc(
+              (t.applyX(n.x ?? 0) - 0.5) / S,
+              (t.applyY(n.y ?? 0) - 0.5) / S,
+              Math.max(2, (radiusOf(n, v) * t.k * 1.9 + 13) / S),
+              0,
+              Math.PI * 2,
+            );
+            ac.fill();
+          }
+          /* Размытие — коробочное по смыслу и дешёвое по исполнению: вниз в два
+             раза, обратно. Это же и сглаживает лесенку пониженного разрешения. */
+          bc.setTransform(1, 0, 0, 1, 0, 0);
+          bc.clearRect(0, 0, fw, fh);
+          bc.imageSmoothingEnabled = true;
+          bc.drawImage(bufs.a, 0, 0, Math.ceil(fw / 2), Math.ceil(fh / 2));
+          ac.clearRect(0, 0, fw, fh);
+          ac.imageSmoothingEnabled = true;
+          ac.drawImage(bufs.b, 0, 0, fw, fh);
+          ac.globalCompositeOperation = "source-in";
+          ac.fillStyle = regionTint(spheres.tone.get(idx) ?? 0);
+          ac.fillRect(0, 0, fw, fh);
+          ac.globalCompositeOperation = "source-over";
+          /* 0.2 по луме 76 над фоном 14 — тот же подъём ~10 уровней, что был у
+             заливки: область видна, подпись узла над ней сильнее. */
+          rctx.globalAlpha = litSphere ? 0.2 : 0.05;
+          rctx.imageSmoothingEnabled = true;
+          rctx.drawImage(bufs.a, 0, 0, fw, fh, 0, 0, fw * S, fh * S);
           rctx.globalAlpha = 1;
         }
         if (t.k <= 0.3) continue;

@@ -252,6 +252,14 @@ const okLight = spread <= 0.5 && veil === false;
    двух тонов и чтобы ни один не съедал остальные: каждый несёт не менее 10%
    закрашенных пикселей. Так «карта не одноцветна» остаётся проверкой, а не
    догадкой про число областей. */
+/* Область не обязана быть тише фона — она обязана быть ОДНОЙ громкостью
+   везде. Прошлая версия красила оболочки и обводку поверх заливки, и в местах,
+   где две территории пересекались, альфы перемножались: медиана подъёма была
+   10, а в наложении 33–36 уровней — то есть карта темнела пятнами именно там,
+   где областей много. Поле плотности так не умеет в принципе (всё поле сферы
+   пишется непрозрачным, прозрачность надевается один раз), поэтому потолок
+   стоит над пикселем, а не над формой. */
+const okNoSeam = blobs.max <= 16;
 const toneShares = (blobs.tonePixels ?? []).filter(([, n]) => blobs.pixels > 0 && n / blobs.pixels >= 0.1);
 const okColor = toneShares.length >= 2 && blobs.pixels > 5000;
 const okGentle = blobs.median >= 6 && blobs.median <= 16 && blobs.p95 <= 30;
@@ -265,6 +273,6 @@ const shareText = (blobs.tonePixels ?? [])
   .join(" ");
 console.log(`области: тонов ${blobs.tones.length} [${blobs.tones.join(", ")}], доли ${shareText || "—"}, пикселей ${blobs.pixels}, подъём фона медиана ${blobs.median.toFixed(1)} / p95 ${blobs.p95.toFixed(1)} / max ${blobs.max.toFixed(1)}`);
 console.log(`текст: подпись узла ${nodeLabelContrast.toFixed(2)}:1 на фоне ${blobBg.toFixed(1)}, имя области ${nameContrast.toFixed(2)}:1 на фоне ${mapBase.toFixed(1)}`);
-console.log(okLayer && okLight && okColor && okGentle && okText && okErrors
-  ? `OK   плоская карта: свет ровный (разброс ${spread.toFixed(1)}), ${blobs.tones.length} тонов областей (подъём ${blobs.median.toFixed(1)}/p95 ${blobs.p95.toFixed(1)}), подпись узла ${nodeLabelContrast.toFixed(2)}:1, имя области ${nameContrast.toFixed(2)}:1, слой без указателя`
-  : `FAIL карта: ${[okLayer ? "" : "слой не совпал", okLight ? "" : (veil ? "над картой висит вуаль" : "фон карты неровный"), okColor ? "" : "области не различаются", okGentle ? "" : "заливка не в меру", okText ? "" : "подпись не читается", okErrors ? "" : `ошибки страницы (${errors.length})`].filter(Boolean).join(", ")}`);
+console.log(okLayer && okLight && okColor && okGentle && okNoSeam && okText && okErrors
+  ? `OK   плоская карта: свет ровный (разброс ${spread.toFixed(1)}), ${blobs.tones.length} тонов областей (подъём ${blobs.median.toFixed(1)}/p95 ${blobs.p95.toFixed(1)}/max ${blobs.max.toFixed(1)}), подпись узла ${nodeLabelContrast.toFixed(2)}:1, имя области ${nameContrast.toFixed(2)}:1, слой без указателя`
+  : `FAIL карта: ${[okLayer ? "" : "слой не совпал", okLight ? "" : (veil ? "над картой висит вуаль" : "фон карты неровный"), okColor ? "" : "области не различаются", okGentle ? "" : "заливка не в меру", okNoSeam ? "" : `области темнеют на наложении (max ${blobs.max.toFixed(1)})`, okText ? "" : "подпись не читается", okErrors ? "" : `ошибки страницы (${errors.length})`].filter(Boolean).join(", ")}`);
