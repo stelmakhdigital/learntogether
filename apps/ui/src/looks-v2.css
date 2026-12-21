@@ -26,7 +26,7 @@ html[data-look="v2"] {
   --fs-control: 13px;
   --fs-row: 13px;
   --fs-body: 15px;
-  --fs-prose: 17px;
+  --fs-prose: 16px;
   --fs-lead: 21px;
   --fs-display: 26px;
   --fs-code: 13px;
@@ -808,9 +808,11 @@ html[data-look="v2"] .feed {
    вместе они и впрём не разъедутся. */
 html[data-look="v2"] .say-teacher,
 html[data-look="v2"] .check-prompt {
-  font-family: var(--font-book);
+  /* раунд 2: сан держит текст, сериф остался у заголовков (--font-display) —
+     так же у референса: плотный сан в ленте, заголовок страницы с засечками */
+  font-family: var(--font-body);
   font-size: var(--fs-prose);
-  line-height: 1.62;
+  line-height: 1.55;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   margin: 0;
