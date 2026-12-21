@@ -222,10 +222,17 @@ const measure = async (label, work, ms = 1500) => {
    центра, а 16 одиночных улетают к краям, и сетка по средней полосе их не
    видела (прогдача прошлой попытки — «ни один узел не отозвался»). */
 const card = page.locator(".graph-hover");
-const titleAt = async (x, y) => {
+const cardAt = async (x, y) => {
   await page.mouse.move(x, y);
   await page.waitForTimeout(16);
-  return (await card.count()) > 0 ? (await card.first().innerText()).trim().split("\n")[0] : null;
+  return (await card.count()) > 0 ? (await card.first().innerText()).trim() : null;
+};
+/* Идентичность узла — полный текст карточки (имя и аннотация), а не одно
+   имя: на seeded-графе десяток ламп называется «Тема», и по имени найденный
+   в стороне узел мог оказаться чужим. */
+const titleAt = async (x, y) => {
+  const t = await cardAt(x, y);
+  return t === null ? null : t.split("\n")[0];
 };
 /* указатель обязан уйти далеко: наведение рисует кадр, и курсор в 30 px над
    картой превращал «покой» в 17 кадров */
@@ -236,13 +243,15 @@ const park = async () => {
 const findNode = async () => {
   for (let y = box.y + 18; y < box.y + box.height - 18; y += 18) {
     for (let x = box.x + 18; x < box.x + box.width - 18; x += 18) {
-      const name = await titleAt(Math.round(x), Math.round(y));
-      if (name === null || name === "") continue;
+      const key = await cardAt(Math.round(x), Math.round(y));
+      if (key === null || key === "") continue;
       /* не берём первую попавшуюся: у верхней кромки и у правого края лампы
          цепляются hover'ом, но срываются при нажатии (прогон «в руке: … в точке
          1150,72» закончился «кадров 0»). Просим подтверждение самим наведением
          второй раз: если карточка держится — узел настоящий */
-      if ((await titleAt(Math.round(x), Math.round(y))) === name) return { x: Math.round(x), y: Math.round(y), name };
+      if ((await cardAt(Math.round(x), Math.round(y))) === key) {
+        return { x: Math.round(x), y: Math.round(y), name: key.split("\n")[0], key };
+      }
     }
   }
   return null;
@@ -252,15 +261,61 @@ let held = null;
 /** хват доказан: узел снялся и лёг в стороне от старта. Без этого вердикт по
     кадрам не имеет силы — прогон с «кадров 0» давал PASS по тому же порогу */
 let dragVerified = false;
+/* Доля ярких пикселей в окне 24×24 вокруг точки: лампа — это площадь, а подпись
+   узла рисуется под лампой и в окно не попадает. Пик яркости для этого не
+   годится (проверено): в окне 60×60 чужая подпись давала 233 уровней и до
+   драга, и после, и «дом не опустел» оказывалось правдой про текст, а не про
+   лампу. Кадр, а не карточка hover: во время перетаскивания карточка
+   подавлена, а после отпускания пружины уносят лампу домой — проверять
+   «где он лежит сейчас» значит проверять физику, а не хват. */
+const lumWindow = async (x, y) => {
+  const clip = { x: Math.max(0, Math.round(x) - 12), y: Math.max(0, Math.round(y) - 12), width: 24, height: 24 };
+  const b64 = (await page.screenshot({ clip })).toString("base64");
+  /* функции внутри evaluate playwright переносит в браузер как есть:
+     аннотаций и non-null «!» здесь быть не должно — браузер их не стриптит */
+  return await page.evaluate(async (data) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${data}`;
+    await img.decode();
+    const c = document.createElement("canvas");
+    c.width = img.width;
+    c.height = img.height;
+    const g = c.getContext("2d");
+    g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height).data;
+    let lit = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      if (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2] > 90) lit += 1;
+    }
+    return lit / (d.length / 4);
+  }, b64);
+};
 const drag = async () => {
   if (held === null) held = await findNode();
   if (held === null) return;
+  /* Хват удостоверяется один раз за прогон и остаётся выставленным: три меры
+     идут подряд одним и тем же драгом, и после первого переноса дома уже нет —
+     вторая и третья проверяли бы пустое место и врали про «хвата не было». */
+  const verify = !dragVerified;
+  const homeBefore = verify ? await lumWindow(held.x, held.y) : 0;
   await page.mouse.move(held.x, held.y);
   await page.mouse.down();
   for (let i = 0; i < 20; i += 1) {
     await page.mouse.move(held.x + (DRAG_TO.dx * i) / 20, held.y + Math.sin(i / 3) * 40, { steps: 2 });
   }
   await page.mouse.move(held.x + DRAG_TO.dx, held.y, { steps: 3 });
+  if (verify) {
+    /* удостоверяем хват, пока узел в руке */
+    await page.waitForTimeout(300);
+    const holdHome = await lumWindow(held.x, held.y);
+    /* Только домашнее окно: окно цели ни о чём не спрашиваем, там пик яркости
+       даёт чужая подпись — 233 уровня и до драга, и после. Дом же либо с
+       лампой, либо без неё. */
+    dragVerified = homeBefore > 0.12 && holdHome < homeBefore * 0.4;
+    console.log(
+      `хват пикселем: дом ${(homeBefore * 100).toFixed(0)}% → ${(holdHome * 100).toFixed(0)}% ярких пикселей (узел в руке)`,
+    );
+  }
   await page.mouse.up();
   /* узел должен улечься: пружины таскают соседей секундами, а скан поиска
      длится ~3 с — проверка скакала за убегающей лампой и не находила её */
@@ -272,14 +327,42 @@ if (held === null) {
   console.log("FAIL  узел не найден ни в одной точке карты — драг мерить нечем, цифры ниже ничего не значат");
 } else {
   console.log(`в руке: «${held.name}» в точке ${held.x},${held.y}`);
-  /* допуск, а не точная точка: пружины подтягивают узел, и проверка «он ровно
-     в 170 px» падала там, где он проехал 150 */
+  /* Узел ищем сканированием, а не «в ±150 px от номинала». На этой пробе
+     физика выкручена (отталкивание −2000, ребро 420), и после отпускания
+     пружины уносят лампу за сотни пикселей: проверка в ±150 px честно рапор-
+     towала «смещение 0», хотя узел улетел — то есть вердикт врал о пробахе,
+     которой не было. Скан идёт по всей карте, но только по холсту: наведение
+     на панель настроек рождает чужие карточки. */
+  /* Идентичность — первая строка карточки (имя). Полным текстом сравнивать
+     нельзя: вторая строка живёт вместе с уверенностью узла и меняется, пока
+     пружины доводят раскладку. Имя на seeded-графе несёт номер урока, так что
+     отличает лампу почти всегда; ошибиться помог бы дубликат того же имени —
+     его отсекает требование «с прежнего места ушла» ниже. */
+  const target = { x: held.x + DRAG_TO.dx, y: held.y };
+  /* Точка годится, только если верхний элемент над ней — сам холст. Строка
+     поиска, панель физики и композер лежат НАД картой: лампу, улетевшую под
+     них, hover не находит, и проба рапортовала «смещение 0» там, где узел
+     просто скрыт хромом (прогон «в руке: … в точке 412,72»). elementFromPoint
+     решает это без списка селекторов: что реально сверху, то и ответ. */
+  const points = await page.evaluate(({ b, step, gap }) => {
+    const canvas = document.querySelector(".graph-canvas");
+    const out = [];
+    for (let y = b.y + gap; y < b.y + b.height - gap; y += step) {
+      for (let x = b.x + gap; x < b.x + b.width - gap; x += step) {
+        if (document.elementFromPoint(x, y) === canvas) out.push({ x: Math.round(x), y: Math.round(y) });
+      }
+    }
+    return out;
+  }, { b: { x: box.x, y: box.y, width: box.width, height: box.height }, step: 16, gap: 10 });
+  /* Ближе к цели раньше: лампу обычно несёт рядом с точкой отпускания, и
+     обход «по удалённости» находит её за десятки наведений вместо тысяч */
+  points.sort((a, b) => Math.hypot(a.x - target.x, a.y - target.y) - Math.hypot(b.x - target.x, b.y - target.y));
   let landed = null;
-  for (let dy = -150; dy <= 150 && landed === null; dy += 14) {
-    for (let dx = -150; dx <= 150 && landed === null; dx += 14) {
-      const x = held.x + DRAG_TO.dx + dx;
-      const y = held.y + dy;
-      if (await titleAt(x, y) === held.name) landed = { x, y };
+  for (const pt of points) {
+    const name = await titleAt(pt.x, pt.y);
+    if (name === held.name) {
+      landed = pt;
+      break;
     }
   }
   const backHome = await titleAt(held.x, held.y);

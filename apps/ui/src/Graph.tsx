@@ -79,12 +79,16 @@ const VIEW_DEFAULT: GraphView = {
   /* карта обязана давать воздух подписям: при 64px рёбрах восьмёрка узлов
      сбивалась в кластер, куда не садилась ни одна подпись (rect-коллизии
      честно резали всё). Штатный мир — просторнее */
-  repulsion: -2000,
-  attraction: 0.6,
-  edgeLength: 420,
-  centerPull: 0.05,
-  clusterPull: 0.09,
-  friction: 0.35,
+  /* Значения обязаны лежать внутри серверных LAYOUT_LIMITS и равняться
+     серверным дефолтам: предпросмотр раскладки считает сервер, и вне лимитов
+     он клампит молча — панель показывала «−2000», а считала «−900». Число на
+     экране обязано называть тот источник, по которому считается. */
+  repulsion: -224,
+  attraction: 0.87,
+  edgeLength: 40,
+  centerPull: 0.12,
+  clusterPull: 0.15,
+  friction: 0.4,
 };
 
 const PHYSICS_KEYS = ["repulsion", "attraction", "edgeLength", "centerPull", "clusterPull", "friction"] as const;
@@ -377,12 +381,18 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
   /* Поле территорий: два буфера пониженного разрешения (fill → размытие
      масштабированием → обратно). Держим в ref, чтобы не плодить по кадру. */
   const fieldBuffers = useRef<{ a: HTMLCanvasElement; b: HTMLCanvasElement; w: number; h: number } | null>(null);
+  /* Что уже напечатано на слое территорий: охват в пикселях слоя и ключ
+     содержимого. Нужно, чтобы в покое не пересобирать сферы заново —
+     пересборка всех 19 раз в 150 ms и была всплеском p95. */
+  const fieldPainted = useRef<Map<number, FieldPaint> | null>(null);
   const spheresRef = useRef<{
     of: Map<string, number>;
     groups: Map<number, SimNode[]>;
     /* номер сферы → её метка (корень склейки): по ней держится тон */
     /* номер сферы → тон из REGION_TINTS: по содержимому, инъективно */
     tone: Map<number, number>;
+    /* номер сферы → ключ содержимого: по нему понимаем, что состав менялся */
+    key: Map<number, string>;
   } | null>(null);
   /* входная анимация: ступенчатое появление узлов от этого момента */
   const spawnRef = useRef(0);
@@ -423,6 +433,8 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
      и 24.5% в querySelector. Ни свечение, ни геометрия узлов в этом не
      виноваты — карта перечитывала собственную раскладку. */
   type FreeBox = { x: number; y: number; w: number; h: number };
+  /** напечатанное пятно сферы на слое территорий */
+  type FieldPaint = { x: number; y: number; w: number; h: number; key: string };
   const boxOnce = useRef<{ seq: number; value: FreeBox } | null>(null);
   const box = (): FreeBox => {
     const seq = drawSeq.current;
@@ -529,6 +541,7 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
     const caps: { x: number; y: number; hw: number; hh: number }[] = [];
     const spheres = spheresRef.current;
     if (v.halos && spheres !== null) {
+      const keyOfSphere = spheres.key;
       const sphereName = (idx: number): string => {
         const list = spheres.groups.get(idx);
         if (list === undefined || list.length === 0) return "";
@@ -567,7 +580,6 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       const due = rctx !== null && (cold || now - regionPaintedAt.current > 150);
       if (due && rEl !== null && rctx !== null) {
         rctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        rctx.clearRect(0, 0, rEl.width / dpr, rEl.height / dpr);
       }
 
       /* Область — не оболочка, а поле плотности: лампы сферы плюс её же рёбра,
@@ -614,6 +626,9 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
             };
             bufs = { a: mk(), b: mk(), w: fw, h: fh };
             fieldBuffers.current = bufs;
+            /* холст холстом, а слой при смене размера пересоздаётся пустым —
+               старая память о напечатанном стала враньём */
+            fieldPainted.current = null;
           }
           const ac = bufs.a.getContext("2d")!;
           const bc = bufs.b.getContext("2d")!;
@@ -627,42 +642,99 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
           ac.strokeStyle = "#fff";
           ac.lineCap = "round";
           ac.lineWidth = Math.max(2.5, (34 * t.k) / S);
+          /* Охват сферы в координатах поля. Без него тон и блит шли бы по
+             всему буферу на каждую из 19 сфер: fillRect + два drawImage по
+             125 тыс. пикселей × 19 — это и были всплески p95 88 ms при 49 ms
+             без территорий (кадры-догонялки раз в 150 ms). */
+          let bx0 = fw;
+          let by0 = fh;
+          let bx1 = 0;
+          let by1 = 0;
+          const grow = (x: number, y: number, r: number) => {
+            bx0 = Math.min(bx0, (x - r) / S);
+            by0 = Math.min(by0, (y - r) / S);
+            bx1 = Math.max(bx1, (x + r) / S);
+            by1 = Math.max(by1, (y + r) / S);
+          };
           for (const [a, b] of inner.get(idx) ?? []) {
+            const ax = t.applyX(a.x ?? 0) - 0.5;
+            const ay = t.applyY(a.y ?? 0) - 0.5;
+            const bxp = t.applyX(b.x ?? 0) - 0.5;
+            const byp = t.applyY(b.y ?? 0) - 0.5;
+            /* lineWidth уже в пикселях поля, а grow() делит на S — возвращаем
+               множитель, иначе охват недобрал бы половину толщины штриха */
+            grow(ax, ay, (ac.lineWidth / 2) * S);
+            grow(bxp, byp, (ac.lineWidth / 2) * S);
             ac.beginPath();
-            ac.moveTo((t.applyX(a.x ?? 0) - 0.5) / S, (t.applyY(a.y ?? 0) - 0.5) / S);
-            ac.lineTo((t.applyX(b.x ?? 0) - 0.5) / S, (t.applyY(b.y ?? 0) - 0.5) / S);
+            ac.moveTo(ax / S, ay / S);
+            ac.lineTo(bxp / S, byp / S);
             ac.stroke();
           }
           for (const n of list) {
+            const px = t.applyX(n.x ?? 0) - 0.5;
+            const py = t.applyY(n.y ?? 0) - 0.5;
+            const pr = Math.max(2, (radiusOf(n, v) * t.k * 1.9 + 13) / S);
+            grow(px, py, pr * S);
             ac.beginPath();
-            ac.arc(
-              (t.applyX(n.x ?? 0) - 0.5) / S,
-              (t.applyY(n.y ?? 0) - 0.5) / S,
-              Math.max(2, (radiusOf(n, v) * t.k * 1.9 + 13) / S),
-              0,
-              Math.PI * 2,
-            );
+            ac.arc(px / S, py / S, pr, 0, Math.PI * 2);
             ac.fill();
           }
           /* Размытие — коробочное по смыслу и дешёвое по исполнению: вниз в два
              раза, обратно. Это же и сглаживает лесенку пониженного разрешения. */
+          /* Запас в 3 пикселя поля — на гало, которое размытие выносит за охват */
+          const rx = Math.max(0, Math.floor(bx0) - 3);
+          const ry = Math.max(0, Math.floor(by0) - 3);
+          const rw = Math.min(fw - rx, Math.ceil(bx1 - rx) + 6);
+          const rh = Math.min(fh - ry, Math.ceil(by1 - ry) + 6);
+          if (rw <= 0 || rh <= 0) continue;
+          /* Сферу пересобираем, только если она сдвинулась или сменила состав.
+             Пружины тянут всё понемногу, но для размытого поля сдвиг в пару
+             пикселей — не движение: прежние пиксели остаются на месте, и
+             кадр-догонялка стоит десятки раз меньше. */
+          const painted = fieldPainted.current ?? new Map<number, FieldPaint>();
+          const sx = rx * S;
+          const sy = ry * S;
+          const sw = rw * S;
+          const sh = rh * S;
+          const prev = painted.get(idx);
+          /* Пропускаем пересборку, только когда раскладка НЕ меняется (reuse)
+             и охват сферы стоял на месте. Привязываться к одному пиксельному
+             дрейфу нельзя: на тёплой пружинами карте за 150 ms сдвигается
+             каждая сфера, пропуск не срабатывает ни разу, а стирания старого
+             охвата остаются — то есть дороже прежнего. */
+          const still =
+            reuse &&
+            prev !== undefined &&
+            prev.key === keyOfSphere.get(idx) &&
+            Math.abs(prev.x - sx) < 4 &&
+            Math.abs(prev.y - sy) < 4 &&
+            Math.abs(prev.w - sw) < 4 &&
+            Math.abs(prev.h - sh) < 4;
+          if (still) continue;
+          /* Старое пятно этой сферы стираем перед новой печатью; весь слой не
+             чистим именно поэтому — чужие пиксели должны пережить кадр. Стирываем
+             объединением старого и нового охвата: одного нового мало, край
+             прежнего печатью не покрывается. */
+          if (prev !== undefined) rctx.clearRect(prev.x, prev.y, prev.w, prev.h);
           bc.setTransform(1, 0, 0, 1, 0, 0);
-          bc.clearRect(0, 0, fw, fh);
+          bc.clearRect(rx / 2, ry / 2, Math.ceil(rw / 2), Math.ceil(rh / 2));
           bc.imageSmoothingEnabled = true;
-          bc.drawImage(bufs.a, 0, 0, Math.ceil(fw / 2), Math.ceil(fh / 2));
-          ac.clearRect(0, 0, fw, fh);
+          bc.drawImage(bufs.a, rx, ry, rw, rh, rx / 2, ry / 2, Math.ceil(rw / 2), Math.ceil(rh / 2));
+          ac.clearRect(rx, ry, rw, rh);
           ac.imageSmoothingEnabled = true;
-          ac.drawImage(bufs.b, 0, 0, fw, fh);
+          ac.drawImage(bufs.b, rx / 2, ry / 2, Math.ceil(rw / 2), Math.ceil(rh / 2), rx, ry, rw, rh);
           ac.globalCompositeOperation = "source-in";
           ac.fillStyle = regionTint(spheres.tone.get(idx) ?? 0);
-          ac.fillRect(0, 0, fw, fh);
+          ac.fillRect(rx, ry, rw, rh);
           ac.globalCompositeOperation = "source-over";
           /* 0.2 по луме 76 над фоном 14 — тот же подъём ~10 уровней, что был у
              заливки: область видна, подпись узла над ней сильнее. */
           rctx.globalAlpha = litSphere ? 0.2 : 0.05;
           rctx.imageSmoothingEnabled = true;
-          rctx.drawImage(bufs.a, 0, 0, fw, fh, 0, 0, fw * S, fh * S);
+          rctx.drawImage(bufs.a, rx, ry, rw, rh, rx * S, ry * S, rw * S, rh * S);
           rctx.globalAlpha = 1;
+          painted.set(idx, { x: sx, y: sy, w: sw, h: sh, key: keyOfSphere.get(idx) ?? "" });
+          fieldPainted.current = painted;
         }
         if (t.k <= 0.3) continue;
         const name = sphereName(idx).toLocaleUpperCase(lang);
@@ -693,6 +765,10 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       rEl.getContext("2d")?.setTransform(1, 0, 0, 1, 0, 0);
       rEl.getContext("2d")?.clearRect(0, 0, rEl.width, rEl.height);
       hullCache.current = null;
+      /* Память о напечатанном живёт ровно столько, сколько пиксели на слое.
+         Иначе после выключения и включения «охват не двигался» означало бы
+         «перерисовывать нечего», и карта осталась бы пустой. */
+      fieldPainted.current = null;
     }
 
     const edgeStyle: Record<string, { color: string; dash: number[] }> = {
@@ -1206,7 +1282,7 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
     for (const [s, list] of titlesBySphere) {
       keyBySphere.set(s, `t:${[...new Set(list)].sort().slice(0, 8).join("|")}`);
     }
-    spheresRef.current = { of, groups, tone: regionTones(keyBySphere) };
+    spheresRef.current = { of, groups, tone: regionTones(keyBySphere), key: keyBySphere };
     clashRef.current = new Set(
       data.edges.filter((e) => e.kind === "contradicts").flatMap((e) => [e.from_node, e.to_node]),
     );
