@@ -47,82 +47,61 @@ page.on("pageerror", (e) => errors.push(String(e)));
 let corners = {};
 let center = 0;
 let base = 0;
+let veil = false;
 try {
   // ── свет: редкий граф, патчи в стороне от хрома ─────────────────────────
   await page.goto(`${B}/#/map`, { waitUntil: "domcontentloaded" });
   await page.waitForSelector(".graph-canvas", { state: "visible", timeout: 30000 });
   await page.waitForTimeout(7000);
-  /* Свет меряем на карте без территорий: иначе «разброс по углам» измеряет
-     яркость областей, а не ровность освещения. Территории выключаются тем
-     чекбоксом, который для них и сделан. */
+  /* Свет меряем на голом фоне: территории выключены их же чекбоксом, свечение
+     узлов выключено тоже — оно разливает свет вокруг ламп, и «разброс по
+     углам» мерил бы расстановку узлов, а не ровность освещения. Хром под
+     патчами пропускается отдельно. */
   await page.click(".graph-gear");
   await page.getByText("Территории сфер", { exact: true }).click();
+  await page.getByText("Свечение узлов", { exact: true }).click();
   await page.waitForTimeout(1200);
-  const shot = await page.locator(".graph-wrap").screenshot({ path: SHOT });
-  const chrome = await page.evaluate(() =>
-    [...document.querySelectorAll(".graph-wrap > *:not(canvas)")]
-      .map((el) => {
-        const r = el.getBoundingClientRect();
-        const w = el.closest(".graph-wrap").getBoundingClientRect();
-        return { x: r.x - w.x, y: r.y - w.y, w: r.width, h: r.height };
-      }),);
-  const light = await page.context().newPage();
-  await light.goto("about:blank");
-  const lit = await light.evaluate(
-    async ([b64, blocks]) => {
-      const img = new Image();
-      img.src = `data:image/png;base64,${b64}`;
-      await img.decode();
-      const c = document.createElement("canvas");
-      c.width = img.naturalWidth;
-      c.height = img.naturalHeight;
-      const g = c.getContext("2d", { willReadFrequently: true });
-      g.drawImage(img, 0, 0);
-      const px = g.getImageData(0, 0, c.width, c.height).data;
-      const lum = (x, y) => {
-        const i = (c.width * y + x) << 2;
-        return 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2];
-      };
-      const under = (x, y) => blocks.some((b) => x >= b.x - 4 && x <= b.x + b.w + 4 && y >= b.y - 4 && y <= b.y + b.h + 4);
-      // медиана патча: отдельные узлы и подписи не сдвигают её, в отличие от среднего
-      const patch = (x0, y0) => {
-        const v = [];
-        for (let y = y0; y < y0 + 40; y += 2) for (let x = x0; x < x0 + 40; x += 2) if (!under(x, y)) v.push(lum(x, y));
-        if (v.length < 40) return null;
-        v.sort((a, b) => a - b);
-        return v[Math.floor(v.length / 2)];
-      };
-      const W = c.width;
-      const H = c.height;
-      const zones = {
-        tl: [10, 10],
-        tr: [W - 54, 10],
-        bl: [10, H - 54],
-        br: [W - 54, H - 54],
-        center: [Math.round(W / 2) - 20, Math.round(H / 2) - 20],
-      };
-      const out = {};
-      for (const [k, [x, y]] of Object.entries(zones)) {
-        const v = patch(x, y);
-        if (v !== null) out[k] = v;
-      }
-      const hist = new Map();
-      for (let y = 0; y < H; y += 2) for (let x = 0; x < W; x += 2) {
-        if (under(x, y)) continue;
-        const k = lum(x, y).toFixed(0);
-        hist.set(k, (hist.get(k) ?? 0) + 1);
-      }
-      let mode = 0;
-      let best = -1;
-      for (const [k, n] of hist) if (n > best) [best, mode] = [n, Number(k)];
-      return { zones: out, mode };
-    },
-    [shot.toString("base64"), chrome],
-  );
-  await light.close();
-  corners = lit.zones;
-  base = lit.mode;
-  center = lit.zones.center ?? 0;
+  /* Свет. Кадр для этого — плохой прибор: на нём сетка в 6% белого даёт
+     +5 уровней в одной точке, край за холстом даёт фон страницы (−6), а
+     хром режется не до конца; проба трижды звала это «светом, который
+     гуляет», измеряя форму угла и точки сетки. Свет карты — это пиксели
+     фона холста, и они обязаны быть ровными; плюс над картой не должно
+     быть затемняющего css-слоя (виньетка жила именно так). */
+  await page.locator(".graph-wrap").screenshot({ path: SHOT });
+  const light = await page.evaluate(() => {
+    const c = document.querySelector(".graph-canvas");
+    const g = c.getContext("2d", { willReadFrequently: true });
+    const d = g.getImageData(0, 0, c.width, c.height).data;
+    const lum = (x, y) => {
+      const i = (c.width * y + x) << 2;
+      return 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+    };
+    // медиана окна 40×40: отдельные узлы и точки сетки её не сдвигают
+    const med = (x0, y0) => {
+      const v = [];
+      for (let y = y0; y < y0 + 40; y += 2) for (let x = x0; x < x0 + 40; x += 2) v.push(lum(x, y));
+      v.sort((a, b) => a - b);
+      return v[Math.floor(v.length / 2)];
+    };
+    const pad = 24;
+    const zones = {
+      tl: med(pad, pad),
+      tr: med(c.width - pad - 40, pad),
+      bl: med(pad, c.height - pad - 40),
+      br: med(c.width - pad - 40, c.height - pad - 40),
+      center: med(Math.round(c.width / 2) - 20, Math.round(c.height / 2) - 20),
+    };
+    const wrap = document.querySelector(".graph-wrap");
+    const after = getComputedStyle(wrap, "::after");
+    const veil = /gradient/.test(after.backgroundImage || "") && after.content !== "none";
+    const filter = getComputedStyle(wrap).filter;
+    return { zones, veil, filter };
+  });
+  corners = Object.fromEntries(Object.entries(light.zones).filter(([k]) => k !== "center"));
+  center = light.zones.center ?? 0;
+  base = center;
+  veil = light.veil;
+  if (veil) console.log("над картой висит затемняющий слой ::after с градиентом");
 } finally {
   /* редкий граф снят, поднимается полный: области должны быть на настоящем
      скоплении узлов, иначе их форма и число не те */
@@ -263,16 +242,16 @@ const dimAlpha = Math.min(1, inks.dim?.alpha ?? 1);
 const nameContrast = ratio(dimAlpha * dimInkLum + (1 - dimAlpha) * mapBase, mapBase);
 
 const okLayer = layer !== null && layer.same && layer.buffer === layer.css && layer.events === "none";
-const okLight = spread <= 6;
+const okLight = spread <= 0.5 && veil === false;
 const okColor = blobs.tones.length >= 3 && blobs.pixels > 5000;
 const okGentle = blobs.median >= 6 && blobs.median <= 16 && blobs.p95 <= 30;
 const okText = nodeLabelContrast >= 4.5 && nameContrast >= 4.5;
 const okErrors = errors.length === 0;
 
 console.log(`слой: ${layer === null ? "нет" : `совпал ${layer.same ? "да" : "НЕТ"}, буфер ${layer.buffer}px при ${layer.css} css, события ${layer.events}`}`);
-console.log(`свет (редкий граф, территорий нет, хром пропущен): углы ${Object.values(corners).map((v) => v.toFixed(1)).join(" / ")}, центр ${center.toFixed(1)}, разброс ${spread.toFixed(1)}, фон ${base}`);
+console.log(`фон карты (медианы окон 40×40, территорий и свечения нет): углы ${Object.values(corners).map((v) => v.toFixed(1)).join(" / ")}, центр ${center.toFixed(1)}, разброс ${spread.toFixed(1)}, фон ${base}`);
 console.log(`области: тонов ${blobs.tones.length} [${blobs.tones.join(", ")}], пикселей ${blobs.pixels}, подъём фона медиана ${blobs.median.toFixed(1)} / p95 ${blobs.p95.toFixed(1)} / max ${blobs.max.toFixed(1)}`);
 console.log(`текст: подпись узла ${nodeLabelContrast.toFixed(2)}:1 на фоне ${blobBg.toFixed(1)}, имя области ${nameContrast.toFixed(2)}:1 на фоне ${mapBase.toFixed(1)}`);
 console.log(okLayer && okLight && okColor && okGentle && okText && okErrors
   ? `OK   плоская карта: свет ровный (разброс ${spread.toFixed(1)}), ${blobs.tones.length} тонов областей (подъём ${blobs.median.toFixed(1)}/p95 ${blobs.p95.toFixed(1)}), подпись узла ${nodeLabelContrast.toFixed(2)}:1, имя области ${nameContrast.toFixed(2)}:1, слой без указателя`
-  : `FAIL карта: ${[okLayer ? "" : "слой не совпал", okLight ? "" : "свет гуляет", okColor ? "" : "области не различаются", okGentle ? "" : "заливка не в меру", okText ? "" : "подпись не читается", okErrors ? "" : `ошибки страницы (${errors.length})`].filter(Boolean).join(", ")}`);
+  : `FAIL карта: ${[okLayer ? "" : "слой не совпал", okLight ? "" : (veil ? "над картой висит вуаль" : "фон карты неровный"), okColor ? "" : "области не различаются", okGentle ? "" : "заливка не в меру", okText ? "" : "подпись не читается", okErrors ? "" : `ошибки страницы (${errors.length})`].filter(Boolean).join(", ")}`);
