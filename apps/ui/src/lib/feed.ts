@@ -295,3 +295,30 @@ export function probeRows(feed: readonly FeedItem[]): ProbeRow[] {
 export function probeBoundary(rows: readonly ProbeRow[]): number {
   return rows.findIndex((row) => !row.held);
 }
+
+/** Состояние шага пути. Выводится из вердиктов сервера по проверкам,
+ * помеченным этим шагом: последний оценённый ответ решает. Слова учителя
+ * состояние не меняют — узел «казалось понятым» остаётся нетронутым. */
+export type PlanNodeState = "held" | "miss" | "untouched";
+
+export function planNodeStates(feed: readonly FeedItem[]): Map<string, PlanNodeState> {
+  const verdicts = new Map<string, string>();
+  for (const item of feed) {
+    if (item.kind !== "verdict") continue;
+    verdicts.set(item.checkId, item.verdict);
+  }
+  const states = new Map<string, PlanNodeState>();
+  for (const item of feed) {
+    if (item.kind !== "check") continue;
+    /* Шаг пути — это slug ([a-z0-9-]{2,30}), то же правило держит сервер:
+       слова учителя про «вне плана» сюда не попадают, и экранный текст в
+       исходнике ленты не живёт. */
+    const node = /^[a-z0-9-]{2,30}$/.test(item.planNode.trim()) ? item.planNode.trim() : "";
+    if (node === "") continue;
+    const verdict = verdicts.get(item.checkId);
+    if (verdict === undefined) continue;
+    // один и тот же шаг могут спрашивать дважды: решает последний вердикт
+    states.set(node, verdict === "correct" ? "held" : "miss");
+  }
+  return states;
+}

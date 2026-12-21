@@ -1084,6 +1084,128 @@ html[data-look="v2"] .check-docked-hint {
   font-size: var(--fs-micro);
 }
 
+/* ---------- дерево пути ----------
+   Слои зависимостей и связи между шагами. Узлы — текст (его читают лупой и
+   экраном), линии — декорация под ними: смысл несёт подпись состояния, а не
+   цвет узла. Состояние выводится из вердиктов сервера. */
+
+html[data-look="v2"] .plan-block {
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--bg-raised);
+  padding: var(--space-4);
+  box-shadow: var(--shadow-1);
+}
+
+html[data-look="v2"] .plan-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-block-end: var(--space-3);
+}
+
+html[data-look="v2"] .plan-legend-chip {
+  font-size: var(--fs-micro);
+  color: var(--ink-faint);
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  padding: 0 var(--space-2);
+}
+
+html[data-look="v2"] .plan-legend-chip.p-held {
+  color: var(--ok);
+  border-color: color-mix(in srgb, var(--ok) 40%, transparent);
+}
+
+html[data-look="v2"] .plan-legend-chip.p-miss {
+  color: var(--bad);
+  border-color: color-mix(in srgb, var(--bad) 40%, transparent);
+}
+
+html[data-look="v2"] .plan-tree {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  /* Слоям нужен воздух на изгиб связи: впритык линии трутся о чипы узлов. */
+  gap: var(--space-8);
+}
+
+/* Линии живут под узлами и не ловят клики: узел остаётся текстом. */
+html[data-look="v2"] .plan-edges {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  pointer-events: none;
+}
+
+html[data-look="v2"] .plan-edge {
+  stroke: var(--line-strong);
+  stroke-width: 1;
+}
+
+/* Шаг, где понимание оборвалось, тянет за собой все свои продолжения. */
+html[data-look="v2"] .plan-edge-broken {
+  stroke: var(--bad);
+  stroke-dasharray: 4 3;
+}
+
+html[data-look="v2"] .plan-layer {
+  position: relative;
+  z-index: 1;
+}
+
+html[data-look="v2"] .plan-row {
+  justify-content: flex-start;
+  row-gap: var(--space-3);
+}
+
+html[data-look="v2"] .plan-node {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  align-items: flex-start;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  background: var(--bg-raised);
+  padding: var(--space-2) var(--space-3);
+  max-width: 260px;
+}
+
+html[data-look="v2"] .plan-node-title {
+  font-size: var(--fs-control);
+  color: var(--ink);
+}
+
+html[data-look="v2"] .plan-node-state {
+  font-size: var(--fs-micro);
+  color: var(--ink-faint);
+}
+
+html[data-look="v2"] .plan-node.p-held {
+  border-color: color-mix(in srgb, var(--ok) 45%, transparent);
+}
+
+html[data-look="v2"] .plan-node.p-held .plan-node-state {
+  color: var(--ok);
+}
+
+html[data-look="v2"] .plan-node.p-miss {
+  border-color: color-mix(in srgb, var(--bad) 45%, transparent);
+}
+
+html[data-look="v2"] .plan-node.p-miss .plan-node-state {
+  color: var(--bad);
+}
+
+html[data-look="v2"] .plan-node.p-untouched {
+  border-style: dashed;
+}
+
+/* Идём по пути — узел обведён цветом хода. */
+html[data-look="v2"] .plan-node.p-current {
+  border-color: var(--accent);
+}
+
 /* ---------- граница понимания ----------
    Строка на каждый оценённый проб и пунктир там, где понимание обрывается.
    Открывается только когда есть вердикты: словесный «казалось, понимает» —

@@ -2,7 +2,18 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } f
 import { api, type CoverageView, type EventRow, type LessonRow, type PresetView, type TurnResult } from "./api.ts";
 import { failureText } from "./lib/failure.ts";
 import { Icon } from "./Icon.tsx";
-import { checkState, mergeBySeq, openCheckId, probeBoundary, probeRows, toFeed, type FeedItem, type ProbeRow } from "./lib/feed.ts";
+import {
+  checkState,
+  mergeBySeq,
+  openCheckId,
+  planNodeStates,
+  probeBoundary,
+  probeRows,
+  toFeed,
+  type FeedItem,
+  type PlanNodeState,
+  type ProbeRow,
+} from "./lib/feed.ts";
 import { keyAction } from "./lib/keys.ts";
 import { MathText } from "./MathText.tsx";
 import { translate, type Lang } from "./i18n.ts";
@@ -965,7 +976,7 @@ function Feed(props: {
           if (props.feed.some((later) => later.kind === "plan" && later.seq > item.seq)) {
             return <li key={item.seq} hidden />;
           }
-          return <PlanBlock key={item.seq} plan={item} statuses={planStatuses(props.feed, item.seq)} t={props.t} />;
+          return <PlanBlock key={item.seq} plan={item} statuses={planStatuses(props.feed, item.seq)} states={planNodeStates(props.feed)} t={props.t} />;
         }
         if (item.kind === "chain") {
           return (
@@ -1111,9 +1122,17 @@ function FrontierBlock(props: { rows: ProbeRow[]; t: (key: string, params?: Reco
   );
 }
 
+/** Дерево пути: слои зависимостей и настоящие связи. Узлы — живой текст
+ * (его читают экраном и лупой), связи — декоративный SVG под ними, поэтому
+ * линия не несёт смысл, которого нет в подписи узла. Координаты берутся из
+ * свёрстанного расположения: считаем после раскладки и пересчитываем на
+ * каждое изменение ширины, иначе линия разъезжается с узлом. */
+type PlanEdge = { key: string; d: string; broken: boolean };
+
 function PlanBlock(props: {
   plan: Extract<FeedItem, { kind: "plan" }>;
   statuses: ReadonlyMap<string, "current" | "visited">;
+  states: ReadonlyMap<string, PlanNodeState>;
   t: (key: string, vars?: Record<string, string>) => string;
 }): React.ReactElement {
   const depth = new Map<string, number>();
@@ -1134,27 +1153,89 @@ function PlanBlock(props: {
     const d = depth.get(node.id) ?? 0;
     rows.set(d, [...(rows.get(d) ?? []), node]);
   }
+
+  const wrap = useRef<HTMLDivElement>(null);
+  const boxes = useRef(new Map<string, HTMLSpanElement>());
+  const [wiring, setWiring] = useState<{ w: number; h: number; edges: PlanEdge[] }>({ w: 0, h: 0, edges: [] });
+
+  useLayoutEffect(() => {
+    const host = wrap.current;
+    if (host === null) return;
+    const measure = (): void => {
+      const frame = host.getBoundingClientRect();
+      const anchor = (id: string): { top: number; bottom: number; cx: number } | null => {
+        const el = boxes.current.get(id);
+        if (el === undefined) return null;
+        const r = el.getBoundingClientRect();
+        return { top: r.top - frame.top, bottom: r.bottom - frame.top, cx: r.left - frame.left + r.width / 2 };
+      };
+      const edges: PlanEdge[] = [];
+      for (const [from, to] of props.plan.edges) {
+        const a = anchor(from);
+        const b = anchor(to);
+        if (a === null || b === null) continue;
+        const fall = Math.max(Math.abs(b.top - a.bottom) * 0.5, 8);
+        edges.push({
+          key: `${from}->${to}`,
+          d: `M ${a.cx.toFixed(1)} ${a.bottom.toFixed(1)} C ${a.cx.toFixed(1)} ${(a.bottom + fall).toFixed(1)}, ${b.cx.toFixed(1)} ${(b.top - fall).toFixed(1)}, ${b.cx.toFixed(1)} ${b.top.toFixed(1)}`,
+          broken: props.states.get(from) === "miss",
+        });
+      }
+      setWiring((prev) =>
+        prev.w === frame.width && prev.h === frame.height && prev.edges.length === edges.length && prev.edges.every((e, i) => e.d === edges[i]?.d)
+          ? prev
+          : { w: frame.width, h: frame.height, edges },
+      );
+    };
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(host);
+    return () => watch.disconnect();
+  }, [props.plan, props.states]);
+
   return (
     <li className="plan-block">
       <p className="plan-cap">{props.t("plan.cap", { v: String(props.plan.version) })}</p>
-      {[...rows.entries()]
-        .sort((a, b) => a[0] - b[0])
-        .map(([d, list]) => (
-          <div key={d}>
-            {d > 0 && (
-              <div className="plan-arrows" aria-hidden="true">
-                ↓
-              </div>
-            )}
-            <div className="plan-row">
-              {list.map((node) => (
-                <span key={node.id} className={`plan-node s-${props.statuses.get(node.id) ?? "upcoming"}`} title={node.summary}>
-                  {node.title}
-                </span>
-              ))}
-            </div>
-          </div>
+      <span className="plan-legend" role="list">
+        {(["held", "miss", "untouched"] as const).map((state) => (
+          <span key={state} className={`plan-legend-chip p-${state}`} role="listitem">
+            {props.t(`plan.state.${state}`)}
+          </span>
         ))}
+      </span>
+      <div className="plan-tree" ref={wrap}>
+        <svg className="plan-edges" width={wiring.w} height={wiring.h} viewBox={`0 0 ${Math.max(wiring.w, 1)} ${Math.max(wiring.h, 1)}`} aria-hidden="true">
+          {wiring.edges.map((edge) => (
+            <path key={edge.key} d={edge.d} className={edge.broken ? "plan-edge plan-edge-broken" : "plan-edge"} fill="none" />
+          ))}
+        </svg>
+        {[...rows.entries()]
+          .sort((a, b) => a[0] - b[0])
+          .map(([d, list]) => (
+            <div key={d} className="plan-layer">
+              <div className="plan-row">
+                {list.map((node) => {
+                  const state = props.states.get(node.id) ?? "untouched";
+                  const current = props.statuses.get(node.id) === "current";
+                  return (
+                    <span
+                      key={node.id}
+                      className={`plan-node p-${state}${current ? " p-current" : ""}`}
+                      title={node.summary}
+                      ref={(el) => {
+                        if (el === null) boxes.current.delete(node.id);
+                        else boxes.current.set(node.id, el);
+                      }}
+                    >
+                      <span className="plan-node-title">{node.title}</span>
+                      <span className="plan-node-state">{props.t(`plan.state.${state}`)}</span>
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+      </div>
     </li>
   );
 }

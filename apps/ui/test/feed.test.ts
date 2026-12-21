@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { checkState, mergeBySeq, openCheckId, probeBoundary, probeRows, toFeed, type FeedItem } from "../src/lib/feed.ts";
+import { checkState, mergeBySeq, openCheckId, planNodeStates, probeBoundary, probeRows, toFeed, type FeedItem } from "../src/lib/feed.ts";
 import type { EventRow } from "../src/api.ts";
 
 function event(seq: number, type: string, actor: string, payload: Record<string, unknown>): EventRow {
@@ -229,4 +229,22 @@ test("проба без пролома нет границы, пробы без 
     event(1, "check", "teacher", { check_id: "chk_1", prompt: "проб", options: ["а", "б"], purpose: "probe" }),
   ]);
   assert.deepEqual(probeRows(none), [], "по неотвеченному пробy границу не рисуют");
+});
+
+test("состояние шага пути решает последний вердикт, а не слова", () => {
+  const feed = toFeed([
+    event(1, "check", "teacher", { check_id: "chk_a", prompt: "шаг a", options: ["а", "б"], plan_node: "shag-a" }),
+    event(2, "verdict", "server", { check_id: "chk_a", verdict: "incorrect" }),
+    // тот же шаг переспросили и ученик держит: последний вердикт решает
+    event(3, "check", "teacher", { check_id: "chk_b", prompt: "шаг a ещё раз", options: ["а", "б"], plan_node: "shag-a" }),
+    event(4, "verdict", "server", { check_id: "chk_b", verdict: "correct" }),
+    event(5, "check", "teacher", { check_id: "chk_c", prompt: "шаг c", options: ["а", "б"], plan_node: "shag-c" }),
+    event(6, "verdict", "server", { check_id: "chk_c", verdict: "unknown_admitted" }),
+    // не slug — не шаг пути
+    event(7, "check", "teacher", { check_id: "chk_d", prompt: "не шаг", options: ["а", "б"], plan_node: "вне плана" }),
+    event(8, "verdict", "server", { check_id: "chk_d", verdict: "correct" }),
+    // шаг без вердикта состояния не имеет
+    event(9, "check", "teacher", { check_id: "chk_e", prompt: "шаг e", options: ["а", "б"], plan_node: "shag-e" }),
+  ]);
+  assert.deepEqual([...planNodeStates(feed).entries()], [["shag-a", "held"], ["shag-c", "miss"]]);
 });
