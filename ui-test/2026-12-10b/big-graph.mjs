@@ -249,9 +249,14 @@ const findNode = async () => {
          цепляются hover'ом, но срываются при нажатии (прогон «в руке: … в точке
          1150,72» закончился «кадров 0»). Просим подтверждение самим наведением
          второй раз: если карточка держится — узел настоящий */
-      if ((await cardAt(Math.round(x), Math.round(y))) === key) {
-        return { x: Math.round(x), y: Math.round(y), name: key.split("\n")[0], key };
-      }
+      if ((await cardAt(Math.round(x), Math.round(y))) !== key) continue;
+      /* из двух подтверждённых наведением ламп берём ту, у которой под
+         указателем плотное ядро: лампа границы понимания рисуется тусклой
+         полем, и «дом» под ней яркостью не отличается от пустоты — проверять
+         хват на ней значит мерить шум (прогон «дом 1% → 0%») */
+      const pt = { x: Math.round(x), y: Math.round(y) };
+      if ((await lumWindow(pt.x, pt.y)) < 0.12) continue;
+      return { ...pt, name: key.split("\n")[0], key };
     }
   }
   return null;
