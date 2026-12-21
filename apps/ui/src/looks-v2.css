@@ -20,9 +20,10 @@ html[data-look="v2"] {
   --shadow-1: 0 1px 2px rgb(0 0 0 / 45%), 0 10px 30px rgb(0 0 0 / 35%);
   --shadow-2: 0 2px 6px rgb(0 0 0 / 50%), 0 18px 48px rgb(0 0 0 / 45%);
   /* лестница C1 — ровно 6 ступеней; nano — только счётчики, не текст */
-  --fs-nano: 10px;
-  --fs-micro: 11px;
-  --fs-cap: 11px;
+  /* раунд 3: нижняя граница readable — 12px; nano остался только счётчикам */
+  --fs-nano: 11px;
+  --fs-micro: 12px;
+  --fs-cap: 12px;
   --fs-control: 13px;
   --fs-row: 13px;
   --fs-body: 15px;
@@ -411,10 +412,11 @@ html[data-look="v2"] .sidebar-v2 .session-meta {
 html[data-look="v2"] .sidebar-v2 .session-waiting {
   color: var(--warn);
   border: 1px solid var(--warn);
-  padding: 2px 4px;
+  padding: 2px 6px;
   font-family: var(--font-body);
   font-variant-numeric: tabular-nums;
-  font-size: var(--fs-nano);
+  /* «ждёт ответа» — текст, а не счётчик: nano для него был слишком мелок */
+  font-size: var(--fs-micro);
   font-weight: 400;
 }
 
