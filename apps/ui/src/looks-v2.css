@@ -1,9 +1,9 @@
 /* V2 — three columns: navigation + queue + detail.
- * C1 «Ночь в архиве · Лампа и пергамент» (DESIGN.md 2026-12-21): тёплый уголь,
- * один акцент — латунь; serif — контент и заголовки, sans — интерфейс,
- * mono — только код и tabular-цифры; лестница 10/11/13/15/17/21/26 через
- * токены; пергамент носит читающее полотно (токены --paper*, поверхность —
- * раунд 2). Layout: nav 220px, queue 320px, detail 1fr. Mobile: nav top bar,
+ * Раунд 2026-12-21 — поверхности как в эталоне: near-black без тёплого
+ * оттенка, мягкая тень под поднятыми пластинами, скруглённые углы и пилюли
+ * вместо нарезанных пластин. Полотно урока тёмное, как всё окно. Акцент —
+ * латунь; serif пока носит контент и заголовки (голос чтения — отдельный
+ * раунд). Layout: nav 220px, queue 320px, detail 1fr. Mobile: nav top bar,
  * queue below, detail below. The sidebar is persistent, not a drawer. */
 
 html[data-look="v2"] {
@@ -11,12 +11,14 @@ html[data-look="v2"] {
   --font-display: var(--font-book);
   --font-serif: var(--font-book);
   --font-body: "Manrope", system-ui, "Segoe UI", sans-serif;
-  --r-sm: 0;
-  --r-md: 0;
-  --r-lg: 0;
-  --r-pill: 0;
-  --shadow-1: none;
-  --shadow-2: none;
+  /* радиусы и тени — как в эталоне 2026-12-21: поверхность лежит на полотне,
+     а не нарезана из него; поле поиска и капсулы — пилюли */
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 16px;
+  --r-pill: 999px;
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 45%), 0 10px 30px rgb(0 0 0 / 35%);
+  --shadow-2: 0 2px 6px rgb(0 0 0 / 50%), 0 18px 48px rgb(0 0 0 / 45%);
   /* лестница C1 — ровно 6 ступеней; nano — только счётчики, не текст */
   --fs-nano: 10px;
   --fs-micro: 11px;
@@ -28,23 +30,6 @@ html[data-look="v2"] {
   --fs-lead: 21px;
   --fs-display: 26px;
   --fs-code: 13px;
-  /* пергамент читающего полотна (поверхность подключена раундом 2) */
-  --paper: #EFE7D8;
-  --paper-raised: #F6F0E2;
-  --paper-sunken: #E7DCC9;
-  --paper-ink: #2A241C;
-  --paper-muted: #5A5044;
-  --paper-faint: #63594B;
-  --paper-line: rgb(42 36 28 / 14%);
-  --paper-line-strong: rgb(42 36 28 / 26%);
-  --paper-hover: rgb(42 36 28 / 5%);
-  --paper-active: rgb(42 36 28 / 9%);
-  --paper-accent: #7A4E10;
-  --paper-accent-ink: #FBF6EF;
-  --paper-focus: #7A4E10;
-  --paper-ok: #2F6B3C;
-  --paper-warn: #7C5009;
-  --paper-bad: #9A3B31;
   font-size: var(--fs-body);
   letter-spacing: 0;
 }
@@ -53,27 +38,25 @@ html[data-look="v2"] {
 html[data-look="v2"][data-theme="dark-ink"],
 html[data-look="v2"][data-theme="coal-paper"] {
   color-scheme: dark;
-  --line: rgb(240 225 200 / 9%);
-  --line-strong: rgb(240 225 200 / 16%);
-  --shadow-1: none;
-  --shadow-2: none;
-  --graph-edge: rgb(240 225 200 / 20%);
+  --line: rgb(255 255 255 / 9%);
+  --line-strong: rgb(255 255 255 / 16%);
+  --graph-edge: rgb(255 255 255 / 20%);
 }
 
 /* Продукт по умолчанию: тёплый уголь и латунь (DESIGN.md «Палитра» C1).
    coal-paper сохраняет свои светлые поверхности — он и есть бумага. */
 html[data-look="v2"][data-theme="dark-ink"] {
-  --bg: #14120F;
-  --bg-raised: #1C1916;
-  --bg-sunken: #0E0C0A;
-  --bg-hover: rgb(240 225 200 / 5%);
-  --bg-active: rgb(240 225 200 / 8%);
-  --inset-highlight: rgb(255 246 230 / 4%);
-  --ink: #E7E0D2;
-  --ink-muted: #B7AE9E;
-  --ink-faint: #9C9284;
+  --bg: #0C0C0D;
+  --bg-raised: #141416;
+  --bg-sunken: #08080A;
+  --bg-hover: rgb(255 255 255 / 5%);
+  --bg-active: rgb(255 255 255 / 9%);
+  --inset-highlight: rgb(255 255 255 / 4%);
+  --ink: #E9E9EA;
+  --ink-muted: #ACACB2;
+  --ink-faint: #93939A;
   --accent: #E8B84B;
-  --accent-ink: #14120F;
+  --accent-ink: #0C0C0D;
   --focus-ring: #F0C86A;
   --ok: #79A96C;
   --warn: #D9A441;
@@ -182,7 +165,7 @@ html[data-look="v2"] .sidebar-v2 .drawer-link {
   padding: 7px 8px;
   min-height: 30px;
   border: 1px solid transparent;
-  border-radius: 0;
+  border-radius: var(--r-sm);
   background: none;
   color: var(--ink-muted);
   font-family: var(--font-body);
@@ -227,7 +210,7 @@ html[data-look="v2"] .sidebar-v2 .rail-collapse {
   inline-size: 1.75rem;
   block-size: 1.75rem;
   border: 1px solid transparent;
-  border-radius: 0;
+  border-radius: var(--r-sm);
   background: none;
   color: var(--ink-faint);
   cursor: pointer;
@@ -283,7 +266,7 @@ html[data-look="v2"] .sidebar-v2 .queue-act {
   inline-size: 1.75rem;
   block-size: 1.75rem;
   border: 1px solid var(--line-strong);
-  border-radius: 0;
+  border-radius: var(--r-sm);
   background: transparent;
   color: var(--ink-muted);
   cursor: pointer;
@@ -305,7 +288,7 @@ html[data-look="v2"] .sidebar-v2 .search {
   font-family: var(--font-body);
   font-size: var(--fs-control);
   padding: 8px 10px;
-  border-radius: 0;
+  border-radius: var(--r-pill);
   min-height: 34px;
 }
 
@@ -318,7 +301,7 @@ html[data-look="v2"] .sidebar-v2 .filters {
   gap: var(--space-1);
   background: none;
   border: 0;
-  border-radius: 0;
+  border-radius: var(--r-md);
   padding: 0;
 }
 
@@ -327,7 +310,7 @@ html[data-look="v2"] .sidebar-v2 .filters .tab {
   background: transparent;
   color: var(--ink-muted);
   padding: 4px 8px;
-  border-radius: 0;
+  border-radius: var(--r-sm);
   font-family: var(--font-body);
   font-size: var(--fs-micro);
   font-weight: 400;
@@ -372,7 +355,6 @@ html[data-look="v2"] .sidebar-v2 .sessions li {
   padding: 8px;
   border: 1px solid transparent;
   border-block-end: 1px solid var(--line);
-  box-shadow: inset 0 1px 0 var(--inset-highlight);
 }
 
 html[data-look="v2"] .sidebar-v2 .sessions li:hover {
@@ -388,7 +370,7 @@ html[data-look="v2"] .sidebar-v2 .session-link {
   text-align: start;
   background: none;
   border: 0;
-  border-radius: 0;
+  border-radius: var(--r-md);
   color: var(--ink);
   padding: 0;
   cursor: pointer;
@@ -531,7 +513,7 @@ html[data-look="v2"] .sheet {
   inset-block-end: 0;
   margin-inline: 0;
   border: none;
-  border-radius: 0;
+  border-radius: var(--r-lg);
   box-shadow: none;
   background: var(--bg);
 }
@@ -551,7 +533,7 @@ html[data-look="v2"] .home-composer {
 html[data-look="v2"] .home-composer-row {
   border: 1px solid var(--line-strong);
   background: var(--bg-sunken);
-  border-radius: 0;
+  border-radius: var(--r-lg);
   box-shadow: none;
   padding: 10px 12px;
   gap: var(--space-2);
@@ -571,7 +553,7 @@ html[data-look="v2"] .home-composer-row input::placeholder {
 html[data-look="v2"] .home-composer-chips {
   background: none;
   border: 0;
-  border-radius: 0;
+  border-radius: var(--r-pill);
   padding: 0;
   backdrop-filter: none;
   gap: var(--space-2);
@@ -588,7 +570,7 @@ html[data-look="v2"] .mode-chip {
   border: 1px solid var(--line-strong);
   background: transparent;
   color: var(--ink-muted);
-  border-radius: 0;
+  border-radius: var(--r-pill);
   padding: 7px 10px;
   font-family: var(--font-body);
   font-size: var(--fs-control);
@@ -612,7 +594,7 @@ html[data-look="v2"] .home-composer-chips .model-menu > button {
   border: 1px solid var(--line-strong);
   background: transparent;
   color: var(--ink-muted);
-  border-radius: 0;
+  border-radius: var(--r-pill);
   padding: 7px 10px;
   font-family: var(--font-body);
   font-size: var(--fs-cap);
@@ -621,7 +603,7 @@ html[data-look="v2"] .home-composer-chips .model-menu > button {
 
 html[data-look="v2"] .home-think {
   border: 1px solid var(--line-strong);
-  border-radius: 0;
+  border-radius: var(--r-pill);
   padding: 7px 10px;
   font-family: var(--font-body);
   font-size: var(--fs-cap);
@@ -644,7 +626,7 @@ html[data-look="v2"] .capsule {
   inset-inline-end: 168px;
   transform: none;
   inline-size: auto;
-  border-radius: 0;
+  border-radius: var(--r-pill);
   background: var(--bg-sunken);
   border: 1px solid var(--line);
   box-shadow: none;
@@ -667,7 +649,8 @@ html[data-look="v2"] .capsule-search::placeholder {
 
 html[data-look="v2"] .capsule-menu {
   border: 1px solid var(--line);
-  border-radius: 0;
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-2);
   width: 30px;
   height: 30px;
 }
@@ -676,7 +659,7 @@ html[data-look="v2"] .map-chains {
   border: 1px solid var(--line);
   background: var(--bg-raised);
   color: var(--ink-muted);
-  border-radius: 0;
+  border-radius: var(--r-pill);
   padding: 5px 8px;
   font-family: var(--font-body);
   font-size: var(--fs-micro);
@@ -841,7 +824,7 @@ html[data-look="v2"] .say-learner {
   font-weight: 400;
   color: var(--ink);
   padding: 2px 8px;
-  border-radius: 0;
+  border-radius: var(--r-sm);
   border: 1px solid var(--line-strong);
 }
 
@@ -849,8 +832,8 @@ html[data-look="v2"] .check {
   background: var(--bg-raised);
   border: 1px solid var(--line-strong);
   border-inline-start: 1px solid var(--line-strong);
-  border-radius: 0;
-  box-shadow: inset 0 1px 0 var(--inset-highlight);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-1);
   padding: var(--space-4);
   margin-block: var(--space-4);
   display: flex;
@@ -863,7 +846,7 @@ html[data-look="v2"] .check .options > * {
   font-size: var(--fs-cap);
   background: var(--bg-sunken);
   border: 1px solid var(--line);
-  border-radius: 0;
+  border-radius: var(--r-md);
   padding: 8px 10px;
   white-space: pre-wrap;
 }
@@ -899,7 +882,7 @@ html[data-look="v2"] .check-outcome {
   font-size: var(--fs-cap);
   font-weight: 400;
   padding: 2px 4px;
-  border-radius: 0;
+  border-radius: var(--r-pill);
   border: 1px solid currentcolor;
 }
 
@@ -944,7 +927,7 @@ html[data-look="v2"] .verdict-chip {
   font-family: var(--font-body);
   font-size: var(--fs-cap);
   font-weight: 400;
-  border-radius: 0;
+  border-radius: var(--r-pill);
   padding: 2px 4px;
   border: 1px solid currentcolor;
   background: transparent;
@@ -992,7 +975,7 @@ html[data-look="v2"] .composer {
   width: min(calc(90ch + (100% - 90ch) * 0.25), 100%);
   background: var(--bg-raised);
   border: 1px solid var(--line);
-  border-radius: 0;
+  border-radius: var(--r-lg);
   box-shadow: none;
   padding: var(--space-2) var(--space-3);
 }
@@ -1016,7 +999,7 @@ html[data-look="v2"] .btn-primary {
   background: var(--accent);
   color: var(--accent-ink);
   border: 1px solid var(--accent);
-  border-radius: 0;
+  border-radius: var(--r-md);
   font-family: var(--font-body);
   font-size: var(--fs-cap);
   font-weight: 400;
@@ -1035,7 +1018,7 @@ html[data-look="v2"] .btn-ghost {
   border: 1px solid var(--line);
   background: transparent;
   color: var(--ink-muted);
-  border-radius: 0;
+  border-radius: var(--r-md);
   font-family: var(--font-body);
   font-size: var(--fs-cap);
   font-weight: 400;
@@ -1068,8 +1051,8 @@ html[data-look="v2"] .reviews-summary {
 html[data-look="v2"] .review-card {
   border: 1px solid var(--line-strong);
   background: var(--bg-raised);
-  border-radius: 0;
-  box-shadow: inset 0 1px 0 var(--inset-highlight);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-1);
   padding: var(--space-4);
   display: flex;
   flex-direction: column;
@@ -1100,7 +1083,7 @@ html[data-look="v2"] .reviews textarea {
   font-size: var(--fs-body);
   resize: vertical;
   min-height: 96px;
-  border-radius: 0;
+  border-radius: var(--r-md);
 }
 
 /* ---------- empty plate ---------- */
@@ -1223,7 +1206,7 @@ html[data-look="v2"] .deck-create input {
   padding: 8px 10px;
   font-family: var(--font-body);
   font-size: var(--fs-body);
-  border-radius: 0;
+  border-radius: var(--r-md);
 }
 
 html[data-look="v2"] .deck-table {
@@ -1282,7 +1265,7 @@ html[data-look="v2"] .chains-search {
   padding: 8px 10px;
   font-family: var(--font-body);
   font-size: var(--fs-control);
-  border-radius: 0;
+  border-radius: var(--r-pill);
 }
 
 html[data-look="v2"] .chains-count {
@@ -1346,7 +1329,7 @@ html[data-look="v2"] .chains-chain {
 
 html[data-look="v2"] .chains-chip {
   border: 1px solid var(--line);
-  border-radius: 0;
+  border-radius: var(--r-pill);
   color: var(--ink-muted);
   font-family: var(--font-body);
   font-size: var(--fs-micro);
@@ -1406,7 +1389,7 @@ html[data-look="v2"] .settings-tab {
   color: var(--ink-muted);
   padding: 7px 8px;
   border: 1px solid transparent;
-  border-radius: 0;
+  border-radius: var(--r-sm);
   background: none;
   text-align: start;
 }
@@ -1806,32 +1789,10 @@ html[data-look="v2"] input[type="range"] {
   }
 }
 
-/* ---------- C1 раунд 2: читающее полотно — пергамент ----------
-   Лист урока — «книга на столе под лампой»: локально переназначаем токены
-   поверхностей внутри листа, поэтому весь каскад app.css (проверки, поля,
-   verdict) перекрашивается сам, без отдельных правил на каждый блок.
-   Пергамент носит только урок; настройки/колоды/цепочки остаются на угле. */
-html[data-look="v2"] .sheet:has(.lesson) {
-  --bg: var(--paper);
-  --bg-raised: var(--paper-raised);
-  --bg-sunken: var(--paper-sunken);
-  --bg-hover: var(--paper-hover);
-  --bg-active: var(--paper-active);
-  --inset-highlight: rgb(255 255 255 / 50%);
-  --ink: var(--paper-ink);
-  --ink-muted: var(--paper-muted);
-  --ink-faint: var(--paper-faint);
-  --line: var(--paper-line);
-  --line-strong: var(--paper-line-strong);
-  --accent: var(--paper-accent);
-  --accent-ink: var(--paper-accent-ink);
-  --focus-ring: var(--paper-focus);
-  --ok: var(--paper-ok);
-  --warn: var(--paper-warn);
-  --bad: var(--paper-bad);
-  background: var(--bg);
-  color: var(--ink);
-}
+/* ---------- читающее полотно: тёмное, как всё остальное ----------
+   Раунд 2026-12-21: полотно урока больше не пергамент — в эталоне всё окно
+   держится на одном near-black поле, и светлый лист рядом с ним выглядел
+   вклеенным. Отдельных правил на каскад не нужно: уроку хватает токенов темы. */
 
 /* Дрейф inline-кода (0.88em давал 9.68…15.84px в одном экране): в уроке код
    имеет фиксированную ступень шкалы, а не процент от родителя */

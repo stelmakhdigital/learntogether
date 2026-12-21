@@ -73,20 +73,44 @@ const conf = await page.evaluate(() => {
   const range = mini.querySelector("input[type=range]");
   const keys = row.querySelector(".thinking-keys");
   const actions = row.querySelector(".thinking-actions");
-  const alpha = (c) => {
-    if (c === "transparent") return 0;
+  // цвет -> каналы (переносим и rgb(), и color(srgb ...))
+  const chans = (c) => {
     const nums = (c.match(/-?[\d.]+/g) ?? []).map(Number);
-    if (c.includes("/")) return nums[nums.length - 1] ?? 1;
-    return nums.length >= 4 ? nums[3] : 1;
+    if (nums.length < 3) return null;
+    const rgb = c.startsWith("color(srgb") ? nums.slice(0, 3).map((v) => v * 255) : nums.slice(0, 3);
+    const a = c.includes("/") ? nums[nums.length - 1] : nums.length >= 4 ? nums[3] : 1;
+    return { r: rgb[0], g: rgb[1], b: rgb[2], a };
   };
+  const lum = (c) => {
+    const k = chans(c);
+    if (k === null) return 0;
+    const f = (v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * f(k.r) + 0.7152 * f(k.g) + 0.0722 * f(k.b);
+  };
+  // подложка берётся у ближайшего предка с непрозрачным фоном
+  const bgOf = (el) => {
+    for (let n = el; n !== null; n = n.parentElement) {
+      const k = chans(getComputedStyle(n).backgroundColor);
+      if (k !== null && k.a > 0.95) return getComputedStyle(n).backgroundColor;
+    }
+    return "rgb(12, 12, 13)";
+  };
+  const ratio = (fg, bg) => {
+    const [a, b] = [lum(fg), lum(bg)].sort((x, y) => y - x);
+    return (a + 0.05) / (b + 0.05);
+  };
+  const hint = getComputedStyle(keys).color;
+  const btn = getComputedStyle(actions.querySelector("button")).color;
   return {
     min: range.min,
     max: range.max,
     step: range.step,
     shown: mini.querySelector("output").textContent,
     share: Math.round((box(mini).width / box(row).width) * 100),
-    keysAlpha: alpha(getComputedStyle(keys).color),
-    buttonAlpha: alpha(getComputedStyle(actions.querySelector("button")).color),
+    hint,
+    hintLum: lum(hint),
+    buttonLum: lum(btn),
+    hintAa: ratio(hint, bgOf(keys)) >= 4.5,
     keysLeft: Math.round(box(keys).right) <= Math.round(box(actions).left),
     // строка та же, если центры совпадают: подсказка ниже кнопок по высоте глифа
     keysRow: Math.abs((box(keys).top + box(keys).bottom) / 2 - (box(actions).top + box(actions).bottom) / 2) < 8,
@@ -98,7 +122,11 @@ check(
   `${conf.min}…${conf.max} шаг ${conf.step}, на экране «${conf.shown}»`,
 );
 check("ползунок уверенности занимает строку", conf.share >= 90, `${conf.share}% ширины строки`);
-check("подсказка про ↵ приглушена", conf.keysAlpha < conf.buttonAlpha, `прозрачность ${conf.keysAlpha} против ${conf.buttonAlpha} у кнопок`);
+check(
+  "подсказка про ↵ тише кнопок, но не ниже AA",
+  conf.hintLum < conf.buttonLum - 0.02 && conf.hintAa,
+  `подсказка ${conf.hint} (светлота ${conf.hintLum.toFixed(3)}, AA держится: ${conf.hintAa}), кнопки ${conf.buttonLum.toFixed(3)}`,
+);
 check("подсказка слева от кнопок, в одной строке с ними", conf.keysLeft && conf.keysRow);
 await page.screenshot({ path: ".tmp/design-check-card.png", clip: { x: 600, y: 400, width: 760, height: 420 } });
 
