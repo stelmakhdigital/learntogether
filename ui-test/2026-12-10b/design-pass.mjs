@@ -1,7 +1,7 @@
 // Проверка правок по дизайн-фидбеку — числами, а не глазами: уверенность в
 // процентах и на всю строку, подсказка приглушена и слева от кнопок, у шапки
 // листа нет линии, крестик отличается от соседних кнопок, значок композера
-// меньше и называет действие, боковое меню шире. `make ui` перед прогоном.
+// меньше и называет действие, боковое меню — одна колонка. `make ui` перед прогоном.
 import { chromium } from "playwright";
 import { rmSync } from "node:fs";
 import { serve } from "./fixture.mjs";
@@ -35,10 +35,16 @@ const side = await page.evaluate(() => {
   const el = document.querySelector(".sidebar");
   return el === null ? null : Math.round(el.getBoundingClientRect().width);
 });
-check("боковое меню стало шире", side !== null && side >= 700, `${side} пикс. (было 540)`);
+check("боковое меню — одна колонка", side !== null && side <= 360, `${side} пикс. (две колонки съедали 700)`);
 
 await page.locator("[class*=queue]").getByText("Меню и проценты", { exact: false }).first().click();
 await page.waitForTimeout(2000);
+
+const sheet = await page.evaluate(() => {
+  const el = document.querySelector(".sheet");
+  return el === null ? null : Math.round(el.getBoundingClientRect().width);
+});
+check("чтению досталось окно", sheet !== null && sheet >= 1000, `лист ${sheet} пикс. при вьюпорте 1440`);
 
 const head = await page.evaluate(() => {
   const alphaOf = (c) => {

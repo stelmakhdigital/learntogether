@@ -84,8 +84,10 @@ html[data-look="v2"] .map-shell {
   /* Очереди нужно место: заголовок урока в 320px резался на «Разобраться в
      идее указателей в Go и научиться ос…». Вдвое (1080px) — на 1440-дюймовом
      окне оставило бы карте 360px, а карта и есть продукт. */
-  --v2-nav: 260px;
-  --v2-queue: 440px;
+  /* одна колонка вместо двух: навигация и список урока стоят в одной панели,
+     всё остальное окно отдано чтению */
+  --v2-nav: 0px;
+  --v2-queue: 340px;
 }
 
 /* ---------- three columns ---------- */
@@ -95,9 +97,9 @@ html[data-look="v2"] .sidebar-v2 {
   inset-block: 0;
   inset-inline-start: 0;
   z-index: 5;
-  width: calc(var(--v2-nav) + var(--v2-queue));
-  display: grid;
-  grid-template-columns: var(--v2-nav) var(--v2-queue);
+  width: var(--v2-queue);
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
   background: var(--bg-raised);
   border-inline-end: 1px solid var(--line);
@@ -113,11 +115,11 @@ html[data-look="v2"] .sidebar-v2 {
 html[data-look="v2"] .sidebar-v2 .v2-nav {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
-  padding: var(--space-4);
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-4) var(--space-3);
   background: var(--bg-raised);
-  border-inline-end: 1px solid var(--line);
-  overflow-y: auto;
+  border-inline-end: 0;
+  border-block-end: 1px solid var(--line);
   min-height: 0;
 }
 
@@ -125,10 +127,16 @@ html[data-look="v2"] .sidebar-v2 .v2-queue {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  padding: var(--space-4);
+  padding: var(--space-3) var(--space-4) var(--space-4);
   background: var(--bg-raised);
+  flex: 1;
   min-height: 0;
   overflow: hidden;
+}
+
+/* счётчик — внизу панели, он справка, а не заголовок */
+html[data-look="v2"] .sidebar-v2 .rail-stats {
+  margin-block-start: auto;
 }
 
 html[data-look="v2"] .stage:has(.sheet) .sidebar-v2,
@@ -503,13 +511,13 @@ html[data-look="v2"] .sidebar-v2 .plugin-meta {
 /* ---------- detail column ---------- */
 
 html[data-look="v2"] .map-home {
-  inset-inline-start: calc(var(--v2-nav) + var(--v2-queue));
+  inset-inline-start: var(--v2-queue);
   inset-inline-end: 0;
   inset-block: 0;
 }
 
 html[data-look="v2"] .sheet {
-  inset-inline-start: calc(var(--v2-nav) + var(--v2-queue));
+  inset-inline-start: var(--v2-queue);
   inset-inline-end: 0;
   inset-block-start: 0;
   inset-block-end: 0;
@@ -1542,8 +1550,8 @@ html[data-look="v2"] input[type="range"] {
 
 @media (min-width: 881px) and (max-width: 1100px) {
   html[data-look="v2"] .map-shell {
-    --v2-nav: 180px;
-    --v2-queue: 260px;
+    --v2-nav: 0px;
+    --v2-queue: 300px;
   }
 
   html[data-look="v2"] .sidebar-v2 .v2-nav,

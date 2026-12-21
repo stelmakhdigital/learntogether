@@ -1115,7 +1115,6 @@ function Sidebar(props: SidebarProps): React.ReactElement {
               {t("settings.title")}
             </button>
           </nav>
-          <RailStats />
         </div>
         <div className="v2-queue">
           {/* команды списка — в шапке очереди: они про список, а не про меню;
@@ -1125,6 +1124,7 @@ function Sidebar(props: SidebarProps): React.ReactElement {
             {queueActs}
           </div>
           {queueBody}
+          <RailStats />
         </div>
       </aside>
     );
