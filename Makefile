@@ -13,7 +13,7 @@ NODES ?= 250
 DEV   = node --experimental-strip-types packages/server/src/dev.ts
 
 .DEFAULT_GOAL := help
-.PHONY: help preflight run api web ui check probe-keys probe-graph probe-clock probe-chrome probe-scale probe-select probe-composer probe-design probe-dock probe-type probe-frontier probe-tree probe-map-frontier probe-pkg desktop smoke pkg ports clean
+.PHONY: help preflight run api web ui check probe-keys probe-graph probe-clock probe-chrome probe-scale probe-method-live probe-select probe-composer probe-design probe-dock probe-type probe-frontier probe-tree probe-map-frontier probe-pkg desktop smoke pkg ports clean
 
 help: ## список целей
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_.-]+:.*## /{printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -87,6 +87,10 @@ probe-tree: preflight ## дерево пути: связи попадают в �
 probe-map-frontier: preflight ## граница понимания на карте: тусклое поле и кольцо спотыкания меряются пикселями (нужен make ui)
 	@mkdir -p .tmp
 	node ui-test/2026-12-10b/map-frontier.mjs
+
+probe-method-live: preflight ## живая модель идёт методом: 3 проба до пути, предсказание раньше пониманий (нужен настроенный провайдер)
+	@mkdir -p .tmp
+	node ui-test/2026-12-10b/method-live.mjs
 
 probe-design: preflight ## фидбек по хрому: проценты, шапка листа, значок композера, ширина меню
 	@mkdir -p .tmp
