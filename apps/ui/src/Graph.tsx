@@ -813,6 +813,18 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
     // screen edge; labels are pulled into it, never cut by it. The drawer is not
     // a descendant of the canvas — the readable box is measured, not assumed
     const railLeft = box().x;
+    /* Ширины слов считаем один раз на кадр: заголовки уроков повторяются, а
+       шрифт внутри этого блока не меняется (буквенный интервал возвращён
+       «0px» после имён областей). */
+    const wordCache = new Map<string, number>();
+    const wordWidth = (word: string): number => {
+      const hit = wordCache.get(word);
+      if (hit !== undefined) return hit;
+      const w = ctx.measureText(word).width;
+      wordCache.set(word, w);
+      return w;
+    };
+    const spaceWidth = ctx.measureText(" ").width;
     for (const n of want) {
       const p = t.apply([n.x ?? 0, n.y ?? 0]);
       if (p[0] < -80 || p[0] > size.w + 80 || p[1] < -20 || p[1] > size.h + 20) continue;
@@ -825,12 +837,36 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       const lines: string[] = [];
       let rest = words;
       while (rest.length > 0 && lines.length < 2) {
+        /* Сколько слов влезет в строку — суммой ширинов слов, а не перебором
+           префиксов: раньше каждое «а», «а б», «а б в» мерялось целой строкой,
+           и на заголовке из k слов это k(k+1)/2 measureText на подпись (на 140
+           подписях — десятки тысяч вызовов за кадр, 4.7% времени драга). Сумма
+           ширин — оценка, поэтому выбранная строка всё равно проверяется
+           целиком: между буквами работает кернинг, и недомерить нельзя. Если
+           целая строка оказалась шире — берём на слово меньше. */
         let take = 0;
-        while (take < rest.length && ctx.measureText(rest.slice(0, take + 1).join(" ")).width <= maxW) take += 1;
+        let acc = 0;
+        while (take < rest.length) {
+          const w = wordWidth(rest[take]!);
+          acc += take === 0 ? w : spaceWidth + w;
+          if (acc > maxW) break;
+          take += 1;
+        }
+        while (take > 0 && ctx.measureText(rest.slice(0, take).join(" ")).width > maxW) take -= 1;
         if (take === 0) {
           // слово длиннее строки: режем по символам и ставим «…» честно,
           // одинокая строка-многоточие недопустима (судья C-07: «ноль символов»)
-          let w0 = rest[0]!;
+          // Режем двоичным поиском: длина строки монотонна по ширине, а
+          // побуквенный шаг давал по measureText на каждый символ.
+          const long = rest[0]!;
+          let lo = 2;
+          let hi = long.length;
+          while (lo < hi) {
+            const mid = Math.ceil((lo + hi) / 2);
+            if (ctx.measureText(`${long.slice(0, mid)} …`).width > maxW) hi = mid - 1;
+            else lo = mid;
+          }
+          let w0 = long.slice(0, Math.max(2, lo));
           while (w0.length > 2 && ctx.measureText(`${w0} …`).width > maxW) w0 = w0.slice(0, -1);
           lines.push(ctx.measureText(w0).width > maxW ? `${w0} …` : w0);
           rest = [];
