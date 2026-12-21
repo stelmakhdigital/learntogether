@@ -203,7 +203,7 @@
      в левый нижний угол, на мобильном — в правый (судья: «легенда кочует») */
   inset-inline-start: auto;
   inset-inline-end: var(--space-2);
-  /* над композером: 106px высота ряда + 8px воздух */
+  /* над композером экрана урока */
   inset-block-end: calc(var(--space-6) + 106px + var(--space-2));
   z-index: 2;
   inline-size: auto;
@@ -218,6 +218,17 @@
   color: var(--map-plate-ink);
   font-size: var(--fs-row);
 }
+/* Домашний экран: внизу стоит строка «чему хочешь научиться», её высота
+   растёт вместе с чипами, и гаданный отступ снизу (106px) сгнил ровно тогда,
+   когда ряд вырос — легенда уехала под форму и перестала принимать клик.
+   где ничего не растёт, там и ставим: под шапку капсул. */
+@media (min-width: 601px) {
+  body:has(.home-composer) .map-notes {
+    inset-block-end: auto;
+    inset-block-start: calc(var(--space-4) + 44px);
+  }
+}
+
 /* Both disclosures in the pill (the legend and the list of links) are finger
    targets, not lines of text — the inner one is the narrower of the two. */
 .map-notes summary {
