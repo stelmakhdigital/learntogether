@@ -682,7 +682,10 @@ export async function runTurn(
           sessionId,
           type: "say",
           actor: "teacher",
-          payload: { text: capField(reply.text, MODEL_FIELD_LIMITS.reference) },
+          /* Потолок — тот же, что у инструмента say: это те же учительские
+             слова, и резать их reference-лимитом значит обрывать объяснение
+             посреди схемы, оставляя на экране незакрытый забор. */
+          payload: { text: capField(reply.text, MODEL_FIELD_LIMITS.say) },
         });
       }
       break;

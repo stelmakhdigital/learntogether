@@ -126,3 +126,25 @@ test("one marker in a sentence is not a list", () => {
     "para:Код: ⏎ block:{x := 1} ⏎ [-] раз ⏎ [-] два",
   );
 });
+
+test("оборванный забор читается кодом, а не палками в тексте", () => {
+  const parts = segmentText("Текст.\n\n```mermaid\nflowchart TD\n  A[\"x\"] --> B[\"y\"]\n");
+  assert.deepEqual(
+    parts.map((p) => p.kind),
+    ["text", "code-block"],
+    "остаток — один блок кода, а не три абзаца прозы",
+  );
+  const block = parts.find((p) => p.kind === "code-block");
+  assert.ok(block !== undefined && block.kind === "code-block", "блок кода найден");
+  assert.equal(block.lang, "mermaid", "язык забора сохранён");
+  assert.ok(!parts.some((p) => p.value.includes("```")), "трёхкратных палок в тексте не остаётся");
+});
+
+test("одиночная палка в строке остаётся как напечатана", () => {
+  const parts = segmentText("5 ` 3 = 2");
+  assert.deepEqual(
+    parts.map((p) => p.kind),
+    ["text"],
+    "случайная палка не притворяется кодом",
+  );
+});

@@ -6,7 +6,8 @@
  *
  * Code wins over math: `$x$` inside backticks is a name, not a formula. Inline
  * math may not touch whitespace at its borders — «цена $5 и $6» is money, not
- * a formula. An unopened fence or a stray tick stays exactly as typed. */
+ * a formula. A stray tick stays exactly as typed; an opened fence that never
+ * closes is the rest of the text — it shows as code, not as raw backticks. */
 export type TextPart =
   | { kind: "text"; value: string }
   | { kind: "math"; value: string }
@@ -42,6 +43,19 @@ export function segmentText(text: string): TextPart[] {
   while (i < text.length) {
     if (text.startsWith("```", i)) {
       const end = text.indexOf("```", i + 3);
+      if (end === -1) {
+        /* Забор открыт и не закрыт: оборот обрезан (потолок поля, «стоп»,
+           оборванная модель). Держать это текстом с палками — значit показывать
+           опечатку вместо ответа; остаток читается кодом. */
+        const nl = text.indexOf("\n", i + 3);
+        if (nl !== -1) {
+          const lang = text.slice(i + 3, nl).trim();
+          const body = text.slice(nl + 1).replace(/\n+$/, "");
+          if (body !== "") pushBlock({ kind: "code-block", value: body, ...(lang === "" ? {} : { lang }) });
+          i = text.length;
+          continue;
+        }
+      }
       if (end !== -1) {
         const inner = text.slice(i + 3, end);
         const nl = inner.indexOf("\n");
