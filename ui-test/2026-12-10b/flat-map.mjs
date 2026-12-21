@@ -206,6 +206,9 @@ try {
     const q = (f) => (lifts.length === 0 ? 0 : lifts[Math.min(lifts.length - 1, Math.floor(lifts.length * f))]);
     return {
       tones: [...tones.entries()].filter(([, n]) => n > 200).map(([h]) => h).sort((a, b) => a - b),
+      /* и сколько пикселей принёс каждый тон: тон, под которым ничего
+         не нарисовано, карте не помощник */
+      tonePixels: [...tones.entries()].filter(([, n]) => n > 200).sort((a, b) => a[0] - b[0]),
       median: q(0.5),
       p95: q(0.95),
       max: lifts.length === 0 ? 0 : lifts[lifts.length - 1],
@@ -243,14 +246,24 @@ const nameContrast = ratio(dimAlpha * dimInkLum + (1 - dimAlpha) * mapBase, mapB
 
 const okLayer = layer !== null && layer.same && layer.buffer === layer.css && layer.events === "none";
 const okLight = spread <= 0.5 && veil === false;
-const okColor = blobs.tones.length >= 3 && blobs.pixels > 5000;
+/* Сколько тонов «должно» быть — вопрос не вкуса и не красивого числа: в
+   256-узлом графе три сферы по 80 узлов, третья не попадает в кадр, и
+   нарисованных областей две. Проверка требует, чтобы поле несли не меньше
+   двух тонов и чтобы ни один не съедал остальные: каждый несёт не менее 10%
+   закрашенных пикселей. Так «карта не одноцветна» остаётся проверкой, а не
+   догадкой про число областей. */
+const toneShares = (blobs.tonePixels ?? []).filter(([, n]) => blobs.pixels > 0 && n / blobs.pixels >= 0.1);
+const okColor = toneShares.length >= 2 && blobs.pixels > 5000;
 const okGentle = blobs.median >= 6 && blobs.median <= 16 && blobs.p95 <= 30;
 const okText = nodeLabelContrast >= 4.5 && nameContrast >= 4.5;
 const okErrors = errors.length === 0;
 
 console.log(`слой: ${layer === null ? "нет" : `совпал ${layer.same ? "да" : "НЕТ"}, буфер ${layer.buffer}px при ${layer.css} css, события ${layer.events}`}`);
 console.log(`фон карты (медианы окон 40×40, территорий и свечения нет): углы ${Object.values(corners).map((v) => v.toFixed(1)).join(" / ")}, центр ${center.toFixed(1)}, разброс ${spread.toFixed(1)}, фон ${base}`);
-console.log(`области: тонов ${blobs.tones.length} [${blobs.tones.join(", ")}], пикселей ${blobs.pixels}, подъём фона медиана ${blobs.median.toFixed(1)} / p95 ${blobs.p95.toFixed(1)} / max ${blobs.max.toFixed(1)}`);
+const shareText = (blobs.tonePixels ?? [])
+  .map(([h, n]) => `${h}:${blobs.pixels > 0 ? ((100 * n) / blobs.pixels).toFixed(0) : 0}%`)
+  .join(" ");
+console.log(`области: тонов ${blobs.tones.length} [${blobs.tones.join(", ")}], доли ${shareText || "—"}, пикселей ${blobs.pixels}, подъём фона медиана ${blobs.median.toFixed(1)} / p95 ${blobs.p95.toFixed(1)} / max ${blobs.max.toFixed(1)}`);
 console.log(`текст: подпись узла ${nodeLabelContrast.toFixed(2)}:1 на фоне ${blobBg.toFixed(1)}, имя области ${nameContrast.toFixed(2)}:1 на фоне ${mapBase.toFixed(1)}`);
 console.log(okLayer && okLight && okColor && okGentle && okText && okErrors
   ? `OK   плоская карта: свет ровный (разброс ${spread.toFixed(1)}), ${blobs.tones.length} тонов областей (подъём ${blobs.median.toFixed(1)}/p95 ${blobs.p95.toFixed(1)}), подпись узла ${nodeLabelContrast.toFixed(2)}:1, имя области ${nameContrast.toFixed(2)}:1, слой без указателя`

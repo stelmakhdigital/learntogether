@@ -405,7 +405,7 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
     of: Map<string, number>;
     groups: Map<number, SimNode[]>;
     /* номер сферы → её метка (корень склейки): по ней держится тон */
-    /* номер сферы → тон из REGION_TINTS: по метке, инъективно */
+    /* номер сферы → тон из REGION_TINTS: по содержимому, инъективно */
     tone: Map<number, number>;
   } | null>(null);
   /* входная анимация: ступенчатое появление узлов от этого момента */
@@ -1135,11 +1135,26 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       if (list === undefined) groups.set(s, [n]);
       else list.push(n);
     }
+    /* Ключ тона — содержимое сферы, а не её идентификатор: id урока случайны,
+       и на одном и том же наполнении тона гуляли между запусками (проверено
+       дважды: 90/270/330 против 180/210/330). Заголовки узлов приходят вместе
+       с графом, поэтому ключ готов в первом же кадре и не перекрашивается, когда
+       подгрузятся названия уроков. */
+    const titlesBySphere = new Map<number, string[]>();
     const keyBySphere = new Map<number, string>();
     for (const n of data.nodes) {
       const s = of.get(n.id);
+      if (s === undefined) continue;
+      if (n.title !== "") {
+        const list = titlesBySphere.get(s) ?? [];
+        list.push(n.title.toLocaleLowerCase("ru"));
+        titlesBySphere.set(s, list);
+      }
       const k = nodeKey.get(n.id);
-      if (s !== undefined && k !== undefined && !keyBySphere.has(s)) keyBySphere.set(s, k);
+      if (k !== undefined && !keyBySphere.has(s)) keyBySphere.set(s, k);
+    }
+    for (const [s, list] of titlesBySphere) {
+      keyBySphere.set(s, `t:${[...new Set(list)].sort().slice(0, 8).join("|")}`);
     }
     spheresRef.current = { of, groups, tone: regionTones(keyBySphere) };
     clashRef.current = new Set(
