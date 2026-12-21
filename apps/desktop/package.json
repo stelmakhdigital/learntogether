@@ -25,6 +25,7 @@
     "bindings": "^1.5.0",
     "pdf-parse": "^2.4.5"
   },
+  "desktopName": "learntogether",
   "build": {
     "appId": "dev.learntogether.app",
     "productName": "LearnTogether",
@@ -64,7 +65,8 @@
         "deb",
         "dir"
       ],
-      "category": "Education"
+      "category": "Education",
+      "syncDesktopName": true
     },
     "executableName": "learntogether",
     "win": {
