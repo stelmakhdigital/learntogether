@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { checkState, mergeBySeq, openCheckId, toFeed, type FeedItem } from "../src/lib/feed.ts";
+import { checkState, mergeBySeq, openCheckId, probeBoundary, probeRows, toFeed, type FeedItem } from "../src/lib/feed.ts";
 import type { EventRow } from "../src/api.ts";
 
 function event(seq: number, type: string, actor: string, payload: Record<string, unknown>): EventRow {
@@ -191,4 +191,42 @@ test("an executed tool leaves a trace line with the server's result words", () =
   const first = feed[0] as Extract<FeedItem, { kind: "trace" }>;
   assert.equal(first.tool, "aim_set");
   assert.equal(first.note, "цель принята");
+});
+
+test("смысл проверки доходит до ленты, старые записи читаются как understand", () => {
+  const feed = toFeed([
+    event(1, "check", "teacher", { check_id: "chk_p", prompt: "что держишь", options: ["а", "б"], purpose: "probe" }),
+    event(2, "check", "teacher", { check_id: "chk_x", prompt: "старая без поля", options: ["а", "б"] }),
+    event(3, "check", "teacher", { check_id: "chk_bad", prompt: "мусор", options: ["а", "б"], purpose: "qwerty" }),
+  ]);
+  const purposes = feed.flatMap((item) => (item.kind === "check" ? [item.purpose] : []));
+  assert.deepEqual(purposes, ["probe", "understand", "understand"], "неизвестное значение не проходит");
+});
+
+test("граница понимания строится по оценённым пробам и не смотрит на слова", () => {
+  const feed = toFeed([
+    event(1, "check", "teacher", { check_id: "chk_1", prompt: "проб 1", options: ["а", "б"], purpose: "probe" }),
+    event(2, "verdict", "server", { check_id: "chk_1", verdict: "correct" }),
+    event(3, "check", "teacher", { check_id: "chk_2", prompt: "проб 2", options: ["а", "б"], purpose: "probe" }),
+    // проб 2 ещё ждёт ответа — в строке его нет
+    event(4, "check", "teacher", { check_id: "chk_3", prompt: "проб 3", options: ["а", "б"], purpose: "probe" }),
+    event(5, "verdict", "server", { check_id: "chk_3", verdict: "incorrect" }),
+    event(6, "check", "teacher", { check_id: "chk_4", prompt: "не проб", options: ["а", "б"] }),
+    event(7, "verdict", "server", { check_id: "chk_4", verdict: "incorrect" }),
+  ]);
+  const rows = probeRows(feed);
+  assert.deepEqual(rows.map((row) => [row.checkId, row.held]), [["chk_1", true], ["chk_3", false]]);
+  assert.equal(probeBoundary(rows), 1, "граница — на первом проломе");
+});
+
+test("проба без пролома нет границы, пробы без вердикта — нет строки", () => {
+  const all = toFeed([
+    event(1, "check", "teacher", { check_id: "chk_1", prompt: "проб", options: ["а", "б"], purpose: "probe" }),
+    event(2, "verdict", "server", { check_id: "chk_1", verdict: "correct" }),
+  ]);
+  assert.equal(probeBoundary(probeRows(all)), -1, "держит всё, о чём спрашивали");
+  const none = toFeed([
+    event(1, "check", "teacher", { check_id: "chk_1", prompt: "проб", options: ["а", "б"], purpose: "probe" }),
+  ]);
+  assert.deepEqual(probeRows(none), [], "по неотвеченному пробy границу не рисуют");
 });

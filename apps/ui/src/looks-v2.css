@@ -1084,6 +1084,65 @@ html[data-look="v2"] .check-docked-hint {
   font-size: var(--fs-micro);
 }
 
+/* ---------- граница понимания ----------
+   Строка на каждый оценённый проб и пунктир там, где понимание обрывается.
+   Открывается только когда есть вердикты: словесный «казалось, понимает» —
+   не данные. Пунктир — первый пролом, ниже него удержанное возможно. */
+
+html[data-look="v2"] .frontier {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-block: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r-lg);
+  background: var(--bg-raised);
+}
+
+html[data-look="v2"] .frontier-title {
+  color: var(--ink-faint);
+  font-size: var(--fs-micro);
+}
+
+html[data-look="v2"] .frontier-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+html[data-look="v2"] .frontier-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  font-size: var(--fs-control);
+}
+
+html[data-look="v2"] .frontier-prompt {
+  color: var(--ink);
+}
+
+html[data-look="v2"] .frontier-held .frontier-mark {
+  color: var(--ok);
+}
+
+html[data-look="v2"] .frontier-miss .frontier-mark {
+  color: var(--bad);
+}
+
+html[data-look="v2"] .frontier-state {
+  margin-inline-start: auto;
+  color: var(--ink-faint);
+  font-size: var(--fs-micro);
+}
+
+/* Пунктир — первое место, где понимание оборвалось. Ниже него могут
+   найтись удержанные куски: проб ищет границу, а не приговор. */
+html[data-look="v2"] .frontier-line {
+  border-block-start: 1px dashed var(--bad);
+  margin-block: var(--space-1);
+}
+
 /* ---------- reviews ---------- */
 
 html[data-look="v2"] .reviews {

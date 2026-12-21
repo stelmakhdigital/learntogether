@@ -8,7 +8,8 @@ import {
   getLesson,
   listEvents,
   gradeCheck,
-  gradedCheckCount,
+  gradedPurposeCount,
+  hasGradedPurposeOnNode,
   gradeFreeCheck,
   graphWindow,
   createCard,
@@ -35,6 +36,8 @@ import {
 } from "@lth/data";
 import {
   capField,
+  CHECK_PURPOSES,
+  type CheckPurpose,
   clampParams,
   computeLayout,
   nextPhases,
@@ -54,6 +57,9 @@ import type { ChatRequest, Message, Transport } from "@lth/models";
 /** Phases the teacher may ask for; «start» the machine allows is the app's
  * reset button, not a teaching move, so it is not offered. */
 const PHASE_CHOICES = ["probing", "planned", "teaching", "held"] as const;
+/** Сколько пробов должно быть оценено, прежде чем метод отпустит рисовать
+ * путь: один вопрос не показывает границу, он показывает одну точку. */
+const PROBE_MIN = 3;
 
 type Tool = {
   capability: Capability;
@@ -150,8 +156,11 @@ export const TOOLS: Record<string, Tool> = {
           return { ok: false, message: `из фазы ${from} метод пускает в: ${legal.join(", ")}` };
         }
         // The method holds the door: probing closes only over a graded check.
-        if (from === "probing" && to === "planned" && gradedCheckCount(db, sessionId) === 0) {
-          return { ok: false, message: "из probing в planned пускаем только после оценённой проверки" };
+        if (from === "probing" && to === "planned" && gradedPurposeCount(db, sessionId, "probe") < PROBE_MIN) {
+          return {
+            ok: false,
+            message: `из probing в planned пускаем после ${PROBE_MIN} оценённых проб (purpose=probe), сейчас ${gradedPurposeCount(db, sessionId, "probe")}`,
+          };
         }
         const lesson = setPhase(db, sessionId, to);
         appendEvent(db, { sessionId, type: "phase", actor: "server", payload: { phase: lesson.phase } });
@@ -472,12 +481,43 @@ export const TOOLS: Record<string, Tool> = {
         points: { type: "array", items: { type: "string" }, description: "обязательные пункты ответа (free)" },
         reference: { type: "string", description: "эталон объяснения: что ученик должен уметь сказать после; пишется ДО показа вопроса" },
         plan_node: { type: "string", description: "id шага из плана урока, про который этот вопрос; до рисования плана — «вне плана»" },
+        purpose: {
+          type: "string",
+          enum: ["probe", "predict", "understand"],
+          description:
+            "зачем вопрос: probe — разведка уровня (объяснения ещё не было), predict — ученик предсказывает до объяснения шага, understand — проверка пониманием после объяснения; по умолчанию understand",
+        },
       },
       required: ["prompt", "reference", "plan_node"],
     },
     run: (db, sessionId, args) => {
       try {
         const prompt = capField(str(args.prompt), MODEL_FIELD_LIMITS.stem);
+        /* Смысл вопроса держит двери метода: в planned пускаем после трёх
+           пробов, а пониманием по шагу — только когда по нему уже было
+           предсказание. Статусы узла («держит / нет / заблуждение») рисуются
+           по вердиктам этих проверок, а не со слов учителя. */
+        const purpose = str(args.purpose) === "" ? "understand" : str(args.purpose);
+        if (!CHECK_PURPOSES.includes(purpose as CheckPurpose)) {
+          return { ok: false, message: `зачем проверки бывает probe, predict или understand, а не «${purpose}»` };
+        }
+        /* У проверки может не быть урока: карточки повторения и материалы
+           спрашивают в своей сессии. Тогда дверям предсказания нечего держать. */
+        let phaseInTurn = "start";
+        try {
+          phaseInTurn = getLesson(db, sessionId).phase;
+        } catch {
+          phaseInTurn = "start";
+        }
+        const slug = /^[a-z0-9-]{2,30}$/.test(str(args.plan_node)) ? str(args.plan_node) : "";
+        if (purpose === "understand" && phaseInTurn === "teaching" && slug !== "") {
+          if (!hasGradedPurposeOnNode(db, sessionId, "predict", slug)) {
+            return {
+              ok: false,
+              message: `по шагу «${slug}» сначала предсказание: дай check_ask purpose=predict и разбери ответ, потом проверяй пониманием`,
+            };
+          }
+        }
         // Wave 2: the question without a reference is a test, not a lesson.
         const reference = capField(str(args.reference), MODEL_FIELD_LIMITS.reference);
         if (reference === "") return { ok: false, message: "проверка без эталона объяснения не задаётся" };
@@ -495,6 +535,7 @@ export const TOOLS: Record<string, Tool> = {
               kind: "free",
               points: asStringArray(args.points).map((p) => capField(p, MODEL_FIELD_LIMITS.option)),
               planNode: str(args.plan_node),
+              purpose: purpose as CheckPurpose,
             })
           : createCheck(db, {
               sessionId,
@@ -503,13 +544,21 @@ export const TOOLS: Record<string, Tool> = {
               options: asStringArray(args.options).map((o) => capField(o, MODEL_FIELD_LIMITS.option)),
               correctIndex: Number(args.correct_index) | 0,
               planNode: str(args.plan_node),
+              purpose: purpose as CheckPurpose,
             });
         if (check.kind === "free") {
           appendEvent(db, {
             sessionId,
             type: "check",
             actor: "teacher",
-            payload: { check_id: check.id, prompt: check.prompt, options: [], free: true, plan_node: check.plan_node },
+            payload: {
+              check_id: check.id,
+              prompt: check.prompt,
+              options: [],
+              free: true,
+              plan_node: check.plan_node,
+              purpose: check.purpose,
+            },
           });
           return { ok: true, message: `проверка ${check.id} задана (свободный ответ)` };
         }
@@ -519,7 +568,13 @@ export const TOOLS: Record<string, Tool> = {
           sessionId,
           type: "check",
           actor: "teacher",
-          payload: { check_id: check.id, prompt: check.prompt, options: shown, plan_node: check.plan_node },
+          payload: {
+            check_id: check.id,
+            prompt: check.prompt,
+            options: shown,
+            plan_node: check.plan_node,
+            purpose: check.purpose,
+          },
         });
         return { ok: true, message: `проверка ${check.id} задана` };
       } catch (error) {
@@ -572,7 +627,7 @@ export function teacherBriefing(phase: Phase, kind: LessonKind = "teach"): strin
       case "start":
         return 'Фаза start (практика): уточни, какую задачу ученик хочет научиться решать (say), сформулируй цель «решит задачу сам» (aim_set) и иди в probing.';
       case "probing":
-        return "Фаза probing (практика): дай одну задачу уровня ученика (check_ask, free) и жди решения до разбора; reference — эталон решения, он показывается после ответа.";
+        return `Фаза probing (практика): ${PROBE_MIN} задачи уровня ученика по одной (check_ask, free, purpose=probe) — последняя на грани понимания; жди решения до разбора, reference — эталон решения, он показывается после ответа.`;
       case "planned":
         return "Фаза planned (практика): опиши, какие шаги задачи разберёте (say), и начинай (phase_set teaching).";
       case "teaching":
@@ -585,11 +640,11 @@ export function teacherBriefing(phase: Phase, kind: LessonKind = "teach"): strin
     case "start":
       return 'Фаза start: спроси, что ученик уже знает о теме (say), затем предложи цель с критерием готовности (aim_set) и иди в probing (phase_set "probing").';
     case "probing":
-      return "Фаза probing: одной проверкой (check_ask) оцени уровень; эталон объяснения пиши в reference до показа вопроса; по результату поймай цель и иди в planned (phase_set).";
+      return `Фаза probing: разведи границу понимания — ${PROBE_MIN}-${PROBE_MIN + 2} коротких вопросов по очереди (check_ask, purpose=probe), каждый жди ответ и вердикт, прежде чем задать следующий; последний ставь на грани «держит / не держит». Отвечай по итогам: что ученик уже держит и где понимание обрывается. Эталон объяснения пиши в reference до показа вопроса; затем поймай цель и иди в planned (phase_set).`;
     case "planned":
       return "Фаза planned: нарисуй путь: plan_set — минимальное дерево от того, что ученик держит, до цели (ничего вне пути не преподаём); коротко опиши маршрут ученику (say) и иди в teaching.";
     case "teaching":
-      return "Фаза teaching: объясняй кратко (say), проверяй пониманием (check_ask) после каждого куска, reference проверки — эталон того, что ученик должен уметь сказать; не переходи дальше без вердикта. Назвал или услышал от ученика новое понятие — сразу node_add с основой (цель урока или предущее понятие); карта растёт из диалога, не из твоих воспоминаний в конце. Учил связи между фактами — chain_add. Каждый check_ask тегни plan_node шага, про который вопрос: по тегам карта пути знает, где ты идёшь.";
+      return "Фаза teaching: по каждому новому шагу сначала предсказание (check_ask, purpose=predict, plan_node шага) — ученик решает, что будет, до объяснения; разбери предсказание и только потом объясняй кратко (say), затем проверяй пониманием (check_ask, purpose=understand) на том же шаге, reference проверки — эталон того, что ученик должен уметь сказать; не переходи дальше без вердикта. Назвал или услышал от ученика новое понятие — сразу node_add с основой (цель урока или предущее понятие); карта растёт из диалога, не из твоих воспоминаний в конце. Учил связи между фактами — chain_add. Каждый check_ask тегни plan_node шага, про который вопрос: по тегам карта пути знает, где ты идёшь.";
     case "held":
       return "Фаза held: подведи итог (say): цель должна ощущаться ученику очевидной истиной, а не заученным ответом — спроси, видит ли он, что цель следует из пройденного, и предложи, что повторить позже. Всё выученное уже должно быть на карте (node_add/chain_add в teaching) — здесь граф только читаем.";
   }

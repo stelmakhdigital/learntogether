@@ -6,7 +6,18 @@ export type FeedItem =
   | { kind: "say"; actor: "teacher" | "learner"; text: string; seq: number }
   | { kind: "aim"; aim: string; ready: string; seq: number }
   | { kind: "node"; title: string; seq: number }
-  | { kind: "check"; checkId: string; prompt: string; options: string[]; free: boolean; planNode: string; seq: number }
+  | {
+      kind: "check";
+      checkId: string;
+      prompt: string;
+      options: string[];
+      free: boolean;
+      planNode: string;
+      /** зачем вопрос: проб уровня, предсказание до объяснения, проверка
+       * пониманием. Старые ленты без поля читаются как understand. */
+      purpose: CheckPurpose;
+      seq: number;
+    }
   /** План-путь: дерево шагов от того, что ученик держит, до цели. Версия
    * растёт при переписывании; старая версия остаётся в ленте как факт урока. */
   | { kind: "plan"; version: number; nodes: { id: string; title: string; summary: string }[]; edges: [string, string][]; seq: number }
@@ -82,6 +93,7 @@ export function toFeed(events: readonly EventRow[]): FeedItem[] {
         options: rawOptions.map(asText),
         free: event.payload["free"] === true,
         planNode: asText(event.payload["plan_node"]),
+        purpose: purposeOf(event.payload["purpose"]),
         seq: event.seq,
       });
     } else if (event.type === "verdict") {
@@ -249,4 +261,37 @@ export function mergeBySeq(existing: EventRow[], incoming: EventRow[]): EventRow
   for (const row of existing) bySeq.set(row.seq, row);
   for (const row of incoming) bySeq.set(row.seq, row);
   return [...bySeq.values()].sort((a, b) => a.seq - b.seq);
+}
+
+/** Зачем задан вопрос. Совпадает со списком сервера (check_ask.purpose);
+ * UI не тянет пакет domain — слой ленты держит свой тип. */
+export const CHECK_PURPOSES = ["probe", "predict", "understand"] as const;
+export type CheckPurpose = (typeof CHECK_PURPOSES)[number];
+
+function purposeOf(value: unknown): CheckPurpose {
+  const text = typeof value === "string" ? value : "";
+  return (CHECK_PURPOSES as readonly string[]).includes(text) ? (text as CheckPurpose) : "understand";
+}
+
+/** Строка пробов: вопрос и вердикт по нему. Проб без вердикта (ещё ждёт
+ * ответа) в строку не попадает — границу рисуют только оценённые вопросы. */
+export type ProbeRow = { checkId: string; prompt: string; held: boolean; seq: number };
+
+export function probeRows(feed: readonly FeedItem[]): ProbeRow[] {
+  const graded = new Map<string, string>();
+  for (const item of feed) if (item.kind === "verdict") graded.set(item.checkId, item.verdict);
+  const rows: ProbeRow[] = [];
+  for (const item of feed) {
+    if (item.kind !== "check" || item.purpose !== "probe") continue;
+    const verdict = graded.get(item.checkId);
+    if (verdict === undefined) continue;
+    rows.push({ checkId: item.checkId, prompt: item.prompt, held: verdict === "correct", seq: item.seq });
+  }
+  return rows;
+}
+
+/** Индекс границы — первого пролома: до него ученик держит, с него понимание
+ * обрывается. -1 — держит всё, о чём спрашивали. */
+export function probeBoundary(rows: readonly ProbeRow[]): number {
+  return rows.findIndex((row) => !row.held);
 }

@@ -37,6 +37,8 @@ export {
   getCheck,
   getLesson,
   gradedCheckCount,
+  gradedPurposeCount,
+  hasGradedPurposeOnNode,
   gradeCheck,
   gradeFreeCheck,
   openCheckOf,

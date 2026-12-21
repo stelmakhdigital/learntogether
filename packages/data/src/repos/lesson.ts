@@ -1,4 +1,4 @@
-import { newId, systemClock, canMove, gradeChoice, shownOrder, type Phase, type Verdict } from "@lth/domain";
+import { newId, systemClock, canMove, gradeChoice, shownOrder, type CheckPurpose, type Phase, type Verdict } from "@lth/domain";
 import type { Db } from "../migrate.ts";
 
 export type LessonKind = "teach" | "practice";
@@ -73,13 +73,16 @@ export type CheckRow = {
   /** Slug узла плана, про который этот вопрос ('' — вне пути). Прогресс по
    * пути нигде не хранится: visited/current выводятся из ленты проверок. */
   plan_node: string;
+  /** Для чего вопрос: проб уровня, предсказание до объяснения или проверка
+   * пониманием после. По нему метод держит двери фаз. */
+  purpose: CheckPurpose;
 };
 
 export type OpenCheck = CheckRow & { correctIndex: number };
 
 type CreateCheckInput =
-  | { sessionId: string; prompt: string; reference: string; kind?: "choice"; options: string[]; correctIndex: number; planNode?: string }
-  | { sessionId: string; prompt: string; reference: string; kind: "free"; points: string[]; planNode?: string };
+  | { sessionId: string; prompt: string; reference: string; kind?: "choice"; options: string[]; correctIndex: number; planNode?: string; purpose?: CheckPurpose }
+  | { sessionId: string; prompt: string; reference: string; kind: "free"; points: string[]; planNode?: string; purpose?: CheckPurpose };
 
 /** The key stays in the base; callers get the row without it. */
 export function createCheck(db: Db, input: CreateCheckInput, now = systemClock): CheckRow {
@@ -88,8 +91,8 @@ export function createCheck(db: Db, input: CreateCheckInput, now = systemClock):
     const points = input.points.map((p) => p.trim()).filter((p) => p !== "");
     if (points.length === 0) throw new Error("проверка свободного ответа требует хотя бы одного пункта");
     db.prepare(
-      "insert into check_item (id, session_id, prompt, options, correct_index, kind, points, reference_text, plan_node, created_at) values (?, ?, ?, ?, 0, 'free', ?, ?, ?, ?)",
-    ).run(id, input.sessionId, input.prompt, "[]", JSON.stringify(points), input.reference, input.planNode ?? "", now().toISOString());
+      "insert into check_item (id, session_id, prompt, options, correct_index, kind, points, reference_text, plan_node, purpose, created_at) values (?, ?, ?, ?, 0, 'free', ?, ?, ?, ?, ?)",
+    ).run(id, input.sessionId, input.prompt, "[]", JSON.stringify(points), input.reference, input.planNode ?? "", input.purpose ?? "understand", now().toISOString());
     return getCheck(db, id) as CheckRow;
   }
   if (input.options.length < 2) throw new Error("проверка выбора требует двух вариантов");
@@ -97,14 +100,14 @@ export function createCheck(db: Db, input: CreateCheckInput, now = systemClock):
     throw new Error("ключ проверки вне списка вариантов");
   }
   db.prepare(
-    "insert into check_item (id, session_id, prompt, options, correct_index, kind, reference_text, plan_node, created_at) values (?, ?, ?, ?, ?, 'choice', ?, ?, ?)",
-  ).run(id, input.sessionId, input.prompt, JSON.stringify(input.options), input.correctIndex, input.reference, input.planNode ?? "", now().toISOString());
+    "insert into check_item (id, session_id, prompt, options, correct_index, kind, reference_text, plan_node, purpose, created_at) values (?, ?, ?, ?, ?, 'choice', ?, ?, ?, ?)",
+  ).run(id, input.sessionId, input.prompt, JSON.stringify(input.options), input.correctIndex, input.reference, input.planNode ?? "", input.purpose ?? "understand", now().toISOString());
   return getCheck(db, id) as CheckRow;
 }
 
 export function getCheck(db: Db, id: string, withKey = false): CheckRow | OpenCheck | undefined {
   const row = db.prepare("select * from check_item where id = ?").get(id) as
-    | { id: string; session_id: string; prompt: string; options: string; correct_index: number; kind: "choice" | "free"; points: string | null; verdict: Verdict | null; reference_text: string | null; plan_node: string }
+    | { id: string; session_id: string; prompt: string; options: string; correct_index: number; kind: "choice" | "free"; points: string | null; verdict: Verdict | null; reference_text: string | null; plan_node: string; purpose: CheckPurpose }
     | undefined;
   if (row === undefined) return undefined;
   const base: CheckRow = {
@@ -116,12 +119,35 @@ export function getCheck(db: Db, id: string, withKey = false): CheckRow | OpenCh
     verdict: row.verdict,
     reference: row.reference_text ?? "",
     plan_node: row.plan_node ?? "",
+    purpose: row.purpose ?? "understand",
   };
   return withKey ? { ...base, correctIndex: row.correct_index } : base;
 }
 
 export function gradedCheckCount(db: Db, sessionId: string): number {
   return (db.prepare("select count(*) as n from check_item where session_id = ? and verdict is not null").get(sessionId) as { n: number }).n;
+}
+
+/** Сколько пробов уровня уже оценено. Проб — вопрос, на который ученик
+ * ответил до объяснения; по его вердикту рисуется граница понимания. */
+export function gradedPurposeCount(db: Db, sessionId: string, purpose: CheckPurpose): number {
+  return (
+    db
+      .prepare("select count(*) as n from check_item where session_id = ? and verdict is not null and purpose = ?")
+      .get(sessionId, purpose) as { n: number }
+  ).n;
+}
+
+/** Был ли по этому шагу пути уже оценённый вопрос с нужным смыслом.
+ * Дверь «сначала предсказание, потом объяснение» смотрит сюда. */
+export function hasGradedPurposeOnNode(db: Db, sessionId: string, purpose: CheckPurpose, planNode: string): boolean {
+  return (
+    db
+      .prepare(
+        "select 1 as x from check_item where session_id = ? and verdict is not null and purpose = ? and plan_node = ? limit 1",
+      )
+      .get(sessionId, purpose, planNode) !== undefined
+  );
 }
 
 /** The open check is the one the learner last saw: the newest without a

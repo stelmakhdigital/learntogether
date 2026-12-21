@@ -88,6 +88,11 @@ export function newId(prefix: string, random: () => number = Math.random): strin
   return `${prefix}_${tail}`;
 }
 
+/** Для чего задаётся проверка: где обрывается понимание, что ученик
+ предсказывает до объяснения, и чем проверяем понимании после. */
+export const CHECK_PURPOSES = ["probe", "predict", "understand"] as const;
+export type CheckPurpose = (typeof CHECK_PURPOSES)[number];
+
 /** Ceilings for the text a model writes into the base; pinned by tests. */
 export const MODEL_FIELD_LIMITS = {
   stem: 800,

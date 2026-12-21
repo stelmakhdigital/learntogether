@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, type CoverageView, type EventRow, type LessonRow, type PresetView, type TurnResult } from "./api.ts";
 import { failureText } from "./lib/failure.ts";
 import { Icon } from "./Icon.tsx";
-import { checkState, mergeBySeq, openCheckId, toFeed, type FeedItem } from "./lib/feed.ts";
+import { checkState, mergeBySeq, openCheckId, probeBoundary, probeRows, toFeed, type FeedItem, type ProbeRow } from "./lib/feed.ts";
 import { keyAction } from "./lib/keys.ts";
 import { MathText } from "./MathText.tsx";
 import { translate, type Lang } from "./i18n.ts";
@@ -997,14 +997,19 @@ function Feed(props: {
             return (
               <li key={item.seq} className="check check-docked">
                 {title !== null && <span className="check-path">{props.t("check.path", { title })}</span>}
-                <span className="check-kind">{props.t("check.kind")}</span>
+                <span className="check-kind">{props.t(`check.purpose.${item.purpose}`)}</span>
                 <span className="check-docked-hint">{props.t("check.docked")}</span>
               </li>
             );
           }
+          const frontier =
+            item.purpose === "probe" &&
+            !props.feed.slice(index + 1).some((later) => later.kind === "check" && later.purpose === "probe") ? (
+              <FrontierBlock key={`frontier-${item.seq}`} rows={probeRows(props.feed)} t={props.t} />
+            ) : null;
           return (
+            <Fragment key={item.seq}>
             <CheckCard
-              key={item.seq}
               item={item}
               pathTitle={planTitleOf(props.feed, item)}
               verdict={settled?.kind === "verdict" ? settled : null}
@@ -1015,6 +1020,8 @@ function Feed(props: {
               t={props.t}
               onSubmit={(answer, meta) => props.onAnswer?.(item.checkId, answer, meta)}
             />
+            {frontier}
+            </Fragment>
           );
         }
         if (item.kind === "sidechat") {
@@ -1073,6 +1080,37 @@ function planTitleOf(feed: readonly FeedItem[], item: Extract<FeedItem, { kind: 
 }
 
 /** Слоистая диаграмма пути: слой за слоем, предпосылки над зависимыми. */
+/** Где кончается понимание. Строится только по оценённым пробам: строка на
+ * каждый вопрос, пометка «держишь / не держишь» и линия перед первым проломом.
+ * Слово учителя границу не рисует — только вердикт сервера. */
+function FrontierBlock(props: { rows: ProbeRow[]; t: (key: string, params?: Record<string, string>) => string }): React.ReactElement | null {
+  const rows = props.rows;
+  if (rows.length === 0) return null;
+  const found = probeBoundary(rows);
+  const at = found === -1 ? rows.length : found;
+  return (
+    <li className="frontier">
+      <span className="frontier-title">{props.t("frontier.title")}</span>
+      <span className="frontier-list" role="list">
+        {rows.map((row, i) => (
+          <Fragment key={row.checkId}>
+            {i === at && at < rows.length && <span className="frontier-line" aria-hidden="true" />}
+            <span className={`frontier-row${row.held ? " frontier-held" : " frontier-miss"}`} role="listitem">
+              <span className="frontier-mark" aria-hidden="true">
+                {row.held ? "✓" : "✗"}
+              </span>
+              <span className="frontier-prompt">
+                <MathText text={row.prompt} />
+              </span>
+              <span className="frontier-state">{props.t(row.held ? "frontier.held" : "frontier.miss")}</span>
+            </span>
+          </Fragment>
+        ))}
+      </span>
+    </li>
+  );
+}
+
 function PlanBlock(props: {
   plan: Extract<FeedItem, { kind: "plan" }>;
   statuses: ReadonlyMap<string, "current" | "visited">;
@@ -1214,7 +1252,7 @@ function CheckCard(props: {
         {props.pathTitle !== null && (
           <span className="check-path">{props.t("check.path", { title: props.pathTitle })}</span>
         )}
-        <span className="check-kind">{graded !== null ? props.t("check.done") : props.t("check.kind")}</span>
+        <span className="check-kind">{graded !== null ? props.t("check.done") : props.t(`check.purpose.${props.item.purpose}`)}</span>
         {graded !== null && (
           <span className={`check-outcome outcome-${graded.verdict}`}>{props.t(`verdict.${graded.verdict}`)}</span>
         )}

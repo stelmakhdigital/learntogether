@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { scriptedTransport } from "@lth/models";
 import { upsertNode } from "@lth/data";
 import { startServer } from "../src/index.ts";
+import { seedGradedProbes } from "./seedProbes.ts";
 
 const TEXT = "# Введение\n\n" + "Энтропия меры не имеет. ".repeat(120) + "\n\n# Законы\n\n" + "Изоляция — идеализация. ".repeat(120);
 
@@ -65,6 +66,7 @@ test("coverage moves only when a node vouches for a fragment, in the phase that 
             options: ["энтропия", "порядок"],
             correct_index: 0,
             reference: "энтропия",
+            purpose: "probe",
           },
         },
       ],
@@ -88,6 +90,8 @@ test("coverage moves only when a node vouches for a fragment, in the phase that 
   ]);
   const { s, auth, id } = await lessonWithMaterial(transport);
   upsertNode(s.db, { title: "Энтропия", kind: "concept", sessionId: id });
+  // два пробных вопроса заводятся напрямую: тест про покрытие, не про ритуал
+  seedGradedProbes(s.db, id, 2);
 
   const first = await s.app.inject({ method: "POST", url: `/v1/sessions/${id}/turn`, headers: auth, payload: {} });
   assert.equal(first.statusCode, 200);

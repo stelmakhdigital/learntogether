@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import type { InjectOptions, LightMyRequestResponse } from "fastify";
 import { scriptedTransport, type ScriptedReply } from "@lth/models";
 import { startServer } from "../src/index.ts";
+import { seedGradedProbes } from "./seedProbes.ts";
 
 function server(replies: (string | ScriptedReply)[] = [], now?: () => Date) {
   const transport = scriptedTransport(replies);
@@ -162,7 +163,7 @@ test("cards wait for the node due date and the review answer moves the schedule"
   const s = server(
     [
       call_("phase_set", { phase: "probing" }),
-      call_("check_ask", { prompt: "Что такое энтропия", options: ["мера состояний", "мера тепла"], correct_index: 0, reference: "эталон: мера микросостояний" }),
+      call_("check_ask", { prompt: "Что такое энтропия", options: ["мера состояний", "мера тепла"], correct_index: 0, reference: "эталон: мера микросостояний", purpose: "probe" }),
       "жду",
       call_("phase_set", { phase: "planned" }),
       call_("phase_set", { phase: "teaching" }),
@@ -178,6 +179,9 @@ test("cards wait for the node due date and the review answer moves the schedule"
     clock,
   );
   const id = await s.newSession();
+  // в planned пускают три оценённых проб; этот тест про карточку, поэтому два
+  // пробных вопроса заводятся и оцениваются напрямую (см. seedProbes.ts)
+  seedGradedProbes(s.db, id, 2);
   const feed = (await s.untilCheck(id)).json<{
     events: { type: string; payload: Record<string, unknown> }[];
   }>();

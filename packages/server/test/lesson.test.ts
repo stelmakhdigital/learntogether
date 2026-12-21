@@ -4,6 +4,7 @@ import type { InjectOptions, LightMyRequestResponse } from "fastify";
 import { scriptedTransport, type ChatRequest, type ScriptedReply } from "@lth/models";
 import { shownOrder } from "@lth/domain";
 import { startServer } from "../src/index.ts";
+import { seedGradedProbes } from "./seedProbes.ts";
 
 function server(replies: (string | ScriptedReply)[] = []) {
   const transport = scriptedTransport(replies);
@@ -168,21 +169,39 @@ test("the learner answer is graded on the server, the wire never carries the key
   await s.close();
 });
 
-test("probing closes only over a graded check — words do not open planned", async () => {
-  const s = server([
-    call_("phase_set", { phase: "probing" }),
-    call_("phase_set", { phase: "planned" }),
-    call_("say", { text: "проверку словами не заменишь" }),
-  ]);
+test("probing closes over graded probes — one point does not draw the path", async () => {
+  const s = server([call_("phase_set", { phase: "probing" }), call_("phase_set", { phase: "planned" })]);
   const id = await s.newSession();
+  seedGradedProbes(s.db, id, 1);
   await s.call("POST", `/v1/sessions/${id}/turn`);
-  // переход start→probing закрыл первый ход; отказ planned — второй
   await s.call("POST", `/v1/sessions/${id}/turn`);
-  const feed = (await s.call("GET", `/v1/sessions/${id}/events`)).json<{ events: { type: string }[] }>();
-  assert.deepEqual(
-    feed.events.map((e) => e.type),
-    ["phase", "tool", "tool_failed", "say", "tool", "turn_failed"],
-    "ход в planned без вердикта не случился, и отказ записан",
+  const feed = (await s.call("GET", `/v1/sessions/${id}/events`)).json<{
+    events: { type: string; payload: Record<string, unknown> }[];
+  }>();
+  assert.equal(
+    feed.events.some((e) => e.type === "phase" && e.payload["phase"] === "planned"),
+    false,
+    "по одному проб путь не рисуется: одна точка — не граница",
+  );
+  const lastWhy = feed.events.filter((e) => e.type === "tool_failed").at(-1)?.payload["why"];
+  const refusal = typeof lastWhy === "string" ? lastWhy : "";
+  assert.match(refusal, /3 оценённых проб/, "отказ называется числом, а не «сначала проверь»");
+  assert.match(refusal, /сейчас 1/, "отказ пересчитывает пробы по факту");
+  await s.close();
+});
+
+test("three graded probes open the path", async () => {
+  const s = server([call_("phase_set", { phase: "probing" }), call_("phase_set", { phase: "planned" })]);
+  const id = await s.newSession();
+  seedGradedProbes(s.db, id, 3);
+  await s.call("POST", `/v1/sessions/${id}/turn`);
+  await s.call("POST", `/v1/sessions/${id}/turn`);
+  const feed = (await s.call("GET", `/v1/sessions/${id}/events`)).json<{
+    events: { type: string; payload: Record<string, unknown> }[];
+  }>();
+  assert.ok(
+    feed.events.some((e) => e.type === "phase" && e.payload["phase"] === "planned"),
+    "три оценённых проб открывают planned",
   );
   await s.close();
 });
