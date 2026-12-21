@@ -790,7 +790,6 @@ export function Lesson(props: {
           <textarea
             ref={draftRef}
             aria-label={t(awaiting ? "lesson.placeholder.short" : "lesson.placeholder")}
-            aria-expanded
             value={draft}
             placeholder={t(awaiting ? "lesson.placeholder.short" : "lesson.placeholder")}
             rows={1}
@@ -1312,11 +1311,55 @@ function CheckCard(props: {
         {body}
       </p>
     ) : (
-      <button key={index} className={picked === index ? "option option-on" : "option"} onClick={() => setPicked(index)}>
+      <button
+        key={index}
+        ref={(el) => {
+          optionRefs.current[index] = el;
+        }}
+        className={picked === index ? "option option-on" : "option"}
+        role="radio"
+        aria-checked={picked === index}
+        /* Один Tab на весь список: как в радио-группе, иначе четыре варианта
+           четырьмя остановками вырывают фокус из ответа наружу. */
+        tabIndex={picked === null ? (index === 0 ? 0 : -1) : picked === index ? 0 : -1}
+        onClick={() => {
+          setPicked(index);
+          optionRefs.current[index]?.focus();
+        }}
+      >
         {body}
       </button>
     );
   };
+  /* Стрелки выбирают вариант, а не только водят фокус: так уведенный выбор
+     остаётся видимым и отправляется по кнопке, а не по нажатию стрелки.
+     Home/End — первый и последний. Группу останавливаем здесь же: стрелки
+     принадлежит ещё и шторке, и оба слушателя не должны тянуть один удар. */
+  const optionRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const moveOption = (step: number | "first" | "last"): void => {
+    const total = props.item.options.length;
+    if (total === 0) return;
+    /* Считаем от того варианта, на котором стоит фокус, а не от выбранного:
+       фокус уже на первом, и стрелка вниз обязана уехать на второй, а не
+       «подтвердить» первый. Без выбора первым шагом становится тот, куда
+       указала стрелка. */
+    const focused = optionRefs.current.findIndex((el) => el !== null && el === document.activeElement);
+    const from = focused >= 0 ? focused : (picked ?? -1);
+    const next = step === "first" ? 0 : step === "last" ? total - 1 : (from + step + total) % total;
+    setPicked(next);
+    optionRefs.current[next]?.focus();
+  };
+  const onOptionsKey = (event: React.KeyboardEvent<HTMLDivElement>): void => {
+    const key = event.key;
+    if (key === "ArrowDown" || key === "ArrowRight") moveOption(1);
+    else if (key === "ArrowUp" || key === "ArrowLeft") moveOption(-1);
+    else if (key === "Home") moveOption("first");
+    else if (key === "End") moveOption("last");
+    else return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+
   const send = (): void => {
     const answer = props.item.free ? text.trim() : picked;
     if (answer === null || answer === "") return;
@@ -1364,7 +1407,12 @@ function CheckCard(props: {
           />
         ) : null
       ) : (
-        <div className={settled ? "options options-settled" : "options"} role="group" aria-label={props.item.prompt}>
+        <div
+          className={settled ? "options options-settled" : "options"}
+          role={settled ? "group" : "radiogroup"}
+          aria-label={props.item.prompt}
+          onKeyDown={settled ? undefined : onOptionsKey}
+        >
           {props.item.options.map(row)}
         </div>
       )}
