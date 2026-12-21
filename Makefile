@@ -112,6 +112,10 @@ probe-drag-cost: preflight ## где кадр перетаскивания ес�
 	@mkdir -p .tmp
 	node ui-test/2026-12-10b/drag-cost.mjs
 
+probe-sweep: preflight ## перебор параметров раскладки против наложения областей (оффлайн, без браузера)
+	@mkdir -p .tmp
+	node --experimental-strip-types ui-test/2026-12-10b/layout-sweep.mjs
+
 probe-design: preflight ## фидбек по хрому: проценты, шапка листа, значок композера, ширина меню
 	@mkdir -p .tmp
 	node ui-test/2026-12-10b/design-pass.mjs
