@@ -405,7 +405,23 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
   }, [reloadTick]);
 
   // ── the picture ────────────────────────────────────────────────────────────
-  const box = (): { x: number; y: number; w: number; h: number } => {
+  /* Прямоугольник «свободного места карты» считаем ОДИН раз на кадр. До этого
+     box() вызывался из цикла подписей (две-три тысячи раз за кадр на 256
+     узлах), и каждый вызов — пять querySelector плюс до девяти
+     getBoundingClientRect: профиль драга дал 49.5% времени в getBoundingClientRect
+     и 24.5% в querySelector. Ни свечение, ни геометрия узлов в этом не
+     виноваты — карта перечитывала собственную раскладку. */
+  type FreeBox = { x: number; y: number; w: number; h: number };
+  const boxOnce = useRef<{ seq: number; value: FreeBox } | null>(null);
+  const box = (): FreeBox => {
+    const seq = drawSeq.current;
+    const hit = boxOnce.current;
+    if (hit !== null && hit.seq === seq) return hit.value;
+    const value = measureBox();
+    boxOnce.current = { seq, value };
+    return value;
+  };
+  const measureBox = (): FreeBox => {
     const el = canvas.current;
     if (el === null) return { x: 0, y: 0, w: size.w, h: size.h };
     const rail = document.querySelector(".sidebar.sidebar-open");
@@ -430,7 +446,10 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
     return { x: left, y: top, w, h };
   };
 
+  const drawSeq = useRef(0);
   const draw = useCallback((): void => {
+    drawSeq.current += 1;
+    boxOnce.current = null;
     const el = canvas.current;
     if (el === null || size.w === 0) return;
     const ctx = el.getContext("2d");
