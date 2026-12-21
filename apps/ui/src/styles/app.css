@@ -2009,8 +2009,18 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
   font-size: var(--fs-prose);
 }
 
-.palette-field input:focus {
-  outline: none;
+/* Кольцо фокуса — на пластине поля: у input рамки нет, и кольцо вокруг голого
+   текста внутри pill ничего не показало бы. Прозрачный outline вместо none —
+   тот же приём, что у input:focus-visible выше, и замена фокуса остаётся
+   видимой для проверки (без этого поле палитры — единственная клавиатурная
+   поверхность, где указатель фокуса просто исчезал). */
+.palette-field input:focus-visible {
+  outline: 2px solid transparent;
+}
+
+.palette-field:has(input:focus-visible) {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 .palette-kbd {

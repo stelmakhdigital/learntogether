@@ -137,16 +137,83 @@ const measure = async (label, work, ms = 1500) => {
   console.log(`      ${label}: кадров ${stat.frames}, шаг медиана ${stat.median.toFixed(0)} ms (разброс ${stat.spread.toFixed(0)}), p95 ${stat.p95.toFixed(0)} ms, операци на кадр ${stat.ops}`);
   return stat;
 };
-const drag = async () => {
-  await page.mouse.move(box.x + 400, box.y + 400);
-  await page.mouse.down();
-  for (let i = 0; i < 24; i += 1) {
-    await page.mouse.move(box.x + 400 + i * 22, box.y + 400 + Math.sin(i / 3) * 70, { steps: 2 });
+/* Хват удостоверяется словами приложения, а не нашей верой в точку нажатия.
+   Карточка .graph-hover появляется только под лампой — значит «узел в руке»
+   означает «карточка показала имя», и это проверяемо. Узел ищется по всей
+   площади карты шагом 18 px: на 256 узлах крупнейшая сфера держит 80 ламп у
+   центра, а 16 одиночных улетают к краям, и сетка по средней полосе их не
+   видела (прогдача прошлой попытки — «ни один узел не отозвался»). */
+const card = page.locator(".graph-hover");
+const titleAt = async (x, y) => {
+  await page.mouse.move(x, y);
+  await page.waitForTimeout(16);
+  return (await card.count()) > 0 ? (await card.first().innerText()).trim().split("\n")[0] : null;
+};
+/* указатель обязан уйти далеко: наведение рисует кадр, и курсор в 30 px над
+   картой превращал «покой» в 17 кадров */
+const park = async () => {
+  await page.mouse.move(4, 4);
+  await page.waitForTimeout(250);
+};
+const findNode = async () => {
+  for (let y = box.y + 18; y < box.y + box.height - 18; y += 18) {
+    for (let x = box.x + 18; x < box.x + box.width - 18; x += 18) {
+      const name = await titleAt(Math.round(x), Math.round(y));
+      if (name === null || name === "") continue;
+      /* не берём первую попавшуюся: у верхней кромки и у правого края лампы
+         цепляются hover'ом, но срываются при нажатии (прогон «в руке: … в точке
+         1150,72» закончился «кадров 0»). Просим подтверждение самим наведением
+         второй раз: если карточка держится — узел настоящий */
+      if ((await titleAt(Math.round(x), Math.round(y))) === name) return { x: Math.round(x), y: Math.round(y), name };
+    }
   }
+  return null;
+};
+const DRAG_TO = { dx: 170, dy: 0 };
+let held = null;
+/** хват доказан: узел снялся и лёг в стороне от старта. Без этого вердикт по
+    кадрам не имеет силы — прогон с «кадров 0» давал PASS по тому же порогу */
+let dragVerified = false;
+const drag = async () => {
+  if (held === null) held = await findNode();
+  if (held === null) return;
+  await page.mouse.move(held.x, held.y);
+  await page.mouse.down();
+  for (let i = 0; i < 20; i += 1) {
+    await page.mouse.move(held.x + (DRAG_TO.dx * i) / 20, held.y + Math.sin(i / 3) * 40, { steps: 2 });
+  }
+  await page.mouse.move(held.x + DRAG_TO.dx, held.y, { steps: 3 });
   await page.mouse.up();
+  /* узел должен улечься: пружины таскают соседей секундами, а скан поиска
+     длится ~3 с — проверка скакала за убегающей лампой и не находила её */
+  await page.waitForTimeout(2500);
 };
 const idle = await measure("покой после покоя раскладки", null);
 const moving = await measure("перетаскивание", drag);
+if (held === null) {
+  console.log("FAIL  узел не найден ни в одной точке карты — драг мерить нечем, цифры ниже ничего не значат");
+} else {
+  console.log(`в руке: «${held.name}» в точке ${held.x},${held.y}`);
+  /* допуск, а не точная точка: пружины подтягивают узел, и проверка «он ровно
+     в 170 px» падала там, где он проехал 150 */
+  let landed = null;
+  for (let dy = -150; dy <= 150 && landed === null; dy += 14) {
+    for (let dx = -150; dx <= 150 && landed === null; dx += 14) {
+      const x = held.x + DRAG_TO.dx + dx;
+      const y = held.y + dy;
+      if (await titleAt(x, y) === held.name) landed = { x, y };
+    }
+  }
+  const backHome = await titleAt(held.x, held.y);
+  const shift = landed === null ? 0 : Math.round(Math.hypot(landed.x - held.x, landed.y - held.y));
+  const moved = landed !== null && shift > 60;
+  const gone = backHome !== held.name;
+  dragVerified = moved && gone;
+  console.log(moved && gone
+    ? `PASS  драг настоящий — «${held.name}» снялся и лёг в ${landed ? landed.x : 0},${landed ? landed.y : 0} (смещение ${shift} px), на старом месте его нет`
+    : `FAIL  драг не доказан — смещение ${shift} px (ждали > 60), на старом месте «${backHome ?? "пусто"}»${gone ? "" : " — тот же узел, значит он не ехал"}`);
+  await park();
+}
 await page.locator(".graph-gear").click();
 if (!(await page.locator(".graph-tune").count())) {
   console.log("FAIL  панель «Вид графа» не открылась — настройку свечения не переключить");
@@ -177,8 +244,9 @@ ok("раскладка успокаивается", settledMs > 0 && settledMs <
 // (ctx.shadowBlur на каждом из 256 узлов) — открытая находка, она меряется и
 // печатается ниже, но красить пробу вечно не за что: на программном рендере
 // без GPU это самое дорогое, что есть в canvas, и решать надо не цифрой
-ok("перетаскивание не дрожит без свечения", noGlow.median < 34 && noGlow.p95 < 60,
-  `шаг медиана ${noGlow.median.toFixed(0)} ms (разброс ${noGlow.spread.toFixed(0)}), p95 ${noGlow.p95.toFixed(0)} ms`);
+ok("перетаскивание не дрожит без свечения",
+  dragVerified && noGlow.frames > 0 && noGlow.median < 34 && noGlow.p95 < 60,
+  `хват ${dragVerified ? "доказан" : "НЕ доказан"}, кадров ${noGlow.frames}, шаг медиана ${noGlow.median.toFixed(0)} ms (разброс ${noGlow.spread.toFixed(0)}), p95 ${noGlow.p95.toFixed(0)} ms`);
 console.log(`      открытой остаётся цена свечения: шаг ${noGlow.median.toFixed(0)} → ${moving.median.toFixed(0)} ms, p95 ${noGlow.p95.toFixed(0)} → ${moving.p95.toFixed(0)} ms`);
 ok("в покое кадр не рисуется вовсе", idle.frames <= 2, `кадров ${idle.frames} за 1.5 с покоя`);
 console.log(`      цена свечения: шаг p95 ${moving.p95.toFixed(0)} → ${noGlow.p95.toFixed(0)} ms, операци ${moving.ops} → ${noGlow.ops}`);
