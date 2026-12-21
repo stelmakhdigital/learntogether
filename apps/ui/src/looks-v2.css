@@ -682,16 +682,10 @@ html[data-look="v2"] .graph-canvas {
   font-family: var(--font-display);
 }
 
-html[data-look="v2"] .graph-wrap::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background:
-    radial-gradient(ellipse at 50% 45%, transparent 35%, rgb(0 0 0 / 55%) 100%),
-    repeating-linear-gradient(0deg, rgb(255 255 255 / 2%) 0 1px, transparent 1px 3px);
-  pointer-events: none;
-  z-index: 1;
-}
+/* Виньетка и скан-линии здесь не было дела до карты: радиальный градиент
+   опускал углы на 55% чёрного, и плоская раскладка читалась шаром в тёмной
+   комнате, а полоски через весь экран шумели под подписями. Карта — плоский
+   лист: свет по ней не гуляет, потому что гулять нечему. */
 
 /* ---------- sheet: detail column ---------- */
 

@@ -100,6 +100,10 @@ probe-focus: preflight ## клавиатура ответа: radiogroup, оди�
 	@mkdir -p .tmp
 	node ui-test/2026-12-10b/focus-keyboard.mjs
 
+probe-flat: preflight ## плоская карта: свет, тона областей, читаемость подписей (нужен make ui)
+	@mkdir -p .tmp
+	TAG=$${TAG:-flat} node ui-test/2026-12-10b/flat-map.mjs
+
 probe-design: preflight ## фидбек по хрому: проценты, шапка листа, значок композера, ширина меню
 	@mkdir -p .tmp
 	node ui-test/2026-12-10b/design-pass.mjs

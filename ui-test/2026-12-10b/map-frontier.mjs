@@ -55,9 +55,14 @@ const CELL = 24;
 const measure = () =>
   p.evaluate(
     (cell) => {
-      const canvas = [...document.querySelectorAll("canvas")].sort(
-        (a, c) => c.clientWidth * c.clientHeight - a.clientWidth * a.clientHeight,
-      )[0];
+      /* Узлы, кольца и тусклое поле живут на холсте карты. Брать «самый
+         большой холст» нельзя: с этого раунда их два одинакового размера
+         (карта и слой территорий), а выбор среди равных неустойчив — проба
+         читала слой областей и не находила того, чего там от природы нет. */
+      const canvas = document.querySelector(".graph-canvas")
+        ?? [...document.querySelectorAll("canvas")].sort(
+          (a, c) => c.clientWidth * c.clientHeight - a.clientWidth * a.clientHeight,
+        )[0];
       if (canvas === undefined) return null;
       const ctx = canvas.getContext("2d");
       const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);

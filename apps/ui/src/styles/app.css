@@ -1477,15 +1477,26 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
   position: relative;
   flex: 1;
   min-height: 0;
+  background: var(--bg-sunken);
+}
+
+.graph-regions {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
 }
 
 .graph-canvas {
+  position: relative;
   width: 100%;
   height: 100%;
   display: block;
   touch-action: none;
   cursor: grab;
-  background: var(--bg-sunken);
+  background: transparent;
 }
 
 .graph-canvas:active {

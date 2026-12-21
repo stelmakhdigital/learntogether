@@ -134,6 +134,55 @@ function readView(): GraphView {
  * целиком и без потери внутреннего порядка — то, что человек сдвинул рукой,
  * остаётся сдвинутым внутри своей области.
  */
+/* Территории рисуются мягкими пятнами: шесть приглушённых оттенков, порядок
+   детерминирован — сфера N держит тот же тон, что в прошлом кадре и прошлом
+   запуске. Насыщенность и светлота подобраны так, чтобы заливка поднимала фон
+   на единицы уровней, а не на десятки: область объясняет состав, текст на ней
+   остаётся читаемым (замер contrasts в make probe-flat). */
+/* Шесть тонов, порядок детерминирован: сфера N держит тот же тон, что в
+   прошлом кадре и прошлом запуске. Светлота каждого выбрана не на глаз, а по
+   яркости: green при 52% светлоты по луме почти белый (172 из 255) и перетягивает
+   карту на себя, а синий той же светлоты остаётся грязным. Поэтому светлота
+   подобрана так, чтобы все шесть давали луму ~76 — территория различается
+   тоном, а не громкостью, и подпись узла на ней читается одинаково. */
+const REGION_TINTS = [
+  "hsl(80 45% 22.6%)",
+  "hsl(165 45% 24%)",
+  "hsl(210 45% 31.8%)",
+  "hsl(268 45% 42.3%)",
+  "hsl(330 45% 38.5%)",
+  "hsl(38 45% 25.9%)",
+] as const;
+const regionTint = (index: number): string => REGION_TINTS[index % REGION_TINTS.length]!;
+/** обводка области — тот же тон, чуть светлее: край читается, но не ярче поля */
+const regionEdge = (index: number): string => {
+  const m = /^hsl\((\d+) 45% ([\d.]+)%\)$/.exec(regionTint(index));
+  const light = m === null ? 30 : Math.min(60, Number(m[2]) + 12);
+  return `hsl(${m?.[1] ?? 80} 50% ${light}%)`;
+};
+
+/** территория — не многоугольник с углами: вершины сглаживаются серединами
+    сторон, пятно выглядит мягким и не спорит с узлами */
+function blobPath(c: CanvasRenderingContext2D, pts: readonly { x: number; y: number }[], pad = 0): void {
+  c.beginPath();
+  if (pts.length >= 3) {
+    const mid = (a: { x: number; y: number }, b: { x: number; y: number }) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+    const first = mid(pts[pts.length - 1]!, pts[0]!);
+    c.moveTo(first.x, first.y);
+    for (let i = 0; i < pts.length; i += 1) {
+      const cur = pts[i]!;
+      const nxt = pts[(i + 1) % pts.length]!;
+      const m = mid(cur, nxt);
+      c.quadraticCurveTo(cur.x, cur.y, m.x, m.y);
+    }
+    c.closePath();
+  } else if (pts.length === 2) {
+    const cx = (pts[0]!.x + pts[1]!.x) / 2;
+    const cy = (pts[0]!.y + pts[1]!.y) / 2;
+    c.arc(cx, cy, Math.hypot(pts[1]!.x - pts[0]!.x, pts[1]!.y - pts[0]!.y) / 2 + pad, 0, Math.PI * 2);
+  }
+}
+
 function sphereForce(getGroups: () => Map<number, SimNode[]>, getStrength: () => number) {
   const force = (alpha: number): void => {
     const s = getStrength();
@@ -313,6 +362,14 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
   const selectedRef = useRef<string | null>(selected);
   selectedRef.current = selected;
   const dragRef = useRef<{ node: SimNode; sx: number; sy: number; moved: boolean } | null>(null);
+  /* Территории живут на своём холсте под основным. Причина не эстетика:
+     заливка девятнадцати областей в каждом кадре стоила дороже, чем все узлы
+     вместе (256 узлов: шаг перетаскивания 152 ms против 87 ms). Отдельный слой
+     перерисовывается не каждый кадр — узлы и подписи остаются резкими. */
+  const regions = useRef<HTMLCanvasElement | null>(null);
+  /** мировые оболочки, пока симуляция холодна: pan и zoom меняют только камеру */
+  const hullCache = useRef<{ cold: boolean; hulls: Map<number, { x: number; y: number }[]> } | null>(null);
+  const regionPaintedAt = useRef(0);
   const probeRef = useRef<string[]>([]);
   /* сферы: номер узла и состав сфер; перестраиваются вместе с миром */
   const spheresRef = useRef<{ of: Map<string, number>; groups: Map<number, SimNode[]> } | null>(null);
@@ -455,46 +512,54 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
         const big = [...list].sort((a, b) => b.degree - a.degree)[0];
         return big?.title ?? "";
       };
+      /* Оболочки считаются один раз на кадр и только пока мир двигается:
+         холодная карта отдаёт кэш, ведь pan и zoom меняют камеру, а не состав
+         сфер. Ниже оболочки идут на слой территорий, а подписям нужен только
+         верхний край. */
+      const cold = (simRef.current?.alpha() ?? 0) < 0.02 && dragRef.current === null;
+      const stored = hullCache.current;
+      const reuse = cold && stored !== null && stored.cold;
+      const hulls = new Map<number, { x: number; y: number }[]>();
+      for (const [idx, list] of spheres.groups) {
+        if (list.length < 2) continue;
+        const hit = reuse ? stored?.hulls.get(idx) : undefined;
+        hulls.set(idx, hit ?? inflateHull(convexHull(list.map((n) => ({ x: n.x ?? 0, y: n.y ?? 0 }))), 52));
+      }
+      hullCache.current = { cold, hulls };
+
+      const rEl = regions.current;
+      const rctx = rEl === null ? null : rEl.getContext("2d");
+      const dpr = window.devicePixelRatio || 1;
+      /* Слой территорий не обязан успевать за каждый кадр: пока узел в руке или
+         симуляция тёплая, области догоняют картинку раз в 150 ms. В покое карта
+         и так рисуется одним кадром — там перерисовка бесплатна. */
+      const now = performance.now();
+      const due = rctx !== null && (cold || now - regionPaintedAt.current > 150);
+      if (due && rEl !== null && rctx !== null) {
+        rctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        rctx.clearRect(0, 0, rEl.width / dpr, rEl.height / dpr);
+      }
+
       for (const [idx, list] of spheres.groups) {
         if (list.length < 2) continue;
         const litSphere = focusSphere === null || focusSphere === idx;
-        const pts = list.map((n) => ({ x: n.x ?? 0, y: n.y ?? 0 }));
-        const hull = inflateHull(convexHull(pts), 52);
+        const hull = hulls.get(idx);
+        if (hull === undefined) continue;
         const scr = hull.map((p) => ({ x: t.applyX(p.x), y: t.applyY(p.y) }));
-        ctx.beginPath();
-        if (scr.length >= 3) {
-          const mid = (a: { x: number; y: number }, b: { x: number; y: number }) => ({
-            x: (a.x + b.x) / 2,
-            y: (a.y + b.y) / 2,
-          });
-          const m0 = mid(scr[scr.length - 1]!, scr[0]!);
-          ctx.moveTo(m0.x, m0.y);
-          for (let i = 0; i < scr.length; i += 1) {
-            const cur = scr[i]!;
-            const nxt = scr[(i + 1) % scr.length]!;
-            const m = mid(cur, nxt);
-            ctx.quadraticCurveTo(cur.x, cur.y, m.x, m.y);
-          }
-        } else if (scr.length === 2) {
-          const cx = (scr[0]!.x + scr[1]!.x) / 2;
-          const cy = (scr[0]!.y + scr[1]!.y) / 2;
-          ctx.arc(cx, cy, Math.hypot(scr[1]!.x - scr[0]!.x, scr[1]!.y - scr[0]!.y) / 2 + 52 * t.k, 0, Math.PI * 2);
+        if (due && rctx !== null) {
+          blobPath(rctx, scr, 26 * t.k);
+          /* 0.16 по луме 76 над фоном 14 даёт подъём ~10 уровней из 255: область
+             видно, а узел и подпись над ней — сильнее. 19 заливок за кадр
+             дороже всех узлов, поэтому они на своём холсте и не каждый кадр. */
+          rctx.globalAlpha = litSphere ? 0.16 : 0.06;
+          rctx.fillStyle = regionTint(idx);
+          rctx.fill();
+          rctx.globalAlpha = litSphere ? 0.3 : 0.12;
+          rctx.lineWidth = 1;
+          rctx.strokeStyle = regionEdge(idx);
+          rctx.stroke();
+          rctx.globalAlpha = 1;
         }
-        /* заливка — у одной подсвеченной территории. Девятнадцать заливок на
-           кадр стоят вдвое больше, чем все узлы вместе (замер 256 узлов: шаг
-           перетаскивания 152 ms против 87 ms), а wash в 5% поднимает тёмный
-           фон на восемь уровней из 255 — территорию объясняет пунктир, не он */
-        if (focusSphere !== null && litSphere) {
-          ctx.fillStyle = "hsla(80, 12%, 62%, 0.08)";
-          ctx.fill();
-        }
-        ctx.globalAlpha = litSphere ? 0.55 : 0.25;
-        ctx.strokeStyle = cssVar(el, litSphere ? "--line-strong" : "--line");
-        ctx.lineWidth = 1;
-        ctx.setLineDash([5 * Math.max(0.6, t.k), 7 * Math.max(0.6, t.k)]);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.globalAlpha = 1;
         if (t.k <= 0.3) continue;
         const name = sphereName(idx).toLocaleUpperCase(lang);
         if (name === "") continue;
@@ -507,13 +572,23 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
         const ls = (ctx as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing;
         (ctx as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = "0.14em";
         const w = ctx.measureText(cut).width;
-        ctx.globalAlpha = litSphere ? 0.7 : 0.3;
-        ctx.fillStyle = cssVar(el, litSphere ? "--ink-dim" : "--ink-faint");
+        /* Имя области — полным --ink-faint: он объявлен на :root и живёт в обеих
+           темах. --ink-dim там не объявлен (он существует только в scope плите),
+           cssVar на холсте возвращает пустую строку, и краска оставалась
+           дефолтной заглушкой #888 — то есть имя рисовалось цветом вне темы. */
+        ctx.globalAlpha = litSphere ? 1 : 0.55;
+        ctx.fillStyle = cssVar(el, "--ink-faint");
         ctx.fillText(cut, top.x, labelY);
         (ctx as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = ls ?? "0px";
         ctx.globalAlpha = 1;
         caps.push({ x: top.x, y: labelY - 7, hw: w / 2 + 8, hh: 8 });
       }
+      if (due) regionPaintedAt.current = now;
+    } else if (regions.current !== null) {
+      const rEl = regions.current;
+      rEl.getContext("2d")?.setTransform(1, 0, 0, 1, 0, 0);
+      rEl.getContext("2d")?.clearRect(0, 0, rEl.width, rEl.height);
+      hullCache.current = null;
     }
 
     const edgeStyle: Record<string, { color: string; dash: number[] }> = {
@@ -1153,6 +1228,12 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       const h = el.clientHeight;
       el.width = Math.max(1, Math.round(w * dpr));
       el.height = Math.max(1, Math.round(h * dpr));
+      // слой территорий обязан совпадать с холстом пиксель в пиксель, иначе
+      // края областей разъедутся с узлами
+      if (regions.current !== null) {
+        regions.current.width = el.width;
+        regions.current.height = el.height;
+      }
       // new numbers only: a fresh object every callback would re-run every
       // effect keyed on size, and the world would rebuild forever
       setSize((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
@@ -1306,6 +1387,9 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
 
   return (
     <div className="graph-wrap view-in">
+      {/* мягкие области уроков — отдельный холст под основным: он не ловит
+          указатель, не мешает узлам и перерисовывается не каждый кадр */}
+      <canvas ref={regions} className="graph-regions" aria-hidden="true" />
       <canvas
         ref={canvas}
         className="graph-canvas"
