@@ -32,7 +32,10 @@ export function Mermaid(props: { source: string }): React.ReactElement {
     let dead = false;
     el.textContent = "";
     el.dataset["state"] = "loading";
-    const cs = getComputedStyle(document.documentElement);
+    // палитра берётся с самого контейнера, не с :root: лист урока носит
+    // пергамент локальной подменой токенов, и :root остаётся тёмным —
+    // иначе схема ложится на бумагу чёрным кластером
+    const cs = getComputedStyle(el);
     const token = (name: string, fallback: string): string => cs.getPropertyValue(name).trim() || fallback;
     const theme = {
       background: "transparent",

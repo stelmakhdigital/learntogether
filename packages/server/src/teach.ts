@@ -94,7 +94,7 @@ export const TOOLS: Record<string, Tool> = {
       required: ["text"],
     },
     run: (db, sessionId, args) => {
-      const text = capField(str(args.text), MODEL_FIELD_LIMITS.reference);
+      const text = capField(str(args.text), MODEL_FIELD_LIMITS.say);
       if (text === "") return { ok: false, message: "пустая реплика не пишется" };
       appendEvent(db, { sessionId, type: "say", actor: "teacher", payload: { text } });
       return { ok: true, message: "сказано" };

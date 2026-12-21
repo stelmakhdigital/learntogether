@@ -102,6 +102,7 @@ export const MODEL_FIELD_LIMITS = {
   evidence: 1000,
   sign: 200,
   note: 500,
+  say: 4000,
   thinking: 4000,
 } as const;
 

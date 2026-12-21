@@ -20,6 +20,12 @@ test("a capped field keeps its head and shows the cut", () => {
   assert.equal(capField("коротко", MODEL_FIELD_LIMITS.stem), "коротко");
 });
 
+test("say has its own ceiling: a lesson paragraph must not die mid-word at 1500", () => {
+  // реплики учителя резались полем reference (1500) — объяснение обрывалось
+  // на середине предложения; у высказывания своя планка длины абзаца
+  assert.equal(MODEL_FIELD_LIMITS.say, 4000);
+});
+
 test("cost names itself or stays a dash: no price, no number", async () => {
   const { costFor } = await import("../src/index.ts");
   assert.equal(costFor({ input: 1000, output: 500 }, 0, 0), null);
