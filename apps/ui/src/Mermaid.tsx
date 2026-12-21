@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { translate, type Lang } from "./i18n.ts";
 
 /* mermaid и dompurify приходят динамическим import'ом: урок без схем не
  * платит за парсер ни байтом, а чанк доезжает только когда лента реально
@@ -61,6 +62,15 @@ export function Mermaid(props: { source: string }): React.ReactElement {
       el.innerHTML = DOMPurify.sanitize(rendered.svg, {
         USE_PROFILES: { svg: true, svgFilters: true, html: true },
       });
+      // mermaid отдаёт <svg role="img"> без имени — скринридер молчит;
+      // имя берём из i18n по языку документа (DOMPurify сохраняет <title>)
+      const svg = el.querySelector("svg");
+      if (svg !== null) {
+        const lang: Lang = document.documentElement.lang.startsWith("en") ? "en" : "ru";
+        const title = document.createElementNS("http://www.w3.org/2000/svg", "title");
+        title.textContent = translate(lang, "mm.aria");
+        svg.prepend(title);
+      }
       el.dataset["state"] = "ready";
       // чертёж вставляется с id=id внутри нашего контейнера — трогать его нельзя;
       // подчищаем только служебный слой, который mermaid оставляет в body

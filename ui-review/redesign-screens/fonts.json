@@ -1,0 +1,779 @@
+{
+ "home": {
+  "13px / Manrope": {
+   "n": 7,
+   "samples": [
+    "summary :: \"Обозначения карты\"",
+    "span.chip :: \"понятие\"",
+    "span.chip :: \"цель\"",
+    "span.chip :: \"источник\""
+   ]
+  },
+  "12px / Manrope": {
+   "n": 37,
+   "samples": [
+    "summary :: \"Связи узлов\"",
+    "button.graph-list-title :: \"Адрес переменной (&x)\"",
+    "span :: \"требует Указатели в Go ·\"",
+    "span :: \"нужен этому узлу Разыменован\""
+   ]
+  },
+  "10px / ui-monospace": {
+   "n": 8,
+   "samples": [
+    "span :: \"Цепочки\"",
+    "button.tab.tab-on :: \"Все\"",
+    "button.tab :: \"Ждут\"",
+    "button.tab :: \"Практика\""
+   ]
+  },
+  "11px / ui-monospace": {
+   "n": 17,
+   "samples": [
+    "button.btn-ghost.btn-sm :: \"1 ждут ответа\"",
+    "button.mode-chip.mode-on :: \"Учить\"",
+    "button.mode-chip :: \"Практика\"",
+    "button :: \"Qwen3.8-Flash-Next-NVFP4\""
+   ]
+  },
+  "17px / Source Serif 4": {
+   "n": 1,
+   "samples": [
+    "h1.brand :: \"Учимся вместе\""
+   ]
+  },
+  "24px / Source Serif 4": {
+   "n": 1,
+   "samples": [
+    "h2 :: \"Уроки\""
+   ]
+  },
+  "15px / Source Serif 4": {
+   "n": 1,
+   "samples": [
+    "span.session-title :: \"Указатель в Go\""
+   ]
+  },
+  "9px / ui-monospace": {
+   "n": 1,
+   "samples": [
+    "span.session-waiting :: \"ждёт ответа\""
+   ]
+  },
+  "14px / Manrope": {
+   "n": 1,
+   "samples": [
+    "li.state :: \"никто не работает\""
+   ]
+  }
+ },
+ "graph": {
+  "13px / Manrope": {
+   "n": 7,
+   "samples": [
+    "summary :: \"Обозначения карты\"",
+    "span.chip :: \"понятие\"",
+    "span.chip :: \"цель\"",
+    "span.chip :: \"источник\""
+   ]
+  },
+  "12px / Manrope": {
+   "n": 37,
+   "samples": [
+    "summary :: \"Связи узлов\"",
+    "button.graph-list-title :: \"Адрес переменной (&x)\"",
+    "span :: \"требует Указатели в Go ·\"",
+    "span :: \"нужен этому узлу Разыменован\""
+   ]
+  },
+  "10px / ui-monospace": {
+   "n": 8,
+   "samples": [
+    "span :: \"Цепочки\"",
+    "button.tab.tab-on :: \"Все\"",
+    "button.tab :: \"Ждут\"",
+    "button.tab :: \"Практика\""
+   ]
+  },
+  "11px / ui-monospace": {
+   "n": 17,
+   "samples": [
+    "button.btn-ghost.btn-sm :: \"1 ждут ответа\"",
+    "button.mode-chip.mode-on :: \"Учить\"",
+    "button.mode-chip :: \"Практика\"",
+    "button :: \"Qwen3.8-Flash-Next-NVFP4\""
+   ]
+  },
+  "17px / Source Serif 4": {
+   "n": 1,
+   "samples": [
+    "h1.brand :: \"Учимся вместе\""
+   ]
+  },
+  "24px / Source Serif 4": {
+   "n": 1,
+   "samples": [
+    "h2 :: \"Уроки\""
+   ]
+  },
+  "15px / Source Serif 4": {
+   "n": 1,
+   "samples": [
+    "span.session-title :: \"Указатель в Go\""
+   ]
+  },
+  "9px / ui-monospace": {
+   "n": 1,
+   "samples": [
+    "span.session-waiting :: \"ждёт ответа\""
+   ]
+  },
+  "14px / Manrope": {
+   "n": 1,
+   "samples": [
+    "li.state :: \"никто не работает\""
+   ]
+  }
+ },
+ "lessons": {
+  "13px / Manrope": {
+   "n": 13,
+   "samples": [
+    "summary :: \"Обозначения карты\"",
+    "span.chip :: \"понятие\"",
+    "span.chip :: \"цель\"",
+    "span.chip :: \"источник\""
+   ]
+  },
+  "12px / Manrope": {
+   "n": 37,
+   "samples": [
+    "summary :: \"Связи узлов\"",
+    "button.graph-list-title :: \"Адрес переменной (&x)\"",
+    "span :: \"требует Указатели в Go ·\"",
+    "span :: \"нужен этому узлу Разыменован\""
+   ]
+  },
+  "10px / ui-monospace": {
+   "n": 8,
+   "samples": [
+    "span :: \"Цепочки\"",
+    "button.tab.tab-on :: \"Все\"",
+    "button.tab :: \"Ждут\"",
+    "button.tab :: \"Практика\""
+   ]
+  },
+  "17px / Source Serif 4": {
+   "n": 1,
+   "samples": [
+    "h1.brand :: \"Учимся вместе\""
+   ]
+  },
+  "11px / ui-monospace": {
+   "n": 8,
+   "samples": [
+    "button.drawer-link.drawer-link-on :: \"Уроки\"",
+    "button.drawer-link :: \"Граф\"",
+    "button.drawer-link :: \"Колоды\"",
+    "button.drawer-link :: \"Планы\""
+   ]
+  },
+  "24px / Source Serif 4": {
+   "n": 3,
+   "samples": [
+    "h2 :: \"Уроки\"",
+    "h2.sheet-title :: \"Уроки\"",
+    "p.empty-caption :: \"Что изучаем?\""
+   ]
+  },
+  "15px / Source Serif 4": {
+   "n": 1,
+   "samples": [
+    "span.session-title :: \"Указатель в Go\""
+   ]
+  },
+  "9px / ui-monospace": {
+   "n": 1,
+   "samples": [
+    "span.session-waiting :: \"ждёт ответа\""
+   ]
+  },
+  "14px / Manrope": {
+   "n": 8,
+   "samples": [
+    "li.state :: \"никто не работает\"",
+    "p.hint :: \"Тема попадёт в граф, учитель\"",
+    "p.hint :: \"Ждут вашего ответа:\"",
+    "button.tab.tab-on :: \"Урок\""
+   ]
+  }
+ },
+ "lesson": {
+  "13px / Manrope": {
+   "n": 63,
+   "samples": [
+    "summary :: \"Обозначения карты\"",
+    "span.chip :: \"понятие\"",
+    "span.chip :: \"цель\"",
+    "span.chip :: \"источник\""
+   ]
+  },
+  "12px / Manrope": {
+   "n": 44,
+   "samples": [
+    "summary :: \"Связи узлов\"",
+    "button.graph-list-title :: \"Адрес переменной (&x)\"",
+    "span :: \"требует Указатели в Go ·\"",
+    "span :: \"нужен этому узлу Разыменован\""
+   ]
+  },
+  "10px / ui-monospace": {
+   "n": 27,
+   "samples": [
+    "span :: \"Цепочки\"",
+    "button.tab.tab-on :: \"Все\"",
+    "button.tab :: \"Ждут\"",
+    "button.tab :: \"Практика\""
+   ]
+  },
+  "17px / Source Serif 4": {
+   "n": 1,
+   "samples": [
+    "h1.brand :: \"Учимся вместе\""
+   ]
+  },
+  "11px / ui-monospace": {
+   "n": 126,
+   "samples": [
+    "button.drawer-link.drawer-link-on :: \"Уроки\"",
+    "button.drawer-link :: \"Граф\"",
+    "button.drawer-link :: \"Колоды\"",
+    "button.drawer-link :: \"Планы\""
+   ]
+  },
+  "24px / Source Serif 4": {
+   "n": 3,
+   "samples": [
+    "h2 :: \"Уроки\"",
+    "h2.sheet-title.visually-hidden :: \"Указатель в Go\"",
+    "span.lesson-topic :: \"Указатель в Go\""
+   ]
+  },
+  "15px / Source Serif 4": {
+   "n": 1,
+   "samples": [
+    "span.session-title :: \"Указатель в Go\""
+   ]
+  },
+  "9px / ui-monospace": {
+   "n": 1,
+   "samples": [
+    "span.session-waiting :: \"ждёт ответа\""
+   ]
+  },
+  "14px / Manrope": {
+   "n": 69,
+   "samples": [
+    "li.state :: \"никто не работает\"",
+    "span :: \"Цель урока: Разобраться в ид\"",
+    "b :: \"Цель урока\"",
+    "span :: \"Готовность: Ты сможешь взять\""
+   ]
+  },
+  "20px / Source Serif 4": {
+   "n": 1,
+   "samples": [
+    "span.sheet-peek-title :: \"Указатель в Go\""
+   ]
+  },
+  "11px / Manrope": {
+   "n": 12,
+   "samples": [
+    "span.phase :: \"объяснение\"",
+    "span.phase :: \"объяснение\"",
+    "li.node-note :: \"рождён узел: Что напечатает \"",
+    "span.tag :: \"Вопрос про фрагмент\""
+   ]
+  },
+  "12px / ui-monospace": {
+   "n": 62,
+   "samples": [
+    "text :: \"Что напечатает этот код на …\"",
+    "text :: \"Сеmanтика значения: всегда …\"",
+    "text :: \"Сахар: c.Inc() это (&c).Inc…\"",
+    "text :: \"Метод — функция с ресивером…\""
+   ]
+  },
+  "14px / ui-monospace": {
+   "n": 1,
+   "samples": [
+    "span :: \"Хочу понять, когда применять\""
+   ]
+  },
+  "13px / ui-monospace": {
+   "n": 40,
+   "samples": [
+    "pre.thinking-text :: \"We need respond as teacher i\"",
+    "pre.thinking-text :: \"Now need ask done. Need prop\"",
+    "pre.thinking-text :: \"Now in probing. Need ask dia\"",
+    "code.code-block :: \"func inc(n *int) {\n    *n++\n\""
+   ]
+  },
+  "18px / Source Serif 4": {
+   "n": 157,
+   "samples": [
+    "span :: \"Отличная тема — указатели в \"",
+    "span :: \"Сначала коротко проверим тво\"",
+    "span.md-mark :: \"1.\"",
+    "span :: \"Что ты уже понимаешь под ука\""
+   ]
+  },
+  "15.84px / ui-monospace": {
+   "n": 72,
+   "samples": [
+    "code.code-inline :: \"*\"",
+    "code.code-inline :: \"&\"",
+    "code.code-inline :: \"T\"",
+    "code.code-inline :: \"*T\""
+   ]
+  },
+  "11px / monospace": {
+   "n": 24,
+   "samples": [
+    "code :: \"say\"",
+    "code :: \"aim_set\"",
+    "code :: \"phase_set\"",
+    "code :: \"check_ask\""
+   ]
+  },
+  "12.32px / ui-monospace": {
+   "n": 23,
+   "samples": [
+    "code.code-inline :: \"T\"",
+    "code.code-inline :: \"*T\"",
+    "code.code-inline :: \"tool: say\"",
+    "code.code-inline :: \"tool: aim_set\""
+   ]
+  },
+  "9.68px / ui-monospace": {
+   "n": 9,
+   "samples": [
+    "code.code-inline :: \"&x\"",
+    "code.code-inline :: \"n\"",
+    "code.code-inline :: \"*int\"",
+    "code.code-inline :: \"*n++\""
+   ]
+  },
+  "14px / Source Serif 4": {
+   "n": 2,
+   "samples": [
+    "span :: \"инструмент\"",
+    "span :: \"Ресивер тоже копия\""
+   ]
+  }
+ },
+ "reviews": {
+  "13px / Manrope": {
+   "n": 7,
+   "samples": [
+    "summary :: \"Обозначения карты\"",
+    "span.chip :: \"понятие\"",
+    "span.chip :: \"цель\"",
+    "span.chip :: \"источник\""
+   ]
+  },
+  "12px / Manrope": {
+   "n": 37,
+   "samples": [
+    "summary :: \"Связи узлов\"",
+    "button.graph-list-title :: \"Адрес переменной (&x)\"",
+    "span :: \"требует Указатели в Go ·\"",
+    "span :: \"нужен этому узлу Разыменован\""
+   ]
+  },
+  "10px / ui-monospace": {
+   "n": 8,
+   "samples": [
+    "span :: \"Цепочки\"",
+    "button.tab.tab-on :: \"Все\"",
+    "button.tab :: \"Ждут\"",
+    "button.tab :: \"Практика\""
+   ]
+  },
+  "17px / Source Serif 4": {
+   "n": 1,
+   "samples": [
+    "h1.brand :: \"Учимся вместе\""
+   ]
+  },
+  "11px / ui-monospace": {
+   "n": 11,
+   "samples": [
+    "button.drawer-link :: \"Уроки\"",
+    "button.drawer-link :: \"Граф\"",
+    "button.drawer-link :: \"Колоды\"",
+    "button.drawer-link :: \"Планы\""
+   ]
+  },
+  "24px / Source Serif 4": {
+   "n": 3,
+   "samples": [
+    "h2 :: \"Уроки\"",
+    "h2.sheet-title :: \"Повторения\"",
+    "p.empty-title :: \"Повторять нечего\""
+   ]
+  },
+  "15px / Source Serif 4": {
+   "n": 1,
+   "samples": [
+    "span.session-title :: \"Указатель в Go\""
+   ]
+  },
+  "9px / ui-monospace": {
+   "n": 1,
+   "samples": [
+    "span.session-waiting :: \"ждёт ответа\""
+   ]
+  },
+  "14px / Manrope": {
+   "n": 2,
+   "samples": [
+    "li.state :: \"никто не работает\"",
+    "p.empty-line :: \"Все карточки закрыты. Новые \""
+   ]
+  }
+ },
+ "decks": {
+  "13px / Manrope": {
+   "n": 7,
+   "samples": [
+    "summary :: \"Обозначения карты\"",
+    "span.chip :: \"понятие\"",
+    "span.chip :: \"цель\"",
+    "span.chip :: \"источник\""
+   ]
+  },
+  "12px / Manrope": {
+   "n": 45,
+   "samples": [
+    "summary :: \"Связи узлов\"",
+    "button.graph-list-title :: \"Адрес переменной (&x)\"",
+    "span :: \"требует Указатели в Go ·\"",
+    "span :: \"нужен этому узлу Разыменован\""
+   ]
+  },
+  "10px / ui-monospace": {
+   "n": 13,
+   "samples": [
+    "span :: \"Цепочки\"",
+    "button.tab.tab-on :: \"Все\"",
+    "button.tab :: \"Ждут\"",
+    "button.tab :: \"Практика\""
+   ]
+  },
+  "17px / Source Serif 4": {
+   "n": 1,
+   "samples": [
+    "h1.brand :: \"Учимся вместе\""
+   ]
+  },
+  "11px / ui-monospace": {
+   "n": 26,
+   "samples": [
+    "button.drawer-link :: \"Уроки\"",
+    "button.drawer-link :: \"Граф\"",
+    "button.drawer-link.drawer-link-on :: \"Колоды\"",
+    "button.drawer-link :: \"Планы\""
+   ]
+  },
+  "24px / Source Serif 4": {
+   "n": 2,
+   "samples": [
+    "h2 :: \"Уроки\"",
+    "h2.sheet-title :: \"Колоды\""
+   ]
+  },
+  "15px / Source Serif 4": {
+   "n": 3,
+   "samples": [
+    "span.session-title :: \"Указатель в Go\"",
+    "th :: \"Уроки\"",
+    "th :: \"Указатели в Go\""
+   ]
+  },
+  "9px / ui-monospace": {
+   "n": 1,
+   "samples": [
+    "span.session-waiting :: \"ждёт ответа\""
+   ]
+  },
+  "14px / Manrope": {
+   "n": 2,
+   "samples": [
+    "li.state :: \"никто не работает\"",
+    "p.state :: \"сегодня: 0\""
+   ]
+  },
+  "16.38px / Manrope": {
+   "n": 1,
+   "samples": [
+    "h3 :: \"Повторения\""
+   ]
+  }
+ },
+ "chains": {
+  "13px / Manrope": {
+   "n": 7,
+   "samples": [
+    "summary :: \"Обозначения карты\"",
+    "span.chip :: \"понятие\"",
+    "span.chip :: \"цель\"",
+    "span.chip :: \"источник\""
+   ]
+  },
+  "12px / Manrope": {
+   "n": 37,
+   "samples": [
+    "summary :: \"Связи узлов\"",
+    "button.graph-list-title :: \"Адрес переменной (&x)\"",
+    "span :: \"требует Указатели в Go ·\"",
+    "span :: \"нужен этому узлу Разыменован\""
+   ]
+  },
+  "10px / ui-monospace": {
+   "n": 35,
+   "samples": [
+    "span :: \"Цепочки\"",
+    "button.tab.tab-on :: \"Все\"",
+    "button.tab :: \"Ждут\"",
+    "button.tab :: \"Практика\""
+   ]
+  },
+  "17px / Source Serif 4": {
+   "n": 1,
+   "samples": [
+    "h1.brand :: \"Учимся вместе\""
+   ]
+  },
+  "11px / ui-monospace": {
+   "n": 44,
+   "samples": [
+    "button.drawer-link :: \"Уроки\"",
+    "button.drawer-link :: \"Граф\"",
+    "button.drawer-link :: \"Колоды\"",
+    "button.drawer-link :: \"Планы\""
+   ]
+  },
+  "24px / Source Serif 4": {
+   "n": 2,
+   "samples": [
+    "h2 :: \"Уроки\"",
+    "h2.sheet-title :: \"Цепочки\""
+   ]
+  },
+  "15px / Source Serif 4": {
+   "n": 15,
+   "samples": [
+    "span.session-title :: \"Указатель в Go\"",
+    "p.chains-title :: \"Коротко, два числа. `c := Co\"",
+    "p.chains-title :: \"Метод — функция с ресивером-\"",
+    "p.chains-title :: \"Сахар: c.Inc() это (&c).Inc(\""
+   ]
+  },
+  "9px / ui-monospace": {
+   "n": 1,
+   "samples": [
+    "span.session-waiting :: \"ждёт ответа\""
+   ]
+  },
+  "14px / Manrope": {
+   "n": 1,
+   "samples": [
+    "li.state :: \"никто не работает\""
+   ]
+  },
+  "8px / ui-monospace": {
+   "n": 1,
+   "samples": [
+    "i.sort-caret :: \"▾\""
+   ]
+  },
+  "12px / ui-monospace": {
+   "n": 14,
+   "samples": [
+    "span.chains-props :: \"1\"",
+    "span.chains-props :: \"1\"",
+    "span.chains-props :: \"1\"",
+    "span.chains-props :: \"2\""
+   ]
+  },
+  "0px / Manrope": {
+   "n": 9,
+   "samples": [
+    "summary :: \"▸\"",
+    "summary :: \"▸\"",
+    "summary :: \"▸\"",
+    "summary :: \"▸\""
+   ]
+  },
+  "11px / Manrope": {
+   "n": 9,
+   "samples": [
+    "p.chains-summary :: \"func (c Counter) Inc() равно\"",
+    "p.chains-summary :: \"Для адресуемой переменной Go\"",
+    "p.chains-summary :: \"Метод с ресивером (c *Counte\"",
+    "p.chains-summary :: \"Присваивание, передача в фун\""
+   ]
+  }
+ },
+ "plans": {
+  "13px / Manrope": {
+   "n": 21,
+   "samples": [
+    "summary :: \"Обозначения карты\"",
+    "span.chip :: \"понятие\"",
+    "span.chip :: \"цель\"",
+    "span.chip :: \"источник\""
+   ]
+  },
+  "12px / Manrope": {
+   "n": 37,
+   "samples": [
+    "summary :: \"Связи узлов\"",
+    "button.graph-list-title :: \"Адрес переменной (&x)\"",
+    "span :: \"требует Указатели в Go ·\"",
+    "span :: \"нужен этому узлу Разыменован\""
+   ]
+  },
+  "10px / ui-monospace": {
+   "n": 8,
+   "samples": [
+    "span :: \"Цепочки\"",
+    "button.tab.tab-on :: \"Все\"",
+    "button.tab :: \"Ждут\"",
+    "button.tab :: \"Практика\""
+   ]
+  },
+  "17px / Source Serif 4": {
+   "n": 1,
+   "samples": [
+    "h1.brand :: \"Учимся вместе\""
+   ]
+  },
+  "11px / ui-monospace": {
+   "n": 11,
+   "samples": [
+    "button.drawer-link :: \"Уроки\"",
+    "button.drawer-link :: \"Граф\"",
+    "button.drawer-link :: \"Колоды\"",
+    "button.drawer-link.drawer-link-on :: \"Планы\""
+   ]
+  },
+  "24px / Source Serif 4": {
+   "n": 2,
+   "samples": [
+    "h2 :: \"Уроки\"",
+    "h2.sheet-title :: \"Планы\""
+   ]
+  },
+  "15px / Source Serif 4": {
+   "n": 1,
+   "samples": [
+    "span.session-title :: \"Указатель в Go\""
+   ]
+  },
+  "9px / ui-monospace": {
+   "n": 1,
+   "samples": [
+    "span.session-waiting :: \"ждёт ответа\""
+   ]
+  },
+  "14px / Manrope": {
+   "n": 3,
+   "samples": [
+    "li.state :: \"никто не работает\"",
+    "p.plans-card-title :: \"Тест\"",
+    "button.plans-step-title :: \"Указатели в Go\""
+   ]
+  }
+ },
+ "settings": {
+  "13px / Manrope": {
+   "n": 9,
+   "samples": [
+    "summary :: \"Обозначения карты\"",
+    "span.chip :: \"понятие\"",
+    "span.chip :: \"цель\"",
+    "span.chip :: \"источник\""
+   ]
+  },
+  "12px / Manrope": {
+   "n": 37,
+   "samples": [
+    "summary :: \"Связи узлов\"",
+    "button.graph-list-title :: \"Адрес переменной (&x)\"",
+    "span :: \"требует Указатели в Go ·\"",
+    "span :: \"нужен этому узлу Разыменован\""
+   ]
+  },
+  "10px / ui-monospace": {
+   "n": 8,
+   "samples": [
+    "span :: \"Цепочки\"",
+    "button.tab.tab-on :: \"Все\"",
+    "button.tab :: \"Ждут\"",
+    "button.tab :: \"Практика\""
+   ]
+  },
+  "17px / Source Serif 4": {
+   "n": 1,
+   "samples": [
+    "h1.brand :: \"Учимся вместе\""
+   ]
+  },
+  "11px / ui-monospace": {
+   "n": 20,
+   "samples": [
+    "button.drawer-link :: \"Уроки\"",
+    "button.drawer-link :: \"Граф\"",
+    "button.drawer-link :: \"Колоды\"",
+    "button.drawer-link :: \"Планы\""
+   ]
+  },
+  "24px / Source Serif 4": {
+   "n": 2,
+   "samples": [
+    "h2 :: \"Уроки\"",
+    "h2.sheet-title :: \"Настройки\""
+   ]
+  },
+  "15px / Source Serif 4": {
+   "n": 1,
+   "samples": [
+    "span.session-title :: \"Указатель в Go\""
+   ]
+  },
+  "9px / ui-monospace": {
+   "n": 1,
+   "samples": [
+    "span.session-waiting :: \"ждёт ответа\""
+   ]
+  },
+  "14px / Manrope": {
+   "n": 5,
+   "samples": [
+    "li.state :: \"никто не работает\"",
+    "legend.visually-hidden :: \"Активный эндпоинт\"",
+    "span.preset-name :: \"Qwen3.8-Flash-Next-NVFP4\"",
+    "button :: \"Изменить\""
+   ]
+  },
+  "13px / ui-monospace": {
+   "n": 2,
+   "samples": [
+    "p.preset-base :: \"http://192.168.1.114:8000/v1\"",
+    "p.preset-models :: \"Qwen3.8-Flash-Next-NVFP4 → Q\""
+   ]
+  }
+ }
+}

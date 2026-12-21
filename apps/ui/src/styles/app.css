@@ -3685,7 +3685,9 @@ button > .icon {
 .thinking-keys {
   font-family: var(--font-mono);
   font-size: var(--fs-cap);
-  color: color-mix(in srgb, var(--ink-faint) 72%, transparent);
+  /* solid faint: полупрозрачный серый привязывал контраст к подложке
+     (на bg-raised выходило 3.1:1); faint по контракту токенов ≥4.5 к любой */
+  color: var(--ink-faint);
 }
 
 .confidence-mini {
