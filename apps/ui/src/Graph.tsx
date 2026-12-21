@@ -6,7 +6,7 @@ import { zoom, zoomIdentity, type ZoomBehavior, type ZoomTransform } from "d3-zo
 import { api, type GraphData, type NodeScreen } from "./api.ts";
 import { Icon } from "./Icon.tsx";
 import { adjacency } from "./lib/graph-view.ts";
-import { convexHull, inflateHull, sphereAnchor, spheresOf } from "./lib/spheres.ts";
+import { convexHull, inflateHull, sphereAnchor, sphereIdentity } from "./lib/spheres.ts";
 import { translate } from "./i18n.ts";
 import type { Lang } from "./i18n.ts";
 
@@ -154,6 +154,35 @@ const REGION_TINTS = [
   "hsl(38 45% 25.9%)",
 ] as const;
 const regionTint = (index: number): string => REGION_TINTS[index % REGION_TINTS.length]!;
+/** Тон области держится за идентичность, а не за порядок: номера сфер
+    пересчитываются по размеру, и один новый урок перекрашивал бы все области,
+    хотя их состав не менялся. Хеш метки (корня склейки) стабилен между кадрами
+    и между запусками. */
+const keyHash = (key: string): number => {
+  let h = 2166136261;
+  for (let i = 0; i < key.length; i += 1) h = Math.imul(h ^ key.charCodeAt(i), 16777619) >>> 0;
+  return h;
+};
+/** Тоны по меткам, но инъективно: старт с хеша метки, при занятом тоне —
+   следующий свободный, обход в каноническом порядке меток. Хеш без этого
+   терял разноцветье на коллизиях (24 узла → два тона из шести), а порядок по
+   размеру перекрашивал бы всё при каждом новом уроке. */
+const regionTones = (keyBySphere: Map<number, string>): Map<number, number> => {
+  const out = new Map<number, number>();
+  const used = new Set<number>();
+  for (const sphere of [...keyBySphere.keys()].sort((a, b) => (keyBySphere.get(a) ?? "").localeCompare(keyBySphere.get(b) ?? ""))) {
+    const key = keyBySphere.get(sphere) ?? "";
+    for (let step = 0; step < REGION_TINTS.length; step += 1) {
+      const tone = (keyHash(key) + step) % REGION_TINTS.length;
+      if (used.has(tone)) continue;
+      used.add(tone);
+      out.set(sphere, tone);
+      break;
+    }
+    if (!out.has(sphere)) out.set(sphere, keyHash(key) % REGION_TINTS.length);
+  }
+  return out;
+};
 /** обводка области — тот же тон, чуть светлее: край читается, но не ярче поля */
 const regionEdge = (index: number): string => {
   const m = /^hsl\((\d+) 45% ([\d.]+)%\)$/.exec(regionTint(index));
@@ -372,7 +401,13 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
   const regionPaintedAt = useRef(0);
   const probeRef = useRef<string[]>([]);
   /* сферы: номер узла и состав сфер; перестраиваются вместе с миром */
-  const spheresRef = useRef<{ of: Map<string, number>; groups: Map<number, SimNode[]> } | null>(null);
+  const spheresRef = useRef<{
+    of: Map<string, number>;
+    groups: Map<number, SimNode[]>;
+    /* номер сферы → её метка (корень склейки): по ней держится тон */
+    /* номер сферы → тон из REGION_TINTS: по метке, инъективно */
+    tone: Map<number, number>;
+  } | null>(null);
   /* входная анимация: ступенчатое появление узлов от этого момента */
   const spawnRef = useRef(0);
   /* плавное приглушение: текущая яркость узла, ease к цели каждый кадр */
@@ -571,11 +606,11 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
              видно, а узел и подпись над ней — сильнее. 19 заливок за кадр
              дороже всех узлов, поэтому они на своём холсте и не каждый кадр. */
           rctx.globalAlpha = litSphere ? 0.16 : 0.06;
-          rctx.fillStyle = regionTint(idx);
+          rctx.fillStyle = regionTint(spheres.tone.get(idx) ?? 0);
           rctx.fill();
           rctx.globalAlpha = litSphere ? 0.3 : 0.12;
           rctx.lineWidth = 1;
-          rctx.strokeStyle = regionEdge(idx);
+          rctx.strokeStyle = regionEdge(spheres.tone.get(idx) ?? 0);
           rctx.stroke();
           rctx.globalAlpha = 1;
         }
@@ -1071,7 +1106,7 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       degrees.set(e.from_node, (degrees.get(e.from_node) ?? 0) + 1);
       degrees.set(e.to_node, (degrees.get(e.to_node) ?? 0) + 1);
     }
-    const of = spheresOf(
+    const { of, key: nodeKey } = sphereIdentity(
       data.nodes.map((n) => ({ id: n.id, session: n.session, kind: n.kind })),
       data.edges,
     );
@@ -1100,7 +1135,13 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       if (list === undefined) groups.set(s, [n]);
       else list.push(n);
     }
-    spheresRef.current = { of, groups };
+    const keyBySphere = new Map<number, string>();
+    for (const n of data.nodes) {
+      const s = of.get(n.id);
+      const k = nodeKey.get(n.id);
+      if (s !== undefined && k !== undefined && !keyBySphere.has(s)) keyBySphere.set(s, k);
+    }
+    spheresRef.current = { of, groups, tone: regionTones(keyBySphere) };
     clashRef.current = new Set(
       data.edges.filter((e) => e.kind === "contradicts").flatMap((e) => [e.from_node, e.to_node]),
     );

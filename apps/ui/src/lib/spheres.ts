@@ -33,7 +33,7 @@ class Union {
  * sphereOf: node id → номер сферы (0 = крупнейшая). Тот же граф на входе — те
  * же сферы на выходе: порядок обхода фиксирован, случайности нет.
  */
-export function spheresOf(nodes: readonly SphereNode[], edges: readonly SphereEdge[]): Map<string, number> {
+function sphereLabels(nodes: readonly SphereNode[], edges: readonly SphereEdge[]): Map<string, string> {
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const union = new Union();
   // 1. связность уроков: считаем сильные перекрёстные связи, склеиваем при ≥2
@@ -81,12 +81,23 @@ export function spheresOf(nodes: readonly SphereNode[], edges: readonly SphereEd
     }
     if (best !== null) label.set(n.id, best);
   }
-  // 4. компактные номера: крупнейшая сфера — ноль, порядок детерминирован
+  return label;
+}
+
+/** Идентичность сфер: номера (для массивов) и метки (для цвета).
+
+    Метка — корень склейки (`ses:<урок>` или `node:<узел>`), а не номер: номер
+    пересчитывается по размеру, и при первом же изменении состава все области
+    перекрашиваются, хотя содержимое не поменялось. Тон держат за метку. */
+export function sphereIdentity(nodes: readonly SphereNode[], edges: readonly SphereEdge[]) {
+  const label = sphereLabels(nodes, edges);
   const size = new Map<string, number>();
   for (const l of label.values()) size.set(l, (size.get(l) ?? 0) + 1);
   const order = [...size.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([l]) => l);
   const compact = new Map(order.map((l, i) => [l, i]));
-  return new Map([...label].map(([id, l]) => [id, compact.get(l) ?? 0]));
+  const of = new Map([...label].map(([id, l]) => [id, compact.get(l) ?? 0]));
+  const key = new Map([...label].map(([id, l]) => [id, l]));
+  return { of, key };
 }
 
 /** состав каждой сферы в порядке прихода узлов */
@@ -142,4 +153,9 @@ export function inflateHull(hull: readonly { x: number; y: number }[], pad: numb
     const d = Math.hypot(dx, dy) || 1;
     return { x: p.x + (dx / d) * pad, y: p.y + (dy / d) * pad };
   });
+}
+
+/** Номера сфер: крупнейшая — ноль. Для массивов и индексов; цвет так брать нельзя. */
+export function spheresOf(nodes: readonly SphereNode[], edges: readonly SphereEdge[]): Map<string, number> {
+  return sphereIdentity(nodes, edges).of;
 }
