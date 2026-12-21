@@ -1035,6 +1035,47 @@ html[data-look="v2"] .btn-ghost:hover:not(:disabled) {
   background: transparent;
 }
 
+/* ---------- пристегнутая панель ответа ----------
+   Открытая проверка живёт в поле ввода: вопрос, варианты, уверенность и
+   отправка в одном месте, и они не уезжают при прокрутке ленты. Внутри
+   панели сама карточка не пластина — пластиной стал композер. */
+html[data-look="v2"] .composer-answer {
+  gap: var(--space-3);
+}
+
+html[data-look="v2"] .answer-dock {
+  display: flex;
+  flex-direction: column;
+}
+
+/* пока отвечаешь, поле нельзя свернуть: свернуть панель ответа — это
+     спрятать возможность ответить */
+html[data-look="v2"] .composer-answer .composer-collapse {
+  display: none;
+}
+
+html[data-look="v2"] .answer-dock .check {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  margin: 0;
+}
+
+/* в ленте от открытой проверки остаётся строка: куда смотреть */
+html[data-look="v2"] .check-docked {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  border-style: dashed;
+  padding: var(--space-2) var(--space-3);
+}
+
+html[data-look="v2"] .check-docked-hint {
+  color: var(--ink-faint);
+  font-size: var(--fs-micro);
+}
+
 /* ---------- reviews ---------- */
 
 html[data-look="v2"] .reviews {

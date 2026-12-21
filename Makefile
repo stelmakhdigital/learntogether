@@ -13,7 +13,7 @@ NODES ?= 250
 DEV   = node --experimental-strip-types packages/server/src/dev.ts
 
 .DEFAULT_GOAL := help
-.PHONY: help preflight run api web ui check probe-keys probe-graph probe-clock probe-chrome probe-scale probe-select probe-composer probe-design probe-pkg desktop smoke pkg ports clean
+.PHONY: help preflight run api web ui check probe-keys probe-graph probe-clock probe-chrome probe-scale probe-select probe-composer probe-design probe-dock probe-pkg desktop smoke pkg ports clean
 
 help: ## список целей
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_.-]+:.*## /{printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -67,6 +67,10 @@ probe-chrome: preflight ## каждый элемент хрома карты п�
 probe-composer: preflight ## открытая проверка сворачивает композёр в значок и обратно (нужен make ui)
 	@mkdir -p .tmp
 	node ui-test/2026-12-10b/composer-fold.mjs
+
+probe-dock: preflight ## панель ответа пристегнута к полю ввода (открытый чек)
+	@mkdir -p .tmp
+	node ui-test/2026-12-10b/answer-dock.mjs
 
 probe-design: preflight ## фидбек по хрому: проценты, шапка листа, значок композера, ширина меню
 	@mkdir -p .tmp

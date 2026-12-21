@@ -549,9 +549,15 @@ export function Lesson(props: {
 
   const feedItems = screen.kind === "ready" ? toFeed(screen.events) : [];
   const awaiting = openCheckId(feedItems) !== null;
-  /* «Стоп» живёт в табах: пока модель отвечает, не сворачиваем — остановить
-     оборот должно быть можно и с открытой проверкой в ленте. */
-  const composerFolded = !busy && (composerView === "folded" || (composerView === "auto" && awaiting));
+  /* Композер сворачивается только руками: открытая проверка больше не
+     сворачивает поле — теперь она в нём и живёт, и прятать его смысла нет. */
+  const composerFolded = !busy && composerView === "folded";
+  /* Открытая проверка пристёгнута к полю ввода: панель ответа не уезжает
+     за край ленты, а вопрос читается там же, где ставится ответ. */
+  const openCheck =
+    screen.kind === "ready" && !busy
+      ? (feedItems.find((item) => item.kind === "check" && item.checkId === openCheckId(feedItems)) ?? null)
+      : null;
   const expandComposer = (): void => {
     setComposerView("wide");
     // набросок никуда не денется: поле то же, просто было скрыто
@@ -679,7 +685,28 @@ export function Lesson(props: {
           />
         )}
       </section>
-      <footer className={composerFolded ? "composer composer-folded" : "composer"}>
+      <footer
+        className={`composer${composerFolded ? " composer-folded" : ""}${openCheck !== null ? " composer-answer" : ""}`}
+      >
+        {openCheck !== null &&
+          openCheck.kind === "check" && (
+            <div className="answer-dock">
+              <CheckCard
+                key={openCheck.seq}
+                as="div"
+                docked
+                item={openCheck}
+                pathTitle={planTitleOf(feedItems, openCheck)}
+                verdict={null}
+                state="open"
+                last
+                busy={busy}
+                onContinue={onTurn}
+                t={t}
+                onSubmit={(answer, meta) => onAnswer(openCheck.checkId, answer, meta)}
+              />
+            </div>
+          )}
         {/* Значок — единственный, кто остаётся на экране: поле под ним не
             размонтируется, поэтому начатый набросок переживает сворачивание. */}
         {composerFolded && (
@@ -961,6 +988,20 @@ function Feed(props: {
           // the next-step button belongs to the frontier of the lesson, not to
           // every graded card behind it
           const atEnd = props.feed.slice(index + 1).every((later) => later.kind !== "check");
+          /* Открытая проверка живёт внизу, в поле ввода: панель ответа не
+             должна уезжать за край экрана, а в ленте остаётся строка о том,
+             куда смотреть, и чип шага. Оценённая карточка возвращается сюда
+             целиком — её перечитывают, а не на неё отвечают. */
+          if (props.onAnswer !== null && checkState(props.feed, item.checkId) === "open") {
+            const title = planTitleOf(props.feed, item);
+            return (
+              <li key={item.seq} className="check check-docked">
+                {title !== null && <span className="check-path">{props.t("check.path", { title })}</span>}
+                <span className="check-kind">{props.t("check.kind")}</span>
+                <span className="check-docked-hint">{props.t("check.docked")}</span>
+              </li>
+            );
+          }
           return (
             <CheckCard
               key={item.seq}
@@ -1098,6 +1139,9 @@ function CheckCard(props: {
   onContinue: () => void;
   t: (key: string, vars?: Record<string, string>) => string;
   onSubmit: (answer: number | string, meta?: { reasoning?: string; confidence?: number }) => void;
+  /** чем карточка стоит: в ленте — <li>, в пристегнутой панели — <div> */
+  as?: "li" | "div";
+  docked?: boolean;
 }): React.ReactElement {
   const [picked, setPicked] = useState<number | null>(null);
   const [text, setText] = useState("");
@@ -1107,6 +1151,9 @@ function CheckCard(props: {
   const [reasoning, setReasoning] = useState("");
   const interactive = props.state === "open";
   const graded = props.state === "graded" ? props.verdict : null;
+  /* Карточка стоит то в ленте (<li> списка), то в панели ответа (<div>), и
+     разметка обязана соответствовать месту: <li> вне списка — поломка списка. */
+  const Root = props.as ?? "li";
   const meta = () => ({
     // уверенность уезжает тем же процентом, что человек выставил: число на
     // экране и число в калибровке — одно и то же число
@@ -1158,8 +1205,8 @@ function CheckCard(props: {
     props.onSubmit(answer, Object.keys(m).length > 0 ? m : undefined);
   };
   return (
-    <li
-      className={`check${graded !== null ? ` check-${graded.verdict}` : ""}${props.state === "history" ? " check-history" : ""}`}
+    <Root
+      className={`check${graded !== null ? ` check-${graded.verdict}` : ""}${props.state === "history" ? " check-history" : ""}${props.docked === true ? " check-docked-panel" : ""}`}
     >
       <div className="check-head">
         {/* the settled card changes its own name: «Проверка» was a door,
@@ -1324,7 +1371,7 @@ function CheckCard(props: {
           </div>
         </div>
       )}
-    </li>
+    </Root>
   );
 }
 

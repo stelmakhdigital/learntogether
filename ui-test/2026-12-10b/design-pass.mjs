@@ -130,14 +130,22 @@ check(
 check("подсказка слева от кнопок, в одной строке с ними", conf.keysLeft && conf.keysRow);
 await page.screenshot({ path: ".tmp/design-check-card.png", clip: { x: 600, y: 400, width: 760, height: 420 } });
 
-const fold = await page.evaluate(() => {
-  const b = document.querySelector(".composer-fold");
-  const box = b.getBoundingClientRect();
-  return { w: Math.round(box.width), h: Math.round(box.height), label: b.getAttribute("aria-label") ?? "", icon: b.querySelector(".icon")?.getAttribute("data-icon") ?? "" };
+const dock = await page.evaluate(() => {
+  const panel = document.querySelector(".answer-dock");
+  const card = document.querySelector("ol.feed .check");
+  const shown = (el) => el !== null && el.getBoundingClientRect().height > 0;
+  return {
+    панель: shown(panel),
+    вопрос: panel?.querySelector(".check-prompt")?.textContent?.trim().slice(0, 22) ?? "",
+    сворачивание: shown(document.querySelector(".composer-collapse")),
+    метка: card?.classList.contains("check-docked") ?? false,
+    разметка: card === null ? "лента пуста" : card.tagName,
+    поле: shown(document.querySelector(".composer-pill textarea")),
+  };
 });
-check("свёрнутый значок стал меньше", fold.w <= 40 && fold.h <= 40, `${fold.w}×${fold.h} пикс.`);
-check("значок называет действие", fold.label.toLowerCase().includes("развернуть"), `«${fold.label}»`);
-check("иконка рисует раскрытие (вверх)", fold.icon === "up", fold.icon);
+check("панель ответа пристегнута к полю ввода", dock.панель && dock.вопрос !== "" && dock.поле, `вопрос «${dock.вопрос}…» в панели, поле ввода живо`);
+check("во время открытой проверки свернуть нельзя", !dock.сворачивание);
+check("в ленте от открытой проверки осталась строка", dock.метка && dock.разметка === "LI", `метка в ленте, тег ${dock.разметка}`);
 
 // развёрнутый композер: кнопка сворачивания показывает вниз
 await page.locator(".composer-fold").click();
