@@ -104,6 +104,10 @@ probe-flat: preflight ## плоская карта: свет, тона обла�
 	@mkdir -p .tmp
 	TAG=$${TAG:-flat} node ui-test/2026-12-10b/flat-map.mjs
 
+probe-flat-pkg: preflight ## flat-карта ВНУТРИ собранного окна (нужен make pkg)
+	@mkdir -p .tmp
+	node ui-test/2026-12-10b/package-flat.mjs
+
 probe-design: preflight ## фидбек по хрому: проценты, шапка листа, значок композера, ширина меню
 	@mkdir -p .tmp
 	node ui-test/2026-12-10b/design-pass.mjs
