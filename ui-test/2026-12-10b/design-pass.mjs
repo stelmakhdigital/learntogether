@@ -153,12 +153,19 @@ check("панель ответа пристегнута к полю ввода",
 check("во время открытой проверки свернуть нельзя", !dock.сворачивание);
 check("в ленте от открытой проверки осталась строка", dock.метка && dock.разметка === "LI", `метка в ленте, тег ${dock.разметка}`);
 
-// развёрнутый композер: кнопка сворачивания показывает вниз
-await page.locator(".composer-fold").click();
-await page.waitForTimeout(250);
+// Композёр сворачивается руками и только когда открытой проверки нет (контракт
+// probe-composer): фикстуре закрываем проверку вердиктом и перезагружаем страницу,
+// иначе прогон просит то, что приложение нарочно запретило.
+say("verdict", "server", { check_id: "chk_open", ok: true, why: "верно", confidence: 60, reference: "" });
+await page.reload({ waitUntil: "commit" });
+await page.waitForTimeout(2200);
 const collapse = await page.evaluate(() => document.querySelector(".composer-collapse .icon")?.getAttribute("data-icon") ?? "");
 check("кнопка сворачивания рисует стрелку вниз", collapse === "down", collapse);
 await page.locator(".composer-collapse").click();
+await page.waitForTimeout(250);
+const foldedIcon = await page.evaluate(() => document.querySelector(".composer-fold .icon")?.getAttribute("data-icon") ?? "");
+check("свёрнутый значок называет разворот", foldedIcon === "up", foldedIcon);
+await page.locator(".composer-fold").click();
 await page.waitForTimeout(250);
 
 // один голос чтения: объяснение и вопрос проверки набраны одинаково
@@ -180,8 +187,12 @@ say("verdict", "server", { check_id: "chk_done", ok: true, why: "верно", co
 await page.reload({ waitUntil: "commit" });
 await page.waitForTimeout(2500);
 const echo = await page.evaluate(() => {
-  const read = document.querySelector(".confidence-read");
-  return read === null ? null : { text: read.innerText.replace(/\s+/g, " "), width: read.querySelector(".confidence-fill").style.width };
+  // эхо смотрим у той карточки, где сеяли 80%: первым в ленте теперь другой
+  // вердикт, и read без привязки к вопросу мерил не то число
+  const card = [...document.querySelectorAll(".check")].find((el) => (el.textContent ?? "").includes("Второй вопрос"));
+  const read = card?.querySelector(".confidence-read") ?? null;
+  const fill = read?.querySelector(".confidence-fill") ?? null;
+  return read === null || fill === null ? null : { text: read.innerText.replace(/\s+/g, " "), width: fill.style.width };
 });
 check("эхо оценки показывает процент", echo !== null && /80%/.test(echo.text) && echo.width === "80%", echo === null ? "блока нет" : `${echo.text}, полоса ${echo.width}`);
 await page.screenshot({ path: ".tmp/design-pass.png" });

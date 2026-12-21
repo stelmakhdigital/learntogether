@@ -337,3 +337,27 @@ input:-webkit-autofill:focus {
     backdrop-filter: none !important;
   }
 }
+
+/* Карточка темы в настройках показывает палитру, а не чужую типографику:
+   масштаб, гарнитуры и радиусы держит лук на <html>, превью берёт только
+   цвета. Без этого активная карточка темы печатает подписи 9-11px и свои
+   скругления прямо на экране настроек — «тема» оказывается вилкой вёрстки,
+   которой в этом приложении нет. */
+[data-theme]:where(:not(html)) {
+  --fs-nano: inherit;
+  --fs-micro: inherit;
+  --fs-cap: inherit;
+  --fs-control: inherit;
+  --fs-row: inherit;
+  --fs-body: inherit;
+  --fs-prose: inherit;
+  --fs-lead: inherit;
+  --font-body: inherit;
+  --font-book: inherit;
+  --font-display: inherit;
+  --font-mono: inherit;
+  --r-sm: inherit;
+  --r-md: inherit;
+  --r-lg: inherit;
+  --r-pill: inherit;
+}

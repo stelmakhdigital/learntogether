@@ -1691,6 +1691,20 @@ html[data-look="v2"] .view-in {
   animation: view-in var(--motion-base) var(--ease-out) both;
 }
 
+/* Кегль control'ов — это размер того, по чему попадают пальцем и глазом, а не
+   размер подписи. Семейство кнопок, вкладки настроек и переключатель темы
+   говорят 13px; подписи и чипы остаются на 12px — им не нужно быть кнопками. */
+html[data-look="v2"] .btn-primary,
+html[data-look="v2"] .btn-ghost,
+html[data-look="v2"] .btn-danger,
+html[data-look="v2"] .btn-unknown,
+html[data-look="v2"] .settings-tab,
+html[data-look="v2"] .theme-mode,
+/* список — тоже control: значение в нём выбирают, а не читают подпись */
+html[data-look="v2"] select {
+  font-size: var(--fs-control);
+}
+
 /* ---------- browser surfaces ---------- */
 
 html[data-look="v2"] ::selection {

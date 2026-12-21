@@ -92,6 +92,10 @@ probe-method-live: preflight ## живая модель идёт методом:
 	@mkdir -p .tmp
 	node ui-test/2026-12-10b/method-live.mjs
 
+probe-settings: preflight ## экран настроек: панель, кегль текстов и control'ов, переносы, скролл (нужен make ui)
+	@mkdir -p .tmp
+	node ui-test/2026-12-10b/settings-screen.mjs
+
 probe-design: preflight ## фидбек по хрому: проценты, шапка листа, значок композера, ширина меню
 	@mkdir -p .tmp
 	node ui-test/2026-12-10b/design-pass.mjs
