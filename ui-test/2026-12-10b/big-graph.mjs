@@ -6,7 +6,7 @@
 //   node --experimental-strip-types ui-test/2026-12-10b/big-graph.mjs
 //   NODES=400 node --experimental-strip-types ui-test/2026-12-10b/big-graph.mjs
 import { chromium } from "playwright";
-import { sphereGroups, spheresOf } from "../../apps/ui/src/lib/spheres.ts";
+import { convexHull, inflateHull, sphereGroups, spheresOf } from "../../apps/ui/src/lib/spheres.ts";
 import { seedGraph, serve } from "./fixture.mjs";
 
 const TARGET = Number(process.env.NODES ?? 250);
@@ -28,34 +28,112 @@ console.log(`отдано: ${graph.nodes.length} узлов, ${graph.edges.lengt
 
 /* территории по серверным позициям: хук живых позиций живёт только в dev-
    сборке («production drops it»), а мерить надо собранный интерфейс */
+/* Настоящее наложение областей. Раньше стояли прокси-прямоугольники (и проба
+   честно это называла), но с тех пор как территории стали цветными заливками
+   прямоугольник врёт в обе стороны: считает наложением то, что глазом не
+   видно, и не видит щелей между выгнутыми краями. Здесь те же формы, что
+   рисуются: выпуклая оболочка узлов сферы, раздутая на 52. Сфера из двух
+   узлов рисуется диском — и проба берёт диск (16-угольник), потому что
+   площадь «многоугольника» из двух точек нулевая и вердикт получался
+   «наложения нет» там, где на экране оно есть. */
+function disc(cx, cy, r, steps = 16) {
+  const out = [];
+  for (let i = 0; i < steps; i += 1) {
+    const a = (i / steps) * Math.PI * 2;
+    out.push({ x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r });
+  }
+  return out;
+}
+
+/** область subject, обрезанная выпуклым clip (Sutherland–Hodgman) */
+function clipHull(subject, clip) {
+  let out = subject;
+  const inside = (a, b, p) => (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x) >= 0;
+  const line = (a, b, p, q) => {
+    const a1 = b.y - a.y;
+    const b1 = a.x - b.x;
+    const c1 = a1 * a.x + b1 * a.y;
+    const a2 = q.y - p.y;
+    const b2 = p.x - q.x;
+    const c2 = a2 * p.x + b2 * p.y;
+    const d = a1 * b2 - a2 * b1;
+    if (Math.abs(d) < 1e-9) return p;
+    return { x: (b2 * c1 - b1 * c2) / d, y: (a1 * c2 - a2 * c1) / d };
+  };
+  for (let i = 0; i < clip.length; i += 1) {
+    const a = clip[i];
+    const b = clip[(i + 1) % clip.length];
+    const input = out;
+    out = [];
+    if (input.length === 0) break;
+    let prev = input[input.length - 1];
+    for (const cur of input) {
+      if (inside(a, b, cur)) {
+        if (!inside(a, b, prev)) out.push(line(a, b, prev, cur));
+        out.push(cur);
+      } else if (inside(a, b, prev)) {
+        out.push(line(a, b, prev, cur));
+      }
+      prev = cur;
+    }
+  }
+  return out;
+}
+
+function area(poly) {
+  if (poly.length < 3) return 0;
+  let sum = 0;
+  for (let i = 0; i < poly.length; i += 1) {
+    const a = poly[i];
+    const q = poly[(i + 1) % poly.length];
+    sum += a.x * q.y - q.x * a.y;
+  }
+  return Math.abs(sum) / 2;
+}
+
+/** область сферы так же, как её рисует карта: 2 точки — диск, иначе оболочка */
+function regionOf(pts) {
+  if (pts.length === 1) return disc(pts[0].x, pts[0].y, 52);
+  if (pts.length === 2) {
+    const cx = (pts[0].x + pts[1].x) / 2;
+    const cy = (pts[0].y + pts[1].y) / 2;
+    return disc(cx, cy, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) / 2 + 52);
+  }
+  return inflateHull(convexHull(pts), 52);
+}
+
 function territoryOverlap(nodes, sphereOf) {
   const bySphere = new Map();
   for (const n of nodes) {
     const s = sphereOf.get(n.id);
-    if (s === undefined) continue;
+    if (s === undefined || n.x === undefined || n.y === undefined) continue;
     if (!bySphere.has(s)) bySphere.set(s, []);
     bySphere.get(s).push({ x: n.x, y: n.y });
   }
-  const boxes = [...bySphere.entries()].map(([sphere, pts]) => ({
-    sphere,
-    box: {
-      x0: Math.min(...pts.map((p) => p.x)), x1: Math.max(...pts.map((p) => p.x)),
-      y0: Math.min(...pts.map((p) => p.y)), y1: Math.max(...pts.map((p) => p.y)),
-    },
-  }));
+  const regions = [...bySphere.entries()]
+    .filter(([, pts]) => pts.length >= 2)
+    .map(([sphere, pts]) => ({ sphere, poly: regionOf(pts) }))
+    .filter((r) => area(r.poly) > 0);
   let worst = 0;
   let pair = "нет пар";
-  for (let i = 0; i < boxes.length; i += 1) {
-    for (let j = i + 1; j < boxes.length; j += 1) {
-      const a = boxes[i].box, c = boxes[j].box;
-      const iw = Math.max(0, Math.min(a.x1, c.x1) - Math.max(a.x0, c.x0));
-      const ih = Math.max(0, Math.min(a.y1, c.y1) - Math.max(a.y0, c.y0));
-      const small = Math.min((a.x1 - a.x0) * (a.y1 - a.y0), (c.x1 - c.x0) * (c.y1 - c.y0));
-      const ratio = small <= 0 ? 0 : (iw * ih) / small;
-      if (ratio > worst) { worst = ratio; pair = `${boxes[i].sphere}×${boxes[j].sphere}`; }
+  let worstArea = 0;
+  let totalOverlap = 0;
+  for (let i = 0; i < regions.length; i += 1) {
+    for (let j = i + 1; j < regions.length; j += 1) {
+      const a = area(clipHull(regions[i].poly, regions[j].poly));
+      if (a <= 0) continue;
+      totalOverlap += a;
+      const small = Math.min(area(regions[i].poly), area(regions[j].poly));
+      const ratio = small <= 0 ? 0 : a / small;
+      if (ratio > worst) {
+        worst = ratio;
+        worstArea = a;
+        pair = `${regions[i].sphere}×${regions[j].sphere}`;
+      }
     }
   }
-  return { spheres: boxes.length, worst, pair };
+  const totalArea = regions.reduce((s, r) => s + area(r.poly), 0);
+  return { spheres: regions.length, worst, pair, worstArea, paint: totalArea <= 0 ? 0 : totalOverlap / totalArea };
 }
 const overlap = territoryOverlap(graph.nodes, spheres);
 
@@ -251,6 +329,7 @@ console.log(`      открытой остаётся цена свечения: 
 ok("в покое кадр не рисуется вовсе", idle.frames <= 2, `кадров ${idle.frames} за 1.5 с покоя`);
 console.log(`      цена свечения: шаг p95 ${moving.p95.toFixed(0)} → ${noGlow.p95.toFixed(0)} ms, операци ${moving.ops} → ${noGlow.ops}`);
 console.log(`      цена территорий: шаг p95 ${moving.p95.toFixed(0)} → ${noHull.p95.toFixed(0)} ms, операци ${moving.ops} → ${noHull.ops}`);
-ok("оградки сфер не налезают (прокси: прямоугольники, не сами оболочки)", overlap.worst < 0.35, `худшее пересечение оградок ${(overlap.worst * 100).toFixed(0)}% (${overlap.pair})`);
+ok("области сфер не налезают (настоящие оболочки)", overlap.worst < 0.10 && overlap.paint < 0.05,
+  `худшее наложение ${(overlap.worst * 100).toFixed(0)}% меньшей области (${overlap.pair}, ${(overlap.worstArea / 1000).toFixed(0)}k px²), наложением занято ${(overlap.paint * 100).toFixed(1)}% площади областей`);
 ok("страница не роняла скрипт", errors.length === 0, errors.slice(0, 2).join(" | "));
 stop();
