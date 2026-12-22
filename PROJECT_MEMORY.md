@@ -156,3 +156,15 @@
 stale-while-revalidate (`model-catalog.ts`), слоты по тиерам
 (Strong — дефолт новых сессий), уровни thinking, хоткей
 `lh:kbd-open-model-picker`.
+
+### Переносено (2026-12-22)
+
+- Фазы-швы в ленте: `feed.ts` отдаёт события `phase` как разделители
+  (коммит f65f64b).
+- Демо-минимум: инструмент `demo` (capability `demo.build`, только
+  teaching, HTML ≤ 200 000 символов, событие `demo`), `DemoCard` в
+  `Lesson.tsx`: iframe `sandbox="allow-scripts"`, мост resize (по
+  `body.scrollHeight`) и error → черновик в композер (коммит 9a2bbb5).
+  Без сабагента/headless — качество держит только цикл исправления.
+- Drawer запоминает закрытие на главной поверхности (`lth.drawer`,
+  коммит 30b57d3). Выбор модели — уже паритет, не менялся.
