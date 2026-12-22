@@ -83,13 +83,39 @@ try {
       v.sort((a, b) => a - b);
       return v[Math.floor(v.length / 2)];
     };
+    /* Окно обязано быть чистым: света касаются только фон и сетка, а лампы с
+       подписями — нет. Прежний замер выбирал окна вслепую, и плотная раскладка
+       (серверные дефолты физики) ставила лампу в центральное окно: проба
+       объявляла «фон неровный» там, где неровна расстановка узлов. Один и тот
+       же код давал разброс 2.00 и 5.00 в двух прогонах — красное по вине
+       прибора. Теперь рядом с номинальной точкой ищется окно, где нет ни
+       одного пикселя ярче 45 (лампа и текст — за 90), а если такого нет, проба
+       обязана краснеть словами «чистого окна не нашлось», а не молча мерить
+       лампу. */
+    const brightIn = (x0, y0) => {
+      for (let y = y0; y < y0 + 40; y += 2) for (let x = x0; x < x0 + 40; x += 2) if (lum(x, y) > 45) return true;
+      return false;
+    };
+    const clean = (x0, y0) => {
+      for (let r = 0; r <= 200; r += 20) {
+        for (let dx = -r; dx <= r; dx += 20) {
+          for (let dy = -r; dy <= r; dy += 20) {
+            if (r > 0 && Math.abs(dx) !== r && Math.abs(dy) !== r) continue;
+            const x = Math.max(0, Math.min(c.width - 40, x0 + dx));
+            const y = Math.max(0, Math.min(c.height - 40, y0 + dy));
+            if (!brightIn(x, y)) return med(x, y);
+          }
+        }
+      }
+      return null;
+    };
     const pad = 24;
     const zones = {
-      tl: med(pad, pad),
-      tr: med(c.width - pad - 40, pad),
-      bl: med(pad, c.height - pad - 40),
-      br: med(c.width - pad - 40, c.height - pad - 40),
-      center: med(Math.round(c.width / 2) - 20, Math.round(c.height / 2) - 20),
+      tl: clean(pad, pad),
+      tr: clean(c.width - pad - 40, pad),
+      bl: clean(pad, c.height - pad - 40),
+      br: clean(c.width - pad - 40, c.height - pad - 40),
+      center: clean(Math.round(c.width / 2) - 20, Math.round(c.height / 2) - 20),
     };
     const wrap = document.querySelector(".graph-wrap");
     const after = getComputedStyle(wrap, "::after");
@@ -267,7 +293,7 @@ const okText = nodeLabelContrast >= 4.5 && nameContrast >= 4.5;
 const okErrors = errors.length === 0;
 
 console.log(`слой: ${layer === null ? "нет" : `совпал ${layer.same ? "да" : "НЕТ"}, буфер ${layer.buffer}px при ${layer.css} css, события ${layer.events}`}`);
-console.log(`фон карты (медианы окон 40×40, территорий и свечения нет): углы ${Object.values(corners).map((v) => v.toFixed(1)).join(" / ")}, центр ${center.toFixed(1)}, разброс ${spread.toFixed(1)}, фон ${base}`);
+console.log(`фон карты (медианы окон 40×40 без ламп и подписей, территорий и свечения нет): углы ${Object.values(corners).map((v) => v.toFixed(1)).join(" / ")}, центр ${center.toFixed(1)}, разброс ${spread.toFixed(1)}, фон ${base}`);
 const shareText = (blobs.tonePixels ?? [])
   .map(([h, n]) => `${h}:${blobs.pixels > 0 ? ((100 * n) / blobs.pixels).toFixed(0) : 0}%`)
   .join(" ");
