@@ -217,10 +217,15 @@ function App(): React.ReactElement {
   const [reload, setReload] = useState(0);
   // The map is the home surface; every screen is a sheet over it (docs/shell.md).
   const [shell, setShell] = useState<Shell>(() => {
-    const initial = shellFromHash(location.hash);
+    let initial = shellFromHash(location.hash);
     // On a phone the drawer is a full-screen overlay: opening it on the way in
     // hides the very map the address just opened. It is one tap away instead.
     // ui-lint-disable no-magic-number — брейкпоинт в matchMedia: CSS-переменные в медиа-запросе не подставляются
+    // На главной поверхности drawer запоминается (как в референсе): закрыл —
+    // остался закрытым после перезагрузки, а не всплыл снова.
+    if (initial.surface === "none" && localStorage.getItem("lth.drawer") !== null) {
+      initial = { ...initial, drawer: localStorage.getItem("lth.drawer") === "1" };
+    }
     if (initial.drawer && window.matchMedia("(max-width: 860px)").matches) {
       return { ...initial, drawer: false, ...(initial.surface === "reviews" ? { sheet: "full" as const } : {}) };
     }
@@ -232,7 +237,14 @@ function App(): React.ReactElement {
     }
     return initial;
   });
-  const mutate = (next: (current: Shell) => Shell): void => setShell(next);
+  const mutate = (next: (current: Shell) => Shell): void =>
+    setShell((current) => {
+      const updated = next(current);
+      // Запоминаем drawer только на главной поверхности: шторки сами
+      // закрывают его, и это не выбор человека.
+      if (updated.surface === "none") localStorage.setItem("lth.drawer", updated.drawer ? "1" : "0");
+      return updated;
+    });
   const [reviewDeck, setReviewDeck] = useState<{ id: string; title: string } | null>(null);
   const [dueReviews, setDueReviews] = useState(0);
   const opened = shell.surface === "lesson" ? shell.session : null;
