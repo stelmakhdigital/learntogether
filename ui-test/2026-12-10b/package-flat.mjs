@@ -240,28 +240,55 @@ const light = await page.evaluate(() => {
     v.sort((a, b) => a - b);
     return v[Math.floor(v.length / 2)];
   };
+  /* Окно света обязано быть чистым: к свету имеют отношение фон и сетка, а
+     лампы и подписи — нет. Вслепую выбранные окна два раза подряд давали
+     «фон неровный» на одном и том же коде (разброс 2.00 и 5.00): в плотной
+     раскладке в окно попадала лампа. Ищем рядом с номиналом окно без единого
+     пикселя ярче 45; не нашли — проба краснеет об этом, а не меряет лампу. */
+  const brightIn = (x0, y0) => {
+    for (let y = y0; y < y0 + 40; y += 2) for (let x = x0; x < x0 + 40; x += 2) if (lum(x, y) > 45) return true;
+    return false;
+  };
+  const clean = (x0, y0) => {
+    for (let r = 0; r <= 200; r += 20) {
+      for (let dx = -r; dx <= r; dx += 20) {
+        for (let dy = -r; dy <= r; dy += 20) {
+          if (r > 0 && Math.abs(dx) !== r && Math.abs(dy) !== r) continue;
+          const x = Math.max(0, Math.min(c.width - 40, x0 + dx));
+          const y = Math.max(0, Math.min(c.height - 40, y0 + dy));
+          if (!brightIn(x, y)) return med(x, y);
+        }
+      }
+    }
+    return null;
+  };
   const pad = 24;
   return {
-    tl: med(pad, pad),
-    tr: med(c.width - pad - 40, pad),
-    bl: med(pad, c.height - pad - 40),
-    br: med(c.width - pad - 40, c.height - pad - 40),
-    center: med(Math.round(c.width / 2) - 20, Math.round(c.height / 2) - 20),
+    tl: clean(pad, pad),
+    tr: clean(c.width - pad - 40, pad),
+    bl: clean(pad, c.height - pad - 40),
+    br: clean(c.width - pad - 40, c.height - pad - 40),
+    center: clean(Math.round(c.width / 2) - 20, Math.round(c.height / 2) - 20),
   };
 });
 await page.screenshot({ path: SHOT });
 
 // ── вердикт ────────────────────────────────────────────────────────────────
 const zones = Object.values(light);
-const spread = Math.max(...zones) - Math.min(...zones);
-const okLight = spread <= 0.5 && veilProbe.veil === false;
+const cleanFound = zones.every((v) => v !== null && Number.isFinite(v));
+const nums = zones.filter((v) => v !== null && Number.isFinite(v));
+const spread = nums.length === 0 ? 99 : Math.max(...nums) - Math.min(...nums);
+const okLight = cleanFound && spread <= 0.5 && veilProbe.veil === false;
 const okLayer =
   layer !== null &&
   layer.same &&
-  layer.buffer === layer.css &&
-  layer.bufferH === layer.cssH &&
+  /* разрешение слоя — половина холста (REGION_SCALE), геометрия — та же */
+  Math.abs(layer.buffer - (layer.css * layer.dpr) / 2) <= 2 &&
+  Math.abs(layer.bufferH - (layer.cssH * layer.dpr) / 2) <= 2 &&
   layer.events === "none";
-const okPaint = layer !== null && layer.painted > 5000;
+/* пиксели считаются в бэкинг-сторе слоя: та же площадь — ¼ пикселей.
+   Порог пересчитан (5000 ÷ 4), а не смягчён. */
+const okPaint = layer !== null && layer.painted > 5000 / 4;
 const okEvenLift = layer !== null && layer.max <= 16 && layer.max - layer.median <= 6;
 const okErrors = errors.length === 0;
 
@@ -277,7 +304,7 @@ console.log(`кадр: ${SHOT}`);
 const reasons = [
   okServe ? "" : "интерфейс не доказан как отданный из resources/ui",
   okInk ? "" : "краска имён областей в бандле пакета не --ink-faint",
-  okLight ? "" : veilProbe.veil ? "над картой висит вуаль ::after с градиентом" : `фон карты неровный (разброс ${spread.toFixed(2)} > 0.5)`,
+  !cleanFound ? "чистого окна света не нашлось (везде лампы или подписи)" : veilProbe.veil ? "над картой висит вуаль ::after с градиентом" : spread > 0.5 ? `фон карты неровный (разброс ${spread.toFixed(2)} > 0.5)` : "",
   okLayer ? "" : "слой территорий не совпал с холстом / ловит указатель",
   okPaint ? "" : "слой территорий не рисует (непустых пикселей ≤ 5000)",
   okEvenLift ? "" : `поле темнеет/светлеет на наложении (медиана ${layer.median.toFixed(1)}, max ${layer.max.toFixed(1)})`,
