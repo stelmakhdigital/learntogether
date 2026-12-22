@@ -170,18 +170,25 @@ await page.waitForSelector("canvas.graph-canvas");
 
 // покой раскладки без хука позиций: кадр перестал меняться — карта успокоилась
 const canvas = page.locator("canvas.graph-canvas");
-await canvas.screenshot();
-let settledMs = -1;
-for (let i = 0; i < 50; i += 1) {
-  await page.waitForTimeout(400);
-  const a = await canvas.screenshot();
-  await page.waitForTimeout(400);
-  const c = await canvas.screenshot();
-  if (a.equals(c)) {
-    settledMs = Date.now() - t0;
-    break;
+/* Ждать именно покоя, а не фиксированной паузы. Фиксированные 600 ms между
+   раундами меры оставляли в раскладке недошедшие пружины, и раунды 2–3
+   мерили другое состояние, чем раунд 1: отсюда невозможный результат «p95 без
+   свечения 78 ms при 39 ms со свечением». Порядок вызовов не должен решать,
+   дрожит карта или нет. */
+const settleCanvas = async (capMs = 12_000) => {
+  const t0settle = Date.now();
+  while (Date.now() - t0settle < capMs) {
+    await page.waitForTimeout(400);
+    const a = await canvas.screenshot();
+    await page.waitForTimeout(400);
+    const c = await canvas.screenshot();
+    if (a.equals(c)) return Date.now() - t0settle;
   }
-}
+  return -1;
+};
+await canvas.screenshot();
+const firstSettle = await settleCanvas(20_000);
+const settledMs = firstSettle < 0 ? -1 : Date.now() - t0;
 
 /* кадры: вход, покой, перетаскивание и то же без свечения. Свечение рисуется
    ctx.shadowBlur на каждом узле — самое дорогое, что есть в canvas, и при
@@ -207,7 +214,8 @@ const measure = async (label, work, ms = 1500) => {
     const d = got.f.slice().sort((x, y) => x - y);
     meds.push(d[Math.floor(d.length / 2)] ?? 0);
     all = all.concat(got.f.slice(1));
-    if (work !== null) await page.waitForTimeout(600);
+    /* перед каждым раундом — покой, иначе раунды несравнимы между собой */
+    await settleCanvas(work === null ? 2_000 : 10_000);
   }
   const q = (arr, f) => { const d = arr.slice().sort((x, y) => x - y); return d[Math.min(d.length - 1, Math.floor(d.length * f))] ?? 0; };
   const stat = { frames: all.length, median: q(all, 0.5), spread: Math.max(...meds) - Math.min(...meds),
@@ -374,7 +382,11 @@ if (held === null) {
   const shift = landed === null ? 0 : Math.round(Math.hypot(landed.x - held.x, landed.y - held.y));
   const moved = landed !== null && shift > 60;
   const gone = backHome !== held.name;
-  dragVerified = moved && gone;
+  /* Скан «где он лёг» доказывает ДРУГОЙ факт — что узел ушёл с прежнего места
+     после отпускания, — и не имеет права сбрасывать флаг «хват был»: он
+     запускается между мерами, и следующие раунды проверяли бы уже опустевший
+     дом (так и было: «дом 0% → 0%» трижды за прогон). */
+  if (moved && gone) dragVerified = true;
   console.log(moved && gone
     ? `PASS  драг настоящий — «${held.name}» снялся и лёг в ${landed ? landed.x : 0},${landed ? landed.y : 0} (смещение ${shift} px), на старом месте его нет`
     : `FAIL  драг не доказан — смещение ${shift} px (ждали > 60), на старом месте «${backHome ?? "пусто"}»${gone ? "" : " — тот же узел, значит он не ехал"}`);
