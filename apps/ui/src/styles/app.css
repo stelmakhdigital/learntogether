@@ -4212,7 +4212,9 @@ button > .icon {
   cursor: pointer;
   color: var(--ink-faint);
   list-style: none;
-  line-height: 1;
+  line-height: 1.2;
+  padding-block: var(--space-1);
+  margin-block: calc(-1 * var(--space-1));
 }
 
 .chains-expand summary::-webkit-details-marker {
@@ -4225,10 +4227,12 @@ button > .icon {
 
 .chains-expand[open] summary::before {
   content: "▾";
+  font-size: var(--fs-body);
 }
 
 .chains-expand summary::before {
   content: "▸";
+  font-size: var(--fs-body);
 }
 
 .chains-expand summary {
