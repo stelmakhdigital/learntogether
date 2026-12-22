@@ -1219,6 +1219,52 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
   color: var(--ink-dim);
 }
 
+/* Оценённая карточка — как в референсе: варианты пилюлями, верный залит
+   зелёным, выбранный неверный — красным, остальные приглушены. */
+.check .options-settled {
+  gap: var(--space-2);
+}
+
+.check .options-settled > * {
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding-inline: var(--space-3);
+}
+
+.check .options-settled > *:first-child {
+  border-block-start: 1px solid var(--line);
+  padding-block-start: var(--space-2);
+}
+
+.check .options .option-right {
+  background: color-mix(in srgb, var(--ok) 14%, transparent);
+  border-color: color-mix(in srgb, var(--ok) 45%, transparent);
+  color: var(--ink);
+}
+
+.check .options .option-wrong {
+  background: color-mix(in srgb, var(--bad) 12%, transparent);
+  border-color: color-mix(in srgb, var(--bad) 45%, transparent);
+  color: var(--ink);
+}
+
+.check .options .option-pale {
+  border-color: var(--line);
+}
+
+/* Вердикт — залитый чип, а не контур: исход виден с расстояния. */
+.check-outcome.outcome-correct {
+  background: var(--ok);
+  color: var(--bg-sunken);
+  border-color: transparent;
+}
+
+.check-outcome.outcome-incorrect {
+  background: var(--bad);
+  color: var(--bg-sunken);
+  border-color: transparent;
+}
+
 /* буква занимает своё место всегда, чтобы строки не съезжали */
 .check .options .option-letter {
   display: inline-block;
@@ -1266,7 +1312,7 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
 /* Confidence after the answer: the level the learner set, as a bar and a number. */
 .confidence-read {
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: 1fr auto;
   align-items: center;
   gap: var(--space-2);
   font-size: var(--fs-control);
@@ -1303,6 +1349,12 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
 .check-thinking summary {
   cursor: pointer;
   color: var(--ink-faint);
+  font-family: var(--font-mono);
+  font-size: var(--fs-cap);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding-inline-start: var(--space-2);
+  border-inline-start: 2px solid var(--line-strong);
 }
 
 .check-thinking > :not(summary) {

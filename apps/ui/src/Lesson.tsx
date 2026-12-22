@@ -1468,7 +1468,6 @@ function CheckCard(props: {
           )}
           {graded.confidence > 0 && (
             <div className="confidence-read">
-              <span>{props.t("lesson.confidence")}</span>
               <span
                 className="confidence-bar"
                 role="img"

@@ -908,6 +908,50 @@ html[data-look="v2"] .check .options > *:first-child {
   padding-block-start: 0;
 }
 
+/* Оценённая карточка в v2 — те же залитые пилюли, что и в базовом луке. */
+html[data-look="v2"] .check .options-settled {
+  gap: var(--space-2);
+}
+
+html[data-look="v2"] .check .options-settled > * {
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding-inline: var(--space-3);
+}
+
+html[data-look="v2"] .check .options-settled > *:first-child {
+  border-block-start: 1px solid var(--line);
+  padding-block-start: var(--space-2);
+}
+
+html[data-look="v2"] .check .options .option-right {
+  background: color-mix(in srgb, var(--ok) 14%, transparent);
+  border-color: color-mix(in srgb, var(--ok) 45%, transparent);
+  color: var(--ink);
+}
+
+html[data-look="v2"] .check .options .option-wrong {
+  background: color-mix(in srgb, var(--bad) 12%, transparent);
+  border-color: color-mix(in srgb, var(--bad) 45%, transparent);
+  color: var(--ink);
+}
+
+html[data-look="v2"] .check .options .option-pale {
+  border-color: var(--line);
+}
+
+html[data-look="v2"] .check-outcome.outcome-correct {
+  background: var(--ok);
+  color: var(--bg-sunken);
+  border-color: transparent;
+}
+
+html[data-look="v2"] .check-outcome.outcome-incorrect {
+  background: var(--bad);
+  color: var(--bg-sunken);
+  border-color: transparent;
+}
+
 html[data-look="v2"] .check .options button:hover:not(:disabled) {
   background: color-mix(in srgb, var(--bg-raised) 60%, transparent);
 }
