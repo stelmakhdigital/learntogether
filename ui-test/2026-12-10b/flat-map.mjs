@@ -135,7 +135,6 @@ try {
       buffer: r.width,
       css: Math.round(rs.width),
       events: getComputedStyle(r).pointerEvents,
-      dpr: window.devicePixelRatio || 1,
     };
   });
   /* Заливка читается с её же холста: там нет ни узлов, ни свечения, ни сетки —
@@ -245,13 +244,7 @@ const nodeLabelContrast = ratio(nodeInkLum, blobBg);
 const dimAlpha = Math.min(1, inks.dim?.alpha ?? 1);
 const nameContrast = ratio(dimAlpha * dimInkLum + (1 - dimAlpha) * mapBase, mapBase);
 
-/* Слой территорий живёт в половинном разрешении от холста (REGION_SCALE):
-   поле намеренно размытое, а стоимость кадра-догонялки — заливка слоя размером
-   с окно с альфой. Проверка поэтому требует точного соотношения, а не
-   совпадения чисел: буфер = css × dpr ÷ 2. Геометрия при этом обязана совпадать
-   (layer.same), иначе края областей разъедутся с узлами. */
-const okLayer =
-  layer !== null && layer.same && Math.abs(layer.buffer - (layer.css * layer.dpr) / 2) <= 2 && layer.events === "none";
+const okLayer = layer !== null && layer.same && layer.buffer === layer.css && layer.events === "none";
 const okLight = spread <= 0.5 && veil === false;
 /* Сколько тонов «должно» быть — вопрос не вкуса и не красивого числа: в
    256-узлом графе три сферы по 80 узлов, третья не попадает в кадр, и
@@ -268,15 +261,12 @@ const okLight = spread <= 0.5 && veil === false;
    стоит над пикселем, а не над формой. */
 const okNoSeam = blobs.max <= 16;
 const toneShares = (blobs.tonePixels ?? []).filter(([, n]) => blobs.pixels > 0 && n / blobs.pixels >= 0.1);
-/* Порог «5000 пикселей» считался в бэкинг-сторе слоя; раз бэкинг теперь вдвое
-   меньше по каждой стороне, площадь тех же областей — ¼ прежних пикселей.
-   Порог пересчитан в ту же величину (5000 ÷ 4), а не смягчён на глаз. */
-const okColor = toneShares.length >= 2 && blobs.pixels > 5000 / 4;
+const okColor = toneShares.length >= 2 && blobs.pixels > 5000;
 const okGentle = blobs.median >= 6 && blobs.median <= 16 && blobs.p95 <= 30;
 const okText = nodeLabelContrast >= 4.5 && nameContrast >= 4.5;
 const okErrors = errors.length === 0;
 
-console.log(`слой: ${layer === null ? "нет" : `совпал ${layer.same ? "да" : "НЕТ"}, буфер ${layer.buffer}px при ${layer.css} css × dpr ${layer.dpr} (порог = css×dpr÷2), события ${layer.events}`}`);
+console.log(`слой: ${layer === null ? "нет" : `совпал ${layer.same ? "да" : "НЕТ"}, буфер ${layer.buffer}px при ${layer.css} css, события ${layer.events}`}`);
 console.log(`фон карты (медианы окон 40×40, территорий и свечения нет): углы ${Object.values(corners).map((v) => v.toFixed(1)).join(" / ")}, центр ${center.toFixed(1)}, разброс ${spread.toFixed(1)}, фон ${base}`);
 const shareText = (blobs.tonePixels ?? [])
   .map(([h, n]) => `${h}:${blobs.pixels > 0 ? ((100 * n) / blobs.pixels).toFixed(0) : 0}%`)
