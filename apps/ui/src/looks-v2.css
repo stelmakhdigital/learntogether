@@ -1141,6 +1141,7 @@ html[data-look="v2"] .composer-answer {
 html[data-look="v2"] .answer-dock {
   display: flex;
   flex-direction: column;
+  min-inline-size: 0;
 }
 
 /* полоса вопроса: сворачивает панель, чтобы читать текст выше; при
@@ -2096,13 +2097,17 @@ html[data-look="v2"] input[type="range"] {
   }
 
   html[data-look="v2"] .sheet-compact .sheet-head {
-    inset-inline-end: var(--space-4);
-    inset-block-start: var(--space-3);
+    /* в потоке, как в базовом луке на ≤640: absolute-пилюля перекрывала док */
+    position: static;
+    inset-inline-end: auto;
+    inset-block-start: auto;
+    justify-content: flex-end;
+    align-self: flex-end;
   }
 
   html[data-look="v2"] .sheet-compact .sheet-body > .lesson > .lesson-head {
     padding-inline-end: 0;
-    padding-block-start: var(--v2-48);
+    padding-block-start: 0;
     padding-block-end: var(--space-8);
   }
 
