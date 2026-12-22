@@ -79,3 +79,44 @@
 Сопоставление: урок → `Lesson.tsx`; карта → `Graph.tsx`; план-дерево →
 `Plans.tsx`; цепочки → `Chains.tsx`; сессионный список → sidebar;
 модель → `Providers.tsx`; демо → нет аналога в `apps/ui/src` (проверить).
+
+## Исследование learnharness (2026-12-22, клон на 069a6a1)
+
+### Демо (как устроено)
+
+- Учитель вызывает job-инструмент `demo` (`src/agent/tools/jobs.ts`).
+  Работает сабагент demo-builder (`src/agent/subagents/demo-builder.ts`):
+  пишет однофайловый HTML (vanilla JS + Canvas/SVG), проверяет его в
+  headless-Chromium через `run_demo` (ошибки консоли, `window.onerror`,
+  упавшие запросы), чинит и пере-проверяет до PASSED. Непроверенное
+  не отдаётся: `html: ""` + `notes: "FAILED: …"`.
+- Результат — steer-сообщение в ленте, рендерится `DemoCard`
+  (`components/artifacts/demo-card.tsx`): iframe `sandbox="allow-scripts"`
+  (без `allow-same-origin`), `scrolling="no"`. В HTML автоматически
+  инжектится мост: `ResizeObserver` → `demo-resize` (родитель подгоняет
+  высоту), `window.onerror` → `demo-error` (чип ошибки + кнопка
+  «Send to teacher» — цикл исправления).
+- Реестр артефактов: `components/artifacts/index.ts` — по имени
+  инструмента (`demo`, `visual`, `research`, `pdf`, `problem`, …).
+- У нас: нет ни инструмента, ни сабагента, ни headless-проверки.
+  Минимальная версия без сабагента: инструмент `demo` → модель отдаёт
+  HTML в ходе → песочный iframe + мост (resize/error) → ошибка уходит
+  учителю следующим ходом. Качество без headless-проверки слабее.
+
+### Сайдбар, модель, цикл (как устроено)
+
+- Сайдбар (`components/sidebar.tsx`, 1208 строк): inline-панель, не
+  модалка; дерево папок сессий, поиск, активность, покрытие; состояние
+  в localStorage, автозакрытие при окне < 928px и авто-возврат при
+  расширении. У нас: шторка поверх карты + список уроков, drawer.
+- Выбор модели (`model-picker.tsx` + `model-picker-pill.tsx`): пилюля
+  в шапке, тиеры (Strong — дефолт новых сессий), поиск, горячая
+  клавиша. У нас: `ModelPicker` в шапке урока и композере дома —
+  механизм есть, отдельного расхождения не найдено.
+- Цикл: фазы `probe → plan → teach` (`Phase3`), в ленте — пунктирные
+  разделители фаз (`phase-divider.tsx`), проб завершается карточкой
+  `probe_done`; практика — пара `problem`/`conclude` + practice-dock.
+  У нас фазы уже есть (start/probing/planned/teaching/held,
+  права по фазе в `packages/domain/src/method.ts`), но события фаз
+  в ленте скрыты (`feed.ts`: `phase` → `continue`), а практики —
+  отдельные сессии kind=practice + пининг цепочек.
