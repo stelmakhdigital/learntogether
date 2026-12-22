@@ -51,6 +51,7 @@ export type FeedItem =
   | { kind: "job"; instruction: string; seq: number }
   | { kind: "cards_added"; created: number; skipped: number; seq: number }
   | { kind: "trace"; tool: string; note: string; seq: number }
+  | { kind: "phase"; phase: string; seq: number }
   /** An event type this build does not know yet. Shown on the quiet line with the
    * type left readable, so a person comparing the sheet with the log can name it. */
   | { kind: "unknown"; type: string; seq: number }
@@ -81,6 +82,7 @@ export function toFeed(events: readonly EventRow[]): FeedItem[] {
   }
   const asText = (value: unknown): string =>
     typeof value === "string" ? value : value === undefined ? "" : JSON.stringify(value) ?? "";
+  let lastPhase = "";
   for (const event of events) {
     if (event.type === "say" && (event.actor === "teacher" || event.actor === "learner")) {
       items.push({ kind: "say", actor: event.actor, text: asText(event.payload["text"]), seq: event.seq });
@@ -193,8 +195,13 @@ export function toFeed(events: readonly EventRow[]): FeedItem[] {
       // A born node must read as a fact of the lesson, not as a raw event name.
       items.push({ kind: "node", title: asText(event.payload["title"]), seq: event.seq });
     } else if (event.type === "phase") {
-      // The phase rides in the lesson header forever; in the feed it is noise.
-      continue;
+      // Фаза — шов транскрипта: разделитель в ленте, а не молчаливое
+      // состояние шапки. Повтор той же фазы подряд — один шов.
+      const phase = asText(event.payload["phase"]);
+      if (phase !== "" && phase !== lastPhase) {
+        lastPhase = phase;
+        items.push({ kind: "phase", phase, seq: event.seq });
+      }
     } else if (event.type === "turn_stopped") {
       items.push({ kind: "refused", reason: "turn_stopped", why: "", seq: event.seq });
     } else if (event.type === "turn_failed") {

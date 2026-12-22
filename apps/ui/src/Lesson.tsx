@@ -900,6 +900,16 @@ function Feed(props: {
   return (
     <ol className="feed">
       {props.feed.map((item, index) => {
+        if (item.kind === "phase") {
+          // Шов фазы в ленте, как в референсе: пунктирная линия и метка.
+          // «start» — начало транскрипта, шов не нужен.
+          if (item.phase === "start") return null;
+          return (
+            <li key={`ph${item.seq}`} className="phase-divider" aria-hidden="true">
+              <span>{props.t(`phase.${item.phase}`)}</span>
+            </li>
+          );
+        }
         if (item.kind === "say") {
           if (item.actor === "learner" && claimed.has(item.seq)) return null;
           return (

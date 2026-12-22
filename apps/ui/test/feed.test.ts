@@ -19,6 +19,19 @@ test("the feed renders speech, checks, verdicts and refusals", () => {
   assert.equal(openCheckId(feed), null, "отвеченная проверка не жмёт кнопку");
 });
 
+test("phase events become seams, repeats collapse", () => {
+  const feed = toFeed([
+    event(1, "phase", "server", { phase: "probing" }),
+    event(2, "phase", "server", { phase: "probing" }),
+    event(3, "say", "teacher", { text: "погнали" }),
+    event(4, "phase", "server", { phase: "teaching" }),
+  ]);
+  assert.deepEqual(
+    feed.filter((item) => item.kind === "phase").map((item) => (item.kind === "phase" ? item.phase : "")),
+    ["probing", "teaching"],
+  );
+});
+
 test("a row of identical refusals collapses into one line", () => {
   const spam = [1, 2, 3, 4, 5].map((n) => event(n, "tool_failed", "server", { why: "нужны два варианта" }));
   const feed = toFeed([...spam, event(6, "tool_failed", "server", { why: "ключ вне списка" })]);
@@ -55,15 +68,16 @@ test("only the newest unanswered check is open", () => {
   assert.equal(openCheckId(feed), "chk_b");
 });
 
-test("aim becomes a contract card, phase lives in the header not the feed", async () => {
+test("aim becomes a contract card, phase becomes a seam in the feed", async () => {
   const { toFeed } = await import("../src/lib/feed.ts");
   const feed = toFeed([
     event(1, "aim", "teacher", { aim: "разобрать энтропию", ready_when: "объясню сам" }),
     event(2, "phase", "server", { phase: "probing" }),
   ]);
-  assert.equal(feed.length, 1);
+  assert.equal(feed.length, 2);
   const first = feed[0]!;
   assert.ok(first.kind === "aim" && first.aim === "разобрать энтропию" && first.ready === "объясню сам");
+  assert.deepEqual(feed[1], { kind: "phase", phase: "probing", seq: 2 });
 });
 
 test("a born node is a named fact, never a raw event name", async () => {

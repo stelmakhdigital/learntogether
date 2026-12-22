@@ -790,6 +790,24 @@ section.lesson-main {
   }
 }
 
+.phase-divider {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--ink-faint);
+  font-family: var(--font-mono);
+  font-size: var(--fs-cap);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.phase-divider::before,
+.phase-divider::after {
+  content: "";
+  flex: 1;
+  border-block-start: 1px dotted var(--line-strong);
+}
+
 .say-teacher {
   font-family: var(--font-book);
   font-size: var(--fs-lead);
