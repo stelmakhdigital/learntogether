@@ -1309,7 +1309,18 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       .on("tick", () => draw());
     simRef.current = sim;
     nodesRef.current = nodes;
+    /* Пере-примерка камеры после остывания симуляции живёт здесь, а не в
+       отдельном эффекте: тот регистрировался при первом рендере, когда
+       simRef ещё пуст, и «end» никогда не доходил — камера оставалась
+       вжатой по холодной раскладке сервера (мир 11 461×5 228, k=0,25). */
+    sim.on("end.refit", () => {
+      if (cameraTouched.current || refitOnce.current || !fitted.current) return;
+      refitOnce.current = true;
+      fitted.current = false;
+      setData((d) => (d === null ? d : { ...d }));
+    });
     return () => {
+      sim.on("end.refit", null);
       sim.stop();
     };
   }, [data, worldGen, draw]);
@@ -1341,21 +1352,6 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
   // и примерка по старым позициям оставляет подписям тесно)
   const cameraTouched = useRef(false);
   const refitOnce = useRef(false);
-  useEffect(() => {
-    const sim = simRef.current;
-    if (sim === null) return;
-    const end = (): void => {
-      if (cameraTouched.current || refitOnce.current || !fitted.current) return;
-      refitOnce.current = true;
-      fitted.current = false;
-      // перезапуск примерки: эффект fit выше пересчитает по свежим позициям
-      setData((d) => (d === null ? d : { ...d }));
-    };
-    sim.on("end.refit", end);
-    return () => {
-      simRef.current?.on("end.refit", null);
-    };
-  }, [worldGen]);
 
   // opening a sheet moves the floor up: the world slides into the band above
   // it instead of dying under the panel. A shift only — the zoom is the person's
