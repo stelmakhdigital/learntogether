@@ -957,10 +957,28 @@ function Feed(props: {
           );
         }
         if (item.kind === "trace") {
+          // Сырые события инструментов не засоряют ленту: подряд идущие —
+          // один свёрнутый блок. Данные остаются в ленте и раскрываются.
+          if (index > 0 && props.feed[index - 1]?.kind === "trace") return null;
+          let end = index;
+          while (end + 1 < props.feed.length && props.feed[end + 1]?.kind === "trace") end += 1;
+          const traces = props.feed.slice(index, end + 1) as Extract<FeedItem, { kind: "trace" }>[];
           return (
-            <li key={item.seq} className="trace-line">
-              <code>{item.tool}</code>
-              {item.note !== "" && <span> · {item.note}</span>}
+            <li key={`t${item.seq}`}>
+              <details className="trace-group">
+                <summary>
+                  {props.t("feed.trace")}
+                  {traces.length > 1 ? ` · ${traces.length}` : ""}
+                </summary>
+                <div className="trace-lines">
+                  {traces.map((tr) => (
+                    <p key={tr.seq} className="trace-line">
+                      <code>{tr.tool}</code>
+                      {tr.note !== "" && <span> · {tr.note}</span>}
+                    </p>
+                  ))}
+                </div>
+              </details>
             </li>
           );
         }

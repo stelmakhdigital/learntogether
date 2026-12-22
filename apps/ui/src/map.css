@@ -1102,6 +1102,27 @@
   color: var(--ink-dim);
 }
 
+/* События инструментов не засоряют ленту: подряд идущие — один свёрнутый
+   блок, как «Размышление учителя». Данные и DOM на месте, раскрывается. */
+.trace-group summary {
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: var(--fs-cap);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.trace-lines .trace-line {
+  padding-block: 0;
+}
+
+.trace-lines {
+  display: grid;
+  gap: var(--space-1);
+  margin-block-start: var(--space-1);
+}
+
 /* ── угловой кластер и домашний композер: карта отвечает снизу ───────────── */
 .map-chains {
   position: absolute;
