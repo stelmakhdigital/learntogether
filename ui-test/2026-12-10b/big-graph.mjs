@@ -313,6 +313,13 @@ const drag = async () => {
   const homeBefore = verify ? await lumWindow(held.x, held.y) : 0;
   await page.mouse.move(held.x, held.y);
   await page.mouse.down();
+  /* Окно меры = событие, а не время. Считаем кадры от нажатия; всё, что
+     нарисовалось до него (дыхание границы, анимации фона), к драгу отношения не
+     имеет и у вариантов различается — из-за этого «p95 42 при 3232 кадрах» и
+     «p95 74 при 955» были не про карту, а про то, сколько успело намеряться. */
+  await page.evaluate(() => {
+    window.__mark = { f: window.__frame.length, o: window.__ops.length };
+  });
   for (let i = 0; i < 20; i += 1) {
     await page.mouse.move(held.x + (DRAG_TO.dx * i) / 20, held.y + Math.sin(i / 3) * 40, { steps: 2 });
   }
@@ -330,12 +337,59 @@ const drag = async () => {
     );
   }
   await page.mouse.up();
-  /* узел должен улечься: пружины таскают соседей секундами, а скан поиска
-     длится ~3 с — проверка скакала за убегающей лампой и не находила её */
+  /* узел должен улечься: пружины таскают соседей секундами — кадры после
+     отпускания относятся к драгу (это именно цена пружин), поэтому окно
+     заканчивается здесь */
   await page.waitForTimeout(2500);
+  await page.evaluate(() => {
+    const m = window.__mark ?? { f: 0, o: 0 };
+    window.__frame = window.__frame.slice(m.f);
+    window.__ops = window.__ops.slice(m.o);
+  });
+};
+/* Каждый вариант меры получает СВОЮ загрузку страницы. Причина: снятие
+   чекбокса пересобирает вид и будит раскладку, а прежний порядок ещё и открывал
+   панель настроек только ко второму варианту — то есть варианты мерились при
+   разном хроме над картой. Отсюда и «p95 без свечения 78 ms при 39 ms со
+   свечением»: вывод о порядке вызовов, а не о карте. Перегрузка, покой,
+   установка чекбоксов, новый хват — и только потом счёт кадров. */
+const openTune = async () => {
+  if ((await page.locator(".graph-tune").count()) === 0) await page.locator(".graph-gear").click();
+  if ((await page.locator(".graph-tune").count()) === 0) {
+    console.log("FAIL  панель «Вид графа» не открылась — настройку не переключить");
+    await b.close();
+    stop();
+    process.exit(1);
+  }
+};
+const variant = async (label, { glow, regions }) => {
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForSelector("canvas.graph-canvas", { state: "visible", timeout: 30000 });
+  await settleCanvas(25_000);
+  await openTune();
+  /* переключатели — при открытой панели, мера — без неё */
+  const check = async (text, want) => {
+    const input = page.locator(".graph-tune-check", { hasText: text }).locator("input");
+    if ((await input.isChecked()) !== want) {
+      if (want) await input.check();
+      else await input.uncheck();
+    }
+  };
+  await check("Свечение узлов", glow);
+  await check("Территории сфер", regions);
+  /* панель закрываем до счёта кадров: она лежит над картой, мешает найти лампу
+     для хвата и сама дорисовывается; варианты обязаны мерить одну и ту же
+     картину, а не «с панелью» и «без панели» */
+  await page.locator(".graph-gear").click();
+  await page.waitForTimeout(400);
+  /* хват удостоверяется в каждом варианте заново: на новой странице узел
+     ищется заново, и чужое «было доказано» этот прогон не оправдывает */
+  held = null;
+  dragVerified = false;
+  return await measure(label, drag);
 };
 const idle = await measure("покой после покоя раскладки", null);
-const moving = await measure("перетаскивание", drag);
+const moving = await variant("перетаскивание", { glow: true, regions: true });
 if (held === null) {
   console.log("FAIL  узел не найден ни в одной точке карты — драг мерить нечем, цифры ниже ничего не значат");
 } else {
@@ -392,22 +446,9 @@ if (held === null) {
     : `FAIL  драг не доказан — смещение ${shift} px (ждали > 60), на старом месте «${backHome ?? "пусто"}»${gone ? "" : " — тот же узел, значит он не ехал"}`);
   await park();
 }
-await page.locator(".graph-gear").click();
-if (!(await page.locator(".graph-tune").count())) {
-  console.log("FAIL  панель «Вид графа» не открылась — настройку свечения не переключить");
-  await b.close();
-  stop();
-  process.exit(1);
-}
-await page.locator(".graph-tune-check", { hasText: "Свечение узлов" }).locator("input").uncheck();
-await page.waitForTimeout(600);
-const noGlow = await measure("перетаскивание без свечения", drag);
-await page.locator(".graph-tune-check", { hasText: "Свечение узлов" }).locator("input").check();
-/* что стоит дороже: свечение или математика оболочек на каждый кадр */
-await page.locator(".graph-tune-check", { hasText: "Территории сфер" }).locator("input").uncheck();
-await page.waitForTimeout(600);
-const noHull = await measure("перетаскивание без территорий", drag);
-await page.locator(".graph-tune-check", { hasText: "Территории сфер" }).locator("input").check();
+const noGlow = await variant("перетаскивание без свечения", { glow: false, regions: true });
+/* что стоит дороже: свечение или поле территорий */
+const noHull = await variant("перетаскивание без территорий", { glow: true, regions: false });
 
 await page.screenshot({ path: SHOTS + `big-graph-${graph.nodes.length}.png` });
 await b.close();
