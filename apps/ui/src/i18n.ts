@@ -185,7 +185,7 @@ const ru: Dictionary = {
   "graph.node.calibration.none": "Оценённых ответов с уверенностью пока нет",
   "node.kind.concept": "понятие",
   "node.kind.aim": "цель",
-  "graph.legend.sphere": "сфера",
+  "graph.legend.sphere": "группа уроков",
   /** Граница понимания на карте; каждое число называет источник. */
   "graph.frontier.count": "{held} держится · {miss} с открытым противоречием · {untouched} не тронуто",
   "graph.frontier.source": "по карточкам повторения и нерешённым противоречиям",
@@ -718,7 +718,7 @@ const en: Dictionary = {
   "graph.node.calibration.none": "No graded answers with confidence yet",
   "node.kind.concept": "concept",
   "node.kind.aim": "aim",
-  "graph.legend.sphere": "sphere",
+  "graph.legend.sphere": "lesson group",
   "graph.frontier.count": "{held} held · {miss} with an open contradiction · {untouched} untouched",
   "graph.frontier.source": "from review cards and unresolved contradictions",
   "node.kind.source": "source",
