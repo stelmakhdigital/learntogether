@@ -120,3 +120,39 @@
   права по фазе в `packages/domain/src/method.ts`), но события фаз
   в ленте скрыты (`feed.ts`: `phase` → `continue`), а практики —
   отдельные сессии kind=practice + пининг цепочек.
+
+### Детали реализации (проверено по коду, 2026-12-22)
+
+**Демо — конвейер, а не карточка:**
+1. Учитель вызывает job-инструмент `demo` (`src/agent/tools/jobs.ts`):
+   схема `{title, brief}`. Выполнение server-side: создаётся job-запись
+   (дедуп по toolCallId), раннер запускается fire-and-forget, инструмент
+   отвечает ack **сразу** — ход учителя не заканчивается. Результат
+   приходит позже как steer-сообщение, будит учителя новым ходом
+   (`src/agent/subagents/runner.ts`, `deliver` через реестр сессий).
+2. Раннер (`runner.ts`, 606 строк) гоняет demo-builder
+   (`demo-builder.ts`, 257 строк) на отдельной роли модели: пишет
+   однофайловый HTML, проверяет через `run_demo` — headless-браузер
+   (`headless.ts`, 689 строк: puppeteer-core поверх браузера приложения
+   или системного Chrome/Chromium, ничего не скачивается), чинит до
+   PASSED. `write_demo`/`run_demo` — его два инструмента.
+3. UI: `artifactRenderers` по имени инструмента; `DemoCard` — пока
+   input-available, только статус; готовая демка — steer-сообщение →
+   `DemoOutputCard` → iframe `sandbox="allow-scripts"`, `scrolling="no"`,
+   мост resize/error инжектится в HTML (`buildDemoSrcDoc`).
+
+**Фазы — вывод из транскрипта, не состояние:** `src/core/phases.ts`:
+`probe` → `plan` (успешный `probe_done`) → `teach` (первый вопрос,
+помеченный узлом). `PhaseChip` в шапке + пунктирный `PhaseDivider` в
+ленте. У нас фазы — явное состояние сервера (`lesson.phase`), события
+фаз в ленте выбрасываются.
+
+**Сайдбар:** inline-панель (не модалка), дерево папок, поиск,
+активность, покрытие; `localStorage` (`lh:sidebar-open`); автозакрытие
+при окне < 928px с авто-возвратом при расширении (ручное закрытие
+не восстанавливается).
+
+**Модель:** пилюля-триггер (`model-picker-pill.tsx`), каталог с
+stale-while-revalidate (`model-catalog.ts`), слоты по тиерам
+(Strong — дефолт новых сессий), уровни thinking, хоткей
+`lh:kbd-open-model-picker`.
