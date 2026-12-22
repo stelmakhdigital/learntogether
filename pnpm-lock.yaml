@@ -157,6 +157,9 @@ importers:
       pdf-parse:
         specifier: ^2.4.5
         version: 2.4.5
+      playwright:
+        specifier: ^1.65.1
+        version: 1.65.1
 
 packages:
 

@@ -109,25 +109,27 @@ export const TOOLS: Record<string, Tool> = {
   demo: {
     capability: "demo.build",
     description:
-      "Показать интерактивное демо: однофайловый HTML (vanilla JS + Canvas/SVG, без внешних запросов) с регуляторами и наглядной моделью понятия. Ученик видит его в песочнице; ошибки исполнения возвращаются в урок. Пиши самодостаточный документ, без CDN и fetch.",
+      "Заказать интерактивное демо: строитель (в фоне) напишет однофайловый HTML (vanilla JS + Canvas/SVG, без внешних запросов) по брифу и проверит его в headless-браузере; ученик увидит только проверенное. Бриф должен содержать всё, что знает строитель: понятие, параметры и регуляторы, взаимодействия, стиль. Ответь сразу ack — демо придёт в урок само.",
     parameters: {
       type: "object",
       properties: {
         title: { type: "string", description: "короткий заголовок карточки демо" },
-        html: { type: "string", description: "полный HTML-документ демо" },
+        brief: { type: "string", description: "точный бриф для строителя: понятие, регуляторы, взаимодействия, формулы" },
       },
-      required: ["title", "html"],
+      required: ["title", "brief"],
     },
     run: (db, sessionId, args) => {
       const title = capField(str(args.title), MODEL_FIELD_LIMITS.say);
-      const html = str(args.html).trim();
+      const brief = str(args.brief).trim();
       if (title === "") return { ok: false, message: "нужен заголовок демо" };
-      if (html === "") return { ok: false, message: "пустое демо не пишется" };
-      if (html.length > 200_000) return { ok: false, message: "демо слишком большое: HTML должен помещаться в 200 000 символов" };
-      // Минимум без сабагента и headless-проверки (как в learnharness): модель
-      // пишет HTML сама, качество держит мост ошибок в карточке демо.
-      appendEvent(db, { sessionId, type: "demo", actor: "teacher", payload: { title, html } });
-      return { ok: true, message: "демо показано" };
+      if (brief === "") return { ok: false, message: "нужен бриф для строителя демо" };
+      enqueueJob(db, {
+        kind: "demo",
+        sessionId,
+        instruction: `демо «${title}»`,
+        payload: JSON.stringify({ title, brief }),
+      });
+      return { ok: true, message: "демо строится в фоне и придёт в урок после проверки" };
     },
   },
   aim_set: {

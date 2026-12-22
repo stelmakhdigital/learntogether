@@ -11,6 +11,7 @@
     "@lth/domain": "workspace:*",
     "@lth/models": "workspace:*",
     "fastify": "^5.7.4",
-    "pdf-parse": "^2.4.5"
+    "pdf-parse": "^2.4.5",
+    "playwright": "^1.65.1"
   }
 }

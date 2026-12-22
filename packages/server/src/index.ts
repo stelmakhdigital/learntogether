@@ -27,6 +27,7 @@ import {
   transcriptMessages,
   TOOLS,
 } from "./teach.ts";
+import { buildDemo, parseDemoPayload } from "./demo.ts";
 import { DEFAULT_PROMPTS, PROMPT_ROLES, promptFor, PROMPT_MAX, setPromptOverride, type PromptRole } from "./teach/prompts.ts";
 import { contextFor, installPlugin, pluginContributions, removePlugin, runPluginTool, scanPlugins, type Plugin } from "./plugins.ts";
 import { answerReview } from "./teach/review.ts";
@@ -1438,6 +1439,17 @@ export function startServer(options: ServerOptions): RunningServer {
                 };
               }, undefined, "background");
               finishJob(db, job.id, "done", "ход записан в урок", options.now);
+            } else if (job.kind === "demo") {
+              // Строитель демо: пишет HTML, headless проверяет, чинит до
+              // чистого результата; в урок попадает только проверенное.
+              const built = await buildDemo(transport, parseDemoPayload(job.payload));
+              appendEvent(db, {
+                sessionId: job.session_id,
+                type: "demo",
+                actor: "teacher",
+                payload: { title: built.title, html: built.html },
+              });
+              finishJob(db, job.id, "done", "демо проверено и показано", options.now);
             } else if (job.kind === "extract") {
               const done = await extractCardsFromMaterial(db, job.session_id, job.payload, resolveTransport("cheap") ?? transport);
               appendEvent(db, {
