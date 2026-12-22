@@ -52,6 +52,7 @@ export type FeedItem =
   | { kind: "cards_added"; created: number; skipped: number; seq: number }
   | { kind: "trace"; tool: string; note: string; seq: number }
   | { kind: "phase"; phase: string; seq: number }
+  | { kind: "demo"; title: string; html: string; seq: number }
   /** An event type this build does not know yet. Shown on the quiet line with the
    * type left readable, so a person comparing the sheet with the log can name it. */
   | { kind: "unknown"; type: string; seq: number }
@@ -194,6 +195,8 @@ export function toFeed(events: readonly EventRow[]): FeedItem[] {
     } else if (event.type === "node") {
       // A born node must read as a fact of the lesson, not as a raw event name.
       items.push({ kind: "node", title: asText(event.payload["title"]), seq: event.seq });
+    } else if (event.type === "demo") {
+      items.push({ kind: "demo", title: asText(event.payload["title"]), html: asText(event.payload["html"]), seq: event.seq });
     } else if (event.type === "phase") {
       // Фаза — шов транскрипта: разделитель в ленте, а не молчаливое
       // состояние шапки. Повтор той же фазы подряд — один шов.

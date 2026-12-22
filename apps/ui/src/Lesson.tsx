@@ -692,6 +692,10 @@ export function Lesson(props: {
               feed={feedItems}
               onAnswer={busy ? null : onAnswer}
               onContinue={onTurn}
+              onDemoError={(title, message) => {
+                setDraft(t("demo.error.report", { title, message }));
+                requestAnimationFrame(() => draftRef.current?.focus());
+              }}
               busy={busy}
               t={t}
             />
@@ -887,6 +891,8 @@ function Feed(props: {
   feed: FeedItem[];
   /** запись side-chat, которая сейчас открыта в своей панели: в ленте она дубль */
   hiddenSidechat: number | null;
+  /** ошибка исполнения демо уходит учителю черновиком в композер */
+  onDemoError: (title: string, message: string) => void;
   onAnswer: ((checkId: string, answer: number | string, meta?: { reasoning?: string; confidence?: number }) => void) | null;
   /** the graded card offers «→ continue» only where the lesson actually waits */
   onContinue: () => void;
@@ -909,6 +915,9 @@ function Feed(props: {
               <span>{props.t(`phase.${item.phase}`)}</span>
             </li>
           );
+        }
+        if (item.kind === "demo") {
+          return <DemoCard key={item.seq} item={item} t={props.t} onReportError={props.onDemoError} />;
         }
         if (item.kind === "say") {
           if (item.actor === "learner" && claimed.has(item.seq)) return null;
@@ -1287,6 +1296,61 @@ function PlanBlock(props: {
             </div>
           ))}
       </div>
+    </li>
+  );
+}
+
+/** Демо учителя: однофайловый HTML в песочном iframe, как в референсе.
+ * Мост инжектится в документ: ResizeObserver подгоняет высоту кадра,
+ * window.onerror всплывает в чип ошибки — её можно отправить учителю.
+ * Качество без headless-проверки держит только этот цикл исправления. */
+const DEMO_BRIDGE = `<script>
+window.__lthBridge=1;
+new ResizeObserver(function(){parent.postMessage({type:'demo-resize',height:document.body?document.body.scrollHeight:document.documentElement.scrollHeight},'*')}).observe(document.documentElement);
+window.onerror=function(m){parent.postMessage({type:'demo-error',message:String(m)},'*')};
+</script>`;
+
+function DemoCard(props: {
+  item: Extract<FeedItem, { kind: "demo" }>;
+  onReportError: (title: string, message: string) => void;
+  t: (key: string, vars?: Record<string, string>) => string;
+}): React.ReactElement {
+  const [height, setHeight] = useState(320);
+  const [error, setError] = useState("");
+  const frameRef = useRef<HTMLIFrameElement | null>(null);
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      if (event.source !== frameRef.current?.contentWindow) return;
+      const data = event.data as { type?: string; height?: number; message?: string } | null;
+      if (data?.type === "demo-resize" && typeof data.height === "number") setHeight(Math.min(1200, Math.max(120, data.height)));
+      if (data?.type === "demo-error" && typeof data.message === "string") setError(data.message);
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, []);
+  const srcDoc = props.item.html.includes("</body>") ? props.item.html.replace("</body>", `${DEMO_BRIDGE}</body>`) : props.item.html + DEMO_BRIDGE;
+  return (
+    <li key={props.item.seq} className="demo-card">
+      <div className="demo-head">
+        <span className="demo-title">{props.item.title}</span>
+        <button type="button" className="demo-download" onClick={() => {
+          const url = URL.createObjectURL(new Blob([props.item.html], { type: "text/html" }));
+          const a = document.createElement("a");
+          a.href = url; a.download = "demo.html"; a.click();
+          URL.revokeObjectURL(url);
+        }}>
+          {props.t("demo.download")}
+        </button>
+      </div>
+      <iframe ref={frameRef} title={props.item.title} sandbox="allow-scripts" scrolling="no" srcDoc={srcDoc} style={{ height }} />
+      {error !== "" && (
+        <div className="demo-error" role="alert">
+          <span>{props.t("demo.error", { message: error })}</span>
+          <button type="button" onClick={() => props.onReportError(props.item.title, error)}>
+            {props.t("demo.error.send")}
+          </button>
+        </div>
+      )}
     </li>
   );
 }

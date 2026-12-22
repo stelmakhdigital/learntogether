@@ -106,6 +106,30 @@ export const TOOLS: Record<string, Tool> = {
       return { ok: true, message: "сказано" };
     },
   },
+  demo: {
+    capability: "demo.build",
+    description:
+      "Показать интерактивное демо: однофайловый HTML (vanilla JS + Canvas/SVG, без внешних запросов) с регуляторами и наглядной моделью понятия. Ученик видит его в песочнице; ошибки исполнения возвращаются в урок. Пиши самодостаточный документ, без CDN и fetch.",
+    parameters: {
+      type: "object",
+      properties: {
+        title: { type: "string", description: "короткий заголовок карточки демо" },
+        html: { type: "string", description: "полный HTML-документ демо" },
+      },
+      required: ["title", "html"],
+    },
+    run: (db, sessionId, args) => {
+      const title = capField(str(args.title), MODEL_FIELD_LIMITS.say);
+      const html = str(args.html).trim();
+      if (title === "") return { ok: false, message: "нужен заголовок демо" };
+      if (html === "") return { ok: false, message: "пустое демо не пишется" };
+      if (html.length > 200_000) return { ok: false, message: "демо слишком большое: HTML должен помещаться в 200 000 символов" };
+      // Минимум без сабагента и headless-проверки (как в learnharness): модель
+      // пишет HTML сама, качество держит мост ошибок в карточке демо.
+      appendEvent(db, { sessionId, type: "demo", actor: "teacher", payload: { title, html } });
+      return { ok: true, message: "демо показано" };
+    },
+  },
   aim_set: {
     capability: "aim.set",
     description: "Зафиксировать цель урока и критерий готовности (оба обязательны).",

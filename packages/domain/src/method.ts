@@ -21,6 +21,8 @@ export type Capability =
    * purpose: writing a node and accusing a node are different acts, and a job
    * running unattended must not be able to accuse anything (M-22). */
   | "contradict.raise"
+  /** Показ интерактивного демо (однофайловый HTML в песочнице). Только фаза teaching. */
+  | "demo.build"
   | "say"
   // Plugin tools run sandboxed and are trusted only for what their manifest
   // declares; the phase grants the right to be offered at all.
@@ -32,7 +34,7 @@ const PHASE_CAPABILITIES: Record<Phase, readonly Capability[]> = {
   start: ["say", "graph.read", "lesson.read", "aim.set", "phase.move", "plugin"],
   probing: ["say", "graph.read", "lesson.read", "aim.set", "check.ask", "check.grade", "phase.move", "plugin"],
   planned: ["say", "graph.read", "lesson.read", "plan.write", "phase.move", "plugin"],
-  teaching: ["say", "graph.read", "lesson.read", "step.open", "check.ask", "check.grade", "graph.write", "plan.write", "card.create", "contradict.raise", "phase.move", "plugin"],
+  teaching: ["say", "graph.read", "lesson.read", "step.open", "check.ask", "check.grade", "graph.write", "plan.write", "card.create", "contradict.raise", "demo.build", "phase.move", "plugin"],
   held: ["say", "graph.read", "lesson.read", "card.create", "phase.move", "plugin"],
 };
 
