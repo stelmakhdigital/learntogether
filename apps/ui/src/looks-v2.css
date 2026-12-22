@@ -2180,6 +2180,24 @@ html[data-look="v2"] input[type="range"] {
   html[data-look="v2"] .deck-table td:nth-child(4) {
     display: none;
   }
+
+  /* ячейки сами подписаны тегами — шапка на мобильном только ломает сетку;
+     действия идут столбиком, а не режутся краем */
+  html[data-look="v2"] .deck-table thead {
+    display: none;
+  }
+
+  html[data-look="v2"] .deck-table td:nth-child(5) {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-1);
+    min-width: 0;
+  }
+
+  html[data-look="v2"] .deck-table td:nth-child(5) button {
+    white-space: nowrap;
+  }
 }
 
 /* ---------- reduced motion ---------- */
