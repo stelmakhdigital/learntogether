@@ -960,6 +960,8 @@ section.lesson-main {
 .answer-dock {
   display: flex;
   flex-direction: column;
+  /* grid-элемент .composer: без этого min-width: auto тянет док шире поля */
+  min-inline-size: 0;
 }
 
 /* полоса вопроса: сворачивает панель, чтобы читать текст выше; при
