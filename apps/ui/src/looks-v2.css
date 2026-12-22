@@ -1635,6 +1635,16 @@ html[data-look="v2"] .settings-tab.active {
   box-shadow: none;
 }
 
+/* Клавиатурный фокус вкладки — кольцо, тот же приём, что у полей (прозрачный
+   outline + box-shadow), а не системная рамка вокруг всей плитки. Стоит ПОСЛЕ
+   правила .active: специфичность у них одинаковая, и победить должен фокус,
+   иначе под `.active { box-shadow: none }` кольцо не появилось бы вовсе — так
+   и было, пока правило жила в app.css и проигрывала этому луку. */
+html[data-look="v2"] .settings-tab:focus-visible {
+  outline: 2px solid transparent;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 24%, transparent);
+}
+
 html[data-look="v2"] .settings-pane {
   padding: var(--space-6);
   overflow: auto;

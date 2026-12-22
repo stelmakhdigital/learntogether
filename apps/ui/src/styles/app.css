@@ -2484,6 +2484,22 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
   box-shadow: inset 2px 0 0 var(--accent);
 }
 
+/* Клавиатурный фокус на вкладке — кольцо, как у полей, а не системная рамка
+   вокруг всей плитки. Под отгружаемым луком v2 это правило мертво: он
+   переопределяет и вкладку, и её активное состояние своими селекторами
+   (html[data-look] бьёт по специфичности), и кольцо для v2 живёт там же —
+   в looks-v2.css. Здесь оно нужно остальным лукам. */
+.settings-tab:focus-visible {
+  outline: 2px solid transparent;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 24%, transparent);
+}
+
+.settings-tab.active:focus-visible {
+  box-shadow:
+    inset 2px 0 0 var(--accent),
+    0 0 0 3px color-mix(in srgb, var(--accent) 24%, transparent);
+}
+
 .settings-pane {
   flex: 1;
   min-width: 0;

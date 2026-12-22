@@ -116,6 +116,9 @@ probe-sweep: preflight ## перебор параметров раскладки
 	@mkdir -p .tmp
 	node --experimental-strip-types ui-test/2026-12-10b/layout-sweep.mjs
 
+probe-tabfocus: preflight ## Tab до вкладки настроек: кольцо фокуса вместо системной рамки, индикатор активной не тонет
+	node ui-test/2026-12-10b/tab-focus.mjs
+
 probe-field: preflight ## кадр карты с включёнными территориями + сколько поля на холсте
 	@mkdir -p .tmp
 	node ui-test/2026-12-10b/field-shot.mjs

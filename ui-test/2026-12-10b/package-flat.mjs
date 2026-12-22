@@ -297,14 +297,18 @@ console.log(
 );
 console.log(`вуаль ::after над .graph-wrap: ${veilProbe.veil ? "ЕСТЬ градиент" : "нет"} (${veilProbe.bg.slice(0, 60)})`);
 console.log(
-  `слой областей: подъём поля медиана ${layer?.median.toFixed(1)} max ${layer?.max.toFixed(1)} (порог max ≤16, разброс ≤6); ${layer === null ? "нет" : `покрытие ${layer.same ? "совпало" : "НЕ совпало"}, буфер ${layer.buffer}×${layer.bufferH}px при ${layer.css}×${layer.cssH} css (dpr ${layer.dpr}), события ${layer.events}, непустых пикселей ${layer.painted} (порог >5000)`}`,
+  `слой областей: подъём поля медиана ${layer?.median.toFixed(1)} max ${layer?.max.toFixed(1)} (порог max ≤16, разброс ≤6); ${layer === null ? "нет" : `покрытие ${layer.same ? "совпало" : "НЕ совпало"}, буфер ${layer.buffer}×${layer.bufferH}px при ${layer.css}×${layer.cssH} css (dpr ${layer.dpr}), события ${layer.events}, непустых пикселей ${layer.painted} (порог >1250 — это 5000 пикселей css при половинном разрешении слоя)`}`,
 );
 console.log(`кадр: ${SHOT}`);
 
 const reasons = [
   okServe ? "" : "интерфейс не доказан как отданный из resources/ui",
   okInk ? "" : "краска имён областей в бандле пакета не --ink-faint",
-  !cleanFound ? "чистого окна света не нашлось (везде лампы или подписи)" : veilProbe.veil ? "над картой висит вуаль ::after с градиентом" : spread > 0.5 ? `фон карты неровный (разброс ${spread.toFixed(2)} > 0.5)` : "",
+  okLight ? "" : !cleanFound
+    ? "чистого окна света не нашлось (везде лампы или подписи)"
+    : veilProbe.veil
+      ? "над картой висит вуаль ::after с градиентом"
+      : `фон карты неровный (разброс ${spread.toFixed(2)} > 0.5)`,
   okLayer ? "" : "слой территорий не совпал с холстом / ловит указатель",
   okPaint ? "" : "слой территорий не рисует (непустых пикселей ≤ 5000)",
   okEvenLift ? "" : `поле темнеет/светлеет на наложении (медиана ${layer.median.toFixed(1)}, max ${layer.max.toFixed(1)})`,
