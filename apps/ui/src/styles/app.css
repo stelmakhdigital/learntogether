@@ -451,23 +451,29 @@ main {
 /* Segmented control: the group is the field, the active piece is raised. */
 .filters {
   display: flex;
-  gap: 0;
-  background: var(--bg-sunken);
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  padding: var(--app-2);
+  gap: var(--space-3);
+  background: none;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
 }
 
 .filters .tab {
-  flex: 1;
-  font-size: var(--fs-row);
-  padding: var(--space-1) var(--space-2);
-  border-radius: calc(var(--r-md) - var(--app-3));
+  flex: none;
+  font-size: var(--fs-cap);
+  font-family: var(--font-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  padding: var(--space-1) 0;
+  border-radius: 0;
 }
 
 .filters .tab-on {
-  background: var(--bg-raised);
-  box-shadow: var(--shadow-1);
+  background: none;
+  box-shadow: none;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 
 .filters .tab::after {
@@ -707,18 +713,12 @@ main {
 /* a cap, like the kind chip in the dock: the phase is a state of the lesson,
    not a piece of code */
 .phase {
+  font-family: var(--font-mono);
   font-size: var(--fs-cap);
-  font-weight: 600;
+  font-weight: 400;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
-  background: var(--bg-sunken);
-  border-radius: var(--r-pill);
-  padding: var(--app-3) var(--app-9);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-pill);
-  padding: var(--app-2) var(--space-2);
-  color: var(--ink-muted);
-  background: var(--bg-sunken);
+  letter-spacing: 0.12em;
+  color: var(--ink-faint);
 }
 
 .model-picker {
@@ -802,24 +802,25 @@ section.lesson-main {
 }
 
 .say-learner {
-  /* реплика ученика — не туман: статус читается плашкой-مارкером слева,
-     текст держит полный контраст (судьи четвертый раунд мерили 3:1) */
+  /* реплика ученика — голос, а не туман: левая черта и прямое начертание,
+     как у цитаты ответа; статус читается чертой, не курсивом */
   color: var(--ink);
   white-space: pre-wrap;
-  border-inline-start: 2px solid var(--line-strong);
+  border-inline-start: 2px solid color-mix(in srgb, var(--accent) 55%, var(--line));
   padding-inline-start: var(--space-4);
   margin: 0;
   font-family: var(--font-book);
-  font-style: italic;
   font-size: var(--fs-prose);
 }
 
 .aim-card {
-  background: var(--bg-raised);
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  box-shadow: var(--shadow-1);
-  padding: var(--space-3) var(--space-4);
+  /* цель — строка в тексте, а не карточка: волосная черта сверху, как у проверки */
+  background: transparent;
+  border: 0;
+  border-block-start: 1px solid var(--line);
+  border-radius: 0;
+  box-shadow: none;
+  padding: var(--space-3) 0;
   color: var(--ink-muted);
   font-size: var(--fs-body);
   display: grid;
@@ -923,7 +924,6 @@ section.lesson-main {
   padding-inline-start: var(--space-2);
   margin: 0;
   font-family: var(--font-display);
-  font-style: italic;
 }
 
 .sidechat-question {
@@ -955,6 +955,61 @@ section.lesson-main {
   margin-block: var(--space-4);
   display: grid;
   gap: var(--space-2);
+}
+
+.answer-dock {
+  display: flex;
+  flex-direction: column;
+}
+
+/* полоса вопроса: сворачивает панель, чтобы читать текст выше; при
+   свёрнутом виде остаётся только она — вопрос не теряется из виду */
+.answer-dock-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-block-end: var(--space-2);
+}
+
+.answer-dock-kind {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: var(--fs-cap);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.answer-dock-prompt {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-muted);
+  font-size: var(--fs-body);
+}
+
+.answer-dock-toggle {
+  flex: none;
+  display: grid;
+  place-items: center;
+  inline-size: 28px;
+  block-size: 28px;
+  background: none;
+  border: 0;
+  border-radius: var(--r-sm);
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+
+.answer-dock-toggle:hover {
+  color: var(--ink);
+  background: var(--bg-active);
+}
+
+.answer-dock-folded .check {
+  display: none;
 }
 
 .check-prompt {
@@ -1088,52 +1143,67 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
 .check .options {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
 }
 
-/* A settled card renders its options as lines, not as buttons nobody can press:
-   the same tile, two elements — so both are styled by the row, not the tag. */
-/* ответ набран тем же почерком, что и вопрос: моно-плитка рядом с
-   книжным условием — два начертания одного текста на одном экране */
+/* варианты — строки с буквой, как в референсе, а не плитки: волосная
+   черта отделяет, буква говорит номер, точка — выбранный */
 .check .options > * {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
   font-family: var(--font-book);
+  font-size: var(--fs-body);
   text-align: start;
-  background: var(--bg-sunken);
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
+  background: transparent;
+  border: 0;
+  border-block-start: 1px solid var(--line);
+  border-radius: 0;
   margin: 0;
+  padding-block: var(--space-2);
+  padding-inline: 0;
   /* «A) add(a: 1, b: 2)» — an option is code, and its line is its own */
   white-space: pre-wrap;
 }
 
+.check .options > *:first-child {
+  border-block-start: 0;
+  padding-block-start: 0;
+}
+
 .check .options button:hover:not(:disabled) {
-  border-color: var(--line-strong);
-  background: var(--bg-active);
+  background: color-mix(in srgb, var(--bg-active) 60%, transparent);
+}
+
+.option-letter {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: var(--fs-nano);
+  font-weight: 600;
+  line-height: 1;
+  color: var(--ink-faint);
 }
 
 .option-on {
-  box-shadow: inset 0 0 0 1px var(--accent);
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 10%, var(--bg-sunken));
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.option-on .option-letter {
+  color: var(--accent);
 }
 
 /* The graded card answers back: green is the key, red is what was picked. */
-/* Under the row rule above, a bare class would lose on specificity — the marks
- * name the row's own place to stay readable. */
 .check .options .option-right {
-  border-color: var(--ok);
-  background: color-mix(in srgb, var(--ok) 12%, var(--bg-sunken));
+  color: var(--ok);
 }
 
 .check .options .option-wrong {
-  border-color: var(--bad);
-  background: color-mix(in srgb, var(--bad) 12%, var(--bg-sunken));
+  color: var(--bad);
 }
 
 /* Which line is which: the mark speaks, the rest of the row stands down. */
 .option-mark {
   font-weight: 700;
-  margin-inline-end: var(--space-2);
+  margin-inline-end: var(--space-1);
 }
 
 .option-right .option-mark {
@@ -1144,15 +1214,13 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
   color: var(--bad);
 }
 
-/* не «полупрозрачное ничто»: неотмеченный ответ — та же плита, тише текст;
-   при opacity:0.55 плита исчезала и список читался недоформированным */
+/* не «полупрозрачное ничто»: неотмеченный ответ — та же строка, тише текст */
 .check .options .option-pale {
   color: var(--ink-dim);
 }
 
-/* метка варианта занимает своё место всегда: без неё третий вариант
-   съезжал влево на 13px относительно плит */
-.check .options .option-mark {
+/* буква занимает своё место всегда, чтобы строки не съезжали */
+.check .options .option-letter {
   display: inline-block;
   min-inline-size: 2ch;
   text-align: center;
@@ -1280,6 +1348,8 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
 
 .free-answer textarea {
   min-height: var(--app-96);
+  /* lh-input: leading 1.25 */
+  line-height: 1.25;
 }
 
 .check-escape {
@@ -1349,16 +1419,21 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
 }
 
 .thinking {
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  background: var(--bg-sunken);
-  padding: var(--space-2) var(--space-3);
+  /* как Reasoning в референсе: строка-триггер без коробки, текст — книжным начертанием */
+  border: 0;
+  border-block-start: 1px dashed var(--line);
+  border-radius: 0;
+  background: transparent;
+  padding: var(--space-2) 0;
 }
 
 .thinking summary {
   cursor: pointer;
-  color: var(--ink-muted);
-  font-size: var(--fs-row);
+  color: var(--ink-faint);
+  font-family: var(--font-mono);
+  font-size: var(--fs-cap);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   transition: color var(--motion-fast) ease;
 }
 
@@ -1373,9 +1448,9 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
      behind a scroll a keyboard cannot reach */
   overflow-wrap: anywhere;
   color: var(--ink-muted);
-  font-size: var(--fs-row);
-  line-height: 1.55;
-  font-family: var(--font-mono);
+  font-size: var(--fs-body);
+  line-height: 1.5;
+  font-family: var(--font-book);
   /* the raw stream of thought is evidence, not an article: it scrolls inside
    * its own window instead of stretching the feed for screens */
   max-height: var(--app-240);
@@ -2895,6 +2970,15 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
   padding-block-start: var(--space-2);
 }
 
+/* пустой список агентов — строка marginalia, не коробка */
+.agents-list .state {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  padding: var(--space-1) 0;
+  color: var(--ink-faint);
+}
+
 .agents-head {
   display: flex;
   align-items: center;
@@ -3575,41 +3659,8 @@ button > .icon {
   }
 }
 
-/* выбор варианта — кружок, как в бланке: до ответа он пустой, выбранный
-   горит акцентом; после ответа кружок гаснет, потому что говорит ✓-отметка */
-.check .options > * {
-  display: flex;
-  align-items: center;
-  gap: var(--app-10);
-}
-
-.check .options > *::before {
-  content: "";
-  inline-size: 12px;
-  block-size: 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: 50%;
-  flex: none;
-}
-
-.check .options > .option-on::before {
-  border-color: var(--accent);
-  box-shadow: inset 0 0 0 2.5px var(--accent);
-}
-
-.check .options .option-right::before {
-  border-color: var(--ok);
-  box-shadow: inset 0 0 0 2.5px var(--ok);
-}
-
-.check .options .option-wrong::before {
-  border-color: var(--bad);
-  box-shadow: inset 0 0 0 2.5px var(--bad);
-}
-
-.check .options-settled > *::before {
-  display: none;
-}
+/* буква варианта — в разметке (как в референсе), а не ::before-кружок:
+   выбранность говорит акцентная буква и тон строки */
 
 /* чипы «не знаю»/«пропустить» — не опции, кружка у них нет */
 .check .option-mark {
@@ -3658,13 +3709,12 @@ button > .icon {
   color: var(--ink);
 }
 
-/* the learner's own words: ruled from the left, italic, never the teacher's voice */
+/* the learner's own words: ruled from the left, upright, never the teacher's voice */
 .thinking-quote {
   margin: var(--space-2) 0;
   padding-inline-start: var(--space-3);
   border-inline-start: 2px solid color-mix(in srgb, var(--accent) 55%, var(--line));
   color: var(--ink-muted);
-  font-style: italic;
 }
 
 /* metadata: the same numbers the verdict was made of, as a plain table */
@@ -3756,13 +3806,14 @@ button > .icon {
   padding: 0;
   color: var(--ink);
   font: inherit;
+  /* lh-input: leading 1.25 — каретка у глифов */
+  line-height: 1.25;
   resize: vertical;
 }
 
 .thinking-input:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-  border-radius: var(--app-4);
+  outline: none; /* ui-lint-disable-line no-outline-none — фокус отвечает рамка thinking-box выше */
+  box-shadow: none;
 }
 
 .thinking-row {
@@ -3979,16 +4030,17 @@ button > .icon {
 
 .lesson-brain .model-menu > button {
   background: transparent;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-md);
-  padding: var(--app-2) var(--space-2);
+  border: 0;
+  padding: var(--app-2) var(--space-1);
   font: inherit;
   color: var(--ink);
   cursor: pointer;
 }
 
 .lesson-brain .model-menu > button:hover {
-  border-color: var(--accent);
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 
 /* ---------- the lesson map: boxes and arrows, dependencies top to bottom ---------- */

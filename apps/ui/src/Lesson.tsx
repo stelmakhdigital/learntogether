@@ -316,6 +316,9 @@ export function Lesson(props: {
      спорить с ней за место: он сворачивается в значок. Развернуть и свернуть можно
      руками: «auto» следует за проверкой, два других значения — выбор человека. */
   const [composerView, setComposerView] = useState<"auto" | "wide" | "folded">("auto");
+  /* Панель вопроса сворачивается, чтобы прочитать обучающий текст: карта
+     остаётся смонтированной, прячется только её тело, выбор и черновик живут. */
+  const [dockFolded, setDockFolded] = useState(false);
   const draftRef = useRef<HTMLTextAreaElement | null>(null);
   const turnAbort = useRef<AbortController | null>(null);
   const [answerError, setAnswerError] = useState("");
@@ -578,6 +581,10 @@ export function Lesson(props: {
   useEffect(() => {
     setComposerView("auto");
   }, [awaiting]);
+  // новый вопрос открывается развёрнутым: свернутость принадлежит прошлому
+  useEffect(() => {
+    setDockFolded(false);
+  }, [openCheck?.seq]);
 
   return (
     <div className="lesson view-in">
@@ -738,7 +745,21 @@ export function Lesson(props: {
       >
         {openCheck !== null &&
           openCheck.kind === "check" && (
-            <div className="answer-dock">
+            <div className={`answer-dock${dockFolded ? " answer-dock-folded" : ""}`}>
+              <div className="answer-dock-head">
+                <span className="answer-dock-kind">{t(`check.purpose.${openCheck.purpose}`)}</span>
+                <span className="answer-dock-prompt">{(openCheck.prompt.split("\n")[0] ?? "").replace(/`+/g, "")}</span>
+                <button
+                  type="button"
+                  className="answer-dock-toggle"
+                  aria-expanded={!dockFolded}
+                  aria-label={t(dockFolded ? "check.dock.expand" : "check.dock.collapse")}
+                  title={t(dockFolded ? "check.dock.expand" : "check.dock.collapse")}
+                  onClick={() => setDockFolded((v) => !v)}
+                >
+                  <Icon name={dockFolded ? "down" : "up"} />
+                </button>
+              </div>
               <CheckCard
                 key={openCheck.seq}
                 as="div"
@@ -1300,6 +1321,9 @@ function CheckCard(props: {
     const m = mark(index);
     const body = (
       <>
+        <span className="option-letter" aria-hidden="true">
+          {String.fromCharCode(65 + index)}
+        </span>
         {m.glyph === "" ? null : (
           <span className="option-mark" aria-hidden="true">
             {m.glyph}
@@ -1388,7 +1412,7 @@ function CheckCard(props: {
         <MathText text={props.item.prompt} />
       </p>
       {/* the learner's own words read as a quote under the question, the way the
-          reference puts them: italic, ruled from the left, never as the teacher's */}
+          reference puts them: upright, ruled from the left, never as the teacher's */}
       {graded !== null &&
         props.item.free &&
         typeof graded.answer === "string" &&
