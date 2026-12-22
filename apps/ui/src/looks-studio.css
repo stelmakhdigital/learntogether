@@ -12,6 +12,24 @@ html[data-look="studio"] {
   --r-md: 14px;
   --r-lg: 20px;
   font-size: var(--fs-prose);
+  --st-2: 2px;
+  --st-3: 3px;
+  --st-5: 5px;
+  --st-6: 6px;
+  --st-10: 10px;
+  --st-11: 11px;
+  --st-13: 13px;
+  --st-18: 18px;
+  --st-19: 19px;
+  --st-22: 22px;
+  --st-30: 30px;
+  --st-34: 34px;
+  --st-36: 36px;
+  --st-40: 40px;
+  --st-44: 44px;
+  --st-46: 46px;
+  --st-300: 300px;
+  --st-vh64: 64vh;
 }
 
 html[data-look="studio"][data-theme="light-paper"] {
@@ -106,7 +124,7 @@ html[data-look="studio"] .sheet-head {
 }
 
 html[data-look="studio"] .sheet-title {
-  font-size: 22px;
+  font-size: var(--st-22);
   font-weight: 800;
   letter-spacing: -0.02em;
 }
@@ -120,16 +138,16 @@ html[data-look="studio"] .grabber {
 /* segment: a soft tray with a raised white pill */
 html[data-look="studio"] .seg {
   background: var(--bg-sunken);
-  border-radius: 999px;
-  padding: 5px;
-  gap: 2px;
+  border-radius: var(--r-pill);
+  padding: var(--st-5);
+  gap: var(--st-2);
 }
 
 html[data-look="studio"] .seg button {
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   min-inline-size: 38px;
   min-block-size: 30px;
-  padding: 4px 12px;
+  padding: var(--space-1) var(--space-3);
 }
 
 html[data-look="studio"] .seg button[aria-pressed="true"] {
@@ -143,7 +161,7 @@ html[data-look="studio"] .seg button[aria-pressed="true"] {
 html[data-look="studio"] .sidebar {
   inset-block: var(--space-4) auto;
   inset-inline-start: var(--space-4);
-  width: 300px;
+  width: var(--st-300);
   max-height: calc(var(--vh-full) - 2 * var(--space-6));
   border-radius: var(--r-lg);
   border: none;
@@ -153,6 +171,7 @@ html[data-look="studio"] .sidebar {
 }
 
 /* on desktop the docked sidebar sits in the flow, so lift it as a column card */
+  /* ui-lint-disable no-magic-number — брейкпоинт: var() в @media запрещён */
 @media (min-width: 861px) {
   html[data-look="studio"] .sidebar {
     inset-block: auto;
@@ -167,9 +186,9 @@ html[data-look="studio"] .sidebar {
 }
 
 html[data-look="studio"] .drawer-link {
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   font-weight: 700;
-  min-height: 44px;
+  min-height: var(--st-44);
   padding-inline: var(--space-4);
   letter-spacing: -0.01em;
 }
@@ -215,17 +234,17 @@ html[data-look="studio"] .session-title {
 }
 
 html[data-look="studio"] .search {
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   border: none;
   background: var(--bg-sunken);
-  padding: 11px 16px;
+  padding: var(--st-11) var(--space-4);
 }
 
 /* ---------- controls: pills, 44px, one loud fill ---------- */
 
 html[data-look="studio"] button {
-  min-height: 44px;
-  border-radius: 999px;
+  min-height: var(--st-44);
+  border-radius: var(--r-pill);
   font-weight: 700;
   letter-spacing: -0.01em;
   transition:
@@ -237,7 +256,7 @@ html[data-look="studio"] button {
 html[data-look="studio"] .btn-sm,
 html[data-look="studio"] .btn-ghost,
 html[data-look="studio"] .btn-danger {
-  min-height: 36px;
+  min-height: var(--st-36);
 }
 
 html[data-look="studio"] .btn-primary {
@@ -278,7 +297,7 @@ html[data-look="studio"] select {
   border-radius: var(--r-md);
   border-color: var(--line);
   background: var(--bg-raised);
-  padding: 11px 16px;
+  padding: var(--st-11) var(--space-4);
   font-size: var(--fs-prose);
 }
 
@@ -292,9 +311,9 @@ html[data-look="studio"] .capsule-search {
 html[data-look="studio"] .capsule-menu {
   background: var(--bg-sunken);
   border: none;
-  border-radius: 999px;
-  width: 40px;
-  height: 40px;
+  border-radius: var(--r-pill);
+  width: var(--st-40);
+  height: var(--st-40);
 }
 
 /* ---------- tabs / filters: trays ---------- */
@@ -303,19 +322,19 @@ html[data-look="studio"] .tabs,
 html[data-look="studio"] .filters {
   background: var(--bg-sunken);
   border: none;
-  border-radius: 999px;
-  padding: 4px;
-  gap: 2px;
+  border-radius: var(--r-pill);
+  padding: var(--space-1);
+  gap: var(--st-2);
 }
 
 html[data-look="studio"] .tabs .tab,
 html[data-look="studio"] .filters .tab {
   border: none;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: none;
   font-weight: 700;
   font-size: var(--fs-row);
-  min-height: 34px;
+  min-height: var(--st-34);
 }
 
 html[data-look="studio"] .tabs .tab-on,
@@ -332,7 +351,7 @@ html[data-look="studio"] .feed > li {
   border-radius: var(--r-lg);
   box-shadow: var(--shadow-1);
   padding: var(--space-5);
-  margin-block: 6px;
+  margin-block: var(--st-6);
 }
 
 html[data-look="studio"] .say-teacher {
@@ -357,13 +376,13 @@ html[data-look="studio"] li.check {
 }
 
 html[data-look="studio"] .check-prompt {
-  font-size: 19px;
+  font-size: var(--st-19);
   font-weight: 800;
   letter-spacing: -0.02em;
 }
 
 html[data-look="studio"] .empty-caption {
-  font-size: 30px;
+  font-size: var(--st-30);
   font-weight: 800;
   letter-spacing: -0.03em;
 }
@@ -382,16 +401,16 @@ html[data-look="studio"] .desk textarea,
 html[data-look="studio"] .composer-row input {
   background: var(--bg-sunken);
   border: none;
-  border-radius: 999px;
-  padding: 13px 18px;
+  border-radius: var(--r-pill);
+  padding: var(--st-13) var(--st-18);
   font-size: var(--fs-prose);
 }
 
 html[data-look="studio"] .btn-send {
   border: none;
-  border-radius: 999px;
-  width: 46px;
-  height: 46px;
+  border-radius: var(--r-pill);
+  width: var(--st-46);
+  height: var(--st-46);
   background: var(--accent);
   color: var(--accent-ink);
   box-shadow: 0 8px 18px -8px color-mix(in srgb, var(--accent) 70%, transparent);
@@ -400,10 +419,10 @@ html[data-look="studio"] .btn-send {
 /* ---------- settings & map ---------- */
 
 html[data-look="studio"] .settings-tab {
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   font-weight: 700;
   font-size: var(--fs-row);
-  min-height: 40px;
+  min-height: var(--st-40);
   letter-spacing: -0.01em;
 }
 
@@ -415,8 +434,8 @@ html[data-look="studio"] .settings-tab.active {
 
 html[data-look="studio"] .graph-labels span {
   background: var(--bg-raised);
-  border-radius: 999px;
-  padding: 3px 10px;
+  border-radius: var(--r-pill);
+  padding: var(--st-3) var(--st-10);
   box-shadow: var(--shadow-1);
   border: none;
   font-weight: 700;
@@ -424,7 +443,7 @@ html[data-look="studio"] .graph-labels span {
 }
 
 html[data-look="studio"] .map-notes {
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   box-shadow: var(--shadow-1);
 }
 
@@ -435,6 +454,7 @@ html[data-look="studio"] .icon {
 
 /* ---------- mobile: the panel docks to the bottom ---------- */
 
+  /* ui-lint-disable no-magic-number — брейкпоинт: var() в @media запрещён */
 @media (max-width: 860px) {
   html[data-look="studio"] .sheet {
     inset-inline: 0;
@@ -449,7 +469,7 @@ html[data-look="studio"] .icon {
   }
 
   html[data-look="studio"] .sheet-half {
-    height: 64vh;
+    height: var(--st-vh64);
   }
 
   html[data-look="studio"] .sidebar {

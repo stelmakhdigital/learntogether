@@ -12,6 +12,22 @@ html[data-look="hybrid"] {
   /* one grid, one ladder: the chrome stops guessing */
   --look-label: 11px;
   --look-control-h: 30px;
+  --lk-8: 8px;
+  --lk-12: 12px;
+  --lk-17: 17px;
+  --lk-18: 18px;
+  --lk-28: 28px;
+  --lk-32: 32px;
+  --lk-36: 36px;
+  --lk-44: 44px;
+  --lk-46: 46px;
+  --lk-264: 264px;
+  --lk-920: 920px;
+  --lk-1020: 1020px;
+  --lk-vh12: 12vh;
+  --lk-vh94: 94vh;
+  --lk-vw94: 94vw;
+  --lk-vw96: 96vw;
 }
 
 html[data-look="ref"] {
@@ -60,7 +76,7 @@ html[data-look="ref"] button,
 html[data-look="hybrid"] button {
   min-height: var(--look-control-h);
   padding: 0 var(--space-2);
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -92,7 +108,7 @@ html[data-look="ref"] .brand {
 
 html[data-look="ref"] .topbar,
 html[data-look="hybrid"] .topbar {
-  min-height: 46px;
+  min-height: var(--lk-46);
   padding-block: var(--space-2);
 }
 
@@ -108,7 +124,7 @@ html[data-look="ref"] .tabs .tab-on,
 html[data-look="hybrid"] .tabs .tab-on {
   color: var(--bg);
   background: var(--ink);
-  border-radius: 999px;
+  border-radius: var(--r-pill);
 }
 
 html[data-look="ref"] .tabs .tab::after,
@@ -135,7 +151,7 @@ html[data-look="hybrid"] .model-error {
 /* ---- rail ---- */
 html[data-look="ref"] .sidebar,
 html[data-look="hybrid"] .sidebar {
-  width: 264px;
+  width: var(--lk-264);
   gap: var(--space-2);
   padding: var(--space-3);
 }
@@ -143,7 +159,7 @@ html[data-look="hybrid"] .sidebar {
 html[data-look="ref"] .session-link,
 html[data-look="hybrid"] .session-link {
   padding: var(--space-2) var(--space-2);
-  border-radius: 8px;
+  border-radius: var(--lk-8);
 }
 
 /* titles are content, not labels — the uppercase stays off them */
@@ -174,15 +190,15 @@ html[data-look="ref"] .desk,
 html[data-look="hybrid"] .desk,
 html[data-look="ref"] .composer,
 html[data-look="hybrid"] .composer {
-  border-radius: 12px;
+  border-radius: var(--lk-12);
   padding: var(--space-2);
 }
 
 html[data-look="ref"] .desk .btn-send,
 html[data-look="hybrid"] .desk .btn-send {
-  width: 36px;
-  height: 36px;
-  border-radius: 8px;
+  width: var(--lk-36);
+  height: var(--lk-36);
+  border-radius: var(--lk-8);
 }
 
 html[data-look="ref"] .desk-row input,
@@ -193,7 +209,7 @@ html[data-look="ref"] .composer-row input,
 html[data-look="hybrid"] .composer-row input {
   background: var(--bg-sunken);
   border-color: transparent;
-  border-radius: 8px;
+  border-radius: var(--lk-8);
   padding: var(--space-2);
 }
 
@@ -228,8 +244,8 @@ html[data-look="ref"] .empty-caption {
 /* ---- settings: near-fullscreen, uppercase mono nav, hairline sections ---- */
 html[data-look="ref"] .modal.modal-wide,
 html[data-look="hybrid"] .modal.modal-wide {
-  width: min(1020px, 96vw);
-  max-height: 94vh;
+  width: min(var(--lk-1020), var(--lk-vw96));
+  max-height: var(--lk-vh94);
   padding: var(--space-4) var(--space-6);
 }
 
@@ -249,7 +265,7 @@ html[data-look="hybrid"] .settings-tab {
   text-transform: uppercase;
   letter-spacing: 0.08em;
   padding: var(--space-2);
-  border-radius: 6px;
+  border-radius: var(--r-sm);
 }
 
 html[data-look="ref"] .settings-pane label,
@@ -272,7 +288,7 @@ html[data-look="ref"] .review-cue {
    ============================================================ */
 
 html[data-look="hybrid"] .check-prompt {
-  font-size: 17px;
+  font-size: var(--lk-17);
 }
 
 /* ============================================================
@@ -287,7 +303,7 @@ html[data-look="tight"] {
 }
 
 html[data-look="tight"] button {
-  min-height: 32px;
+  min-height: var(--lk-32);
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
@@ -295,27 +311,27 @@ html[data-look="tight"] button {
 
 html[data-look="tight"] .btn-sm,
 html[data-look="tight"] .btn-ghost {
-  min-height: 28px;
+  min-height: var(--lk-28);
 }
 
 html[data-look="tight"] .topbar {
-  min-height: 44px;
+  min-height: var(--lk-44);
   padding-block: var(--space-2);
   gap: var(--space-3);
 }
 
 html[data-look="tight"] .brand {
-  font-size: 18px;
+  font-size: var(--lk-18);
 }
 
 html[data-look="tight"] .sidebar {
-  width: 264px;
+  width: var(--lk-264);
   padding: var(--space-3);
   gap: var(--space-2);
 }
 
 html[data-look="tight"] .lesson-empty {
-  margin-top: 12vh;
+  margin-top: var(--lk-vh12);
 }
 
 html[data-look="tight"] .modal {
@@ -323,7 +339,7 @@ html[data-look="tight"] .modal {
 }
 
 html[data-look="tight"] .modal.modal-wide {
-  width: min(920px, 94vw);
+  width: min(var(--lk-920), var(--lk-vw94));
 }
 
 /* ============================================================

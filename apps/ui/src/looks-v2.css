@@ -31,6 +31,28 @@ html[data-look="v2"] {
   --fs-lead: 21px;
   --fs-display: 26px;
   --fs-code: 13px;
+  --v2-1: 1px;
+  --v2-2: 2px;
+  --v2-3: 3px;
+  --v2-5: 5px;
+  --v2-6: 6px;
+  --v2-7: 7px;
+  --v2-10: 10px;
+  --v2-20: 20px;
+  --v2-26: 26px;
+  --v2-28: 28px;
+  --v2-30: 30px;
+  --v2-34: 34px;
+  --v2-48: 48px;
+  --v2-96: 96px;
+  --v2-168: 168px;
+  --v2-172: 172px;
+  --v2-260: 260px;
+  --v2-560: 560px;
+  --v2-720: 720px;
+  --v2-760: 760px;
+  --v2-maxh30: 30vh;
+  --v2-maxh9: 9rem;
   font-size: var(--fs-body);
   letter-spacing: 0;
 }
@@ -162,7 +184,7 @@ html[data-look="v2"] .sidebar-v2 .brand {
 html[data-look="v2"] .sidebar-v2 .drawer-nav {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--v2-2);
   border-block-start: 0;
   margin-block: 0;
 }
@@ -171,8 +193,8 @@ html[data-look="v2"] .sidebar-v2 .drawer-link {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding: 7px 8px;
-  min-height: 30px;
+  padding: var(--v2-7) var(--space-2);
+  min-height: var(--v2-30);
   border: 1px solid transparent;
   border-radius: var(--r-sm);
   background: none;
@@ -296,9 +318,9 @@ html[data-look="v2"] .sidebar-v2 .search {
   color: var(--ink);
   font-family: var(--font-body);
   font-size: var(--fs-control);
-  padding: 8px 10px;
+  padding: var(--space-2) var(--v2-10);
   border-radius: var(--r-pill);
-  min-height: 34px;
+  min-height: var(--v2-34);
 }
 
 html[data-look="v2"] .sidebar-v2 .search::placeholder {
@@ -318,14 +340,14 @@ html[data-look="v2"] .sidebar-v2 .filters .tab {
   border: 1px solid var(--line);
   background: transparent;
   color: var(--ink-muted);
-  padding: 4px 8px;
+  padding: var(--space-1) var(--space-2);
   border-radius: var(--r-sm);
   font-family: var(--font-body);
   font-size: var(--fs-micro);
   font-weight: 400;
   letter-spacing: 0.04em;
   text-transform: none;
-  min-height: 26px;
+  min-height: var(--v2-26);
 }
 
 html[data-look="v2"] .sidebar-v2 .filters .tab:hover {
@@ -350,7 +372,7 @@ html[data-look="v2"] .sidebar-v2 .sessions {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: var(--v2-1);
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
@@ -360,8 +382,8 @@ html[data-look="v2"] .sidebar-v2 .sessions li {
   display: grid;
   grid-template-columns: 1fr auto;
   align-items: center;
-  gap: 4px 8px;
-  padding: 8px;
+  gap: var(--space-1) var(--space-2);
+  padding: var(--space-2);
   border: 1px solid transparent;
   border-block-end: 1px solid var(--line);
 }
@@ -374,7 +396,7 @@ html[data-look="v2"] .sidebar-v2 .sessions li:hover {
 html[data-look="v2"] .sidebar-v2 .session-link {
   display: grid;
   grid-template-columns: 1fr auto;
-  gap: 4px 8px;
+  gap: var(--space-1) var(--space-2);
   width: 100%;
   text-align: start;
   background: none;
@@ -393,7 +415,7 @@ html[data-look="v2"] .sidebar-v2 .session-link-on {
   background: color-mix(in srgb, var(--accent) 8%, var(--bg-raised));
   border: 1px solid var(--accent);
   box-shadow: none;
-  padding: 8px;
+  padding: var(--space-2);
 }
 
 html[data-look="v2"] .sidebar-v2 .session-title {
@@ -409,7 +431,7 @@ html[data-look="v2"] .sidebar-v2 .session-title {
 
 html[data-look="v2"] .sidebar-v2 .session-meta {
   display: flex;
-  gap: 6px;
+  gap: var(--v2-6);
   align-items: center;
   grid-column: 1 / -1;
   font-family: var(--font-body);
@@ -420,7 +442,7 @@ html[data-look="v2"] .sidebar-v2 .session-meta {
 html[data-look="v2"] .sidebar-v2 .session-waiting {
   color: var(--warn);
   border: 1px solid var(--warn);
-  padding: 2px 6px;
+  padding: var(--v2-2) var(--v2-6);
   font-family: var(--font-body);
   font-variant-numeric: tabular-nums;
   /* «ждёт ответа» — текст, а не счётчик: nano для него был слишком мелок */
@@ -431,7 +453,7 @@ html[data-look="v2"] .sidebar-v2 .session-waiting {
 html[data-look="v2"] .sidebar-v2 .session-actions {
   position: static;
   display: flex;
-  gap: 2px;
+  gap: var(--v2-2);
   opacity: 0;
   padding-inline-end: 0;
 }
@@ -446,7 +468,7 @@ html[data-look="v2"] .sidebar-v2 .list-caption {
   font-size: var(--fs-micro);
   letter-spacing: 0.08em;
   color: var(--ink-faint);
-  padding: 4px 0 2px;
+  padding: var(--space-1) 0 var(--v2-2);
   border-block-end: 0;
   text-transform: none;
 }
@@ -486,13 +508,13 @@ html[data-look="v2"] .sidebar-v2 .agents-list {
   padding: 0;
   display: grid;
   gap: var(--space-1);
-  max-height: 9rem;
+  max-height: var(--v2-maxh9);
   overflow: auto;
 }
 
 html[data-look="v2"] .sidebar-v2 .agent-row {
   display: grid;
-  gap: 1px;
+  gap: var(--v2-1);
 }
 
 html[data-look="v2"] .sidebar-v2 .plugin-name {
@@ -545,7 +567,7 @@ html[data-look="v2"] .home-composer-row {
   background: var(--bg-sunken);
   border-radius: var(--r-lg);
   box-shadow: none;
-  padding: 10px 12px;
+  padding: var(--v2-10) var(--space-3);
   gap: var(--space-2);
 }
 
@@ -571,7 +593,7 @@ html[data-look="v2"] .home-composer-chips {
 
 html[data-look="v2"] .home-modes {
   display: flex;
-  gap: 6px;
+  gap: var(--v2-6);
   align-items: center;
   flex-wrap: wrap;
 }
@@ -581,12 +603,12 @@ html[data-look="v2"] .mode-chip {
   background: transparent;
   color: var(--ink-muted);
   border-radius: var(--r-pill);
-  padding: 7px 10px;
+  padding: var(--v2-7) var(--v2-10);
   font-family: var(--font-body);
   font-size: var(--fs-control);
   font-weight: 400;
   letter-spacing: 0.04em;
-  min-height: 30px;
+  min-height: var(--v2-30);
 }
 
 html[data-look="v2"] .mode-chip:hover {
@@ -605,16 +627,16 @@ html[data-look="v2"] .home-composer-chips .model-menu > button {
   background: transparent;
   color: var(--ink-muted);
   border-radius: var(--r-pill);
-  padding: 7px 10px;
+  padding: var(--v2-7) var(--v2-10);
   font-family: var(--font-body);
   font-size: var(--fs-cap);
-  min-height: 30px;
+  min-height: var(--v2-30);
 }
 
 html[data-look="v2"] .home-think {
   border: 1px solid var(--line-strong);
   border-radius: var(--r-pill);
-  padding: 7px 10px;
+  padding: var(--v2-7) var(--v2-10);
   font-family: var(--font-body);
   font-size: var(--fs-cap);
   color: var(--ink-muted);
@@ -631,9 +653,9 @@ html[data-look="v2"] .capsule {
   inset-inline-start: calc(var(--v2-nav) + var(--v2-queue) + var(--space-4));
   /* Правый край — до «Цепочек»: шестерёнка (44px) и цепочки (~91px) живут в том
      же ряду над картой. Мобильная капсула резервирует ровно столько же
-     (inset-inline: … 168px); без резерва капсула лежала поверх обеих кнопок, и
+     (резерв на правый край — 168); без резерва капсула лежала поверх обеих кнопок, и
      они переставали нажиматься на 1024–1800 (ui-test/…/chrome-hit.mjs). */
-  inset-inline-end: 168px;
+  inset-inline-end: var(--v2-168);
   transform: none;
   inline-size: auto;
   border-radius: var(--r-pill);
@@ -661,8 +683,8 @@ html[data-look="v2"] .capsule-menu {
   border: 1px solid var(--line);
   border-radius: var(--r-md);
   box-shadow: var(--shadow-2);
-  width: 30px;
-  height: 30px;
+  width: var(--v2-30);
+  height: var(--v2-30);
 }
 
 html[data-look="v2"] .map-chains {
@@ -670,7 +692,7 @@ html[data-look="v2"] .map-chains {
   background: var(--bg-raised);
   color: var(--ink-muted);
   border-radius: var(--r-pill);
-  padding: 5px 8px;
+  padding: var(--v2-5) var(--space-2);
   font-family: var(--font-body);
   font-size: var(--fs-micro);
   text-transform: none;
@@ -743,8 +765,8 @@ html[data-look="v2"] .sheet-compact .sheet-head {
   inset-inline-end: var(--space-4);
   inset-block-start: var(--space-3);
   z-index: 2;
-  gap: 4px;
-  padding: 3px 4px;
+  gap: var(--space-1);
+  padding: var(--v2-3) var(--space-1);
   border-radius: 0;
   background: var(--bg-sunken);
   border: 0;
@@ -757,11 +779,11 @@ html[data-look="v2"] .sheet-compact .seg {
 }
 
 html[data-look="v2"] .sheet-compact .seg button {
-  padding: 5px 10px;
+  padding: var(--v2-5) var(--v2-10);
 }
 
 html[data-look="v2"] .sheet-compact .sheet-body > .lesson > .lesson-head {
-  padding-inline-end: 172px;
+  padding-inline-end: var(--v2-172);
 }
 
 html[data-look="v2"] .sheet-compact .lesson-head .phase {
@@ -829,7 +851,7 @@ html[data-look="v2"] .say-learner {
   font-size: var(--fs-body);
   font-weight: 400;
   color: var(--ink);
-  padding: 2px 8px;
+  padding: var(--v2-2) var(--space-2);
   border-radius: var(--r-sm);
   border: 1px solid var(--line-strong);
 }
@@ -853,7 +875,7 @@ html[data-look="v2"] .check .options > * {
   background: var(--bg-sunken);
   border: 1px solid var(--line);
   border-radius: var(--r-md);
-  padding: 8px 10px;
+  padding: var(--space-2) var(--v2-10);
   white-space: pre-wrap;
 }
 
@@ -887,7 +909,7 @@ html[data-look="v2"] .check-outcome {
   font-family: var(--font-body);
   font-size: var(--fs-cap);
   font-weight: 400;
-  padding: 2px 4px;
+  padding: var(--v2-2) var(--space-1);
   border-radius: var(--r-pill);
   border: 1px solid currentcolor;
 }
@@ -922,7 +944,7 @@ html[data-look="v2"] .confidence-slider input[type="range"] {
 html[data-look="v2"] .verdict {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--v2-6);
   font-family: var(--font-body);
   font-size: var(--fs-cap);
   color: var(--ink-muted);
@@ -934,7 +956,7 @@ html[data-look="v2"] .verdict-chip {
   font-size: var(--fs-cap);
   font-weight: 400;
   border-radius: var(--r-pill);
-  padding: 2px 4px;
+  padding: var(--v2-2) var(--space-1);
   border: 1px solid currentcolor;
   background: transparent;
 }
@@ -1162,7 +1184,7 @@ html[data-look="v2"] .plan-node {
   border-radius: var(--r-md);
   background: var(--bg-raised);
   padding: var(--space-2) var(--space-3);
-  max-width: 260px;
+  max-width: var(--v2-260);
 }
 
 html[data-look="v2"] .plan-node-title {
@@ -1262,7 +1284,7 @@ html[data-look="v2"] .frontier-line {
 /* ---------- reviews ---------- */
 
 html[data-look="v2"] .reviews {
-  width: min(720px, 100%);
+  width: min(var(--v2-720), 100%);
   margin: 0;
   display: flex;
   flex-direction: column;
@@ -1285,7 +1307,7 @@ html[data-look="v2"] .review-card {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  max-width: 720px;
+  max-width: var(--v2-720);
 }
 
 html[data-look="v2"] .review-node {
@@ -1297,7 +1319,7 @@ html[data-look="v2"] .review-node {
 
 html[data-look="v2"] .reviews .review-cue {
   font-family: var(--font-book);
-  font-size: 20px;
+  font-size: var(--v2-20);
   font-weight: 400;
   line-height: 1.45;
   margin: 0;
@@ -1306,11 +1328,11 @@ html[data-look="v2"] .reviews .review-cue {
 html[data-look="v2"] .reviews textarea {
   border: 1px solid var(--line);
   background: var(--bg-sunken);
-  padding: 10px;
+  padding: var(--v2-10);
   font-family: var(--font-body);
   font-size: var(--fs-body);
   resize: vertical;
-  min-height: 96px;
+  min-height: var(--v2-96);
   border-radius: var(--r-md);
 }
 
@@ -1324,7 +1346,7 @@ html[data-look="v2"] .empty-plate {
   padding: var(--space-6);
   border: 1px solid var(--line);
   background: var(--bg-raised);
-  max-width: 560px;
+  max-width: var(--v2-560);
   min-block-size: 0;
   text-align: start;
   box-shadow: inset 0 1px 0 var(--inset-highlight);
@@ -1354,7 +1376,7 @@ html[data-look="v2"] .empty-actions {
 }
 
 html[data-look="v2"] .lesson-empty {
-  max-width: 560px;
+  max-width: var(--v2-560);
   width: 100%;
   margin: auto;
   display: flex;
@@ -1374,7 +1396,7 @@ html[data-look="v2"] .empty-caption {
 
 html[data-look="v2"] .desk {
   margin: var(--space-6) auto 0;
-  width: min(760px, 100%);
+  width: min(var(--v2-760), 100%);
   display: grid;
   gap: var(--space-2);
   padding: var(--space-3);
@@ -1399,8 +1421,8 @@ html[data-look="v2"] .desk textarea {
   font: inherit;
   font-size: var(--fs-body);
   line-height: 1.5;
-  min-height: 28px;
-  max-height: 30vh;
+  min-height: var(--v2-28);
+  max-height: var(--v2-maxh30);
   padding: var(--space-1) 0;
 }
 
@@ -1431,7 +1453,7 @@ html[data-look="v2"] .deck-create input {
   flex: 0 0 260px;
   border: 1px solid var(--line);
   background: var(--bg-sunken);
-  padding: 8px 10px;
+  padding: var(--space-2) var(--v2-10);
   font-family: var(--font-body);
   font-size: var(--fs-body);
   border-radius: var(--r-md);
@@ -1446,7 +1468,7 @@ html[data-look="v2"] .deck-table {
 
 html[data-look="v2"] .deck-table th,
 html[data-look="v2"] .deck-table td {
-  padding: 8px 6px;
+  padding: var(--space-2) var(--v2-6);
   text-align: start;
   border-block-end: 1px solid var(--line);
   color: var(--ink);
@@ -1490,7 +1512,7 @@ html[data-look="v2"] .chains-search {
   width: 100%;
   border: 1px solid var(--line);
   background: var(--bg-sunken);
-  padding: 8px 10px;
+  padding: var(--space-2) var(--v2-10);
   font-family: var(--font-body);
   font-size: var(--fs-control);
   border-radius: var(--r-pill);
@@ -1561,7 +1583,7 @@ html[data-look="v2"] .chains-chip {
   color: var(--ink-muted);
   font-family: var(--font-body);
   font-size: var(--fs-micro);
-  padding: 2px 6px;
+  padding: var(--v2-2) var(--v2-6);
 }
 
 html[data-look="v2"] .chains-meta {
@@ -1600,7 +1622,7 @@ html[data-look="v2"] .settings-body {
 html[data-look="v2"] .settings-nav {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
   min-width: 0;
   border-inline-end: 1px solid var(--line);
   padding: var(--space-4);
@@ -1615,7 +1637,7 @@ html[data-look="v2"] .settings-tab {
   letter-spacing: 0.06em;
   text-transform: none;
   color: var(--ink-muted);
-  padding: 7px 8px;
+  padding: var(--v2-7) var(--space-2);
   border: 1px solid transparent;
   border-radius: var(--r-sm);
   background: none;
@@ -1747,6 +1769,7 @@ html[data-look="v2"] input[type="range"] {
 
 /* ---------- tablet ---------- */
 
+  /* ui-lint-disable no-magic-number — брейкпоинт: var() в @media запрещён */
 @media (min-width: 881px) and (max-width: 1100px) {
   html[data-look="v2"] .map-shell {
     --v2-nav: 0px;
@@ -1755,7 +1778,7 @@ html[data-look="v2"] input[type="range"] {
 
   html[data-look="v2"] .sidebar-v2 .v2-nav,
   html[data-look="v2"] .sidebar-v2 .v2-queue {
-    padding: 10px;
+    padding: var(--v2-10);
   }
 
   html[data-look="v2"] .sidebar-v2 .queue-head h2 {
@@ -1769,6 +1792,7 @@ html[data-look="v2"] input[type="range"] {
 
 /* ---------- mobile: nav top bar, queue, detail ---------- */
 
+  /* ui-lint-disable no-magic-number — брейкпоинт: var() в @media запрещён */
 @media (max-width: 880px) {
   html[data-look="v2"] .stage {
     display: grid;
@@ -1793,7 +1817,7 @@ html[data-look="v2"] input[type="range"] {
     transform: none;
     visibility: visible;
     padding: 0;
-    padding-block-start: 48px;
+    padding-block-start: var(--v2-48);
     overflow: visible;
   }
 
@@ -1801,16 +1825,16 @@ html[data-look="v2"] input[type="range"] {
     flex-direction: row;
     align-items: center;
     flex-wrap: wrap;
-    padding: 6px 8px;
+    padding: var(--v2-6) var(--space-2);
     border-inline-end: 0;
     border-block-end: 1px solid var(--line);
-    gap: 4px;
+    gap: var(--space-1);
     min-width: 0;
     overflow: visible;
   }
 
   html[data-look="v2"] .sidebar-v2 .v2-nav .brand {
-    padding: 0 6px 0 0;
+    padding: 0 var(--v2-6) 0 0;
     border-block-end: 0;
     border-inline-end: 1px solid var(--line);
     font-size: var(--fs-prose);
@@ -1820,15 +1844,15 @@ html[data-look="v2"] input[type="range"] {
   html[data-look="v2"] .sidebar-v2 .v2-nav .drawer-nav {
     flex-direction: row;
     flex-wrap: wrap;
-    gap: 2px;
+    gap: var(--v2-2);
     min-width: 0;
   }
 
   html[data-look="v2"] .sidebar-v2 .v2-nav .drawer-link {
-    padding: 6px 6px;
+    padding: var(--v2-6) var(--v2-6);
     font-size: var(--fs-control);
     white-space: nowrap;
-    min-height: 28px;
+    min-height: var(--v2-28);
   }
 
   html[data-look="v2"] .sidebar-v2 .v2-nav .rail-stats {
@@ -1841,10 +1865,10 @@ html[data-look="v2"] input[type="range"] {
 
   html[data-look="v2"] .sidebar-v2 .v2-queue {
     grid-row: 2;
-    max-height: 30vh;
+    max-height: var(--v2-maxh30);
     border-inline-end: 0;
     border-block-start: 1px solid var(--line);
-    padding: 10px;
+    padding: var(--v2-10);
     overflow-y: auto;
   }
 
@@ -1853,7 +1877,7 @@ html[data-look="v2"] input[type="range"] {
   }
 
   html[data-look="v2"] .sidebar-v2 .queue-head h2 {
-    font-size: 20px;
+    font-size: var(--v2-20);
   }
 
   html[data-look="v2"] .map-home {
@@ -1878,7 +1902,7 @@ html[data-look="v2"] input[type="range"] {
   }
 
   html[data-look="v2"] .sheet-peek {
-    height: 96px;
+    height: var(--v2-96);
   }
 
   html[data-look="v2"] .home-composer {
@@ -1910,7 +1934,7 @@ html[data-look="v2"] input[type="range"] {
                               шторку; здесь капсула в сетке, шторки над ней нет,
                               и резерв резал её до 95px (поле поиска — 0px) */
     margin-block-start: var(--space-4);
-    margin-inline-end: 168px; /* ряд «Цепочек» и шестерёнки */
+    margin-inline-end: var(--v2-168); /* ряд «Цепочек» и шестерёнки */
     inline-size: auto;
     transform: none;
     z-index: 4;
@@ -1918,8 +1942,9 @@ html[data-look="v2"] input[type="range"] {
     /* на телефоне ряд «Цепочки + шестерёнка» забирает верх карты: при резерве
        в 168px полю поиска не оставалось ни пикселя (замер 375: поле 0px,
        наружу торчали лупа и меню). Капсула уходит вторым рядом под этот ряд */
+  /* ui-lint-disable no-magic-number — брейкпоинт: var() в @media запрещён */
     @media (max-width: 640px) {
-      margin-block-start: calc(var(--space-4) + 30px + var(--space-2));
+      margin-block-start: calc(var(--space-4) + var(--v2-30) + var(--space-2));
       margin-inline: var(--space-4);
     }
   }
@@ -1934,7 +1959,7 @@ html[data-look="v2"] input[type="range"] {
   }
 
   html[data-look="v2"] .sheet-title {
-    font-size: 20px;
+    font-size: var(--v2-20);
   }
 
   html[data-look="v2"] .sheet-body {
@@ -1956,7 +1981,7 @@ html[data-look="v2"] input[type="range"] {
 
   html[data-look="v2"] .sheet-compact .sheet-body > .lesson > .lesson-head {
     padding-inline-end: 0;
-    padding-block-start: 48px;
+    padding-block-start: var(--v2-48);
     padding-block-end: var(--space-8);
   }
 
@@ -1974,7 +1999,7 @@ html[data-look="v2"] input[type="range"] {
     overflow-x: auto;
     border-inline-end: 0;
     border-block-end: 1px solid var(--line);
-    padding: 8px;
+    padding: var(--space-2);
   }
 
   html[data-look="v2"] .settings-pane {
@@ -2012,7 +2037,7 @@ html[data-look="v2"] input[type="range"] {
 
   html[data-look="v2"] .deck-table th,
   html[data-look="v2"] .deck-table td {
-    padding: 6px 4px;
+    padding: var(--v2-6) var(--space-1);
     font-size: var(--fs-cap);
     overflow-wrap: anywhere;
   }

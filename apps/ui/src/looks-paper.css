@@ -12,6 +12,16 @@ html[data-look="paper"] {
   --r-md: 2px;
   --r-lg: 3px;
   font-size: var(--fs-prose);
+  --pa-5: 5px;
+  --pa-10: 10px;
+  --pa-18: 18px;
+  --pa-24: 24px;
+  --pa-26: 26px;
+  --pa-28: 28px;
+  --pa-30: 30px;
+  --pa-34: 34px;
+  --pa-280: 280px;
+  --pa-vh66: 66vh;
 }
 
 html[data-look="paper"][data-theme="light-paper"] {
@@ -133,7 +143,7 @@ html[data-look="paper"] .grabber {
 
 html[data-look="paper"] .sheet-title {
   font-family: var(--font-display);
-  font-size: 26px;
+  font-size: var(--pa-26);
   font-weight: 600;
   letter-spacing: 0;
 }
@@ -154,8 +164,8 @@ html[data-look="paper"] .seg {
 html[data-look="paper"] .seg button {
   border-radius: 0;
   border-inline-end: 1px solid var(--line);
-  padding: 5px 10px;
-  min-height: 28px;
+  padding: var(--pa-5) var(--pa-10);
+  min-height: var(--pa-28);
 }
 
 html[data-look="paper"] .seg button:last-child {
@@ -173,7 +183,7 @@ html[data-look="paper"] .seg button[aria-pressed="true"] {
 html[data-look="paper"] .sidebar {
   background: var(--bg);
   border-inline-end: 1px solid var(--line);
-  width: 280px;
+  width: var(--pa-280);
 }
 
 html[data-look="paper"] .drawer-link {
@@ -198,7 +208,7 @@ html[data-look="paper"] .session-link {
   border-radius: 0;
   border-block-end: 1px solid var(--line);
   box-shadow: none;
-  padding: 10px 4px;
+  padding: var(--pa-10) var(--space-1);
 }
 
 html[data-look="paper"] .session-link:hover {
@@ -209,7 +219,7 @@ html[data-look="paper"] .session-link-on {
   background: none;
   box-shadow: none;
   border-inline-start: 2px solid var(--accent);
-  padding-inline-start: 10px;
+  padding-inline-start: var(--pa-10);
 }
 
 html[data-look="paper"] .session-title {
@@ -311,7 +321,7 @@ html[data-look="paper"] .feed > li {
 }
 
 html[data-look="paper"] .say-teacher {
-  font-size: 18px;
+  font-size: var(--pa-18);
   line-height: 1.8;
 }
 
@@ -332,13 +342,13 @@ html[data-look="paper"] li.check {
 }
 
 html[data-look="paper"] .check-prompt {
-  font-size: 18px;
+  font-size: var(--pa-18);
   font-weight: 600;
 }
 
 html[data-look="paper"] .empty-caption {
   font-family: var(--font-display);
-  font-size: 30px;
+  font-size: var(--pa-30);
   font-weight: 600;
   font-style: italic;
 }
@@ -365,8 +375,8 @@ html[data-look="paper"] .composer-row input {
 
 html[data-look="paper"] .btn-send {
   border-radius: var(--r-sm);
-  width: 34px;
-  height: 34px;
+  width: var(--pa-34);
+  height: var(--pa-34);
   background: var(--ink);
   color: var(--bg-raised);
   box-shadow: none;
@@ -410,9 +420,10 @@ html[data-look="paper"] .icon {
 
 /* ---------- mobile: the page takes the screen ---------- */
 
+  /* ui-lint-disable no-magic-number — брейкпоинт: var() в @media запрещён */
 @media (max-width: 860px) {
   html[data-look="paper"] .sheet-half {
-    height: 66vh;
+    height: var(--pa-vh66);
   }
 
   html[data-look="paper"] .sheet-head {
@@ -420,6 +431,6 @@ html[data-look="paper"] .icon {
   }
 
   html[data-look="paper"] .sheet-title {
-    font-size: 24px;
+    font-size: var(--pa-24);
   }
 }

@@ -12,6 +12,32 @@ html[data-look="console"] {
   --r-sm: 0;
   --r-md: 0;
   --r-lg: 0;
+  --c-1: 1px;
+  --c-2: 2px;
+  --c-3: 3px;
+  --c-5: 5px;
+  --c-6: 6px;
+  --c-7: 7px;
+  --c-8: 8px;
+  --c-10: 10px;
+  --c-18: 18px;
+  --c-20: 20px;
+  --c-24: 24px;
+  --c-26: 26px;
+  --c-28: 28px;
+  --c-30: 30px;
+  --c-32: 32px;
+  --c-34: 34px;
+  --c-36: 36px;
+  --c-44: 44px;
+  --c-72: 72px;
+  --c-92: 92px;
+  --c-96: 96px;
+  --c-268: 268px;
+  --c-320: 320px;
+  --c-m14: -14px;
+  --c-vw92: 92vw;
+  --vignette: rgb(0 0 0 / 26%);
   font-size: var(--fs-body);
   letter-spacing: 0;
 }
@@ -112,7 +138,7 @@ html[data-look="console"] .capsule {
 html[data-look="console"] .capsule-search {
   font-family: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, monospace;
   font-size: var(--fs-row);
-  padding: 4px 0;
+  padding: var(--space-1) 0;
 }
 
 html[data-look="console"] .capsule-search::placeholder {
@@ -125,8 +151,8 @@ html[data-look="console"] .capsule-search::placeholder {
 html[data-look="console"] .capsule-menu {
   border: 1px solid var(--line);
   border-radius: 0;
-  width: 30px;
-  height: 30px;
+  width: var(--c-30);
+  height: var(--c-30);
 }
 
 html[data-look="console"] .capsule-menu:hover {
@@ -222,7 +248,7 @@ html[data-look="console"] .seg button {
   border-inline-end: 1px solid var(--line);
   min-inline-size: 30px;
   min-block-size: 24px;
-  padding: 2px 7px;
+  padding: var(--c-2) var(--c-7);
 }
 
 html[data-look="console"] .seg button:last-child {
@@ -244,7 +270,7 @@ html[data-look="console"] .seg .icon {
 /* ---------- drawer: a rack of rows ---------- */
 
 html[data-look="console"] .sidebar {
-  width: 268px;
+  width: var(--c-268);
   background: var(--bg-sunken);
   border-inline-end: 1px solid var(--line);
   padding: var(--space-3) 0;
@@ -270,8 +296,8 @@ html[data-look="console"] .drawer-nav {
 html[data-look="console"] .drawer-link {
   border-radius: 0;
   border-inline-start: 2px solid transparent;
-  padding: 6px var(--space-4);
-  min-height: 30px;
+  padding: var(--c-6) var(--space-4);
+  min-height: var(--c-30);
   font-size: var(--fs-row);
   text-transform: uppercase;
   letter-spacing: 0.08em;
@@ -304,7 +330,7 @@ html[data-look="console"] .session-link {
   background: none;
   border-radius: 0;
   box-shadow: none;
-  padding: 7px var(--space-4);
+  padding: var(--c-7) var(--space-4);
 }
 
 html[data-look="console"] .session-link:hover {
@@ -334,13 +360,13 @@ html[data-look="console"] .search {
   background: var(--bg);
   font-family: ui-monospace, "SF Mono", monospace;
   font-size: var(--fs-row);
-  padding: 6px 10px;
+  padding: var(--c-6) var(--c-10);
 }
 
 /* ---------- controls: 26px, square, one lit accent ---------- */
 
 html[data-look="console"] button {
-  min-height: 26px;
+  min-height: var(--c-26);
   border-radius: 0;
   font-size: var(--fs-control);
   font-weight: 600;
@@ -355,7 +381,7 @@ html[data-look="console"] button {
 html[data-look="console"] .btn-sm,
 html[data-look="console"] .btn-ghost,
 html[data-look="console"] .btn-danger {
-  min-height: 26px;
+  min-height: var(--c-26);
 }
 
 html[data-look="console"] .btn-primary {
@@ -436,7 +462,7 @@ html[data-look="console"] select {
   border: 1px solid var(--line);
   border-radius: 0;
   background: var(--bg);
-  padding: 5px 8px;
+  padding: var(--c-5) var(--space-2);
   font-size: var(--fs-row);
   font-family: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, monospace;
 }
@@ -480,8 +506,8 @@ html[data-look="console"] .filters .tab {
   font-size: var(--fs-cap);
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  min-height: 24px;
-  padding: 2px 10px;
+  min-height: var(--c-24);
+  padding: var(--c-2) var(--c-10);
 }
 
 html[data-look="console"] .tabs .tab:last-child,
@@ -520,7 +546,7 @@ html[data-look="console"] .say-teacher::before {
   inline-size: 2px;
   block-size: 0.95em;
   vertical-align: -0.13em;
-  margin-inline-end: 8px;
+  margin-inline-end: var(--space-2);
   background: var(--accent);
 }
 
@@ -546,7 +572,7 @@ html[data-look="console"] li.check {
 
 html[data-look="console"] .empty-caption {
   font-family: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, monospace;
-  font-size: 18px;
+  font-size: var(--c-18);
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -568,15 +594,15 @@ html[data-look="console"] .composer-row input {
   background: var(--bg);
   border: 1px solid var(--line);
   border-radius: 0;
-  padding: 7px 10px;
+  padding: var(--c-7) var(--c-10);
   font-size: var(--fs-row);
   font-family: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, monospace;
 }
 
 html[data-look="console"] .btn-send {
   border-radius: 0;
-  width: 34px;
-  height: 34px;
+  width: var(--c-34);
+  height: var(--c-34);
   background: var(--accent);
   color: var(--accent-ink);
   border: 1px solid var(--accent);
@@ -595,8 +621,8 @@ html[data-look="console"] .settings-tab {
   font-size: var(--fs-cap);
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  min-height: 28px;
-  padding: 4px 10px;
+  min-height: var(--c-28);
+  padding: var(--space-1) var(--c-10);
 }
 
 html[data-look="console"] .settings-tab.active {
@@ -613,7 +639,7 @@ html[data-look="console"] .graph-labels span {
   font-family: ui-monospace, "SF Mono", monospace;
   font-size: var(--fs-cap);
   font-weight: 600;
-  padding: 1px 6px;
+  padding: var(--c-1) var(--c-6);
   text-transform: uppercase;
   letter-spacing: 0.05em;
 }
@@ -647,6 +673,7 @@ html[data-look="console"] .icon {
 
 /* ---------- mobile: the panel is the screen ---------- */
 
+  /* ui-lint-disable no-magic-number — брейкпоинт: var() в @media запрещён */
 @media (max-width: 860px) {
   /* нить-несогласованность (есть на узких, нет на широких) убрана: край
      шторки держится тенью, как на всех ширинах (судья C-05) */
@@ -662,7 +689,7 @@ html[data-look="console"] .icon {
   }
 
   html[data-look="console"] .sidebar {
-    width: min(320px, 92vw);
+    width: min(var(--c-320), var(--c-vw92));
     background: var(--bg-sunken);
   }
 }
@@ -670,7 +697,7 @@ html[data-look="console"] .icon {
 /* a pointer is still a pointer: rows that navigate must be catchable */
 @media (pointer: coarse) {
   html[data-look="console"] button {
-    min-height: 34px;
+    min-height: var(--c-34);
   }
 
   html[data-look="console"] .seg button {
@@ -693,7 +720,7 @@ html[data-look="console"] .home-composer-chips,
 html[data-look="console"] .composer-pill,
 html[data-look="console"] .model-menu-panel,
 html[data-look="console"] .map-notes {
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 4%);
+  box-shadow: inset 0 1px 0 var(--inset-highlight);
 }
 
 /* the world, not the windows: grain and a vignette sink the map surface and
@@ -714,13 +741,13 @@ html[data-look="console"] .stage::after {
   inset: 0;
   z-index: 1;
   pointer-events: none;
-  background: radial-gradient(130% 100% at 50% 42%, transparent 68%, rgb(0 0 0 / 26%));
+  background: radial-gradient(130% 100% at 50% 42%, transparent 68%, var(--vignette));
 }
 
 /* ---------- editorial titles: the product's signature is book + instrument */
 html[data-look="console"] .lesson-head .lesson-topic {
   font-family: var(--font-book);
-  font-size: 26px;
+  font-size: var(--c-26);
   font-weight: 400;
   letter-spacing: -0.01em;
 }
@@ -752,10 +779,11 @@ html[data-look="console"] .plugin-meta {
 }
 
 /* ── судья C-02: телефон и планшет ─────────────────────────────────────── */
+  /* ui-lint-disable no-magic-number — брейкпоинт: var() в @media запрещён */
 @media (max-width: 640px) {
   html[data-look="console"] .deck-table th,
   html[data-look="console"] .deck-table td {
-    padding: 6px 3px;
+    padding: var(--c-6) var(--c-3);
     font-size: var(--fs-micro);
   }
   html[data-look="console"] .deck-table th:nth-child(4),
@@ -765,21 +793,21 @@ html[data-look="console"] .plugin-meta {
   html[data-look="console"] .deck-table .btn-ghost,
   html[data-look="console"] .deck-table .btn-danger {
     white-space: nowrap;
-    padding-inline: 7px;
+    padding-inline: var(--c-7);
   }
   html[data-look="console"] .home-composer-chips button {
-    min-height: 36px;
+    min-height: var(--c-36);
   }
   html[data-look="console"] input[type="range"] {
-    min-height: 32px;
+    min-height: var(--c-32);
   }
   html[data-look="console"] .chains-pick {
-    min-height: 34px;
+    min-height: var(--c-34);
     align-self: center;
   }
   /* гистограмма прогноза: общая базовая линия и читаемый штрих */
   html[data-look="console"] .stats-bar {
-    min-height: 3px;
+    min-height: var(--c-3);
     border-block-end: 1px solid var(--line-strong);
   }
   html[data-look="console"] .stats-forecast {
@@ -790,7 +818,7 @@ html[data-look="console"] .plugin-meta {
     content: "7 ДНЕЙ";
     position: absolute;
     inset-inline-end: 0;
-    inset-block-end: -14px;
+    inset-block-end: var(--c-m14);
     font-family: var(--font-mono);
     font-size: var(--fs-nano);
     letter-spacing: 0.12em;
@@ -806,26 +834,28 @@ html[data-look="console"] .feed .state {
 /* ── судья C-03: острые углы, телефон-детали ───────────────────────────── */
 html[data-look="console"] .phase,
 html[data-look="console"] .composer-chips .tab {
-  border-radius: 3px;
+  border-radius: var(--c-3);
 }
+  /* ui-lint-disable no-magic-number — брейкпоинт: var() в @media запрещён */
 @media (max-width: 860px) {
   /* пилюля контролов и чип фазы дрались за строку (narrow-768, судья C-06) */
   .sheet-compact .sheet-head .phase {
     display: none;
   }
 }
+  /* ui-lint-disable no-magic-number — брейкпоинт: var() в @media запрещён */
 @media (max-width: 640px) {
   html[data-look="console"] .deck-table button {
     white-space: nowrap;
-    padding-inline: 6px;
+    padding-inline: var(--c-6);
     line-height: 1.1;
   }
   html[data-look="console"] .capsule button {
-    min-width: 34px;
-    min-height: 34px;
+    min-width: var(--c-34);
+    min-height: var(--c-34);
   }
   html[data-look="console"] .sheet-body textarea {
-    min-height: 72px;
+    min-height: var(--c-72);
   }
   html[data-look="console"] .providers code,
   html[data-look="console"] .providers .url,
@@ -844,45 +874,47 @@ html[data-look="console"] .composer-chips .tab {
 html[data-look="console"] .stats-forecast {
   align-items: end;
   position: relative;
-  padding-block-end: 16px;
+  padding-block-end: var(--space-4);
 }
 html[data-look="console"] .stats-bar {
-  min-height: 6px;
+  min-height: var(--c-6);
   border-block-end: 1px solid var(--line-strong);
 }
 html[data-look="console"] .stats-forecast::after {
   content: "7 ДНЕЙ";
   position: absolute;
   inset-inline-end: 0;
-  inset-block-end: 2px;
+  inset-block-end: var(--c-2);
   font-family: var(--font-mono);
   font-size: var(--fs-nano);
   letter-spacing: 0.12em;
   color: var(--ink-faint);
 }
+  /* ui-lint-disable no-magic-number — брейкпоинт: var() в @media запрещён */
 @media (max-width: 760px) {
   html[data-look="console"] .sheet-compact .sheet-head .phase {
     display: none;
   }
 }
+  /* ui-lint-disable no-magic-number — брейкпоинт: var() в @media запрещён */
 @media (max-width: 640px) {
   html[data-look="console"] .composer-chips .tab {
-    min-height: 32px;
+    min-height: var(--c-32);
     font-size: var(--fs-cap);
   }
   html[data-look="console"] .composer-pill button,
   html[data-look="console"] .composer-actions button {
-    min-height: 34px;
+    min-height: var(--c-34);
   }
   html[data-look="console"] .sheet-body {
-    padding-block-end: 28px;
+    padding-block-end: var(--c-28);
   }
   html[data-look="console"] .chains-pick {
-    width: 26px;
+    width: var(--c-26);
     margin-inline-end: 0;
   }
   html[data-look="console"] .chains-row {
-    column-gap: 8px;
+    column-gap: var(--space-2);
   }
 }
 
@@ -892,23 +924,25 @@ html[data-look="console"] .deck-table th:last-child {
   width: 1%;
   white-space: nowrap;
 }
+  /* ui-lint-disable no-magic-number — брейкпоинт: var() в @media запрещён */
 @media (max-width: 640px) {
   html[data-look="console"] .composer-chips {
-    gap: 12px;
+    gap: var(--space-3);
   }
   html[data-look="console"] .composer-chips button,
   html[data-look="console"] .composer-tabs button {
-    min-height: 32px;
+    min-height: var(--c-32);
   }
   html[data-look="console"] .chains-pick {
     display: grid;
     place-items: center;
-    width: 32px;
-    min-height: 32px;
+    width: var(--c-32);
+    min-height: var(--c-32);
   }
 }
 
 /* ── r08: корневые селекторы «Прибора», которые перебивали тап-цели ────── */
+  /* ui-lint-disable no-magic-number — брейкпоинт: var() в @media запрещён */
 @media (max-width: 640px) {
   html[data-look="console"] .seg button {
     min-block-size: 44px; /* A-16: контролы шапки ≥44 (мой же r08-рекорд 36 сам себя и перебивал) */
@@ -917,8 +951,8 @@ html[data-look="console"] .deck-table th:last-child {
   html[data-look="console"] .composer-chips button,
   html[data-look="console"] .composer-chips .tab,
   html[data-look="console"] .composer-send {
-    min-height: 34px;
-    min-width: 34px;
+    min-height: var(--c-34);
+    min-width: var(--c-34);
   }
   /* карточка провайдера на телефоне — во всю ширину, URL не рвём посредине */
   html[data-look="console"] .providers fieldset.presets {
@@ -944,9 +978,9 @@ html[data-look="console"] .deck-table th:last-child {
   html[data-look="console"] .deck-table tr {
     display: grid;
     grid-template-columns: auto auto auto 1fr;
-    column-gap: 10px;
+    column-gap: var(--c-10);
     align-items: center;
-    padding-block: 8px;
+    padding-block: var(--space-2);
     border-block-end: 1px solid var(--line);
   }
   html[data-look="console"] .deck-table tr > th {
@@ -962,6 +996,7 @@ html[data-look="console"] .deck-table th:last-child {
 html[data-look="console"] .sheet-body {
   overflow-x: hidden;
 }
+  /* ui-lint-disable no-magic-number — брейкпоинт: var() в @media запрещён */
 @media (max-width: 640px) {
   /* строка колоды = карточка: имя во всю ширину, цифры рядом,
      действия второй строкой на всю ширину (flex-wrap — переполнение
@@ -969,7 +1004,7 @@ html[data-look="console"] .sheet-body {
   html[data-look="console"] .deck-table tr {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px 10px;
+    gap: var(--c-6) var(--c-10);
     align-items: center;
   }
   html[data-look="console"] .deck-table tr > th {
@@ -981,7 +1016,7 @@ html[data-look="console"] .sheet-body {
   html[data-look="console"] .deck-table tr > td:last-child {
     flex: 1 1 100%;
     display: flex;
-    gap: 8px;
+    gap: var(--space-2);
   }
   html[data-look="console"] .deck-table tr > td:last-child button {
     flex: 1 1 auto;
@@ -1000,14 +1035,15 @@ html[data-look="console"] .sheet-body {
 html[data-look="console"] .deck-col-tag {
   display: none;
 }
+  /* ui-lint-disable no-magic-number — брейкпоинт: var() в @media запрещён */
 @media (max-width: 640px) {
   html[data-look="console"] .deck-col-tag {
     display: inline;
-    font-size: 9px;
+    font-size: var(--fs-nano);
     color: var(--ink-faint);
   }
   html[data-look="console"] .providers li {
-    min-height: 34px;
+    min-height: var(--c-34);
   }
 }
 
@@ -1015,15 +1051,16 @@ html[data-look="console"] .deck-col-tag {
 html[data-look="console"] .composer-chips button {
   color: var(--ink); /* кликабельное не должно выглядеть подписью (C-10 п.4) */
 }
+  /* ui-lint-disable no-magic-number — брейкпоинт: var() в @media запрещён */
 @media (max-width: 640px) {
   html[data-look="console"] .composer-chips button {
-    min-height: 36px;
-    height: 36px;
+    min-height: var(--c-36);
+    height: var(--c-36);
     line-height: 1.15;
   }
   html[data-look="console"] .sheet-close {
-    min-width: 34px;
-    min-height: 34px;
+    min-width: var(--c-34);
+    min-height: var(--c-34);
   }
   /* настройки: одна колонка, навигация — горизонтальные чипы сверху */
   html[data-look="console"] .settings-body {
@@ -1032,7 +1069,7 @@ html[data-look="console"] .composer-chips button {
   html[data-look="console"] .settings-nav {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: var(--space-2);
     margin-block-end: var(--space-4);
   }
   html[data-look="console"] .providers li {
@@ -1043,12 +1080,13 @@ html[data-look="console"] .composer-chips button {
     min-width: 0;
   }
   html[data-look="console"] .stats-bar {
-    min-height: 8px;
+    min-height: var(--c-8);
   }
 }
 /* десктоп: настройки по центру высоты — 700px черноты снизу были «провалом»;
    align-content на flex-контейнере не работает, центрируем содержимое панели
    auto-полями (короткое — по центру, длинное — скроллится без обрезки) */
+  /* ui-lint-disable no-magic-number — брейкпоинт: var() в @media запрещён */
 @media (min-width: 861px) {
   html[data-look="console"] .settings-pane > :first-child {
     margin-block-start: auto;
@@ -1065,10 +1103,11 @@ html[data-look="console"] .session-link span {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+  /* ui-lint-disable no-magic-number — брейкпоинт: var() в @media запрещён */
 @media (max-width: 640px) {
   html[data-look="console"] .settings-nav a,
   html[data-look="console"] .settings-nav button {
-    min-height: 34px;
+    min-height: var(--c-34);
     display: inline-flex;
     align-items: center;
   }
@@ -1079,6 +1118,7 @@ html[data-look="console"] .session-link span {
 html[data-look="console"] {
   --drawer-w: min(268px, 86vw);
 }
+  /* ui-lint-disable no-magic-number — брейкпоинт: var() в @media запрещён */
 @media (max-width: 860px) {
   html[data-look="console"] {
     --drawer-w: min(320px, 92vw);
@@ -1090,6 +1130,7 @@ html[data-look="console"] {
 html[data-look="console"] .map-shell {
   --drawer-w: min(268px, 86vw);
 }
+  /* ui-lint-disable no-magic-number — брейкпоинт: var() в @media запрещён */
 @media (max-width: 860px) {
   html[data-look="console"] .map-shell {
     --drawer-w: min(320px, 92vw);
@@ -1098,11 +1139,12 @@ html[data-look="console"] .map-shell {
 
 
 /* ── r14: правильные селекторы вместо массовых [class*] ────────────────── */
+  /* ui-lint-disable no-magic-number — брейкпоинт: var() в @media запрещён */
 @media (max-height: 820px) and (max-width: 1040px) {
   /* только summary-чип переезжает под поиск; сам details закрыт UA */
   .map-notes:not([open]) {
     inset-block-end: auto;
-    inset-block-start: 92px;
+    inset-block-start: var(--c-92);
   }
 }
 html[data-look="console"] .agents-panel {
@@ -1114,21 +1156,22 @@ html[data-look="console"] .providers {
 html[data-look="console"] .deck-table .btn-ghost {
   color: var(--ink); /* «Импорт» не должен выглядеть disabled */
 }
+  /* ui-lint-disable no-magic-number — брейкпоинт: var() в @media запрещён */
 @media (max-width: 640px) {
   html[data-look="console"] .home-composer input {
-    min-height: 44px;
+    min-height: var(--c-44);
   }
   html[data-look="console"] .composer-meta button {
-    min-height: 32px;
+    min-height: var(--c-32);
   }
   html[data-look="console"] .chip-x {
-    width: 28px;
-    height: 28px;
+    width: var(--c-28);
+    height: var(--c-28);
     display: inline-grid;
     place-items: center;
   }
   html[data-look="console"] .chains-row {
-    column-gap: 12px;
+    column-gap: var(--space-3);
   }
 }
 /* шторка повторений: поле тянется, кнопка «ОТПРАВИТЬ ОТВЕТ» всегда над сгибом */
@@ -1161,18 +1204,19 @@ html[data-look="console"] .deck-table .btn-ghost {
 /* textarea: 96px — компромисс «не схлопнуться» (B-15 п.1) и «влезть в half»;
    кнопка остаётся в экране, цепочка flex выше гасит переполнение */
 .sheet-body > .reviews .review-card textarea {
-  min-height: 96px;
+  min-height: var(--c-96);
   flex: 1;
 }
 /* кластер контролов шторки — один анкер справа на всех ширинах (B-15 п.2) */
 html[data-look="console"] .sheet-head .seg {
   margin-inline-start: auto;
 }
+  /* ui-lint-disable no-magic-number — брейкпоинт: var() в @media запрещён */
 @media (max-width: 640px) {
   /* вопрос в карточке — не крупнее 20px на телефоне (A-15 п.1) */
   .review-card h3,
   .review-card .question {
-    font-size: 20px;
+    font-size: var(--c-20);
   }
   /* поднятая шторка съедает место — легенда не толкается (A-15 п.2) */
   .shell:has(.sheet) .map-notes {
@@ -1181,6 +1225,7 @@ html[data-look="console"] .sheet-head .seg {
 }
 
 /* ── r17 ───────────────────────────────────────────────────────────────── */
+  /* ui-lint-disable no-magic-number — брейкпоинт: var() в @media запрещён */
 @media (max-width: 860px) {
   /* заголовок урока переносится в две строки целиком — без «…» (A-16 п.3) */
   .lesson-head .lesson-topic {

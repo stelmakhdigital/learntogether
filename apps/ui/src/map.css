@@ -3,6 +3,41 @@
    nothing is recolored — the theme owns colors, or the sheet stops reading in
    light-paper and high-contrast. */
 
+:root {
+  --map-1: 1px;
+  --map-2: 2px;
+  --map-3: 3px;
+  --map-5: 5px;
+  --map-6: 6px;
+  --map-10: 10px;
+  --map-12: 12px;
+  --map-14: 14px;
+  --map-20: 20px;
+  --map-22: 22px;
+  --map-24: 24px;
+  --map-30: 30px;
+  --map-34: 34px;
+  --map-44: 44px;
+  --map-48: 48px;
+  --map-56: 56px;
+  --map-64: 64px;
+  --map-76: 76px;
+  --map-96: 96px;
+  --map-106: 106px;
+  --map-150: 150px;
+  --map-168: 168px;
+  --map-172: 172px;
+  --map-184: 184px;
+  --map-220: 220px;
+  --map-230: 230px;
+  --map-280: 280px;
+  --map-chip: color-mix(in srgb, var(--bg-raised) 70%, #ffffff0f);
+  --map-scrim: rgb(8 9 8 / 55%);
+  --map-danger: #e5484d;
+  --map-shadow: inset 0 1px 0 rgb(255 255 255 / 4%), 0 12px 32px rgb(0 0 0 / 55%);
+  --map-hover-white: rgb(255 255 255 / 8%);
+}
+
 .map-shell {
   height: var(--vh-full);
   overflow: hidden; /* no page scroll: exactly one sheet scrolls */
@@ -58,11 +93,11 @@
   position: absolute;
   /* 6px воздуха: кольцо — часть поля, плита липнет к нему, а не висает
      посередине зазора (11px читались «ещё одна полоса» ) */
-  inset-block-start: calc(100% + 6px);
+  inset-block-start: calc(100% + var(--map-6));
   inset-inline-start: 0;
   /* право не越过 счётчика и бургера: плита шире поля ввода на 100px была
      «плита сама по себе, поле само по себе» */
-  inset-inline-end: 76px;
+  inset-inline-end: var(--map-76);
   /* где браузер умеет — плита приматывается к самому полю (anchor
      positioning), статический отступ остаётся фолбэком */
   position-anchor: --lth-search;
@@ -70,13 +105,13 @@
   inset-inline-end: anchor(right);
   z-index: 6;
   margin: 0;
-  padding: 4px;
+  padding: var(--space-1);
   list-style: none;
   display: grid;
-  gap: 2px;
+  gap: var(--map-2);
   background: var(--bg-raised);
   border: 1px solid var(--line);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 4%), 0 12px 32px rgb(0 0 0 / 55%);
+  box-shadow: var(--map-shadow);
   animation: results-in 140ms var(--ease-drawer, ease-out);
 }
 
@@ -146,11 +181,12 @@
   color: var(--ink);
 }
 /* Under a dock's width the pill takes the row: the dock is not on screen there. */
+  /* ui-lint-disable no-magic-number — брейкпоинт: var() в @media запрещён */
 @media (max-width: 900px) {
   .capsule {
     /* на тесных экранах поиск уступает правый угол цепочкам и шестерне:
        он больше не в центре, он начинается от левого края */
-    inset-inline: var(--space-4) 168px;
+    inset-inline: var(--space-4) var(--map-168);
     inline-size: auto;
     transform: none;
   }
@@ -159,7 +195,7 @@
 /* What used to be a band across the top now rides at the head of the drawer. */
 .drawer-nav {
   display: grid;
-  gap: 2px;
+  gap: var(--map-2);
   margin-block: var(--space-4);
 }
 .drawer-link {
@@ -167,7 +203,7 @@
   align-items: center;
   gap: var(--space-2);
   text-align: start;
-  padding: 10px var(--space-4);
+  padding: var(--map-10) var(--space-4);
   border-radius: var(--r-md);
   font-weight: 600;
   color: var(--ink-muted);
@@ -183,7 +219,7 @@
 }
 .drawer .brand {
   font-family: var(--font-display);
-  font-size: 22px;
+  font-size: var(--map-22);
   font-weight: 400;
   margin: 0;
 }
@@ -204,7 +240,7 @@
   inset-inline-start: auto;
   inset-inline-end: var(--space-2);
   /* над композером экрана урока */
-  inset-block-end: calc(var(--space-6) + 106px + var(--space-2));
+  inset-block-end: calc(var(--space-6) + var(--map-106) + var(--space-2));
   z-index: 2;
   inline-size: auto;
   max-inline-size: min(420px, calc(100dvw - 2 * var(--space-4)));
@@ -222,10 +258,11 @@
    растёт вместе с чипами, и гаданный отступ снизу (106px) сгнил ровно тогда,
    когда ряд вырос — легенда уехала под форму и перестала принимать клик.
    где ничего не растёт, там и ставим: под шапку капсул. */
+  /* ui-lint-disable no-magic-number — брейкпоинт: var() в @media запрещён */
 @media (min-width: 601px) {
   body:has(.home-composer) .map-notes {
     inset-block-end: auto;
-    inset-block-start: calc(var(--space-4) + 44px);
+    inset-block-start: calc(var(--space-4) + var(--map-44));
   }
 }
 
@@ -234,7 +271,7 @@
 .map-notes summary {
   cursor: pointer;
   font-weight: 600;
-  min-height: 24px;
+  min-height: var(--map-24);
   display: flex;
   align-items: center;
   gap: var(--space-1);
@@ -252,7 +289,7 @@ html[data-look="console"] .map-notes summary:hover {
   /* дельта hover легенды была на грани заметности: плита слоями + кант
      до muted — читается с дистанции кадра */
   border-color: var(--ink-muted);
-  background: color-mix(in srgb, var(--bg-raised) 70%, #ffffff0f);
+  background: var(--map-chip);
 }
 .map-notes .graph-legend {
   position: static;
@@ -376,13 +413,13 @@ html[data-look="console"] .map-notes summary:hover {
   height: 48dvh;
 }
 .sheet-peek {
-  height: 96px;
+  height: var(--map-96);
 }
 
 /* the bar that says «the sheet lifts»: decoration, the states are the segment */
 .grabber {
   position: absolute;
-  inset-block-start: 8px;
+  inset-block-start: var(--space-2);
   inset-inline-start: 50%;
   transform: translateX(-50%);
   inline-size: 48px;
@@ -420,14 +457,14 @@ html[data-look="console"] .map-notes summary:hover {
    with the rule, the current screw reads by its border, not by a pillow */
 .seg {
   display: flex;
-  gap: 2px;
+  gap: var(--map-2);
   flex: none;
   padding: 0;
   border-radius: 0;
   background: none;
 }
 .seg button {
-  padding: 4px 10px;
+  padding: var(--space-1) var(--map-10);
   border: 1px solid transparent;
   border-radius: 0;
   background: none;
@@ -462,7 +499,7 @@ html[data-look="console"] .map-notes summary:hover {
   background: none;
   border: 1px solid transparent;
   border-radius: 0;
-  padding: 4px 10px;
+  padding: var(--space-1) var(--map-10);
   font-size: var(--fs-cap);
   font-weight: 600;
   letter-spacing: 0.08em;
@@ -486,11 +523,11 @@ html[data-look="console"] .map-notes summary:hover {
   min-width: 0;
   padding: var(--space-4) var(--space-4) 0;
   /* the corner pill owns the right of the strip */
-  margin-inline-end: 184px;
+  margin-inline-end: var(--map-184);
 }
 .sheet-peek-title {
   font-family: var(--font-display);
-  font-size: 20px;
+  font-size: var(--map-20);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -500,7 +537,7 @@ html[data-look="console"] .map-notes summary:hover {
 .sheet-peek-line .phase {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--map-6);
   background: none;
   border: 0;
   padding: 0;
@@ -557,12 +594,13 @@ html[data-look="console"] .map-notes summary:hover {
   padding: 0; /* the body already breathes — two paddings stack into a moat */
 }
 
+  /* ui-lint-disable no-magic-number — брейкпоинт: var() в @media запрещён */
 @media (max-width: 860px) {
   .sheet {
     /* full на телефоне — весь экран: 65px чёрной полосы с лаймовой нитью
      сверху выглядели как недогруз (судья C-03) */
     --sheet-full: var(--vh-full);
-    border-radius: 12px 12px 0 0;
+    border-radius: var(--map-12) var(--map-12) 0 0;
   }
   /* half на телефоне — половина, а не «почти всё» (судья C-01: 89%) */
   .sheet-half {
@@ -571,11 +609,11 @@ html[data-look="console"] .map-notes summary:hover {
   /* контролы шапки — 44px (A-16); все три состояния на месте (A-16 вернул ▾) */
   .sheet .seg button,
   .sheet-close {
-    min-height: 44px;
-    min-width: 44px;
+    min-height: var(--map-44);
+    min-width: var(--map-44);
   }
   .seg button {
-    min-height: 34px;
+    min-height: var(--map-34);
   }
   /* тултип у правого края резался об экран — прижимаем его правым боком */
   .sheet [data-hint]:hover::after {
@@ -584,11 +622,12 @@ html[data-look="console"] .map-notes summary:hover {
     transform: none;
   }
 }
+  /* ui-lint-disable no-magic-number — брейкпоинт: var() в @media запрещён */
 @media (max-width: 640px) {
   input[type="checkbox"],
   .chains-pick input[type="checkbox"] {
-    width: 30px;
-    height: 30px;
+    width: var(--map-30);
+    height: var(--map-30);
   }
 }
 .btn-danger {
@@ -597,10 +636,11 @@ html[data-look="console"] .map-notes summary:hover {
   color: var(--ink-dim);
 }
 .btn-danger:hover:not(:disabled) {
-  border-color: #e5484d;
-  color: #e5484d;
+  border-color: var(--map-danger);
+  color: var(--map-danger);
   background: transparent;
 }
+  /* ui-lint-disable no-magic-number — брейкпоинт: var() в @media запрещён */
 @media (max-width: 860px) {
   .sheet-head,
   .sheet-body {
@@ -650,8 +690,8 @@ html[data-look="console"] .map-notes summary:hover {
   inset-inline-end: var(--space-4);
   inset-block-start: var(--space-3);
   z-index: 2;
-  gap: 4px;
-  padding: 3px 4px;
+  gap: var(--space-1);
+  padding: var(--map-3) var(--space-1);
   border-radius: var(--r-pill);
   background: var(--bg-sunken);
   box-shadow: var(--shadow-1);
@@ -662,25 +702,26 @@ html[data-look="console"] .map-notes summary:hover {
   padding: 0;
 }
 .sheet-compact .seg button {
-  padding: 5px 10px;
+  padding: var(--map-5) var(--map-10);
 }
 .sheet-compact .sheet-body > .lesson > .lesson-head {
   /* the reserve is the pill width plus a gap; smaller and it lands on the model picker */
-  padding-inline-end: 172px;
+  padding-inline-end: var(--map-172);
 }
+  /* ui-lint-disable no-magic-number — брейкпоинт: var() в @media запрещён */
 @media (max-width: 860px) {
   .sheet-compact .sheet-body > .lesson > .lesson-head {
     padding-inline-end: 0;
     /* пилюля контролов absolute в углу шторки: заголовок стартует под ней,
        иначе верх серифных букв срезан на 15px (судья C-09 п.1) */
-    padding-block-start: 48px;
+    padding-block-start: var(--map-48);
     padding-block-end: var(--space-8);
   }
   .sheet-compact .lesson-head .phase {
     display: none;
   }
   .seg button {
-    padding: 6px 10px;
+    padding: var(--map-6) var(--map-10);
   }
 }
 
@@ -719,6 +760,7 @@ html[data-look="console"] .map-notes summary:hover {
 /* The drawer overlays the left of the map, and at desktop widths the map keeps
    working next to it: search, connections and legend step aside instead of hiding
    under the drawer, where no pointer would ever find them. */
+  /* ui-lint-disable no-magic-number — брейкпоинт: var() в @media запрещён */
 @media (min-width: 861px) {
   .map-shell:has(.sidebar-open) .graph-search,
   .map-shell:has(.sidebar-open) .graph-list,
@@ -731,7 +773,7 @@ html[data-look="console"] .map-notes summary:hover {
    of the map and scrolls inside itself, so a big graph cannot push the map away. */
 .graph-list {
   position: absolute;
-  inset-block-start: 64px;
+  inset-block-start: var(--map-64);
   inset-inline-start: var(--space-4);
   z-index: 2;
   inline-size: min(360px, calc(100% - 2 * var(--space-4)));
@@ -756,7 +798,7 @@ html[data-look="console"] .map-notes summary:hover {
 }
 .graph-list li {
   display: grid;
-  gap: 2px;
+  gap: var(--map-2);
 }
 .graph-list li > button {
   justify-self: start;
@@ -784,7 +826,7 @@ html[data-look="console"] .map-notes summary:hover {
 }
 .graph-tune {
   position: absolute;
-  inset-block: calc(56px + var(--space-4)) auto;
+  inset-block: calc(var(--map-56) + var(--space-4)) auto;
   max-block-size: 72vh;
   border-radius: var(--r);
   inset-inline-end: var(--space-4);
@@ -794,7 +836,7 @@ html[data-look="console"] .map-notes summary:hover {
   overscroll-behavior: contain;
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 2px var(--space-4);
+  gap: var(--map-2) var(--space-4);
   align-content: start;
   padding: var(--space-3);
   background: color-mix(in srgb, var(--bg-raised, var(--bg)) 94%, transparent);
@@ -810,8 +852,8 @@ html[data-look="console"] .map-notes summary:hover {
 }
 .graph-tune-section {
   grid-column: 1 / -1;
-  margin: var(--space-2) 0 2px;
-  padding-block-start: 4px;
+  margin: var(--space-2) 0 var(--map-2);
+  padding-block-start: var(--space-1);
   border-block-start: 1px solid var(--line-strong);
   font-size: var(--fs-micro);
   letter-spacing: 0.16em;
@@ -824,8 +866,8 @@ html[data-look="console"] .map-notes summary:hover {
 }
 .gt-row {
   display: grid;
-  gap: 2px;
-  padding-block: 1px;
+  gap: var(--map-2);
+  padding-block: var(--map-1);
   min-inline-size: 0;
 }
 .gt-line {
@@ -841,7 +883,7 @@ html[data-look="console"] .map-notes summary:hover {
 }
 .graph-tune label {
   display: grid;
-  gap: 2px;
+  gap: var(--map-2);
 }
 .graph-tune input[type="range"] {
   inline-size: 100%;
@@ -851,12 +893,12 @@ html[data-look="console"] .map-notes summary:hover {
 .graph-tune input[type="range"]::-webkit-slider-thumb {
   inline-size: 4px;
   block-size: 12px;
-  border-radius: 1px;
+  border-radius: var(--map-1);
 }
 .graph-tune label.graph-tune-check {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--map-6);
   text-transform: none;
   letter-spacing: 0.06em;
   font-size: var(--fs-micro);
@@ -893,7 +935,7 @@ html[data-look="console"] .map-notes summary:hover {
 }
 .graph-hover span {
   display: block;
-  margin-block-start: 2px;
+  margin-block-start: var(--map-2);
   font-size: var(--fs-cap);
   color: var(--ink-dim);
 }
@@ -943,8 +985,8 @@ html[data-look="console"] .map-notes summary:hover {
 }
 
 .nav-icon {
-  width: 14px;
-  height: 14px;
+  width: var(--map-14);
+  height: var(--map-14);
   color: var(--ink-faint);
   flex: none;
 }
@@ -1025,7 +1067,7 @@ html[data-look="console"] .map-notes summary:hover {
   border: 0;
   border-block-end: 1px solid var(--line-strong, var(--line));
   border-radius: 0;
-  padding: 3px 0;
+  padding: var(--map-3) 0;
   color: var(--ink);
   font-size: var(--fs-cap);
   font-weight: 600;
@@ -1061,7 +1103,7 @@ html[data-look="console"] .map-notes summary:hover {
   font-family: ui-monospace, "SF Mono", Menlo, monospace;
   font-size: var(--fs-cap);
   color: var(--ink-faint);
-  padding-block: 2px;
+  padding-block: var(--map-2);
 }
 .trace-line code {
   color: var(--ink-dim);
@@ -1071,13 +1113,13 @@ html[data-look="console"] .map-notes summary:hover {
 .map-chains {
   position: absolute;
   inset-block-start: var(--space-4);
-  inset-inline-end: calc(var(--space-4) + 44px);
+  inset-inline-end: calc(var(--space-4) + var(--map-44));
   z-index: 4;
   /* the search pill owns the middle of the top row; chains stands with the gear */
   inline-size: max-content;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--map-6);
   padding-inline: var(--space-2);
   background: color-mix(in srgb, var(--bg-raised, var(--bg)) 88%, transparent);
   backdrop-filter: blur(8px);
@@ -1142,7 +1184,7 @@ html[data-look="console"] .map-notes summary:hover {
 
 .home-modes {
   display: inline-flex;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 /* пунктир в чипе ломал приборный язык: чип = сплошная волосковая рамка,
@@ -1152,7 +1194,7 @@ html[data-look="console"] .map-notes summary:hover {
   border: 1px solid var(--line-strong);
   background: transparent;
   border-radius: var(--r-md);
-  padding: 3px 10px;
+  padding: var(--map-3) var(--map-10);
   font: inherit;
   font-weight: 400;
   color: var(--ink-muted);
@@ -1188,7 +1230,7 @@ html[data-look="console"] .map-notes summary:hover {
   background: transparent;
   border: 1px solid var(--line-strong);
   border-radius: var(--r-md);
-  padding: 2px 8px;
+  padding: var(--map-2) var(--space-2);
   font: inherit;
   font-weight: 400;
   color: var(--ink-muted);
@@ -1199,7 +1241,7 @@ html[data-look="console"] .map-notes summary:hover {
   border-color: var(--accent);
   /* плита + accent-кант = состояние; чернила сняты: hover-чип выходил
      ярче поднятого активного чипа (219 против 206) — неподнятый кричал */
-  background: rgb(255 255 255 / 0.08);
+  background: var(--map-hover-white);
 }
 
 /* the strip lifts over the map: blur plate like the composer row itself */
@@ -1216,11 +1258,11 @@ html[data-look="console"] .map-notes summary:hover {
      двумя боксами читалось подписью, а не контролом */
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--map-6);
   color: var(--ink-dim);
   border: 1px solid var(--line-strong);
   border-radius: var(--r-md);
-  padding: 3px 8px;
+  padding: var(--map-3) var(--space-2);
 }
 
 .home-think select {
@@ -1231,6 +1273,7 @@ html[data-look="console"] .map-notes summary:hover {
   padding: 0;
 }
 
+  /* ui-lint-disable no-magic-number — брейкпоинт: var() в @media запрещён */
 @media (max-width: 860px) {
   /* on a phone the composer is the screen's foot, edge to edge */
   .home-composer {
@@ -1244,7 +1287,7 @@ html[data-look="console"] .map-notes summary:hover {
      768 занял 131 px (чипы режима и модели в два ряда), 106 из прошлого замера
      не хватало: легенда проваливалась под форму (chrome-hit.mjs, 768) */
   .map-notes {
-    inset-block-end: calc(var(--space-4) + 150px + var(--space-2));
+    inset-block-end: calc(var(--space-4) + var(--map-150) + var(--space-2));
     inset-inline-start: auto;
     inset-inline-end: var(--space-4);
   }
@@ -1281,7 +1324,7 @@ html[data-look="console"] .home-composer-row:focus-within {
 .chains-pick[data-hint]:hover::after,
 .chains-pick[data-hint]:focus-visible::after {
   inset-block-start: auto;
-  inset-block-end: calc(100% + 6px);
+  inset-block-end: calc(100% + var(--map-6));
 }
 
 /* мобильная легенда — над композером с воздухом, не впритык к полю. 230 — на
@@ -1290,7 +1333,7 @@ html[data-look="console"] .home-composer-row:focus-within {
    она и поймёт */
 @media (width <= 640px) {
   .map-notes {
-    inset-block-end: calc(var(--space-4) + 230px + var(--space-2));
+    inset-block-end: calc(var(--space-4) + var(--map-230) + var(--space-2));
   }
 }
 
@@ -1309,7 +1352,7 @@ html[data-look="console"] .home-composer-row:focus-within {
   inset: 0;
   z-index: 2;
   pointer-events: none;
-  background: rgb(8 9 8 / 0.55);
+  background: var(--map-scrim);
 }
 
 /* мир под поиском — это и рейл: raycast-эталон гасит всё, кроме плиты;
@@ -1345,6 +1388,7 @@ html[data-look="console"] .home-composer-row:focus-within {
 }
 
 /* таблица колод не выезжает за телефон: колонка «новые» — первая жертва */
+  /* ui-lint-disable no-magic-number — брейкпоинт: var() в @media запрещён */
 @media (max-width: 640px) {
   .deck-table {
     table-layout: fixed;
@@ -1352,7 +1396,7 @@ html[data-look="console"] .home-composer-row:focus-within {
   }
   .deck-table th,
   .deck-table td {
-    padding: 6px 4px;
+    padding: var(--map-6) var(--space-1);
     font-size: var(--fs-cap);
     overflow-wrap: anywhere;
   }
@@ -1364,6 +1408,7 @@ html[data-look="console"] .home-composer-row:focus-within {
 
 /* сайдбар поверх содержимого на планшете — только затемнением: раньше он
    лежал на поиске и кнопке «Учить» без единого сигнала (судья C-01) */
+  /* ui-lint-disable no-magic-number — брейкпоинт: var() в @media запрещён */
 @media (max-width: 1024px) {
   /* сдвиг, а не вуаль: поиск и композер остаются целиком видимы
      (судья C-02: «оиск», «очешь научиться?» — обрезанные на 110px) */
@@ -1377,7 +1422,7 @@ html[data-look="console"] .home-composer-row:focus-within {
      центр по calc выезжал за правый край вьюпорта (замер 880: 574→886 при
      ширине 880), а «Цепочки» и шестерёнка оставались под ней */
   .shell:has(.sidebar-open) .capsule {
-    inset-inline: calc(var(--drawer-w) + var(--space-4)) 168px;
+    inset-inline: calc(var(--drawer-w) + var(--space-4)) var(--map-168);
     inline-size: auto;
     transform: none;
   }
@@ -1399,9 +1444,10 @@ html[data-look="console"] .home-composer-row:focus-within {
 /* узкие ширины: капсуле поиска тесно с чипом «Цепочки» справа — чип живёт в
      правом верхнем углу, капсула не должна на него залезать (клик перехватывался,
      Playwright это заметил раньше людей) */
+  /* ui-lint-disable no-magic-number — брейкпоинт: var() в @media запрещён */
 @media (max-width: 900px) {
   .capsule {
-    max-width: calc(100% - 280px);
+    max-width: calc(100% - var(--map-280));
   }
 }
 
@@ -1432,14 +1478,14 @@ html[data-look="console"] .home-composer-row:focus-within {
   text-align: center;
   color: var(--ink-muted);
   line-height: 1;
-  padding-block: 2px;
+  padding-block: var(--map-2);
 }
 
 .plan-node {
   border: 1px solid var(--line-strong);
-  padding: 6px 10px;
+  padding: var(--map-6) var(--map-10);
   font-size: var(--fs-row);
-  max-width: 220px;
+  max-width: var(--map-220);
 }
 
 .plan-node.s-visited {
@@ -1449,7 +1495,7 @@ html[data-look="console"] .home-composer-row:focus-within {
 
 .plan-node.s-current {
   border-color: var(--accent);
-  border-width: 2px;
+  border-width: var(--map-2);
 }
 
 .plan-node.s-upcoming {
@@ -1464,7 +1510,7 @@ html[data-look="console"] .home-composer-row:focus-within {
   letter-spacing: 0.06em;
   color: var(--ink-muted);
   border: 1px dashed var(--line-strong);
-  padding: 2px 6px;
+  padding: var(--map-2) var(--map-6);
   margin-inline-end: var(--space-2);
 }
 

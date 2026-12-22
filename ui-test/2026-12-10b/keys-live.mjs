@@ -84,7 +84,7 @@ for (let i = 0; i < 60; i += 1) {
 ok("живой учитель сказал первую реплику", first >= 1, `сообщений: ${first}`);
 
 /* ── ответ ученика: печать в композер урока и Ctrl+Enter ─────────────── */
-const composer = page.locator("textarea[aria-label=\"Спроси, ответь или поведи урок…\"]").first();
+const composer = page.locator('textarea[aria-label="Спроси, ответь или поведи урок…"], textarea[aria-label="Спроси или поведи урок…"]').first();
 await composer.click();
 await page.keyboard.type("Объясни на пальцах, что именно держит горутину и как это чинят", { delay: 5 });
 await page.keyboard.press("Enter");

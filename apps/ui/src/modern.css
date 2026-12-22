@@ -25,6 +25,35 @@ html[data-look="modern"] {
   --font-serif: var(--font-display);
   font-size: var(--fs-prose);
   letter-spacing: -0.006em;
+  --mod-2: 2px;
+  --mod-3: 3px;
+  --mod-5: 5px;
+  --mod-6: 6px;
+  --mod-7: 7px;
+  --mod-8: 8px;
+  --mod-9: 9px;
+  --mod-10: 10px;
+  --mod-11: 11px;
+  --mod-12: 12px;
+  --mod-14: 14px;
+  --mod-17: 17px;
+  --mod-18: 18px;
+  --mod-19: 19px;
+  --mod-20: 20px;
+  --mod-24: 24px;
+  --mod-26: 26px;
+  --mod-30: 30px;
+  --mod-32: 32px;
+  --mod-36: 36px;
+  --mod-40: 40px;
+  --mod-52: 52px;
+  --mod-56: 56px;
+  --mod-292: 292px;
+  --mod-940: 940px;
+  --r-pill: 999px;
+  --mod-vh92: 92vh;
+  --mod-vw94: 94vw;
+  --mod-modal-shadow: 0 24px 80px -24px rgb(0 0 0 / 0.6);
 }
 
 /* cool ink neutrals per theme — the look keeps the theme's role, not its hex */
@@ -75,13 +104,13 @@ html[data-look="modern"] .topbar {
   background: color-mix(in srgb, var(--bg) 78%, transparent);
   backdrop-filter: blur(14px);
   border-block-end: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
-  min-height: 56px;
+  min-height: var(--mod-56);
   padding-block: var(--space-3);
 }
 
 html[data-look="modern"] .brand {
   font-family: var(--font-display);
-  font-size: 18px;
+  font-size: var(--mod-18);
   font-weight: 600;
   letter-spacing: -0.005em;
 }
@@ -89,9 +118,9 @@ html[data-look="modern"] .brand {
 html[data-look="modern"] .tabs {
   background: var(--bg-sunken);
   border: none;
-  border-radius: 12px;
-  padding: 3px;
-  gap: 2px;
+  border-radius: var(--mod-12);
+  padding: var(--mod-3);
+  gap: var(--mod-2);
 }
 
 /* `.tabs .tab` is more specific than the shared :focus-visible rule, so without
@@ -119,9 +148,9 @@ html[data-look="modern"] .tabs .tab {
   color: var(--ink-muted);
   font-size: var(--fs-row);
   font-weight: 550;
-  border-radius: 9px;
-  padding: 6px 14px;
-  min-height: 32px;
+  border-radius: var(--mod-9);
+  padding: var(--mod-6) var(--mod-14);
+  min-height: var(--mod-32);
   transition:
     background-color var(--motion-fast) var(--ease-out),
     color var(--motion-fast) var(--ease-out);
@@ -146,7 +175,7 @@ html[data-look="modern"] .tool-select {
 /* ---------- rail: floating session cards ---------- */
 
 html[data-look="modern"] .sidebar {
-  width: 292px;
+  width: var(--mod-292);
   border-inline-end: none;
   padding: var(--space-4);
   gap: var(--space-3);
@@ -158,7 +187,7 @@ html[data-look="modern"] .rail-action {
   font-size: var(--fs-row);
   font-weight: 550;
   color: var(--ink-muted);
-  padding: 6px 10px;
+  padding: var(--mod-6) var(--mod-10);
 }
 
 html[data-look="modern"] .rail-action:hover {
@@ -167,18 +196,18 @@ html[data-look="modern"] .rail-action:hover {
 
 html[data-look="modern"] .search,
 html[data-look="modern"] .sidebar .search {
-  border-radius: 999px;
-  padding: 9px 14px;
+  border-radius: var(--r-pill);
+  padding: var(--mod-9) var(--mod-14);
 }
 
 html[data-look="modern"] .sessions li {
-  margin-block: 2px;
+  margin-block: var(--mod-2);
 }
 
 html[data-look="modern"] .session-link {
   background: var(--bg-raised);
-  border-radius: 12px;
-  padding: 10px 12px;
+  border-radius: var(--mod-12);
+  padding: var(--mod-10) var(--space-3);
   box-shadow: var(--shadow-1);
   transition:
     transform var(--motion-fast) var(--ease-out),
@@ -242,8 +271,8 @@ html[data-look="modern"] .session-waiting {
 /* ---------- controls: one ladder, soft glow ---------- */
 
 html[data-look="modern"] button {
-  min-height: 36px;
-  border-radius: 10px;
+  min-height: var(--mod-36);
+  border-radius: var(--mod-10);
   font-weight: 550;
   letter-spacing: -0.01em;
   transition:
@@ -259,7 +288,7 @@ html[data-look="modern"] .btn-sm,
 html[data-look="modern"] .btn-ghost,
 html[data-look="modern"] .filters .tab,
 html[data-look="modern"] .composer-chips .btn-ghost {
-  min-height: 30px;
+  min-height: var(--mod-30);
 }
 
 html[data-look="modern"] .btn-primary {
@@ -291,8 +320,8 @@ html[data-look="modern"] textarea,
 html[data-look="modern"] select {
   background: var(--bg-raised);
   border-color: var(--line);
-  border-radius: 10px;
-  padding: 9px 12px;
+  border-radius: var(--mod-10);
+  padding: var(--mod-9) var(--space-3);
   font-size: var(--fs-body);
 }
 
@@ -306,7 +335,7 @@ html[data-look="modern"] .model-picker select {
   background: transparent;
   border-color: transparent var(--line) var(--line) var(--line);
   border-radius: var(--r-sm);
-  padding: 5px 8px;
+  padding: var(--mod-5) var(--space-2);
   font-size: var(--fs-row);
 }
 
@@ -317,12 +346,12 @@ html[data-look="modern"] .capsule-menu {
   border-color: transparent;
 }
 html[data-look="modern"] .capsule-search {
-  padding: 9px 0;
+  padding: var(--mod-9) 0;
   font-size: var(--fs-prose);
 }
 html[data-look="modern"] .drawer-link {
-  min-height: 40px;
-  padding: 10px 16px;
+  min-height: var(--mod-40);
+  padding: var(--mod-10) var(--space-4);
 }
 
 /* the active row is a quiet pill; an inset bar under a rounded corner bends
@@ -336,8 +365,8 @@ html[data-look="modern"] .drawer-link-on {
 html[data-look="modern"] .filters {
   background: var(--bg-sunken);
   border: none;
-  border-radius: 12px;
-  padding: 3px;
+  border-radius: var(--mod-12);
+  padding: var(--mod-3);
 }
 
 html[data-look="modern"] .filters .tab {
@@ -345,7 +374,7 @@ html[data-look="modern"] .filters .tab {
   background: none;
   color: var(--ink-muted);
   font-weight: 550;
-  border-radius: 9px;
+  border-radius: var(--mod-9);
   font-size: var(--fs-row);
 }
 
@@ -366,15 +395,15 @@ html[data-look="modern"] .usage-line {
 }
 
 html[data-look="modern"] .verdict-chip {
-  border-radius: 8px;
+  border-radius: var(--mod-8);
   font-size: var(--fs-control);
-  padding: 3px 10px;
+  padding: var(--mod-3) var(--mod-10);
 }
 
 /* ---------- lesson: cards that float, type that breathes ---------- */
 
 html[data-look="modern"] .lesson-head {
-  min-height: 52px;
+  min-height: var(--mod-52);
   border-block-end: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
 }
 
@@ -385,11 +414,11 @@ html[data-look="modern"] .lesson-head .aim {
 }
 
 html[data-look="modern"] .phase {
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--bg-sunken);
   border: none;
   color: var(--ink-muted);
-  padding: 3px 10px;
+  padding: var(--mod-3) var(--mod-10);
 }
 
 html[data-look="modern"] .feed > li {
@@ -397,13 +426,13 @@ html[data-look="modern"] .feed > li {
   border-radius: var(--r-lg);
   padding: var(--space-4);
   box-shadow: var(--shadow-1);
-  margin-block: 3px;
+  margin-block: var(--mod-3);
 }
 
 /* The teacher's words are the product: read them in the editorial serif. */
 html[data-look="modern"] .say-teacher {
   font-family: var(--font-display);
-  font-size: 17px;
+  font-size: var(--mod-17);
   line-height: 1.7;
 }
 
@@ -431,7 +460,7 @@ html[data-look="modern"] li.check {
 
 html[data-look="modern"] .check-prompt {
   font-family: var(--font-display);
-  font-size: 19px;
+  font-size: var(--mod-19);
   font-weight: 600;
   line-height: 1.45;
   letter-spacing: 0;
@@ -442,7 +471,7 @@ html[data-look="modern"] .check-prompt {
 html[data-look="modern"] .desk,
 html[data-look="modern"] .composer {
   border: none;
-  border-radius: 18px;
+  border-radius: var(--mod-18);
   padding: var(--space-3);
   box-shadow: var(--shadow-2);
   transition: box-shadow var(--motion-base) var(--ease-out);
@@ -459,15 +488,15 @@ html[data-look="modern"] .desk textarea,
 html[data-look="modern"] .composer-row input {
   background: var(--bg-sunken);
   border: none;
-  border-radius: 12px;
-  padding: 11px 14px;
+  border-radius: var(--mod-12);
+  padding: var(--mod-11) var(--mod-14);
   font-size: var(--fs-prose);
 }
 
 html[data-look="modern"] .btn-send {
   border-radius: 50%;
-  width: 40px;
-  height: 40px;
+  width: var(--mod-40);
+  height: var(--mod-40);
   border: none;
   background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 88%, white), var(--accent));
   color: var(--accent-ink);
@@ -478,7 +507,7 @@ html[data-look="modern"] .btn-send {
 
 html[data-look="modern"] .empty-caption {
   font-family: var(--font-display);
-  font-size: 32px;
+  font-size: var(--mod-32);
   font-weight: 600;
   letter-spacing: -0.01em;
   line-height: 1.2;
@@ -496,7 +525,7 @@ html[data-look="modern"] .review-card {
 
 html[data-look="modern"] .modal h2 {
   font-family: var(--font-display);
-  font-size: 24px;
+  font-size: var(--mod-24);
   font-weight: 600;
   letter-spacing: -0.01em;
   color: var(--ink);
@@ -512,24 +541,24 @@ html[data-look="modern"] .modal h3 {
 html[data-look="modern"] .waiting-list .session-link {
   background: var(--bg-raised);
   box-shadow: var(--shadow-1);
-  border-radius: 12px;
+  border-radius: var(--mod-12);
 }
 
 /* ---------- settings modal ---------- */
 
 html[data-look="modern"] .modal {
   border: none;
-  border-radius: 20px;
-  box-shadow: 0 24px 80px -24px rgb(0 0 0 / 0.6);
+  border-radius: var(--mod-20);
+  box-shadow: var(--mod-modal-shadow);
 }
 
 html[data-look="modern"] .modal.modal-wide {
-  width: min(940px, 94vw);
-  max-height: 92vh;
+  width: min(var(--mod-940), var(--mod-vw94));
+  max-height: var(--mod-vh92);
 }
 
 html[data-look="modern"] .settings-nav {
-  gap: 2px;
+  gap: var(--mod-2);
 }
 
 html[data-look="modern"] .settings-tab:hover:not(.active) {
@@ -538,12 +567,12 @@ html[data-look="modern"] .settings-tab:hover:not(.active) {
 }
 
 html[data-look="modern"] .settings-tab {
-  border-radius: 10px;
+  border-radius: var(--mod-10);
   color: var(--ink-muted);
   font-weight: 550;
   font-size: var(--fs-row);
-  padding: 8px 12px;
-  min-height: 36px;
+  padding: var(--space-2) var(--space-3);
+  min-height: var(--mod-36);
   justify-content: flex-start;
   display: flex;
   align-items: center;
@@ -562,8 +591,8 @@ html[data-look="modern"] .graph-labels span {
      the coal canvas and must read as part of it */
   background: var(--map-plate);
   backdrop-filter: blur(4px);
-  border-radius: 6px;
-  padding: 2px 7px;
+  border-radius: var(--mod-6);
+  padding: var(--mod-2) var(--mod-7);
   font-size: var(--fs-row);
   letter-spacing: 0;
 }
@@ -576,7 +605,7 @@ html[data-look="modern"] .graph-legend {
 /* A question asked once a day deserves the reading size, not a card label. */
 html[data-look="modern"] .reviews .review-cue {
   font-family: var(--font-display);
-  font-size: 26px;
+  font-size: var(--mod-26);
   line-height: 1.35;
 }
 

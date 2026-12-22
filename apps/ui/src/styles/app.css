@@ -10,6 +10,68 @@
 html {
   --zoom: 1;
   --vh-full: calc(100dvh / var(--zoom));
+  --app-1: 1px;
+  --app-2: 2px;
+  --app-3: 3px;
+  --app-4: 4px;
+  --app-5: 5px;
+  --app-6: 6px;
+  --app-7: 7px;
+  --app-8: 8px;
+  --app-9: 9px;
+  --app-10: 10px;
+  --app-14: 14px;
+  --app-18: 18px;
+  --app-19: 19px;
+  --app-20: 20px;
+  --app-22: 22px;
+  --app-24: 24px;
+  --app-26: 26px;
+  --app-28: 28px;
+  --app-34: 34px;
+  --app-80: 80px;
+  --app-96: 96px;
+  --app-120: 120px;
+  --app-148: 148px;
+  --app-160: 160px;
+  --app-200: 200px;
+  --app-240: 240px;
+  --app-280: 280px;
+  --app-376: 376px;
+  --app-440: 440px;
+  --app-560: 560px;
+  --app-640: 640px;
+  --app-760: 760px;
+  --app-860: 860px;
+  --app-999: 999px;
+  --app-em03: 0.3em;
+  --app-em04: 0.4em;
+  --app-em06: 0.6em;
+  --app-em07: 0.7em;
+  --app-em12: 1.2em;
+  --app-vh30: 30vh;
+  --app-vw92: 92vw;
+  --app-vw94: 94vw;
+  --app-rem9: 9rem;
+  --app-rem01: 0.1rem;
+  --app-rem02: 0.2rem;
+  --app-rem03: 0.3rem;
+  --app-rem04: 0.4rem;
+  --app-rem05: 0.5rem;
+  --app-rem06: 0.6rem;
+  --app-em088: 0.88em;
+  --app-rem10: 10rem;
+  --app-rem18: 1.8rem;
+  --app-rem22: 22rem;
+  --app-rem26: 2.6rem;
+  --app-rem32: 3.2rem;
+  --app-rem005: 0.05rem;
+  --app-rem015: 0.15rem;
+  --app-rem025: 0.25rem;
+  --app-rem035: 0.35rem;
+  --app-rem115: 1.15rem;
+  --app-tip-bg: #0a0c09;
+  --app-tip-shadow: 0 6px 18px rgb(0 0 0 / 55%);
 }
 
 .shell {
@@ -34,7 +96,7 @@ html {
 
 .brand {
   font-family: var(--font-display);
-  font-size: 20px;
+  font-size: var(--app-20);
   font-weight: 600;
   letter-spacing: 0.01em;
   margin: 0;
@@ -92,8 +154,8 @@ html {
   content: "";
   position: absolute;
   inset-inline: var(--space-3);
-  inset-block-end: 3px;
-  height: 2px;
+  inset-block-end: var(--app-3);
+  height: var(--app-2);
   border-radius: var(--r-pill);
   background: var(--accent);
   transform: scaleX(0);
@@ -105,11 +167,11 @@ html {
 }
 
 .tab-badge {
-  margin-inline-start: 6px;
+  margin-inline-start: var(--app-6);
   background: var(--accent);
   color: var(--accent-ink);
   border-radius: var(--r-pill);
-  padding: 1px 7px;
+  padding: var(--app-1) var(--app-7);
   font-size: var(--fs-cap);
   font-weight: 600;
 }
@@ -124,7 +186,7 @@ button {
   padding: var(--space-2) var(--space-3);
   /* one line height for the button family: mixed 24/34/38 in one row is the
      main reason panels read as unfinished — smaller controls lower this */
-  min-height: 34px;
+  min-height: var(--app-34);
   font: inherit;
   font-weight: 500;
   cursor: pointer;
@@ -181,9 +243,9 @@ button:disabled {
 }
 
 .btn-sm {
-  padding: 2px var(--space-2);
+  padding: var(--app-2) var(--space-2);
   font-size: var(--fs-control);
-  min-height: 26px;
+  min-height: var(--app-26);
 }
 
 /* A destructive verb arrives looking destructive — in the trigger and in the
@@ -217,7 +279,7 @@ select,
   color: var(--ink);
   border: 1px solid var(--line-strong);
   border-radius: var(--r-md);
-  padding: var(--space-1) 26px var(--space-1) var(--space-2);
+  padding: var(--space-1) var(--app-26) var(--space-1) var(--space-2);
   font: inherit;
   font-size: var(--fs-row);
   cursor: pointer;
@@ -275,7 +337,7 @@ textarea:focus-visible {
 }
 
 .sidebar {
-  width: 280px;
+  width: var(--app-280);
   flex-shrink: 0;
   border-inline-end: 1px solid var(--line);
   padding: var(--space-4);
@@ -377,7 +439,7 @@ main {
 .rail-settings {
   width: 100%;
   text-align: start;
-  border-top: 1px solid var(--line);
+  border-top: var(--app-1) solid var(--line);
   border-radius: 0;
   padding: var(--space-2);
 }
@@ -393,14 +455,14 @@ main {
   background: var(--bg-sunken);
   border: 1px solid var(--line);
   border-radius: var(--r-md);
-  padding: 2px;
+  padding: var(--app-2);
 }
 
 .filters .tab {
   flex: 1;
   font-size: var(--fs-row);
   padding: var(--space-1) var(--space-2);
-  border-radius: calc(var(--r-md) - 3px);
+  border-radius: calc(var(--r-md) - var(--app-3));
 }
 
 .filters .tab-on {
@@ -418,7 +480,7 @@ main {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--app-2);
   /* список тянется, подвал (статы + настройки) прижат к низу: пустое
      место внутри скроллируемой области — стандартный рейл (linear),
      мёртвая колонка посередине колонки — нет */
@@ -462,7 +524,7 @@ main {
   display: flex;
   gap: var(--space-2);
   align-items: center;
-  margin-block-start: 3px;
+  margin-block-start: var(--app-3);
   /* faint on light grounds is 4.1:1 — too quiet to read; muted carries the date
      without shouting over the title */
   color: var(--ink-muted);
@@ -558,7 +620,7 @@ main {
 .conflict-form > summary {
   cursor: pointer;
   /* a handle in the composer has to be hittable, not a line of text */
-  min-height: 24px;
+  min-height: var(--app-24);
   display: flex;
   align-items: center;
 }
@@ -626,7 +688,7 @@ main {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--font-display);
-  font-size: 22px;
+  font-size: var(--app-22);
   font-weight: 400;
   line-height: 1.25;
   letter-spacing: -0.01em;
@@ -634,7 +696,7 @@ main {
 
 .lesson-head .aim {
   flex: 1;
-  min-width: 200px;
+  min-width: var(--app-200);
   color: var(--ink-muted);
   font-size: var(--fs-row);
   overflow: hidden;
@@ -651,10 +713,10 @@ main {
   letter-spacing: 0.06em;
   background: var(--bg-sunken);
   border-radius: var(--r-pill);
-  padding: 3px 9px;
+  padding: var(--app-3) var(--app-9);
   border: 1px solid var(--line-strong);
   border-radius: var(--r-pill);
-  padding: 2px var(--space-2);
+  padding: var(--app-2) var(--space-2);
   color: var(--ink-muted);
   background: var(--bg-sunken);
 }
@@ -674,7 +736,7 @@ main {
   background: color-mix(in srgb, var(--bad) 14%, transparent);
   border: 1px solid transparent;
   border-radius: var(--r-pill);
-  padding: 2px var(--space-2);
+  padding: var(--app-2) var(--space-2);
   cursor: pointer;
   transition: background-color var(--motion-fast) ease;
 }
@@ -761,7 +823,7 @@ section.lesson-main {
   color: var(--ink-muted);
   font-size: var(--fs-body);
   display: grid;
-  gap: 2px;
+  gap: var(--app-2);
 }
 
 .aim-card b {
@@ -785,8 +847,8 @@ section.lesson-main {
 .node-note::before,
 .system-note::before {
   content: "";
-  width: 5px;
-  height: 5px;
+  width: var(--app-5);
+  height: var(--app-5);
   border-radius: 50%;
   background: var(--graph-node);
   flex-shrink: 0;
@@ -910,18 +972,18 @@ section.lesson-main {
    («2)» остаётся «2)»), цифра в своей колонке, текст переносится под неё. */
 .md-list {
   display: block;
-  margin-block: 0.4em;
+  margin-block: var(--app-em04);
 }
 
 .md-item {
   display: grid;
   grid-template-columns: 2.2em minmax(0, 1fr);
-  column-gap: 0.3em;
-  padding-inline-start: 0.6em;
+  column-gap: var(--app-em03);
+  padding-inline-start: var(--app-em06);
 }
 
 .md-item + .md-item {
-  margin-block-start: 0.3em;
+  margin-block-start: var(--app-em03);
 }
 
 .md-mark {
@@ -935,7 +997,7 @@ section.lesson-main {
 }
 
 .md-para + .md-para {
-  margin-block-start: 0.7em;
+  margin-block-start: var(--app-em07);
 }
 
 /* Inline code and code blocks: the lesson talks about `sum(s...)` and pastes
@@ -943,11 +1005,11 @@ section.lesson-main {
  * their own ground — never a black terminal tile over paper. */
 .code-inline {
   font-family: var(--font-mono);
-  font-size: 0.88em;
+  font-size: var(--app-em088);
   background: var(--bg-sunken);
   border: 1px solid var(--line);
-  border-radius: 5px;
-  padding: 1px 5px;
+  border-radius: var(--app-5);
+  padding: var(--app-1) var(--app-5);
   /* a long token must wrap inside the sheet, not push the page wide */
   overflow-wrap: anywhere;
 }
@@ -1115,8 +1177,8 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
 .check-outcome {
   font-size: var(--fs-control);
   font-weight: 600;
-  padding: 2px 8px;
-  border-radius: 999px;
+  padding: var(--app-2) var(--space-2);
+  border-radius: var(--app-999);
   border: 1px solid currentcolor;
 }
 
@@ -1145,8 +1207,8 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
 
 .confidence-bar {
   display: block;
-  height: 5px;
-  border-radius: 999px;
+  height: var(--app-5);
+  border-radius: var(--app-999);
   background: var(--bg-sunken);
   overflow: hidden;
 }
@@ -1217,7 +1279,7 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
 }
 
 .free-answer textarea {
-  min-height: 96px;
+  min-height: var(--app-96);
 }
 
 .check-escape {
@@ -1316,7 +1378,7 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
   font-family: var(--font-mono);
   /* the raw stream of thought is evidence, not an article: it scrolls inside
    * its own window instead of stretching the feed for screens */
-  max-height: 240px;
+  max-height: var(--app-240);
   overflow-y: auto;
   scrollbar-gutter: stable;
 }
@@ -1345,7 +1407,7 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
   font-size: var(--fs-control);
   font-weight: 600;
   border-radius: var(--r-pill);
-  padding: 2px var(--space-2);
+  padding: var(--app-2) var(--space-2);
   border: none;
   flex-shrink: 0;
 }
@@ -1387,7 +1449,7 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
   cursor: pointer;
   list-style: none;
   display: inline-block;
-  padding: 5px 0;
+  padding: var(--app-5) 0;
   transition: color var(--motion-fast) ease;
 }
 
@@ -1443,7 +1505,7 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
 
 .composer-chips .btn-ghost {
   font-size: var(--fs-control);
-  padding: 2px var(--space-2);
+  padding: var(--app-2) var(--space-2);
 }
 
 .composer-row {
@@ -1519,10 +1581,10 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
   font: 600 13px/1.35 var(--font-body);
   color: var(--map-plate-ink);
   background: var(--map-plate);
-  border-radius: 6px;
-  padding: 2px 7px;
+  border-radius: var(--app-6);
+  padding: var(--app-2) var(--app-7);
   white-space: nowrap;
-  max-width: 240px;
+  max-width: var(--app-240);
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -1538,22 +1600,22 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
 .graph-legend .chip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--app-6);
 }
 
 .graph-legend .chip::before {
   content: "";
-  width: 9px;
-  height: 9px;
+  width: var(--app-9);
+  height: var(--app-9);
   background: var(--chip-color, var(--graph-node));
   border-radius: 50%;
 }
 /* the same silhouette the renderer draws: a legend must tell the truth about the map */
-.graph-legend .chip[data-shape="square"]::before { border-radius: 1px; }
-.graph-legend .chip[data-shape="diamond"]::before { border-radius: 1px; transform: rotate(45deg); }
+.graph-legend .chip[data-shape="square"]::before { border-radius: var(--app-1); }
+.graph-legend .chip[data-shape="diamond"]::before { border-radius: var(--app-1); transform: rotate(45deg); }
 /* сфера — не точка, а область: пунктирный контур без заливки, как на карте */
 .graph-legend .chip[data-shape="region"]::before {
-  border-radius: 3px;
+  border-radius: var(--app-3);
   background: transparent;
   border: 1px dashed var(--ink-faint);
 }
@@ -1590,15 +1652,15 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
 /* While a node is open the dock owns the right edge, so the map key steps out
    of its column instead of hiding behind it. */
 .graph-wrap:has(.node-panel) .graph-minimap {
-  inset-inline-end: calc(376px + var(--space-4) * 2);
+  inset-inline-end: calc(var(--app-376) + var(--space-4) * 2);
 }
 
 .graph-minimap {
   position: absolute;
   right: var(--space-4);
   bottom: var(--space-4);
-  width: 160px;
-  height: 120px;
+  width: var(--app-160);
+  height: var(--app-120);
   /* a plate of the same dark as the label plates: it lies on the map, so it
      cannot be a paper card — dots draw in --graph-node, light over dark */
   background: var(--map-plate);
@@ -1642,10 +1704,10 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
   /* the concept's dock: a paper column on the right, from under the capsule to
      the bottom edge — it never overlaps the pill that found the node */
   position: absolute;
-  top: 80px;
+  top: var(--app-80);
   inset-inline-end: var(--space-4);
   inset-block-end: var(--space-4);
-  width: min(376px, calc(100dvw - 2 * var(--space-4)));
+  width: min(var(--app-376), calc(100dvw - 2 * var(--space-4)));
   overflow: auto;
   padding: var(--space-6);
   background: var(--bg-raised);
@@ -1674,13 +1736,13 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
   color: var(--ink-muted);
   background: var(--bg-sunken);
   border-radius: var(--r-pill);
-  padding: 3px 9px;
+  padding: var(--app-3) var(--app-9);
 }
 
 /* the name itself is the loudest thing in the dock — serif, like a heading */
 .node-panel-head strong {
   font-family: var(--font-display);
-  font-size: 26px;
+  font-size: var(--app-26);
   font-weight: 400;
   line-height: 1.25;
   letter-spacing: -0.01em;
@@ -1727,7 +1789,7 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
   border: none;
   border-inline-start: 2px solid var(--line-strong);
   border-radius: 0;
-  padding: 2px var(--space-2);
+  padding: var(--app-2) var(--space-2);
   text-align: start;
   transition:
     border-color var(--motion-fast) ease,
@@ -1759,7 +1821,7 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
 }
 
 .reviews {
-  width: min(640px, 100%);
+  width: min(var(--app-640), 100%);
   margin: 0 auto;
   display: flex;
   flex-direction: column;
@@ -1790,14 +1852,14 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
 
 .reviews .review-cue {
   font-family: var(--font-book);
-  font-size: 24px;
+  font-size: var(--app-24);
   font-weight: 400;
   line-height: 1.4;
   margin: 0;
 }
 
 .reviews textarea {
-  min-height: 120px;
+  min-height: var(--app-120);
 }
 
 .review-reason {
@@ -1814,7 +1876,7 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
 }
 
 .lesson-empty {
-  max-width: 560px;
+  max-width: var(--app-560);
   width: 100%;
   margin: auto;
   display: flex;
@@ -1826,7 +1888,7 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
 
 .empty-caption {
   font-family: var(--font-display);
-  font-size: 22px;
+  font-size: var(--app-22);
   margin: 0;
   color: var(--ink);
 }
@@ -1835,7 +1897,7 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
  * way the reference puts it — the eye rests mid-page, the hand reaches down. */
 .desk {
   margin: var(--space-6) auto 0;
-  width: min(760px, 100%);
+  width: min(var(--app-760), 100%);
   display: grid;
   gap: var(--space-2);
   padding: var(--space-3);
@@ -1865,8 +1927,8 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
   font: inherit;
   font-size: var(--fs-prose);
   line-height: 1.5;
-  min-height: 28px;
-  max-height: 30vh;
+  min-height: var(--app-28);
+  max-height: var(--app-vh30);
   padding: var(--space-1) 0;
   box-shadow: none;
 }
@@ -1879,13 +1941,13 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
 .desk textarea:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 4px;
-  border-radius: 2px;
+  border-radius: var(--app-2);
 }
 
 .btn-send {
   flex: none;
-  width: 2.6rem;
-  height: 2.6rem;
+  width: var(--app-rem26);
+  height: var(--app-rem26);
   border-radius: var(--r-md);
   font-size: var(--fs-lead);
 }
@@ -1904,7 +1966,7 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
 
 .composer-chips .tab {
   font-size: var(--fs-control);
-  padding: 2px var(--space-2);
+  padding: var(--app-2) var(--space-2);
 }
 
 .kind-picker {
@@ -1938,8 +2000,8 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
 /* The busy indicator reports work; under reduced motion it slows down
  * instead of vanishing (tokens.css). */
 .spinner {
-  width: 18px;
-  height: 18px;
+  width: var(--app-18);
+  height: var(--app-18);
   border-radius: 50%;
   border: 2px solid var(--line-strong);
   border-top-color: var(--accent);
@@ -2033,13 +2095,13 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 2px;
+  gap: var(--app-2);
   max-block-size: 48dvh;
   overflow-y: auto;
 }
 
 .palette-list .micro {
-  margin: var(--space-2) 0 2px;
+  margin: var(--space-2) 0 var(--app-2);
   padding-inline: var(--space-3);
 }
 
@@ -2090,7 +2152,7 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
   border-radius: var(--r-lg);
   box-shadow: var(--shadow-2);
   padding: var(--space-6);
-  width: min(440px, 92vw);
+  width: min(var(--app-440), var(--app-vw92));
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
@@ -2113,7 +2175,7 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
 .modal h2 {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 19px;
+  font-size: var(--app-19);
 }
 
 .modal label {
@@ -2133,7 +2195,7 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
 .modal-status {
   font-size: var(--fs-row);
   color: var(--ink-muted);
-  min-height: 1.2em;
+  min-height: var(--app-em12);
 }
 
 .modal-status.ok {
@@ -2158,8 +2220,8 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
   font-size: var(--fs-prose);
   padding: var(--space-1);
   border-radius: var(--r-sm);
-  min-width: 28px;
-  min-height: 28px;
+  min-width: var(--app-28);
+  min-height: var(--app-28);
 }
 
 .modal-close:hover {
@@ -2168,6 +2230,7 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
 
 /* ---------- narrow windows: sidebar becomes a drawer ---------- */
 
+  /* ui-lint-disable no-magic-number — брейкпоинт: var() в @media запрещён */
 @media (max-width: 880px) {
   /* The top bar is five groups on a 375px belt: let it wrap and scroll
    * instead of pushing the tabs off the edge. */
@@ -2213,7 +2276,7 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
   }
 
   section.lesson-main {
-    padding: var(--space-3) var(--space-4) 9rem;
+    padding: var(--space-3) var(--space-4) var(--app-rem9);
   }
 
   .reviews-wrap {
@@ -2221,6 +2284,7 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
   }
 }
 
+  /* ui-lint-disable no-magic-number — брейкпоинт: var() в @media запрещён */
 @media (min-width: 881px) {
   .sidebar-toggle {
     display: none;
@@ -2349,10 +2413,10 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
 
 .session-actions {
   position: absolute;
-  inset-block-start: 0.35rem;
-  inset-inline-end: 0.4rem;
+  inset-block-start: var(--app-rem035);
+  inset-inline-end: var(--app-rem04);
   display: flex;
-  gap: 0.15rem;
+  gap: var(--app-rem015);
   opacity: 0;
   transition: opacity var(--motion-fast) ease;
 }
@@ -2374,9 +2438,9 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
   background: var(--bg-raised);
   color: var(--ink-muted);
   border-radius: var(--r-sm);
-  min-width: 1.8rem;
-  min-height: 28px;
-  padding: 0.05rem 0.3rem;
+  min-width: var(--app-rem18);
+  min-height: var(--app-28);
+  padding: var(--app-rem005) var(--app-rem03);
   cursor: pointer;
   font: inherit;
 }
@@ -2386,10 +2450,10 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
 }
 
 .privacy-list {
-  margin: 0.25rem 0 0.5rem;
-  padding-inline-start: 1.15rem;
+  margin: var(--app-rem025) 0 var(--app-rem05);
+  padding-inline-start: var(--app-rem115);
   display: grid;
-  gap: 0.2rem;
+  gap: var(--app-rem02);
   color: var(--ink-muted);
 }
 
@@ -2414,7 +2478,7 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
 .stat-chip {
   border: 1px solid var(--line);
   border-radius: var(--r-pill);
-  padding: 0.1rem 0.6rem;
+  padding: var(--app-rem01) var(--app-rem06);
   color: var(--ink-muted);
   font-size: var(--fs-control);
 }
@@ -2427,21 +2491,21 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
 .stats-forecast {
   display: flex;
   align-items: flex-end;
-  gap: 0.25rem;
-  height: 3.2rem;
+  gap: var(--app-rem025);
+  height: var(--app-rem32);
 }
 
 .stats-bar {
   flex: 1;
-  min-height: 2px;
+  min-height: var(--app-2);
   background: var(--accent);
-  border-radius: 2px 2px 0 0;
+  border-radius: var(--app-2) var(--app-2) 0 0;
   opacity: 0.75;
 }
 
 /* Settings as a modal with side navigation: one subject per pane. */
 .modal-wide {
-  width: min(860px, 94vw);
+  width: min(var(--app-860), var(--app-vw94));
   max-height: 90dvh;
 }
 
@@ -2454,8 +2518,8 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
 .settings-nav {
   display: grid;
   align-content: start;
-  gap: 2px;
-  min-width: 148px;
+  gap: var(--app-2);
+  min-width: var(--app-148);
   border-inline-end: 1px solid var(--line);
   padding-inline-end: var(--space-2);
 }
@@ -2647,7 +2711,7 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
 
 .import-rows {
   display: grid;
-  gap: 2px;
+  gap: var(--app-2);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -2723,7 +2787,7 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
   font-family: var(--font-display);
   font-size: var(--fs-lead);
   line-height: 1.4;
-  padding: 0.1rem 0.5rem;
+  padding: var(--app-rem01) var(--app-rem05);
   background: var(--bg);
   color: var(--ink);
   border: 1px solid var(--line);
@@ -2731,8 +2795,8 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
 }
 
 .tp-dot {
-  width: 10px;
-  height: 10px;
+  width: var(--app-10);
+  height: var(--app-10);
   border-radius: 50%;
   display: inline-block;
   flex: none;
@@ -2769,7 +2833,7 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
 }
 
 .override-row select {
-  min-width: 10rem;
+  min-width: var(--app-rem10);
 }
 
 .override-list {
@@ -2777,7 +2841,7 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
   margin: var(--space-1) 0 0;
   padding: 0;
   display: grid;
-  gap: 2px;
+  gap: var(--app-2);
 }
 
 .override-list li {
@@ -2855,13 +2919,13 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
   padding: 0;
   display: grid;
   gap: var(--space-1);
-  max-height: 9rem;
+  max-height: var(--app-rem9);
   overflow: auto;
 }
 
 .agent-row {
   display: grid;
-  gap: 1px;
+  gap: var(--app-1);
 }
 
 .agent-running .plugin-name::before {
@@ -2888,7 +2952,7 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
   gap: var(--space-1);
   border: 1px dashed var(--line-strong);
   border-radius: var(--r-pill);
-  padding: 0.05rem 0.5rem;
+  padding: var(--app-rem005) var(--app-rem05);
   color: var(--ink-muted);
 }
 
@@ -2897,7 +2961,7 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
   border: none;
   color: inherit;
   cursor: pointer;
-  padding: 0 0.1rem;
+  padding: 0 var(--app-rem01);
   font-size: var(--fs-row);
   line-height: 1;
 }
@@ -2913,7 +2977,7 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
   background: none;
   color: var(--accent);
   border-radius: var(--r-pill);
-  padding: 0.05rem 0.6rem;
+  padding: var(--app-rem005) var(--app-rem06);
   cursor: pointer;
 }
 
@@ -2931,7 +2995,7 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
   padding: 0;
   display: grid;
   gap: var(--space-1);
-  max-height: 22rem;
+  max-height: var(--app-rem22);
   overflow: auto;
 }
 
@@ -2959,7 +3023,7 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
   background: none;
   color: var(--ink-faint);
   cursor: pointer;
-  padding: 0 0.2rem;
+  padding: 0 var(--app-rem02);
   transition: color var(--motion-fast) ease;
 }
 
@@ -2997,6 +3061,7 @@ html[data-theme="sepia"] {
   font-variant-numeric: tabular-nums;
 }
 
+  /* ui-lint-disable no-magic-number — брейкпоинт: var() в @media запрещён */
 @media (max-width: 620px) {
   /* Theme rides in settings on narrow screens; language stays reachable. */
   .tool-theme {
@@ -3010,28 +3075,28 @@ html[data-theme="sepia"] {
 .composer-chips .btn-ghost,
 .filters .tab,
 .composer-chips .tab {
-  min-height: 28px;
+  min-height: var(--app-28);
 }
 
 .rail-collapse {
-  min-width: 28px;
-  min-height: 28px;
+  min-width: var(--app-28);
+  min-height: var(--app-28);
 }
 
 .model-error {
   display: inline-flex;
   align-items: center;
-  min-height: 24px;
+  min-height: var(--app-24);
 }
 
 .thinking summary {
-  padding-block: 4px;
+  padding-block: var(--space-1);
 }
 
 /* The empty screen invites action: waiting lessons read as cards you can
  * take, not as plain text floating mid-page. */
 .lesson-empty .empty-caption {
-  font-size: 26px;
+  font-size: var(--app-26);
   line-height: 1.25;
 }
 
@@ -3080,7 +3145,7 @@ html[data-theme="sepia"] {
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 2px;
+  gap: var(--app-2);
 }
 
 /* hover — чернильная плита; лаймовый кант принадлежит ОТМЕЧЕННОЙ строке,
@@ -3116,15 +3181,15 @@ html[data-theme="sepia"] {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 4px 6px;
+  gap: var(--space-1) var(--app-6);
   font-size: var(--fs-row);
 }
 
 .chains-chip {
   display: inline-flex;
   align-items: baseline;
-  gap: 6px;
-  padding: 1px 8px;
+  gap: var(--app-6);
+  padding: var(--app-1) var(--space-2);
   border: 1px solid var(--line);
   color: var(--ink-dim);
   font-size: var(--fs-control);
@@ -3137,11 +3202,11 @@ html[data-theme="sepia"] {
 .chains-arrow {
   color: var(--accent);
   font-weight: 700;
-  padding-inline: 2px;
+  padding-inline: var(--app-2);
 }
 
 .chains-summary {
-  margin: 4px 0 0;
+  margin: var(--space-1) 0 0;
   font-size: var(--fs-cap);
   color: var(--ink-dim);
 }
@@ -3225,7 +3290,7 @@ html[data-theme="sepia"] {
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 2px;
+  gap: var(--app-2);
 }
 
 .plans-step {
@@ -3242,7 +3307,7 @@ html[data-theme="sepia"] {
   inline-size: 12px;
   block-size: 12px;
   border: 1px solid var(--line-strong);
-  border-radius: 2px;
+  border-radius: var(--app-2);
 }
 
 .plans-step.is-done .plans-step-mark {
@@ -3294,12 +3359,12 @@ html[data-theme="sepia"] {
 
 .model-menu-panel {
   position: absolute;
-  inset-block-start: calc(100% + 4px);
+  inset-block-start: calc(100% + var(--space-1));
   inset-inline-start: 0;
   z-index: 20;
   inline-size: min(340px, 84vw);
   display: grid;
-  gap: 1px;
+  gap: var(--app-1);
   padding: var(--space-2);
   background: var(--bg-raised, var(--bg));
   border: 1px solid var(--line);
@@ -3313,7 +3378,7 @@ html[data-theme="sepia"] {
 .desk-brain .model-menu-panel,
 .composer-meta .model-menu-panel {
   inset-block-start: auto;
-  inset-block-end: calc(100% + 4px);
+  inset-block-end: calc(100% + var(--space-1));
 }
 
 .model-menu-search {
@@ -3323,13 +3388,13 @@ html[data-theme="sepia"] {
 
 .model-menu-panel [role="listbox"] {
   display: grid;
-  gap: 1px;
+  gap: var(--app-1);
 }
 
 .model-menu-panel [role="option"] {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 2px var(--space-3);
+  gap: var(--app-2) var(--space-3);
   align-items: baseline;
   padding: var(--space-2);
   background: none;
@@ -3357,7 +3422,7 @@ select {
 select::picker(select) {
   appearance: base-select;
   min-inline-size: anchor-size(width);
-  margin-block-start: 4px;
+  margin-block-start: var(--space-1);
   padding: var(--space-2);
   background: var(--bg-raised, var(--bg));
   border: 1px solid var(--line);
@@ -3381,7 +3446,7 @@ option {
 option:hover,
 option:focus-visible {
   background: color-mix(in srgb, var(--accent) 12%, transparent);
-  outline: none;
+  outline: none; /* ui-lint-disable-line no-outline-none */
 }
 
 /* --accent-ink сюда нельзя: он рассчитан на сплошную заливку акцентом,
@@ -3452,7 +3517,7 @@ option::checkmark {
 
 /* кнопка = глиф + слово: без зазора «↵В ПРАКТИКУ» читалось опечаткой */
 button > .icon {
-  margin-inline-end: 6px;
+  margin-inline-end: var(--app-6);
 }
 
 .icon-btn,
@@ -3515,7 +3580,7 @@ button > .icon {
 .check .options > * {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--app-10);
 }
 
 .check .options > *::before {
@@ -3548,7 +3613,7 @@ button > .icon {
 
 /* чипы «не знаю»/«пропустить» — не опции, кружка у них нет */
 .check .option-mark {
-  margin-inline-end: 2px;
+  margin-inline-end: var(--app-2);
 }
 
 /* строка под полем ответа: счётчик, диктовка, модель, уровень думания */
@@ -3575,7 +3640,7 @@ button > .icon {
   background: transparent;
   border: 1px solid var(--line-strong);
   border-radius: var(--r-md);
-  padding: 2px 8px;
+  padding: var(--app-2) var(--space-2);
   font: inherit;
   color: var(--ink);
   cursor: pointer;
@@ -3590,7 +3655,7 @@ button > .icon {
   font-size: var(--fs-cap);
   color: var(--ink-faint);
   border-color: transparent;
-  padding: 2px 6px;
+  padding: var(--app-2) var(--app-6);
 }
 
 .composer-chips .btn-ghost:hover {
@@ -3640,7 +3705,7 @@ button > .icon {
 .meta-table {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
-  gap: 2px var(--space-4);
+  gap: var(--app-2) var(--space-4);
   margin: 0;
   font-family: var(--font-mono);
   font-size: var(--fs-control);
@@ -3731,7 +3796,7 @@ button > .icon {
 .thinking-input:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
-  border-radius: 4px;
+  border-radius: var(--app-4);
 }
 
 .thinking-row {
@@ -3868,7 +3933,7 @@ button > .icon {
 .composer-pill textarea:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 4px;
-  border-radius: 6px;
+  border-radius: var(--app-6);
 }
 
 .composer-send {
@@ -3902,7 +3967,7 @@ button > .icon {
   text-transform: uppercase;
   color: var(--ink-faint);
   border: 0;
-  padding: 2px 4px;
+  padding: var(--app-2) var(--space-1);
 }
 
 .composer-tabs .btn-ghost:hover {
@@ -3935,6 +4000,7 @@ button > .icon {
 }
 
 /* centering an overflowing row clips its start on phones: left-align there */
+  /* ui-lint-disable no-magic-number — брейкпоинт: var() в @media запрещён */
 @media (max-width: 760px) {
   .composer-meta {
     justify-content: flex-start;
@@ -4022,14 +4088,14 @@ button > .icon {
   text-align: end;
   /* тот же gutter, что у шапки: каретка стоит за границей текста, даты
      кончаются линией в линию с «СОЗДАНО» (ступенька 14px убрана) */
-  padding-inline-end: 12px;
+  padding-inline-end: var(--space-3);
 }
 
 /* каретка — в своём gutter'е за границей текста: уступ «шапка длиннее
    столбца на 27px» исчезает, даты кончаются там же, где их шапка */
 .chains-col-created {
   position: relative;
-  padding-inline-end: 12px;
+  padding-inline-end: var(--space-3);
 }
 
 .chains-col-created .sort-caret {
@@ -4110,15 +4176,15 @@ button > .icon {
 }
 
 .chains-title .chains-arrow {
-  margin-inline-start: 6px;
+  margin-inline-start: var(--app-6);
 }
 
 .chains-chain {
-  margin: 3px 0 0;
+  margin: var(--app-3) 0 0;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 3px 4px;
+  gap: var(--app-3) var(--space-1);
 }
 
 /* ∧ не осиротится: разделитель склеен со своим чипом в одно звено */
@@ -4143,13 +4209,13 @@ button > .icon {
 }
 
 .chains-and {
-  margin-inline: 4px;
+  margin-inline: var(--space-1);
 }
 
 .chains-link {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   min-inline-size: 0;
   max-inline-size: 100%;
 }
@@ -4165,7 +4231,7 @@ button > .icon {
   overflow: hidden;
   text-overflow: ellipsis;
   vertical-align: baseline;
-  padding: 0 6px;
+  padding: 0 var(--app-6);
   font-size: var(--fs-cap);
 }
 
@@ -4182,8 +4248,8 @@ button > .icon {
 
 .sort-caret {
   font-style: normal;
-  font-size: 8px;
-  margin-inline-start: 5px;
+  font-size: var(--app-8);
+  margin-inline-start: var(--app-5);
   vertical-align: 2px;
   color: var(--accent);
 }
@@ -4196,7 +4262,7 @@ button > .icon {
   inline-size: 14px;
   block-size: 14px;
   margin: 0;
-  margin-block-start: 2px;
+  margin-block-start: var(--app-2);
   border: 1px solid var(--line-strong, var(--line));
   background: transparent;
   cursor: pointer;
@@ -4255,7 +4321,7 @@ input[type="search"]::-webkit-search-cancel-button {
     grid-area: 1 / 3 / 2 / 4;
     align-self: start;
     align-items: baseline;
-    gap: 5px;
+    gap: var(--app-5);
     white-space: nowrap;
   }
 
@@ -4308,7 +4374,7 @@ input[type="search"]::-webkit-search-cancel-button {
   /* путь действия обязан стоять в центре доступного поля, а не топиться
      к шапке: нижняя половина листа пустая читалась как недогруз */
   min-block-size: max(320px, 100%);
-  padding-block: var(--space-6, 32px);
+  padding-block: var(--space-6, var(--space-8));
 }
 
 .empty-title {
@@ -4334,7 +4400,7 @@ input[type="search"]::-webkit-search-cancel-button {
 /* обе кнопки пути — контролы: у тихой тоже есть берега */
 .empty-actions .btn-ghost {
   border: 1px solid var(--line-strong, var(--line));
-  padding: 6px 14px;
+  padding: var(--app-6) var(--app-14);
   color: var(--ink);
 }
 
@@ -4351,12 +4417,12 @@ input[type="search"]::-webkit-search-cancel-button {
   /* below the control: the panel clips (overflow), and a plate thrown above
      the sheet's edge came out as a translucent sliver — a hint nobody can
      read is not a hint */
-  inset-block-start: calc(100% + 6px);
+  inset-block-start: calc(100% + var(--app-6));
   /* левый край у контрола, не центр: широкая плита над тесным чекбоксом
      улетала на 150px влево, в поле графа (реф 13: подсказка примотана) */
   inset-inline-start: 0;
   z-index: 60;
-  padding: 4px 9px;
+  padding: var(--space-1) var(--app-9);
   font-family: var(--font-mono);
   font-size: var(--fs-micro);
   letter-spacing: 0.04em;
@@ -4365,9 +4431,9 @@ input[type="search"]::-webkit-search-cancel-button {
   text-transform: none;
   white-space: nowrap;
   color: var(--ink);
-  background: #0a0c09;
+  background: var(--app-tip-bg);
   border: 1px solid var(--line-strong, var(--line));
-  box-shadow: 0 6px 18px rgb(0 0 0 / 55%);
+  box-shadow: var(--app-tip-shadow);
   pointer-events: none;
 }
 

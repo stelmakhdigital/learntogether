@@ -223,11 +223,13 @@ function App(): React.ReactElement {
     const initial = shellFromHash(location.hash);
     // On a phone the drawer is a full-screen overlay: opening it on the way in
     // hides the very map the address just opened. It is one tap away instead.
+    // ui-lint-disable no-magic-number — брейкпоинт в matchMedia: CSS-переменные в медиа-запросе не подставляются
     if (initial.drawer && window.matchMedia("(max-width: 860px)").matches) {
       return { ...initial, drawer: false, ...(initial.surface === "reviews" ? { sheet: "full" as const } : {}) };
     }
     // карточка повторения не влезает в половину телефона: на телефоне она
     // открывается во весь экран (судья C-15: поле 96px + кнопка > half)
+    // ui-lint-disable no-magic-number — брейкпоинт в matchMedia: CSS-переменные в медиа-запросе не подставляются
     if (initial.surface === "reviews" && window.matchMedia("(max-width: 640px)").matches) {
       return { ...initial, sheet: "full" as const };
     }

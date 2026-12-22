@@ -39,16 +39,16 @@ export function Mermaid(props: { source: string }): React.ReactElement {
     const token = (name: string, fallback: string): string => cs.getPropertyValue(name).trim() || fallback;
     const theme = {
       background: "transparent",
-      primaryColor: token("--bg-raised", "#101310"),
-      primaryBorderColor: token("--line-strong", "#3a3f3a"),
-      primaryTextColor: token("--ink", "#d8ded6"),
-      secondaryColor: token("--bg-sunken", "#050605"),
-      tertiaryColor: token("--bg-raised", "#101310"),
-      lineColor: token("--ink-muted", "#8b948a"),
-      textColor: token("--ink", "#d8ded6"),
-      edgeLabelBackground: token("--bg-raised", "#101310"),
-      clusterBkg: token("--bg-sunken", "#050605"),
-      clusterBorder: token("--line-strong", "#3a3f3a"),
+      primaryColor: token("--bg-raised", "#101310"), // ui-lint-disable-line no-hardcoded-color — fallback, когда computed style пуст
+      primaryBorderColor: token("--line-strong", "#3a3f3a"), // ui-lint-disable-line no-hardcoded-color — fallback, когда computed style пуст
+      primaryTextColor: token("--ink", "#d8ded6"), // ui-lint-disable-line no-hardcoded-color — fallback, когда computed style пуст
+      secondaryColor: token("--bg-sunken", "#050605"), // ui-lint-disable-line no-hardcoded-color — fallback, когда computed style пуст
+      tertiaryColor: token("--bg-raised", "#101310"), // ui-lint-disable-line no-hardcoded-color — fallback, когда computed style пуст
+      lineColor: token("--ink-muted", "#8b948a"), // ui-lint-disable-line no-hardcoded-color — fallback, когда computed style пуст
+      textColor: token("--ink", "#d8ded6"), // ui-lint-disable-line no-hardcoded-color — fallback, когда computed style пуст
+      edgeLabelBackground: token("--bg-raised", "#101310"), // ui-lint-disable-line no-hardcoded-color — fallback, когда computed style пуст
+      clusterBkg: token("--bg-sunken", "#050605"), // ui-lint-disable-line no-hardcoded-color — fallback, когда computed style пуст
+      clusterBorder: token("--line-strong", "#3a3f3a"), // ui-lint-disable-line no-hardcoded-color — fallback, когда computed style пуст
       fontFamily: token("--font-body", "system-ui, sans-serif"),
       fontSize: "13px",
     };
@@ -62,7 +62,7 @@ export function Mermaid(props: { source: string }): React.ReactElement {
       const id = `mmd-${(seq += 1)}`;
       const rendered = await mermaid.render(id, props.source);
       if (dead) return;
-      el.innerHTML = DOMPurify.sanitize(rendered.svg, {
+      el.innerHTML = DOMPurify.sanitize(rendered.svg, { // ui-lint-disable-line no-js-xss — ввод пропущен через DOMPurify
         USE_PROFILES: { svg: true, svgFilters: true, html: true },
       });
       // mermaid отдаёт <svg role="img"> без имени — скринридер молчит;

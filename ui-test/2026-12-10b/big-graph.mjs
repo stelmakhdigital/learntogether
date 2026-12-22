@@ -214,6 +214,11 @@ const measure = async (label, work, ms = 1500) => {
     const d = got.f.slice().sort((x, y) => x - y);
     meds.push(d[Math.floor(d.length / 2)] ?? 0);
     all = all.concat(got.f.slice(1));
+    /* постранично: агрегат прятал, какой раунд тянет p95 (разброс 0 против 47–70) */
+    if (work !== null) {
+      const rq = (arr, f) => { const s = arr.slice().sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.floor(s.length * f))] ?? 0; };
+      console.log(`        раунд ${round + 1}: кадров ${got.f.length}, медиана ${rq(got.f, 0.5).toFixed(0)} ms, p95 ${rq(got.f, 0.95).toFixed(0)} ms, кадров >60 ms: ${got.f.filter((v) => v > 60).length}`);
+    }
     /* перед каждым раундом — покой, иначе раунды несравнимы между собой */
     await settleCanvas(work === null ? 2_000 : 10_000);
   }
@@ -234,13 +239,6 @@ const cardAt = async (x, y) => {
   await page.mouse.move(x, y);
   await page.waitForTimeout(16);
   return (await card.count()) > 0 ? (await card.first().innerText()).trim() : null;
-};
-/* Идентичность узла — полный текст карточки (имя и аннотация), а не одно
-   имя: на seeded-графе десяток ламп называется «Тема», и по имени найденный
-   в стороне узел мог оказаться чужим. */
-const titleAt = async (x, y) => {
-  const t = await cardAt(x, y);
-  return t === null ? null : t.split("\n")[0];
 };
 /* указатель обязан уйти далеко: наведение рисует кадр, и курсор в 30 px над
    картой превращал «покой» в 17 кадров */
@@ -303,12 +301,58 @@ const lumWindow = async (x, y) => {
     return lit / (d.length / 4);
   }, b64);
 };
+/* Переезд после отпускания — тоже пикселем, а не карточкой .graph-hover:
+   карточка не находится, когда лампа уехала под хром или пружины унесли её
+   за пределы скана (прогон «на старом месте пусто», смещение 0 — хотя хват
+   пикселем доказан). Один снимок холста: дом должен быть пустым, а рядом
+   с точкой отпускания (радиус 90, шаг 24) — лампа. Идентичность по имени
+   не нужна: хват уже удостоверен, здесь доказывается, что узел ушёл с
+   дома и лёг рядом с целью, а не вернулся. */
+const pixelLanding = async (home, target) => {
+  const clip = { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height) };
+  const b64 = (await page.screenshot({ clip })).toString("base64");
+  return await page.evaluate(async (args) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${args.data}`;
+    await img.decode();
+    const c = document.createElement("canvas");
+    c.width = img.width;
+    c.height = img.height;
+    const g = c.getContext("2d");
+    g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height).data;
+    const litAt = (px, py) => {
+      const x0 = Math.max(0, Math.round(px - args.box.x) - 12);
+      const y0 = Math.max(0, Math.round(py - args.box.y) - 12);
+      let lit = 0;
+      let n = 0;
+      for (let y = y0; y < Math.min(c.height, y0 + 24); y += 1) {
+        for (let x = x0; x < Math.min(c.width, x0 + 24); x += 1) {
+          const i = (y * c.width + x) * 4;
+          if (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2] > 90) lit += 1;
+          n += 1;
+        }
+      }
+      return n === 0 ? 0 : lit / n;
+    };
+    let best = null;
+    for (let dy = -90; dy <= 90; dy += 24) {
+      for (let dx = -90; dx <= 90; dx += 24) {
+        const v = litAt(args.target.x + dx, args.target.y + dy);
+        if (best === null || v > best.v) best = { x: args.target.x + dx, y: args.target.y + dy, v };
+      }
+    }
+    return { homeLit: litAt(args.home.x, args.home.y), best };
+  }, { data: b64, home, target, box: { x: box.x, y: box.y } });
+};
 const drag = async () => {
-  if (held === null) held = await findNode();
+  /* Каждый раунд ищет СВОЙ узел: после первого переноса дом пуст, и раунды
+     2–3 на старой точке жали в пустоту (кадров 505 → 119, медленных в
+     хвосте больше) — мерилось не перетаскивание, а пустые движения мыши. */
+  held = await findNode();
   if (held === null) return;
-  /* Хват удостоверяется один раз за прогон и остаётся выставленным: три меры
-     идут подряд одним и тем же драгом, и после первого переноса дома уже нет —
-     вторая и третья проверяли бы пустое место и врали про «хвата не было». */
+  /* Хват удостоверяется один раз за прогон и остаётся выставленным: после
+     первого удостоверения следующие раунды не переспрашивают дом. */
   const verify = !dragVerified;
   const homeBefore = verify ? await lumWindow(held.x, held.y) : 0;
   await page.mouse.move(held.x, held.y);
@@ -394,56 +438,18 @@ if (held === null) {
   console.log("FAIL  узел не найден ни в одной точке карты — драг мерить нечем, цифры ниже ничего не значат");
 } else {
   console.log(`в руке: «${held.name}» в точке ${held.x},${held.y}`);
-  /* Узел ищем сканированием, а не «в ±150 px от номинала». На этой пробе
-     физика выкручена (отталкивание −2000, ребро 420), и после отпускания
-     пружины уносят лампу за сотни пикселей: проверка в ±150 px честно рапор-
-     towала «смещение 0», хотя узел улетел — то есть вердикт врал о пробахе,
-     которой не было. Скан идёт по всей карте, но только по холсту: наведение
-     на панель настроек рождает чужие карточки. */
-  /* Идентичность — первая строка карточки (имя). Полным текстом сравнивать
-     нельзя: вторая строка живёт вместе с уверенностью узла и меняется, пока
-     пружины доводят раскладку. Имя на seeded-графе несёт номер урока, так что
-     отличает лампу почти всегда; ошибиться помог бы дубликат того же имени —
-     его отсекает требование «с прежнего места ушла» ниже. */
+  /* Переезд — пикселем (pixelLanding), а не поиском карточки по имени:
+     карточка не находится, когда лампа уехала под хром или пружины унесли
+     её за пределы скана. Дом после покоя должен быть пустым, а лампа —
+     рядом с точкой отпускания. */
   const target = { x: held.x + DRAG_TO.dx, y: held.y };
-  /* Точка годится, только если верхний элемент над ней — сам холст. Строка
-     поиска, панель физики и композер лежат НАД картой: лампу, улетевшую под
-     них, hover не находит, и проба рапортовала «смещение 0» там, где узел
-     просто скрыт хромом (прогон «в руке: … в точке 412,72»). elementFromPoint
-     решает это без списка селекторов: что реально сверху, то и ответ. */
-  const points = await page.evaluate(({ b, step, gap }) => {
-    const canvas = document.querySelector(".graph-canvas");
-    const out = [];
-    for (let y = b.y + gap; y < b.y + b.height - gap; y += step) {
-      for (let x = b.x + gap; x < b.x + b.width - gap; x += step) {
-        if (document.elementFromPoint(x, y) === canvas) out.push({ x: Math.round(x), y: Math.round(y) });
-      }
-    }
-    return out;
-  }, { b: { x: box.x, y: box.y, width: box.width, height: box.height }, step: 16, gap: 10 });
-  /* Ближе к цели раньше: лампу обычно несёт рядом с точкой отпускания, и
-     обход «по удалённости» находит её за десятки наведений вместо тысяч */
-  points.sort((a, b) => Math.hypot(a.x - target.x, a.y - target.y) - Math.hypot(b.x - target.x, b.y - target.y));
-  let landed = null;
-  for (const pt of points) {
-    const name = await titleAt(pt.x, pt.y);
-    if (name === held.name) {
-      landed = pt;
-      break;
-    }
-  }
-  const backHome = await titleAt(held.x, held.y);
-  const shift = landed === null ? 0 : Math.round(Math.hypot(landed.x - held.x, landed.y - held.y));
-  const moved = landed !== null && shift > 60;
-  const gone = backHome !== held.name;
-  /* Скан «где он лёг» доказывает ДРУГОЙ факт — что узел ушёл с прежнего места
-     после отпускания, — и не имеет права сбрасывать флаг «хват был»: он
-     запускается между мерами, и следующие раунды проверяли бы уже опустевший
-     дом (так и было: «дом 0% → 0%» трижды за прогон). */
-  if (moved && gone) dragVerified = true;
-  console.log(moved && gone
-    ? `PASS  драг настоящий — «${held.name}» снялся и лёг в ${landed ? landed.x : 0},${landed ? landed.y : 0} (смещение ${shift} px), на старом месте его нет`
-    : `FAIL  драг не доказан — смещение ${shift} px (ждали > 60), на старом месте «${backHome ?? "пусто"}»${gone ? "" : " — тот же узел, значит он не ехал"}`);
+  const landing = await pixelLanding({ x: held.x, y: held.y }, target);
+  const moved = landing.homeLit < 0.12 && landing.best !== null && landing.best.v > 0.12
+    && Math.hypot(landing.best.x - held.x, landing.best.y - held.y) > 60;
+  if (moved) dragVerified = true;
+  console.log(moved
+    ? `PASS  драг настоящий — «${held.name}» снялся и лёг в ${landing.best.x},${landing.best.y} (смещение ${Math.round(Math.hypot(landing.best.x - held.x, landing.best.y - held.y))} px), на старом месте ярких пикселей ${(landing.homeLit * 100).toFixed(0)}%`
+    : `FAIL  драг не доказан — дом ${(landing.homeLit * 100).toFixed(0)}% ярких пикселей (ждали < 12%), лучшая лампа рядом с целью ${(landing.best ? (landing.best.v * 100).toFixed(0) : 0)}% в ${landing.best ? landing.best.x : 0},${landing.best ? landing.best.y : 0}`);
   await park();
 }
 const noGlow = await variant("перетаскивание без свечения", { glow: false, regions: true });
