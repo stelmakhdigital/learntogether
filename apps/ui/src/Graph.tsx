@@ -149,6 +149,12 @@ function readView(): GraphView {
    карту на себя, а синий той же светлоты остаётся грязным. Поэтому светлота
    подобрана так, чтобы все шесть давали луму ~76 — территория различается
    тоном, а не громкостью, и подпись узла на ней читается одинаково. */
+/** Слой территорий — в половинном разрешении от холста. Это намеренно размытое
+    поле, и CSS растягивает его с тем же сглаживанием, что даёт наше же
+    размытие; а стоимость кадра-догонялки — именно заливка слоя размером с окно
+    с альфой (на программном растере это десятки миллисекунд). Пиксель в
+    пиксель с холстом совпадать обязано геометрически, а не разрешением. */
+const REGION_SCALE = 2;
 const REGION_TINTS = [
   "hsl(80 45% 22.6%)",
   "hsl(165 45% 24%)",
@@ -388,7 +394,7 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
   /* сферы: номер узла и состав сфер; перестраиваются вместе с миром */
   /* Поле территорий: два буфера пониженного разрешения (fill → размытие
      масштабированием → обратно). Держим в ref, чтобы не плодить по кадру. */
-  const fieldBuffers = useRef<{ a: HTMLCanvasElement; b: HTMLCanvasElement; f: HTMLCanvasElement; w: number; h: number } | null>(null);
+  const fieldBuffers = useRef<{ b: HTMLCanvasElement; f: HTMLCanvasElement; w: number; h: number } | null>(null);
   /* Подпись напечатанного на слое территорий: состав сфер с их тонами и
      сфокусированная сфера. Совпала — слой уже правильный, пересобирать нечего
      (пересборка всех сфер раз в 150 ms и была всплеском p95). */
@@ -579,13 +585,15 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       const rEl = regions.current;
       const rctx = rEl === null ? null : rEl.getContext("2d");
       const dpr = window.devicePixelRatio || 1;
+      /* единицы слоя — css-пиксели при его собственном разрешении бэкинга */
+      const rs = dpr / REGION_SCALE;
       /* Слой территорий не обязан успевать за каждый кадр: пока узел в руке или
          симуляция тёплая, области догоняют картинку раз в 150 ms. В покое карта
          и так рисуется одним кадром — там перерисовка бесплатна. */
       const now = performance.now();
       const due = rctx !== null && (cold || now - regionPaintedAt.current > 150);
       if (due && rEl !== null && rctx !== null) {
-        rctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        rctx.setTransform(rs, 0, 0, rs, 0, 0);
       }
 
       /* Область — не оболочка, а поле плотности: лампы сферы плюс её же рёбра,
@@ -622,11 +630,10 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
           c.height = fh;
           return c;
         };
-        bufs = { a: mk(), b: mk(), f: mk(), w: fw, h: fh };
+        bufs = { b: mk(), f: mk(), w: fw, h: fh };
         fieldBuffers.current = bufs;
         fieldState.current = null;
       }
-      const ac = bufs.a.getContext("2d")!;
       const bc = bufs.b.getContext("2d")!;
       const fc = bufs.f.getContext("2d")!;
       /* Состав сфер с тонами + фокус: совпало со вчерашним кадром — слой уже
@@ -656,20 +663,17 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
         if (hull === undefined) continue;
         const scr = hull.map((p) => ({ x: t.applyX(p.x), y: t.applyY(p.y) }));
         if (rebuild) {
-          ac.setTransform(1, 0, 0, 1, 0, 0);
-          ac.clearRect(0, 0, fw, fh);
-          /* Всё поле сферы рисуется НЕПРОЗРАЧНЫМ: пересечения дисков и рёбер
-             внутри одной области складываются в единицу, а не в произведение
-             альф — иначе в местах, где лампа лежит на ребре, проступало бы
-             тёмное пятно. Прозрачность надевается один раз, в конце. */
-          ac.fillStyle = "#fff";
-          ac.strokeStyle = "#fff";
-          ac.lineCap = "round";
-          ac.lineWidth = Math.max(2.5, (34 * t.k) / S);
-          /* Охват сферы в координатах поля. Без него тон и блит шли бы по
-             всему буферу на каждую из 19 сфер: fillRect + два drawImage по
-             125 тыс. пикселей × 19 — это и были всплески p95 88 ms при 49 ms
-             без территорий (кадры-догонялки раз в 150 ms). */
+          /* Цвет идёт сразу в мазок. Отдельного «затонировать охват» не нужно:
+             в общем буфере альфы нет, а fillRect по охвату на каждую сферу и
+             два масштабированных блита на сферу (57 блитов на кадр) были почти
+             всей ценой кадра-догонялки. */
+          const paint = litSphere ? regionTint(spheres.tone.get(idx) ?? 0) : regionDimTint(spheres.tone.get(idx) ?? 0);
+          fc.fillStyle = paint;
+          fc.strokeStyle = paint;
+          fc.lineCap = "round";
+          fc.lineWidth = Math.max(2.5, (34 * t.k) / S);
+          /* Рёбра внутри сферы обязательны: одними дисками между удалёнными
+             лампами остаются дыры, и область выглядит россыпью, а не территорией */
           let bx0 = fw;
           let by0 = fh;
           let bx1 = 0;
@@ -680,51 +684,45 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
             bx1 = Math.max(bx1, (x + r) / S);
             by1 = Math.max(by1, (y + r) / S);
           };
+          const lw = Math.max(2.5, (34 * t.k) / S);
+          fc.lineWidth = lw;
           for (const [a, b] of inner.get(idx) ?? []) {
             const ax = t.applyX(a.x ?? 0) - 0.5;
             const ay = t.applyY(a.y ?? 0) - 0.5;
             const bxp = t.applyX(b.x ?? 0) - 0.5;
             const byp = t.applyY(b.y ?? 0) - 0.5;
-            /* lineWidth уже в пикселях поля, а grow() делит на S — возвращаем
-               множитель, иначе охват недобрал бы половину толщины штриха */
-            grow(ax, ay, (ac.lineWidth / 2) * S);
-            grow(bxp, byp, (ac.lineWidth / 2) * S);
-            ac.beginPath();
-            ac.moveTo(ax / S, ay / S);
-            ac.lineTo(bxp / S, byp / S);
-            ac.stroke();
+            grow(ax, ay, (lw / 2) * S);
+            grow(bxp, byp, (lw / 2) * S);
+            fc.beginPath();
+            fc.moveTo(ax / S, ay / S);
+            fc.lineTo(bxp / S, byp / S);
+            fc.stroke();
           }
           for (const n of list) {
             const px = t.applyX(n.x ?? 0) - 0.5;
             const py = t.applyY(n.y ?? 0) - 0.5;
             const pr = Math.max(2, (radiusOf(n, v) * t.k * 1.9 + 13) / S);
             grow(px, py, pr * S);
-            ac.beginPath();
-            ac.arc(px / S, py / S, pr, 0, Math.PI * 2);
-            ac.fill();
+            fc.beginPath();
+            fc.arc(px / S, py / S, pr, 0, Math.PI * 2);
+            fc.fill();
           }
-          /* Размытие — коробочное по смыслу и дешёвое по исполнению: вниз в два
-             раза, обратно. Это же и сглаживает лесенку пониженного разрешения. */
-          /* Запас в 3 пикселя поля — на гало, которое размытие выносит за охват */
+          /* Размытие — в масштабе охвата сферы, а не всего слоя. Сквозь весь
+             слой это было бы ⅙ разрешения, где тонкие штрихи рёбер исчезают
+             вовсе (замер: закрашенных пикселей 3 393 против 13 825). */
           const rx = Math.max(0, Math.floor(bx0) - 3);
           const ry = Math.max(0, Math.floor(by0) - 3);
           const rw = Math.min(fw - rx, Math.ceil(bx1 - rx) + 6);
           const rh = Math.min(fh - ry, Math.ceil(by1 - ry) + 6);
-          if (rw <= 0 || rh <= 0) continue;
-          bc.setTransform(1, 0, 0, 1, 0, 0);
-          bc.clearRect(rx / 2, ry / 2, Math.ceil(rw / 2), Math.ceil(rh / 2));
-          bc.imageSmoothingEnabled = true;
-          bc.drawImage(bufs.a, rx, ry, rw, rh, rx / 2, ry / 2, Math.ceil(rw / 2), Math.ceil(rh / 2));
-          ac.clearRect(rx, ry, rw, rh);
-          ac.imageSmoothingEnabled = true;
-          ac.drawImage(bufs.b, rx / 2, ry / 2, Math.ceil(rw / 2), Math.ceil(rh / 2), rx, ry, rw, rh);
-          ac.globalCompositeOperation = "source-in";
-          ac.fillStyle = litSphere ? regionTint(spheres.tone.get(idx) ?? 0) : regionDimTint(spheres.tone.get(idx) ?? 0);
-          ac.fillRect(rx, ry, rw, rh);
-          ac.globalCompositeOperation = "source-over";
-          /* Маска сферы — в общий буфер без прозрачности: две территории,
-             лёгшие друг на друга, дают смешение тонов, а не 0.2 + 0.2·0.8. */
-          fc.drawImage(bufs.a, rx, ry, rw, rh, rx, ry, rw, rh);
+          if (rw > 0 && rh > 0) {
+            bc.setTransform(1, 0, 0, 1, 0, 0);
+            bc.clearRect(rx / 2, ry / 2, Math.ceil(rw / 2), Math.ceil(rh / 2));
+            bc.imageSmoothingEnabled = true;
+            bc.drawImage(bufs.f, rx, ry, rw, rh, rx / 2, ry / 2, Math.ceil(rw / 2), Math.ceil(rh / 2));
+            fc.clearRect(rx, ry, rw, rh);
+            fc.imageSmoothingEnabled = true;
+            fc.drawImage(bufs.b, rx / 2, ry / 2, Math.ceil(rw / 2), Math.ceil(rh / 2), rx, ry, rw, rh);
+          }
         }
         if (t.k <= 0.3) continue;
         const name = sphereName(idx).toLocaleUpperCase(lang);
@@ -753,8 +751,8 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
         /* 0.2 по луме 76 над фоном 14 — подъём ~10 уровней: область видна,
            подпись узла над ней сильнее. Один раз на весь слой, поэтому в
            наложении двух территорий яркость не удваивается. */
-        rctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        rctx.clearRect(0, 0, rEl!.width / dpr, rEl!.height / dpr);
+        rctx.setTransform(rs, 0, 0, rs, 0, 0);
+        rctx.clearRect(0, 0, rEl!.width / rs, rEl!.height / rs);
         rctx.globalAlpha = 0.2;
         rctx.imageSmoothingEnabled = true;
         rctx.drawImage(bufs.f, 0, 0, fw, fh, 0, 0, fw * S, fh * S);
@@ -1464,11 +1462,11 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       const h = el.clientHeight;
       el.width = Math.max(1, Math.round(w * dpr));
       el.height = Math.max(1, Math.round(h * dpr));
-      // слой территорий обязан совпадать с холстом пиксель в пиксель, иначе
-      // края областей разъедутся с узлами
+      // геометрия слоя обязана совпадать с холстом, разрешение — нет:
+      // см. REGION_SCALE
       if (regions.current !== null) {
-        regions.current.width = el.width;
-        regions.current.height = el.height;
+        regions.current.width = Math.max(1, Math.round(el.width / REGION_SCALE));
+        regions.current.height = Math.max(1, Math.round(el.height / REGION_SCALE));
       }
       // new numbers only: a fresh object every callback would re-run every
       // effect keyed on size, and the world would rebuild forever
