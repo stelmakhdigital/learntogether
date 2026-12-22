@@ -1552,17 +1552,6 @@
   opacity: 0.8;
 }
 
-.check-path {
-  font-family: var(--font-mono);
-  font-size: var(--fs-micro);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--ink-muted);
-  border: 1px dashed var(--line-strong);
-  padding: var(--map-2) var(--map-6);
-  margin-inline-end: var(--space-2);
-}
-
 .chain-note {
   font-size: var(--fs-control);
   color: var(--ink-muted);

@@ -769,7 +769,6 @@ export function Lesson(props: {
                 as="div"
                 docked
                 item={openCheck}
-                pathTitle={planTitleOf(feedItems, openCheck)}
                 verdict={null}
                 state="open"
                 last
@@ -1064,10 +1063,10 @@ function Feed(props: {
              куда смотреть, и чип шага. Оценённая карточка возвращается сюда
              целиком — её перечитывают, а не на неё отвечают. */
           if (props.onAnswer !== null && checkState(props.feed, item.checkId) === "open") {
-            const title = planTitleOf(props.feed, item);
+            // Разрешение плана не протекает в урок (§10.4 референса): заглушка
+            // — только указатель на док внизу, без названия шага пути.
             return (
               <li key={item.seq} className="check check-docked">
-                {title !== null && <span className="check-path">{props.t("check.path", { title })}</span>}
                 <span className="check-kind">{props.t(`check.purpose.${item.purpose}`)}</span>
                 <span className="check-docked-hint">{props.t("check.docked")}</span>
               </li>
@@ -1082,7 +1081,6 @@ function Feed(props: {
             <Fragment key={item.seq}>
             <CheckCard
               item={item}
-              pathTitle={planTitleOf(props.feed, item)}
               verdict={settled?.kind === "verdict" ? settled : null}
               state={props.onAnswer === null ? "history" : checkState(props.feed, item.checkId)}
               last={atEnd}
@@ -1143,12 +1141,6 @@ function planStatuses(feed: readonly FeedItem[], planSeq: number): Map<string, "
   return statuses;
 }
 
-function planTitleOf(feed: readonly FeedItem[], item: Extract<FeedItem, { kind: "check" }>): string | null {
-  if (item.planNode === "") return null;
-  const plan = [...feed].reverse().find((other) => other.kind === "plan" && other.seq < item.seq);
-  if (plan === undefined || plan.kind !== "plan") return null;
-  return plan.nodes.find((node) => node.id === item.planNode)?.title ?? item.planNode;
-}
 
 /** Слоистая диаграмма пути: слой за слоем, предпосылки над зависимыми. */
 /** Где кончается понимание. Строится только по оценённым пробам: строка на
@@ -1359,8 +1351,6 @@ function DemoCard(props: {
  * and how they reasoned — the raw material of wave 4 calibration. */
 function CheckCard(props: {
   item: Extract<FeedItem, { kind: "check" }>;
-  /** Название шага пути, про который этот вопрос (null — вопрос вне пути). */
-  pathTitle: string | null;
   /** The verdict for this check, when it has already been graded: the card
    * reads the graded picture from the transcript, so a restart shows it too. */
   verdict: Extract<FeedItem, { kind: "verdict" }> | null;
@@ -1491,10 +1481,8 @@ function CheckCard(props: {
     >
       <div className="check-head">
         {/* the settled card changes its own name: «Проверка» was a door,
-            «Завершено» is the outcome standing in the same place */}
-        {props.pathTitle !== null && (
-          <span className="check-path">{props.t("check.path", { title: props.pathTitle })}</span>
-        )}
+            «Завершено» is the outcome standing in the same place. Plan-node
+            names stay out of the card: the plan is the map, not the road. */}
         <span className="check-kind">{graded !== null ? props.t("check.done") : props.t(`check.purpose.${props.item.purpose}`)}</span>
         {graded !== null && (
           <span className={`check-outcome outcome-${graded.verdict}`}>{props.t(`verdict.${graded.verdict}`)}</span>
