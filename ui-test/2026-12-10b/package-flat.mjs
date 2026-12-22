@@ -129,7 +129,9 @@ console.log(`интерфейс: / отдаёт ${bundle ?? "?"}, sha256 отд�
 
 // ── имена областей в бандле пакета ─────────────────────────────────────────
 let okInk = false;
+let okPhys = false;
 let inkNote = "бандл не прочитан";
+let physNote = "бандл не прочитан";
 if (packedBundle !== null && existsSync(packedBundle)) {
   const js = readFileSync(packedBundle, "utf8");
   // краску имени видно по вызову fillText, которому непосредственно предшествует
@@ -139,9 +141,17 @@ if (packedBundle !== null && existsSync(packedBundle)) {
   const stubName = /,"#888"\),[\w$]+\.fillText\(/.test(js); // #888 как разкраска fillText — плохой знак
   const fallback = js.includes('"#888"'); // fallback у cssVar остаётся — это норма
   okInk = faintName && !dimAnywhere && !stubName;
+  /* Дефолты физики в бандле — то же доказательство, что и краска имени: панель
+     обязана открываться серверными значениями. Репulsion −2000 при серверных
+     лимитах [−900, −20] означал, что окно показывает одно, а сервер считает
+     другое; клиент же симулировал по показанному. */
+  const physSane = js.includes("repulsion:-224") && js.includes("edgeLength:40") && !js.includes("repulsion:-2000");
+  physNote = `дефолты физики в бандле: ${physSane ? "серверные (−224, ребро 40)" : "ДРУГИЕ (панель расходится с сервером)"}`;
+  okPhys = physSane;
   inkNote = `имя через --ink-faint: ${faintName ? "да" : "НЕТ"}, --ink-dim в бандле: ${dimAnywhere ? "ЕСТЬ" : "нет"}, #888 краской имени: ${stubName ? "ЕСТЬ" : "нет"}, fallback #888 у cssVar: ${fallback ? "есть (норма)" : "нет"}`;
 }
 console.log(`краска имён: ${inkNote}`);
+console.log(`физика: ${physNote}`);
 
 // ── замер внутри окна ──────────────────────────────────────────────────────
 const browser = await chromium.connectOverCDP(`http://127.0.0.1:${CDP}`).catch(() => null);
@@ -172,7 +182,21 @@ const layer = await page.evaluate(() => {
   const g = r.getContext("2d", { willReadFrequently: true });
   const d = g.getImageData(0, 0, r.width, r.height).data;
   let painted = 0;
-  for (let i = 3; i < d.length; i += 4) if (d[i] > 0) painted += 1;
+  /* Подъём фона полем: если прозрачность надета один раз на слой, подъём
+     обязан быть ОДИНАКОВЫМ везде — наложение двух территорий не имеет права
+     делать темнее или светлее. Разброс медианы и максимума и есть проверка
+     «одна альфа на слой», а не «альфа на сферу» (тогда в наложении было 19.5
+     при медиане 12.4). */
+  const lifts = [];
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 3] === 0) continue;
+    painted += 1;
+    const a = d[i + 3] / 255;
+    const l = 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+    lifts.push(l * a + 14 * (1 - a) - 14);
+  }
+  lifts.sort((x, y) => x - y);
+  const q = (f) => (lifts.length === 0 ? 0 : lifts[Math.min(lifts.length - 1, Math.floor(lifts.length * f))]);
   return {
     same: Math.abs(rs.width - cs.width) < 1.5 && Math.abs(rs.height - cs.height) < 1.5,
     buffer: r.width,
@@ -181,6 +205,8 @@ const layer = await page.evaluate(() => {
     cssH: Math.round(rs.height),
     events: getComputedStyle(r).pointerEvents,
     painted,
+    median: q(0.5),
+    max: lifts.length === 0 ? 0 : lifts[lifts.length - 1],
     dpr: window.devicePixelRatio,
   };
 });
@@ -236,6 +262,7 @@ const okLayer =
   layer.bufferH === layer.cssH &&
   layer.events === "none";
 const okPaint = layer !== null && layer.painted > 5000;
+const okEvenLift = layer !== null && layer.max <= 16 && layer.max - layer.median <= 6;
 const okErrors = errors.length === 0;
 
 console.log(
@@ -243,7 +270,7 @@ console.log(
 );
 console.log(`вуаль ::after над .graph-wrap: ${veilProbe.veil ? "ЕСТЬ градиент" : "нет"} (${veilProbe.bg.slice(0, 60)})`);
 console.log(
-  `слой областей: ${layer === null ? "нет" : `покрытие ${layer.same ? "совпало" : "НЕ совпало"}, буфер ${layer.buffer}×${layer.bufferH}px при ${layer.css}×${layer.cssH} css (dpr ${layer.dpr}), события ${layer.events}, непустых пикселей ${layer.painted} (порог >5000)`}`,
+  `слой областей: подъём поля медиана ${layer?.median.toFixed(1)} max ${layer?.max.toFixed(1)} (порог max ≤16, разброс ≤6); ${layer === null ? "нет" : `покрытие ${layer.same ? "совпало" : "НЕ совпало"}, буфер ${layer.buffer}×${layer.bufferH}px при ${layer.css}×${layer.cssH} css (dpr ${layer.dpr}), события ${layer.events}, непустых пикселей ${layer.painted} (порог >5000)`}`,
 );
 console.log(`кадр: ${SHOT}`);
 
@@ -253,12 +280,14 @@ const reasons = [
   okLight ? "" : veilProbe.veil ? "над картой висит вуаль ::after с градиентом" : `фон карты неровный (разброс ${spread.toFixed(2)} > 0.5)`,
   okLayer ? "" : "слой территорий не совпал с холстом / ловит указатель",
   okPaint ? "" : "слой территорий не рисует (непустых пикселей ≤ 5000)",
+  okEvenLift ? "" : `поле темнеет/светлеет на наложении (медиана ${layer.median.toFixed(1)}, max ${layer.max.toFixed(1)})`,
+  okPhys ? "" : "дефолты физики в бандле не серверные",
   okErrors ? "" : `ошибки страницы (${errors.length}): ${errors.join(" | ")}`,
 ].filter(Boolean);
 
 if (reasons.length === 0) {
   console.log(
-    `OK   flat-карта в собранном окне: фон ровный (разброс ${spread.toFixed(2)}, углы ${["tl", "tr", "bl", "br"].map((k) => light[k].toFixed(1)).join("/")}, центр ${light.center.toFixed(1)}), вуали нет, слой ${layer.buffer}px=${layer.css}css/событий нет/пикселей ${layer.painted}, имена из --ink-faint, интерфейс из resources/ui (${bundle}, sha совпал)`,
+    `OK   flat-карта в собранном окне: фон ровный (разброс ${spread.toFixed(2)}, углы ${["tl", "tr", "bl", "br"].map((k) => light[k].toFixed(1)).join("/")}, центр ${light.center.toFixed(1)}), вуали нет, слой ${layer.buffer}px=${layer.css}css/событий нет/пикселей ${layer.painted}/подъём ${layer.median.toFixed(1)}-${layer.max.toFixed(1)}, имена из --ink-faint, интерфейс из resources/ui (${bundle}, sha совпал)`,
   );
   await browser.close();
   stop();
