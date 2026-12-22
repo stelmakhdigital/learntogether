@@ -27,7 +27,7 @@ const got = await p.evaluate(() => {
     высота_дока: dock === null ? null : Math.round(r(dock).height),
     видно_целиком: q !== null && submit !== null && r(submit).bottom <= innerHeight + 1 && r(q).top >= 0,
     footer_composer_answer: document.querySelector(".composer-answer") !== null,
-    pill_жив: document.querySelector(".composer-pill textarea") !== null,
+    line_жив: document.querySelector(".composer-line textarea") !== null,
     список_ленты_цел: [...document.querySelectorAll("ol.feed > *")].every((el) => el.tagName === "LI"),
   };
 });
@@ -40,7 +40,7 @@ for (const [key, want] of [
   ["метка_в_ленте", true],
   ["видно_целиком", true],
   ["footer_composer_answer", true],
-  ["pill_жив", true],
+  ["line_жив", true],
   ["список_ленты_цел", true],
 ]) {
   if (got[key] !== want) fail.push(`${key}: ждали ${want}, получили ${got[key]}`);

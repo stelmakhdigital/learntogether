@@ -32,7 +32,7 @@ const read = () =>
   page.evaluate(() => {
     const foot = document.querySelector(".composer");
     const fold = document.querySelector(".composer-fold");
-    const pill = document.querySelector(".composer-pill");
+    const pill = document.querySelector(".composer-line");
     const dock = document.querySelector(".answer-dock");
     const shown = (el) => el !== null && el.getBoundingClientRect().height > 0;
     const box = fold?.getBoundingClientRect();

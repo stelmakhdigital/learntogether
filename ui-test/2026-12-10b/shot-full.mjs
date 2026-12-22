@@ -37,7 +37,7 @@ for (const [w, h, tag] of WIDTHS) {
   if (sid !== "") {
     await p.goto(`${B}/${Q}#${sid}`, { waitUntil: "networkidle" });
     await p.waitForTimeout(2500);
-    await p.waitForSelector(".say, .composer-pill", { timeout: 15000 }).catch(() => {});
+    await p.waitForSelector(".say, .composer-line", { timeout: 15000 }).catch(() => {});
     await p.waitForTimeout(1200);
   }
   await shot("02-lesson");

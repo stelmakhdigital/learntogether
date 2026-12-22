@@ -1118,26 +1118,36 @@
   backdrop-filter: blur(8px);
 }
 
+/* Стол — не плавающая карточка, а строка по подошве мира: одно правило
+   на всю ширину, сериф, глаголы вместо пилюль. */
 .home-composer {
   position: absolute;
-  inset-block-end: var(--space-6);
-  inset-inline-start: 50%;
-  translate: -50% 0;
+  inset-block-end: 0;
+  inset-inline: 0;
   z-index: 2;
-  inline-size: min(620px, calc(100% - 2 * var(--space-4)));
   display: grid;
   gap: var(--space-2);
+  padding: var(--space-4) var(--space-6) var(--space-3);
+  background: color-mix(in srgb, var(--bg, var(--bg-raised)) 88%, transparent);
+  backdrop-filter: blur(10px);
+  border-block-start: 1px solid var(--line);
 }
 
 .home-composer-row {
   display: flex;
-  gap: var(--space-2);
-  padding: var(--space-2);
-  background: color-mix(in srgb, var(--bg-raised, var(--bg)) 92%, transparent);
-  backdrop-filter: blur(10px);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-lg);
-  box-shadow: var(--shadow-1);
+  align-items: flex-end;
+  gap: var(--space-3);
+  padding: 0;
+  background: transparent;
+  backdrop-filter: none;
+  border: 0;
+  border-block-end: 1px solid transparent;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.home-composer-row:focus-within {
+  border-block-end-color: var(--accent);
 }
 
 .home-composer-row input {
@@ -1146,116 +1156,133 @@
   border: 0;
   background: transparent;
   color: var(--ink);
-  font: inherit;
-  padding-inline: var(--space-2);
+  font-family: var(--font-book);
+  font-size: var(--fs-lead);
+  /* lh-input: leading 1.25 — каретка у глифов, как в референсе */
+  line-height: 1.25;
+  padding-inline: 0;
+  padding-block: var(--space-1);
+}
+
+.home-composer-row input::placeholder {
+  color: var(--ink-faint);
 }
 
 .home-composer-row input:focus-visible {
-  outline: 2px solid transparent; /* the plate itself answers for focus below */
+  outline: none; /* ui-lint-disable-line no-outline-none — фокус отвечает черта правила выше */
+  box-shadow: none;
 }
 
-.home-composer-row:focus-within {
-  border-color: var(--accent);
+/* отправка — залитый квадрат с ↵, как в референсе */
+.home-start {
+  flex: none;
+  inline-size: 40px;
+  block-size: 40px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--r-md);
+  background: var(--ink);
+  color: var(--bg);
+  cursor: pointer;
 }
 
-/* «Сегодня» — строка над композером: счётчики-кнопки, не плита */
+.home-start:hover:not(:disabled) {
+  background: var(--accent-strong, var(--accent));
+  color: var(--bg);
+}
+
+.home-start:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* «Сегодня» — приглушённая приборная строка над строкой ввода */
 .home-today {
   display: flex;
   justify-content: center;
   gap: var(--space-2);
+  font-family: var(--font-mono);
+  font-size: var(--fs-cap);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
 }
 
+.home-today .btn-ghost {
+  border: 0;
+  background: none;
+  padding: var(--space-1);
+  font: inherit;
+  color: inherit;
+}
+
+.home-today .btn-ghost:hover {
+  color: var(--ink);
+}
+
+/* строка маргиналий под правилом: глаголы и мозг, без рамок и подложек */
 .home-composer-chips {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
-  padding-inline: var(--space-2);
-  font-size: var(--fs-control);
-  color: var(--ink-muted);
+  gap: var(--space-3);
+  padding-inline: var(--space-1);
+  font-family: var(--font-mono);
+  font-size: var(--fs-cap);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
 }
 
 .home-modes {
   display: inline-flex;
-  gap: var(--space-1);
+  align-items: center;
+  gap: var(--space-2);
 }
 
-/* пунктир в чипе ломал приборный язык: чип = сплошная волосковая рамка,
-   выбранный — заливка; dashed остаётся там, где значит «открытый вопрос» */
+.mode-sep {
+  color: var(--ink-faint);
+}
+
+/* режим — глагол в строке: выбранный подчёркнут акцентом, не залит */
 .mode-chip {
-  transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
-  border: 1px solid var(--line-strong);
-  background: transparent;
-  border-radius: var(--r-md);
-  padding: var(--map-3) var(--map-10);
+  background: none;
+  border: 0;
+  padding: var(--space-1);
   font: inherit;
-  font-weight: 400;
-  color: var(--ink-muted);
-  /* чип выбора режима — ответ, не шапка: говорит обычным регистром,
-     как соседние чипы мозга в этой же строке */
-  letter-spacing: 0.02em;
+  color: var(--ink-faint);
+  cursor: pointer;
 }
 
-/* наведение подсветкой, не затемнением: hover тусклее покоя читался выключением */
 .mode-chip:hover {
-  border-color: var(--ink-dim);
   color: var(--ink);
 }
 
-/* активный чип на hover не гаснет до вторичного: лицо действия остаётся лицом */
-.mode-chip.mode-on:hover {
-  border-color: transparent;
-  color: var(--accent-ink);
-  background: color-mix(in srgb, var(--accent) 86%, var(--ink));
-}
-
-.mode-on {
-  border-style: solid;
-  border-color: var(--accent);
+.mode-chip.mode-on {
   color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 
-/* the model chip sits in the strip as a quiet label, not a raised button */
-/* голос неактивного чипа один для всей строки: меню мозга — те же
-   ink-muted и вес, что у соседей-режимов; яркость возвращает hover */
 .home-composer-chips .model-menu > button {
-  background: transparent;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-md);
-  padding: var(--map-2) var(--space-2);
+  background: none;
+  border: 0;
+  padding: var(--space-1);
   font: inherit;
-  font-weight: 400;
-  color: var(--ink-muted);
+  color: var(--ink-faint);
   cursor: pointer;
 }
 
 .home-composer-chips .model-menu > button:hover {
-  border-color: var(--accent);
-  /* плита + accent-кант = состояние; чернила сняты: hover-чип выходил
-     ярче поднятого активного чипа (219 против 206) — неподнятый кричал */
-  background: var(--map-hover-white);
-}
-
-/* the strip lifts over the map: blur plate like the composer row itself */
-.home-composer-chips {
-  background: color-mix(in srgb, var(--bg-raised, var(--bg)) 82%, transparent);
-  backdrop-filter: blur(10px);
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  padding-block: var(--space-2);
+  color: var(--ink);
 }
 
 .home-think {
-  /* ручка думает той же коробкой, что соседние чипы: голый текст между
-     двумя боксами читалось подписью, а не контролом */
   display: inline-flex;
   align-items: center;
-  gap: var(--map-6);
-  color: var(--ink-dim);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-md);
-  padding: var(--map-3) var(--space-2);
+  gap: var(--space-2);
+  color: var(--ink-faint);
 }
 
 .home-think select {
@@ -1264,14 +1291,15 @@
   color: var(--ink);
   border: none;
   padding: 0;
+  letter-spacing: inherit;
+  text-transform: inherit;
 }
 
   /* ui-lint-disable no-magic-number — брейкпоинт: var() в @media запрещён */
 @media (max-width: 860px) {
-  /* on a phone the composer is the screen's foot, edge to edge */
+  /* на узком столе полоса остаётся полосой: только отступы сжимаются */
   .home-composer {
-    inline-size: calc(100% - 2 * var(--space-4));
-    inset-block-end: var(--space-4);
+    padding: var(--space-3) var(--space-4) var(--space-2);
   }
   /* the legend pill steps aside: under the composer it would sit in the fold;
      it docks to the right margin of the composer block, so the pair reads

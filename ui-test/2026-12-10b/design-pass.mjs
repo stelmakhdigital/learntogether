@@ -146,7 +146,7 @@ const dock = await page.evaluate(() => {
     сворачивание: shown(document.querySelector(".composer-collapse")),
     метка: card?.classList.contains("check-docked") ?? false,
     разметка: card === null ? "лента пуста" : card.tagName,
-    поле: shown(document.querySelector(".composer-pill textarea")),
+    поле: shown(document.querySelector(".composer-line textarea")),
   };
 });
 check("панель ответа пристегнута к полю ввода", dock.панель && dock.вопрос !== "" && dock.поле, `вопрос «${dock.вопрос}…» в панели, поле ввода живо`);

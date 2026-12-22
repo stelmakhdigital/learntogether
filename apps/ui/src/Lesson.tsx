@@ -592,6 +592,43 @@ export function Lesson(props: {
         {props.title !== null && <span className="lesson-topic">{props.title}</span>}
         <span className="phase">{screen.kind === "ready" ? t(`phase.${screen.lesson.phase}`) : ""}</span>
         {screen.kind === "ready" && screen.lesson.kind === "practice" && <PracticeBar sessionId={props.sessionId} t={t} />}
+        {/* Мозг урока живёт в шапке, а не под полем ввода: строка ввода —
+            только строка, а модель, уровень думания и цена хода —
+            атрибуты урока, а не чата. */}
+        {screen.kind === "ready" && (
+          <div className="lesson-brain">
+            <div className="usage" aria-live="polite">
+              {lastTurn !== null && (
+                <span
+                  className="usage-line"
+                  title={`${t("lesson.usage")}: ${lastTurn.usage.input} → ${lastTurn.usage.output}; ${lastTurn.source} · ${lastTurn.stop}`}
+                >
+                  {countK(lastTurn.usage.input)} / {countK(lastTurn.usage.output)}
+                  {lastTurn.cost === null ? (
+                    <span title={t("lesson.cost.unknown")}> · $–</span>
+                  ) : (
+                    <span title={t("lesson.cost.source")}>
+                      {" · "}$
+                      {(lastTurn.cost.in + lastTurn.cost.out).toLocaleString(undefined, { maximumFractionDigits: 4 })}
+                    </span>
+                  )}
+                </span>
+              )}
+            </div>
+            <DictateButton
+              t={t}
+              onText={(heard) => setDraft((current) => (current === "" ? heard : `${current} ${heard}`))}
+            />
+            <ModelPicker
+              sessionId={props.sessionId}
+              lesson={screen.lesson}
+              t={t}
+              onDone={() => {
+                void refresh().catch(() => {});
+              }}
+            />
+          </div>
+        )}
       </div>
       {/* One main region per document — the map (docs/shell.md: a sheet is a layer over
           the home surface, not a second page). The lesson is a named region inside it. */}
@@ -786,7 +823,9 @@ export function Lesson(props: {
             <Icon name="down" />
           </button>
         </div>
-        <div className="composer-pill">
+        {/* Письменная строка, а не пилюля: правило внизу ленты, сериф,
+            отправка — глагол, а не кнопка. */}
+        <div className="composer-line">
           <textarea
             ref={draftRef}
             aria-label={t(awaiting ? "lesson.placeholder.short" : "lesson.placeholder")}
@@ -817,42 +856,6 @@ export function Lesson(props: {
           >
             <Icon name="send" />
           </button>
-        </div>
-        {/* The brain lives under the field, not in the header: the row reads
-            like the reference — what the last turn cost, dictate, model, thinking. */}
-        <div className="composer-meta">
-          <div className="usage" aria-live="polite">
-            {lastTurn !== null && (
-              <span
-                className="usage-line"
-                title={`${t("lesson.usage")}: ${lastTurn.usage.input} → ${lastTurn.usage.output}; ${lastTurn.source} · ${lastTurn.stop}`}
-              >
-                {countK(lastTurn.usage.input)} / {countK(lastTurn.usage.output)}
-                {lastTurn.cost === null ? (
-                  <span title={t("lesson.cost.unknown")}> · $–</span>
-                ) : (
-                  <span title={t("lesson.cost.source")}>
-                    {" · "}$
-                    {(lastTurn.cost.in + lastTurn.cost.out).toLocaleString(undefined, { maximumFractionDigits: 4 })}
-                  </span>
-                )}
-              </span>
-            )}
-          </div>
-          <DictateButton
-            t={t}
-            onText={(heard) => setDraft((current) => (current === "" ? heard : `${current} ${heard}`))}
-          />
-          {screen.kind === "ready" && (
-            <ModelPicker
-              sessionId={props.sessionId}
-              lesson={screen.lesson}
-              t={t}
-              onDone={() => {
-                void refresh().catch(() => {});
-              }}
-            />
-          )}
         </div>
       </footer>
     </div>

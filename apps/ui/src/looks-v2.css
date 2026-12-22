@@ -555,25 +555,27 @@ html[data-look="v2"] .home-composer {
   inset-inline-end: var(--space-4);
   translate: none;
   inline-size: auto;
-  inset-block-end: var(--space-4);
-  background: var(--bg-raised);
+  inset-block-end: 0;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(10px);
   border-block-start: 1px solid var(--line);
   padding: var(--space-4);
   gap: var(--space-2);
 }
 
 html[data-look="v2"] .home-composer-row {
-  border: 1px solid var(--line-strong);
-  background: var(--bg-sunken);
-  border-radius: var(--r-lg);
+  border: 0;
+  background: transparent;
+  border-radius: 0;
   box-shadow: none;
-  padding: var(--v2-10) var(--space-3);
-  gap: var(--space-2);
+  padding: 0;
+  gap: var(--space-3);
 }
 
 html[data-look="v2"] .home-composer-row input {
-  font-family: var(--font-display);
+  font-family: var(--font-book);
   font-size: var(--fs-lead);
+  line-height: 1.25;
   color: var(--ink);
   padding-inline: 0;
 }
@@ -585,66 +587,75 @@ html[data-look="v2"] .home-composer-row input::placeholder {
 html[data-look="v2"] .home-composer-chips {
   background: none;
   border: 0;
-  border-radius: var(--r-pill);
+  border-radius: 0;
   padding: 0;
   backdrop-filter: none;
-  gap: var(--space-2);
+  gap: var(--space-3);
+  font-family: var(--font-mono);
+  font-size: var(--fs-cap);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
 }
 
 html[data-look="v2"] .home-modes {
   display: flex;
-  gap: var(--v2-6);
+  gap: var(--space-2);
   align-items: center;
   flex-wrap: wrap;
 }
 
 html[data-look="v2"] .mode-chip {
-  border: 1px solid var(--line-strong);
-  background: transparent;
-  color: var(--ink-muted);
-  border-radius: var(--r-pill);
-  padding: var(--v2-7) var(--v2-10);
-  font-family: var(--font-body);
-  font-size: var(--fs-control);
+  background: none;
+  border: 0;
+  padding: var(--space-1);
+  font-family: inherit;
+  font-size: inherit;
   font-weight: 400;
-  letter-spacing: 0.04em;
-  min-height: var(--v2-30);
+  letter-spacing: inherit;
+  text-transform: inherit;
+  color: var(--ink-faint);
 }
 
 html[data-look="v2"] .mode-chip:hover {
   color: var(--ink);
-  border-color: var(--ink);
 }
 
 html[data-look="v2"] .mode-chip.mode-on {
-  background: var(--accent);
-  color: var(--accent-ink);
-  border-color: var(--accent);
+  background: none;
+  color: var(--accent);
+  border-color: transparent;
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 
 html[data-look="v2"] .home-composer-chips .model-menu > button {
-  border: 1px solid var(--line-strong);
-  background: transparent;
-  color: var(--ink-muted);
-  border-radius: var(--r-pill);
-  padding: var(--v2-7) var(--v2-10);
-  font-family: var(--font-body);
-  font-size: var(--fs-cap);
-  min-height: var(--v2-30);
+  background: none;
+  border: 0;
+  padding: var(--space-1);
+  font-family: inherit;
+  font-size: inherit;
+  color: var(--ink-faint);
+}
+
+html[data-look="v2"] .home-composer-chips .model-menu > button:hover {
+  color: var(--ink);
 }
 
 html[data-look="v2"] .home-think {
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-pill);
-  padding: var(--v2-7) var(--v2-10);
-  font-family: var(--font-body);
-  font-size: var(--fs-cap);
-  color: var(--ink-muted);
+  border: 0;
+  border-radius: 0;
+  padding: var(--space-1);
+  font-family: inherit;
+  font-size: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  color: var(--ink-faint);
 }
 
 html[data-look="v2"] .home-think select {
-  font-family: var(--font-body);
-  font-size: var(--fs-cap);
+  font-family: inherit;
+  font-size: inherit;
   color: var(--ink);
 }
 
@@ -2105,7 +2116,7 @@ html[data-look="v2"] :is(
    .node-fragment-id), числа получают tabular-nums у основного шрифта. */
 html[data-look="v2"] :is(
   .check .section-label, .meta-table, .check-next, .thinking-text, .thinking-label,
-  .thinking-keys, .thinking-quote figcaption, .usage, .usage-line, .composer-meta,
+  .thinking-keys, .thinking-quote figcaption, .usage, .usage-line, .lesson-brain,
   .composer-tabs .btn-ghost, .composer-tabs summary, .plans-card-progress,
   .plans-step-status, .import-table, .preset-models, .rail-stats,
   .chains-cols, .chains-created, .chains-props, .chains-arrow, .chains-end,

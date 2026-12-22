@@ -21,7 +21,7 @@ const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 await page.goto(`http://127.0.0.1:${PORT}/#`, { waitUntil: "commit" });
 await page.waitForTimeout(3500);
-const sel = page.locator(".home-think select, .composer-meta select, select").first();
+const sel = page.locator(".home-think select, .lesson-brain select, select").first();
 await sel.waitFor({ timeout: 15000 });
 check(
   "раскрывающийся список отдаётся CSS",

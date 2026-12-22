@@ -616,7 +616,7 @@ function App(): React.ReactElement {
             />
             <button
               type="submit"
-              className="icon-btn"
+              className="home-start"
               disabled={draft.trim() === ""}
               aria-label={t("lesson.send")}
               title={t("hint.send")}
@@ -635,6 +635,7 @@ function App(): React.ReactElement {
               >
                 {t("home.teach")}
               </button>
+              <span className="mode-sep" aria-hidden="true">/</span>
               <button
                 type="button"
                 className={newKind === "practice" ? "mode-chip mode-on" : "mode-chip"}

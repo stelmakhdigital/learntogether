@@ -3373,10 +3373,10 @@ html[data-theme="sepia"] {
   overflow-y: auto;
 }
 
-/* both composers are pinned to the bottom of the window: a menu that opens
-   downward falls off the screen and its search box is all a person ever sees */
-.desk-brain .model-menu-panel,
-.composer-meta .model-menu-panel {
+/* the desk composer is pinned to the bottom of the window: a menu that opens
+   downward falls off the screen and its search box is all a person ever sees.
+   The lesson brain sits in the head now, so its panel opens downward. */
+.desk-brain .model-menu-panel {
   inset-block-start: auto;
   inset-block-end: calc(100% + var(--space-1));
 }
@@ -3616,40 +3616,6 @@ button > .icon {
   margin-inline-end: var(--app-2);
 }
 
-/* строка под полем ответа: счётчик, диктовка, модель, уровень думания */
-.composer-meta {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  font-size: var(--fs-control);
-}
-
-.composer-meta .usage {
-  grid-column: auto;
-  margin-inline-end: auto;
-}
-
-.composer-meta .model-picker {
-  display: inline-flex;
-}
-
-/* the brain chip is a strip label with a menu behind it, not a plate */
-.composer-meta .model-menu > button {
-  background: transparent;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-md);
-  padding: var(--app-2) var(--space-2);
-  font: inherit;
-  color: var(--ink);
-  cursor: pointer;
-}
-
-.composer-meta .model-menu > button:hover {
-  border-color: var(--accent);
-}
-
 /* действия у композера — тихие подписи, не кнопки: главные на экране поле и ответ */
 .composer-chips .btn-ghost {
   font-size: var(--fs-cap);
@@ -3845,7 +3811,10 @@ button > .icon {
   margin-inline-start: auto;
 }
 
-/* ---------- the lesson composer: a pill on the page, a strip under it ---------- */
+/* ---------- the lesson composer: a writing line, not a chat box ----------
+   The sheet is a book; the input is the ruled line at its foot. No pill,
+   no card, no shadow — a hairline, book serif, and a verb that appears
+   only when there is something to say. */
 
 .composer {
   background: transparent;
@@ -3855,19 +3824,63 @@ button > .icon {
   gap: var(--space-2);
 }
 
-.composer:focus-within {
-  border-color: transparent;
-}
-
-.composer-pill {
+.composer-line {
   display: flex;
   align-items: flex-end;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
-  background: var(--bg-raised);
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  box-shadow: var(--shadow-2);
+  gap: var(--space-3);
+  padding-block: var(--space-3) var(--space-2);
+  border-block-start: 1px solid var(--line);
+}
+
+.composer-line:focus-within {
+  border-block-start-color: var(--accent);
+}
+
+.composer-line textarea {
+  flex: 1;
+  background: transparent;
+  border: 0;
+  padding: var(--space-1) 0;
+  color: var(--ink);
+  font-family: var(--font-book);
+  font-size: var(--fs-prose);
+  /* lh-input: leading 1.25, а не читательский 1.45 — каретка не
+     надвигается на глифы, как в референсе */
+  line-height: 1.25;
+  resize: none;
+}
+
+.composer-line textarea::placeholder {
+  color: var(--ink-faint);
+}
+
+.composer-line textarea:focus-visible {
+  outline: none; /* ui-lint-disable-line no-outline-none — фокус отвечает черта правила выше */
+  box-shadow: none;
+}
+
+/* отправка — залитый квадрат с ↵, как в референсе: глиф, а не текст */
+.composer-send {
+  flex: none;
+  inline-size: 40px;
+  block-size: 40px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--r-md);
+  background: var(--ink);
+  color: var(--bg);
+  cursor: pointer;
+}
+
+.composer-send:hover:not(:disabled) {
+  background: var(--accent-strong, var(--accent));
+  color: var(--bg);
+}
+
+.composer-send:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 /* Свёрнутый композер: на экране остаётся только значок. Поле под ним не
@@ -3892,10 +3905,10 @@ button > .icon {
   min-inline-size: 36px;
   min-block-size: 36px;
   padding: var(--space-1);
-  background: var(--bg-raised);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-lg);
-  box-shadow: var(--shadow-2);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  box-shadow: none;
   color: var(--ink);
   cursor: pointer;
 }
@@ -3914,49 +3927,6 @@ button > .icon {
 
 .composer-collapse {
   margin-inline-start: auto;
-}
-
-.composer-pill:focus-within {
-  border-color: color-mix(in srgb, var(--accent) 60%, var(--line));
-}
-
-.composer-pill textarea {
-  flex: 1;
-  background: transparent;
-  border: 0;
-  padding: var(--space-1) 0;
-  color: var(--ink);
-  font: inherit;
-  resize: none;
-}
-
-.composer-pill textarea:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 4px;
-  border-radius: var(--app-6);
-}
-
-.composer-send {
-  flex: none;
-  inline-size: 40px;
-  block-size: 40px;
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--line);
-  border-radius: var(--r);
-  background: var(--ink);
-  color: var(--bg);
-  cursor: pointer;
-}
-
-.composer-send:hover:not(:disabled) {
-  background: var(--accent-strong, var(--accent));
-  color: var(--bg);
-}
-
-.composer-send:disabled {
-  opacity: 0.45;
-  cursor: default;
 }
 
 /* the actions row reads as printed tabs, not as buttons */
@@ -3987,25 +3957,38 @@ button > .icon {
   color: var(--ink);
 }
 
-/* the strip under the pill: tokens · cost · dictate · brain */
-.composer-meta {
-  justify-content: center;
+/* ---------- the brain in the lesson head: tokens · dictate · model · thinking ---------- */
+.lesson-brain {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-inline-start: auto;
   font-family: var(--font-mono);
   font-size: var(--fs-cap);
   color: var(--ink-faint);
 }
 
-.composer-meta .usage {
+.lesson-brain .usage {
   margin-inline-end: 0;
 }
 
-/* centering an overflowing row clips its start on phones: left-align there */
-  /* ui-lint-disable no-magic-number — брейкпоинт: var() в @media запрещён */
-@media (max-width: 760px) {
-  .composer-meta {
-    justify-content: flex-start;
-    row-gap: var(--space-1);
-  }
+.lesson-brain .model-picker {
+  display: inline-flex;
+}
+
+.lesson-brain .model-menu > button {
+  background: transparent;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  padding: var(--app-2) var(--space-2);
+  font: inherit;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.lesson-brain .model-menu > button:hover {
+  border-color: var(--accent);
 }
 
 /* ---------- the lesson map: boxes and arrows, dependencies top to bottom ---------- */
