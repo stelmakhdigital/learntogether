@@ -54,9 +54,6 @@ import "./styles/tokens.css";
 import "./styles/app.css";
 import "./looks.css";
 import "./modern.css";
-import "./looks-paper.css";
-import "./looks-studio.css";
-import "./looks-console.css";
 import "./map.css";
 import "./looks-v2.css";
 
@@ -95,7 +92,7 @@ function useTheme(): [string, (theme: string) => void] {
   return [theme, (next: string) => (localStorage.setItem("lth.theme", next), setTheme(next))];
 }
 
-const LOOKS = ["v2", "modern", "paper", "studio", "console", "ref", "hybrid", "tight", "base"] as const;
+const LOOKS = ["v2", "modern", "ref", "hybrid", "tight", "base"] as const;
 
 /** Interface variant: ?look= wins once, then the choice is local. A variant
  * is a lens over one component tree — html[data-look], never a fork. */

@@ -31,7 +31,6 @@
   --map-220: 220px;
   --map-230: 230px;
   --map-280: 280px;
-  --map-chip: color-mix(in srgb, var(--bg-raised) 70%, #ffffff0f);
   --map-scrim: rgb(8 9 8 / 55%);
   --map-danger: #e5484d;
   --map-shadow: inset 0 1px 0 rgb(255 255 255 / 4%), 0 12px 32px rgb(0 0 0 / 55%);
@@ -285,12 +284,6 @@
   color: var(--ink);
 }
 
-html[data-look="console"] .map-notes summary:hover {
-  /* дельта hover легенды была на грани заметности: плита слоями + кант
-     до muted — читается с дистанции кадра */
-  border-color: var(--ink-muted);
-  background: var(--map-chip);
-}
 .map-notes .graph-legend {
   position: static;
   font-size: inherit;
@@ -1309,14 +1302,6 @@ html[data-look="console"] .map-notes summary:hover {
   .grabber {
     display: none;
   }
-}
-
-/* карта грузится последней — здесь же и консольная грамматика композера:
-   базовое accent-правило ниже по файлам перебивало looks-console */
-html[data-look="console"] .home-composer-row:focus-within {
-  border-color: var(--line-strong);
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
 }
 
 /* подсказка чекбокса — НАД контролом: под чекбоксом плита вставала между
