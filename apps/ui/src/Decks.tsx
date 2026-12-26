@@ -48,6 +48,10 @@ export function Decks(props: {
 
   return (
     <section className="decks" aria-label={props.t("nav.decks")}>
+      {/* служебная полоса под шапкой листа — тот же слой, что у планов и цепочек */}
+      <div className="sheet-meta">
+        <span className="meta-note">{props.t("decks.meta")}</span>
+      </div>
       <form
         className="deck-create"
         onSubmit={(event) => {

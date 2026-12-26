@@ -1,4 +1,15 @@
-import { newId, systemClock, canMove, gradeChoice, shownOrder, type CheckPurpose, type Phase, type Verdict } from "@lth/domain";
+import {
+  newId,
+  systemClock,
+  canMove,
+  gradeChoice,
+  normalizeMark,
+  shownOrder,
+  type CheckPurpose,
+  type ChoiceMark,
+  type Phase,
+  type Verdict,
+} from "@lth/domain";
 import type { Db } from "../migrate.ts";
 
 export type LessonKind = "teach" | "practice";
@@ -67,6 +78,9 @@ export type CheckRow = {
   kind: "choice" | "free";
   /** choice: the shown options; free: the required points. */
   options: string[];
+  /** The question asks for every right option: the learner marks a subset
+   * (possibly none) instead of one radio. False for free answers. */
+  multi: boolean;
   verdict: Verdict | null;
   /** Reference explanation, written before the question was shown. */
   reference: string;
@@ -78,10 +92,24 @@ export type CheckRow = {
   purpose: CheckPurpose;
 };
 
-export type OpenCheck = CheckRow & { correctIndex: number };
+/** The row plus its key: `correct` is the set of option indices the reference
+ * asserts — one, several, or none for the «верных нет» trap. */
+export type OpenCheck = CheckRow & { correct: number[] };
 
 type CreateCheckInput =
-  | { sessionId: string; prompt: string; reference: string; kind?: "choice"; options: string[]; correctIndex: number; planNode?: string; purpose?: CheckPurpose }
+  | {
+      sessionId: string;
+      prompt: string;
+      reference: string;
+      kind?: "choice";
+      options: string[];
+      /** Indices the reference asserts. One element for a usual question. */
+      correct: number[];
+      /** Marks the question as «отметь все верные»; off for a single answer. */
+      multi?: boolean;
+      planNode?: string;
+      purpose?: CheckPurpose;
+    }
   | { sessionId: string; prompt: string; reference: string; kind: "free"; points: string[]; planNode?: string; purpose?: CheckPurpose };
 
 /** The key stays in the base; callers get the row without it. */
@@ -96,18 +124,44 @@ export function createCheck(db: Db, input: CreateCheckInput, now = systemClock):
     return getCheck(db, id) as CheckRow;
   }
   if (input.options.length < 2) throw new Error("проверка выбора требует двух вариантов");
-  if (input.correctIndex < 0 || input.correctIndex >= input.options.length) {
-    throw new Error("ключ проверки вне списка вариантов");
+  /* Ключ — набор, поэтому проверяется каждая позиция, а не одна: под «верных
+     нет» индекса нет вовсе, и correct_index получает зеркало -1, а не первый
+     дистрактор, который старый показ показал бы как правильный ответ. */
+  const correct = normalizeMark(input.correct);
+  if (correct.length !== new Set(input.correct).size) {
+    throw new Error("ключ проверки содержит повторы или нецелые позиции");
   }
+  if (correct.some((value) => value < 0 || value >= input.options.length)) {
+    throw new Error(`ключ проверки вне списка вариантов: на экране ${input.options.length}`);
+  }
+  if (correct.length === input.options.length) {
+    throw new Error("верны все варианты — это не проверка, оставьте дистрактор");
+  }
+  if (correct.length === 0 && input.multi !== true) {
+    throw new Error("пустой ключ бывает только у вопроса «отметь все верные» (multi)");
+  }
+  const multi = input.multi === true;
   db.prepare(
-    "insert into check_item (id, session_id, prompt, options, correct_index, kind, reference_text, plan_node, purpose, created_at) values (?, ?, ?, ?, ?, 'choice', ?, ?, ?, ?)",
-  ).run(id, input.sessionId, input.prompt, JSON.stringify(input.options), input.correctIndex, input.reference, input.planNode ?? "", input.purpose ?? "understand", now().toISOString());
+    "insert into check_item (id, session_id, prompt, options, correct_index, correct_indices, multi, kind, reference_text, plan_node, purpose, created_at) values (?, ?, ?, ?, ?, ?, ?, 'choice', ?, ?, ?, ?)",
+  ).run(
+    id,
+    input.sessionId,
+    input.prompt,
+    JSON.stringify(input.options),
+    correct[0] ?? -1,
+    JSON.stringify(correct),
+    multi ? 1 : 0,
+    input.reference,
+    input.planNode ?? "",
+    input.purpose ?? "understand",
+    now().toISOString(),
+  );
   return getCheck(db, id) as CheckRow;
 }
 
 export function getCheck(db: Db, id: string, withKey = false): CheckRow | OpenCheck | undefined {
   const row = db.prepare("select * from check_item where id = ?").get(id) as
-    | { id: string; session_id: string; prompt: string; options: string; correct_index: number; kind: "choice" | "free"; points: string | null; verdict: Verdict | null; reference_text: string | null; plan_node: string; purpose: CheckPurpose }
+    | { id: string; session_id: string; prompt: string; options: string; correct_index: number; correct_indices?: string | null; multi?: number | null; kind: "choice" | "free"; points: string | null; verdict: Verdict | null; reference_text: string | null; plan_node: string; purpose: CheckPurpose }
     | undefined;
   if (row === undefined) return undefined;
   const base: CheckRow = {
@@ -116,12 +170,23 @@ export function getCheck(db: Db, id: string, withKey = false): CheckRow | OpenCh
     prompt: row.prompt,
     kind: row.kind,
     options: row.kind === "free" ? (JSON.parse(row.points ?? "[]") as string[]) : (JSON.parse(row.options) as string[]),
+    multi: row.kind === "choice" && row.multi === 1,
     verdict: row.verdict,
     reference: row.reference_text ?? "",
     plan_node: row.plan_node ?? "",
     purpose: row.purpose ?? "understand",
   };
-  return withKey ? { ...base, correctIndex: row.correct_index } : base;
+  if (!withKey) return base;
+  /* Строки, заведённые до 025, несут только correct_index: для них ключ —
+     ровно он. newer rows keep the set in correct_indices, empty for the trap. */
+  const stored = row.correct_indices;
+  const correct =
+    stored === undefined || stored === null || stored === "[]"
+      ? row.kind === "choice" && row.correct_index >= 0
+        ? [row.correct_index]
+        : []
+      : (JSON.parse(stored) as number[]);
+  return { ...base, correct };
 }
 
 export function gradedCheckCount(db: Db, sessionId: string): number {
@@ -166,18 +231,44 @@ export function openCheckOf(db: Db, sessionId: string): OpenCheck | undefined {
 export function gradeCheck(
   db: Db,
   checkId: string,
-  answer: "pass" | "unknown" | number,
+  answer: "pass" | "unknown" | ChoiceMark,
   now = systemClock,
 ): CheckRow & { verdict: Verdict } {
   const open = getCheck(db, checkId, true) as OpenCheck | undefined;
   if (open === undefined) throw new Error(`проверки ${checkId} нет`);
   if (open.verdict !== null) throw new Error("проверка уже оценена");
   if (open.kind === "free") throw new Error("свободный ответ оценивает оценщик, не индекс");
+  /* Индекс вне экрана — это не «неверно», это сломанный клиент: устаревшая
+     вкладка с прошлой проверкой, доклик по карточке, которой уже нет. Молча
+     засчитать такое «incorrect» значило бы испортить и вердикт, и калибровку. */
+  const marked = answer === "pass" || answer === "unknown" ? null : normalizeMark(answer);
+  if (marked !== null) {
+    if (Array.isArray(answer) !== open.multi) {
+      throw new Error(
+        open.multi
+          ? "здесь отмечают все верные варианты: пришли список отмеченных позиций"
+          : `эта проверка ждёт один вариант, а не список из ${marked.length}`,
+      );
+    }
+    if (marked.length !== (Array.isArray(answer) ? answer.length : 1)) {
+      throw new Error("отметка содержит повторы или нецелые позиции");
+    }
+    const wild = marked.find((value) => value < 0 || value >= open.options.length);
+    if (wild !== undefined) {
+      throw new Error(
+        `варианта ${wild} нет: на экране ${open.options.length}, отметь один из них`,
+      );
+    }
+  }
   // The learner points at a position in the shown (id-seeded shuffled) order;
   // the key is stored in creation order. Grade the mapped position, or every
   // non-identity shuffle flips correct and incorrect.
-  const stored = typeof answer === "number" ? (shownOrder(checkId, open.options.length)[answer] ?? answer) : answer;
-  const verdict = gradeChoice({ correctIndex: open.correctIndex, options: open.options }, stored);
+  const order = shownOrder(checkId, open.options.length);
+  const stored: "pass" | "unknown" | ChoiceMark =
+    marked === null
+      ? answer
+      : marked.map((position) => order[position] ?? position);
+  const verdict = gradeChoice({ correctIndices: open.correct, multi: open.multi, options: open.options }, stored);
   db.prepare("update check_item set verdict = ?, graded_at = ? where id = ?").run(verdict, now().toISOString(), checkId);
   return getCheck(db, checkId) as CheckRow & { verdict: Verdict };
 }

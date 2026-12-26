@@ -334,12 +334,9 @@
   inset: 0;
   flex: none;
 }
-/* Dimming: the background must not pull attention out of the working surface.
-   A filter, not opacity — mixing the coal map with the paper behind it turns the
-   strip above the sheet taupe, while the concept keeps it coal, only darker. */
-.stage:has(.sheet) .map-home {
-  filter: brightness(0.55) saturate(0.95);
-}
+/* Утверждённый шаблон не гасит карту под листом: лист поднят тенью, а поле
+   за ним остаётся своим цветом. Brightness 0.55 превращал территории в рыжую
+   дымку, и граф под открытым уроком переставал читаться (2026-12-24). */
 
 /* the lesson drawer — one width, so the map overlays can step aside by exactly it */
 .map-shell {
@@ -1355,10 +1352,18 @@
 .stage:has(.sheet) .map-chains,
 .stage:has(.sheet) .graph-gear,
 .stage:has(.sheet) .graph-tune,
+.stage:has(.sheet) .graph-commandbar,
+.stage:has(.sheet) .map-notes,
 .map-shell:has(.sheet) .capsule,
 .map-shell:has(.sheet) .home-composer {
   display: none;
 }
+
+/* Полоса карты и легенда появились позже этого правила и остались лежать
+   НАД листом: на 1024 «Вписать всё» вставало на шапку урока и на вкладки
+   настроек, на телефоне — на любую строку списка. Тот же дефект, что и с
+   угловыми кнопками: недоступный глазу хром карты всё ещё рисуется и ловит
+   клик поверх поверхности, которая его перекрыла. */
 
 /* grabber живёт только на касании: на десктопе шторкой правят кнопки шапки,
    а серое тире в их ряду пятый раунд читалось обломком */

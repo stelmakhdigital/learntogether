@@ -28,7 +28,8 @@ test("roadmap: путь к цели идёт от предков к потомк
     headers: auth,
     payload: { title: "к range", goal: c.id },
   });
-  assert.equal(created.statusCode, 200);
+  // созданный ресурс отвечает 201 — один контракт на весь API (m-10)
+  assert.equal(created.statusCode, 201);
   const plan = created.json<Roadmap>();
   assert.deepEqual(
     plan.steps.map((st) => st.id),

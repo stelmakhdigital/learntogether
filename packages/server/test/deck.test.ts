@@ -22,7 +22,8 @@ test("the deck screen lists the standing deck and accepts a new one", async () =
   const list = (await s.call("GET", "/v1/decks")).json<{ decks: { id: string; title: string }[] }>();
   assert.equal(list.decks.length, 1, "стоячая колода «Уроки»");
   const created = await s.call("POST", "/v1/decks", { body: { title: "Физика" } });
-  assert.equal(created.statusCode, 200);
+  // созданный ресурс отвечает 201 — как урок, а не как безобидная правка (m-10)
+  assert.equal(created.statusCode, 201);
   const first = created.json<{ deck: { id: string; title: string } }>().deck;
   assert.equal(first.title, "Физика");
   const again = (await s.call("POST", "/v1/decks", { body: { title: "физика" } })).json<{

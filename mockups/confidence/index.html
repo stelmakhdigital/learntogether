@@ -1,0 +1,364 @@
+<!doctype html>
+<html lang="ru" data-theme="dark-ink" data-look="v2">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Уверенность в полосе ответа — четыре формы</title>
+<link rel="stylesheet" href="confidence.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-arrow-l" viewBox="0 0 24 24"><path d="M20 12H4m0 0 6-6m-6 6 6 6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-enter" viewBox="0 0 24 24"><path d="M20 5v6a4 4 0 0 1-4 4H4m0 0 4-4m-4 4 4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6V3Zm8 0v4h4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M9 12h6M9 16h4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 4l1.6 4.4L18 10l-4.4 1.6L12 16l-1.6-4.4L6 10l4.4-1.6L12 4Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 15.5H3L12 4Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M12 10v4m0 3h.01" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+</svg>
+<header class="page-head">
+  <h1>Блок «Уверен на» в полосе ответа</h1>
+  <p>Низ листа «Указатель в Go»: разбор учителя, вопрос, поле ответа и ряды под ним. Кадр 650px &mdash; ширина правого листа продукта; в колонке справа описано, что вариант меняет и что уйдёт на сервер. Страница сужается вместе с окном, на телефоне полосы проверяются так же, как в продукте.</p>
+  <p>Нулевое значение во всех вариантах означает «уверенность не отправляется»: на сервер уходит <code>{&quot;answer&quot;: &quot;&hellip;&quot;}</code> без поля <code>confidence</code> &mdash; продукт уже так делает, я только называю это слово у контрола вместо «не знаю».</p>
+  <p><a href="http://localhost:8789" target="_blank">продукт на :8789</a> &middot; <a href="../ux-template/index.html">утверждённый шаблон</a> &middot; <a href="../review/">пары «шаблон / продукт»</a></p>
+</header>
+    <section class="variant">
+      <h2><span class="key">0</span> Как сейчас</h2>
+      <div class="sheet">
+        <div class="panel is-now">
+          <div class="panel-feed">
+            <p class="speech">Разбор: <code class="inline">T</code> читаем спокойно, <code class="inline">*T</code> &mdash; когда мутируем или храним ссылку. Осталось собрать правило в одну строку.</p>
+            <div class="check">
+              <div class="check-head">
+                <span class="kind">Проверка пониманием</span>
+                <span class="phase-tag">ждёт ответа</span>
+              </div>
+              <p class="speech">Сформулируй правило сам: для каждого из четырёх признаков скажи, к чему он клонит выбор &mdash; <code class="inline">T</code> или <code class="inline">*T</code>.</p>
+            </div>
+          </div>
+        <form class="answer" onsubmit="return false">
+          <div class="answer-box">
+            <label class="visually-hidden" for="t0">Ответ или вопрос</label>
+            <textarea id="t0" placeholder="Ответь или спроси &mdash; и ведите урок дальше"></textarea>
+          </div>
+          <div class="row">
+            <span class="confidence">
+              <span class="conf-label">Уверен на</span>
+              <span class="stepper" role="group" aria-label="Уверенность">
+                <button data-v="0" aria-pressed="true">не знаю</button>
+                <button data-v="50" aria-pressed="false">50%</button>
+                <button data-v="75" aria-pressed="false">75%</button>
+                <button data-v="100" aria-pressed="false">100%</button>
+              </span>
+            </span>
+            <span class="grow"></span>
+            <button class="btn btn-quiet btn-sm">Пропустить</button>
+            <button class="btn btn-primary btn-sm"><svg aria-hidden="true"><use href="#i-enter"/></svg>Отправить ответ</button>
+          </div>
+          <div class="row row-tools">
+            <button class="btn btn-sm"><svg aria-hidden="true"><use href="#i-arrow-l"/></svg>Продолжить</button>
+            <button class="btn btn-sm"><svg aria-hidden="true"><use href="#i-spark"/></svg>Исследовать тему</button>
+            <button class="btn btn-sm"><svg aria-hidden="true"><use href="#i-doc"/></svg>Материал</button>
+            <button class="btn btn-sm"><svg aria-hidden="true"><use href="#i-alert"/></svg>Противоречие</button>
+          </div>
+        </form>
+        </div>
+        <div class="notes">
+          <p class="lede">Тот же кадр из продукта. Нулевая ступень называется «не знаю» и спорит с «не знаю» в шкале уверенности: одно значит «ход не делаю», другое &mdash; «признаюсь, что не знаю». Строка отправки и служебный ряд кнопок идут на одном фоне в 12px друг от друга, между «Пропустить» и «Продолжить» &mdash; восемь, и четыре кнопки читаются одной строкой.</p>
+          <ul class="spec">
+            <li>Рядов под полем: <b>три</b></li>
+            <li>Швов между ними: <b>нет</b>, всё на одном фоне</li>
+            <li>Отправится: <code class="payload"></code></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+    <section class="variant">
+      <h2><span class="key">A</span> Те же ступени, разложенные по рядам</h2>
+      <div class="sheet">
+        <div class="panel">
+          <div class="panel-feed">
+            <p class="speech">Разбор: <code class="inline">T</code> читаем спокойно, <code class="inline">*T</code> &mdash; когда мутируем или храним ссылку. Осталось собрать правило в одну строку.</p>
+            <div class="check">
+              <div class="check-head">
+                <span class="kind">Проверка пониманием</span>
+                <span class="phase-tag">ждёт ответа</span>
+              </div>
+              <p class="speech">Сформулируй правило сам: для каждого из четырёх признаков скажи, к чему он клонит выбор &mdash; <code class="inline">T</code> или <code class="inline">*T</code>.</p>
+            </div>
+          </div>
+        <form class="answer" onsubmit="return false">
+          <div class="answer-box">
+            <label class="visually-hidden" for="tA">Ответ или вопрос</label>
+            <textarea id="tA" placeholder="Ответь или спроси &mdash; и ведите урок дальше"></textarea>
+          </div>
+          <div class="row">
+            <span class="confidence">
+              <span class="conf-label">Уверен на</span>
+              <span class="stepper" role="group" aria-label="Уверенность">
+                <button data-v="0" aria-pressed="true">не знаю</button>
+                <button data-v="50" aria-pressed="false">50%</button>
+                <button data-v="75" aria-pressed="false">75%</button>
+                <button data-v="100" aria-pressed="false">100%</button>
+              </span>
+            </span>
+            <span class="grow"></span>
+            <button class="btn btn-quiet btn-sm">Пропустить</button>
+            <button class="btn btn-primary btn-sm"><svg aria-hidden="true"><use href="#i-enter"/></svg>Отправить ответ</button>
+          </div>
+          <div class="row row-tools">
+            <button class="btn btn-sm"><svg aria-hidden="true"><use href="#i-arrow-l"/></svg>Продолжить</button>
+            <button class="btn btn-sm"><svg aria-hidden="true"><use href="#i-spark"/></svg>Исследовать тему</button>
+            <button class="btn btn-sm"><svg aria-hidden="true"><use href="#i-doc"/></svg>Материал</button>
+            <button class="btn btn-sm"><svg aria-hidden="true"><use href="#i-alert"/></svg>Противоречие</button>
+          </div>
+        </form>
+        </div>
+        <div class="notes">
+          <p class="lede">Контрол не меняется: четыре ступени остаются, к ним привыкли. Меняется ритм: строка отправки и служебный ряд разделены линией, ступень выросла до 28px, как все кнопки рядом (зазор внутри ступени 10 вместо 12, иначе ряд не влезает). Про название нулевой ступени: «не указывать» честнее, чем «не знаю», но влезает оно не везде &mdash; в этом ряду оно выталкивает «Отправить ответ» на вторую строку, а слово «не знаю» уже занято честным ходом в карточке вопроса. Так что сначала надо решить карточку, а уж потом подпись тут.</p>
+          <ul class="spec">
+            <li>Рядов под полем: <b>три</b>, один шов</li>
+            <li>Точность: <b>ступень</b>, &larr; &rarr; ходят по кнопкам</li>
+            <li>Отправится: <code class="payload"></code></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+    <section class="variant">
+      <h2><span class="key">B</span> Слайдер во всю меру</h2>
+      <div class="sheet">
+        <div class="panel">
+          <div class="panel-feed">
+            <p class="speech">Разбор: <code class="inline">T</code> читаем спокойно, <code class="inline">*T</code> &mdash; когда мутируем или храним ссылку. Осталось собрать правило в одну строку.</p>
+            <div class="check">
+              <div class="check-head">
+                <span class="kind">Проверка пониманием</span>
+                <span class="phase-tag">ждёт ответа</span>
+              </div>
+              <p class="speech">Сформулируй правило сам: для каждого из четырёх признаков скажи, к чему он клонит выбор &mdash; <code class="inline">T</code> или <code class="inline">*T</code>.</p>
+            </div>
+          </div>
+        <form class="answer" onsubmit="return false">
+          <div class="answer-box">
+            <label class="visually-hidden" for="tB">Ответ или вопрос</label>
+            <textarea id="tB" placeholder="Ответь или спроси &mdash; и ведите урок дальше"></textarea>
+          </div>
+          <div class="row">
+            <div class="conf-slider">
+              <span class="conf-label" id="labB">Уверен на</span>
+              <span class="conf-box">
+                <input class="range" type="range" min="0" max="100" step="1" value="0" aria-labelledby="labB">
+                <span class="ticks"><i style="left:25%"></i><i style="left:50%"></i><i style="left:75%"></i></span>
+              </span>
+              <output class="conf-out is-off">не указывать</output>
+            </div>
+          </div>
+          <div class="row">
+            <span class="grow"></span>
+            <button class="btn btn-quiet btn-sm">Пропустить</button>
+            <button class="btn btn-primary btn-sm"><svg aria-hidden="true"><use href="#i-enter"/></svg>Отправить ответ</button>
+          </div>
+          <div class="row row-tools">
+            <button class="btn btn-sm"><svg aria-hidden="true"><use href="#i-arrow-l"/></svg>Продолжить</button>
+            <button class="btn btn-sm"><svg aria-hidden="true"><use href="#i-spark"/></svg>Исследовать тему</button>
+            <button class="btn btn-sm"><svg aria-hidden="true"><use href="#i-doc"/></svg>Материал</button>
+            <button class="btn btn-sm"><svg aria-hidden="true"><use href="#i-alert"/></svg>Противоречие</button>
+          </div>
+        </form>
+        </div>
+        <div class="notes">
+          <p class="lede">Уверенность &mdash; величина непрерывная, шаг в 25 пунктов её грубит: 60% и 75% для калибровки не одно и то же. Здесь шкала уходит на всю колонку: слева подпись, справа число моноширинным, под шкалой засечки каждые 25. Ноль &mdash; начальное состояние, и пока ползунок у нуля, числа на сервер нет. Ряд отправки становится отдельной строкой, поэтому кнопка не толкается со шкалой за место. Полоса самая высокая из всех.</p>
+          <ul class="spec">
+            <li>Рядов под полем: <b>четыре</b></li>
+            <li>Точность: <b>1 пункт</b>, стрелки &plusmn;1, PgUp/PgDn &plusmn;10, Home &mdash; в ноль</li>
+            <li>Отправится: <code class="payload"></code></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+    <section class="variant">
+      <h2><span class="key">C</span> Слайдер с защёлками, в ряду отправки</h2>
+      <div class="sheet">
+        <div class="panel">
+          <div class="panel-feed">
+            <p class="speech">Разбор: <code class="inline">T</code> читаем спокойно, <code class="inline">*T</code> &mdash; когда мутируем или храним ссылку. Осталось собрать правило в одну строку.</p>
+            <div class="check">
+              <div class="check-head">
+                <span class="kind">Проверка пониманием</span>
+                <span class="phase-tag">ждёт ответа</span>
+              </div>
+              <p class="speech">Сформулируй правило сам: для каждого из четырёх признаков скажи, к чему он клонит выбор &mdash; <code class="inline">T</code> или <code class="inline">*T</code>.</p>
+            </div>
+          </div>
+        <form class="answer" onsubmit="return false">
+          <div class="answer-box">
+            <label class="visually-hidden" for="tC">Ответ или вопрос</label>
+            <textarea id="tC" placeholder="Ответь или спроси &mdash; и ведите урок дальше"></textarea>
+          </div>
+          <div class="row">
+            <div class="conf-slider">
+              <span class="conf-label" id="labC">Уверен на</span>
+              <span class="conf-box">
+                <input class="range" type="range" min="0" max="100" step="1" value="0" data-snap="1" aria-labelledby="labC">
+                <span class="ticks"><i style="left:0%"></i><i style="left:50%"></i><i style="left:75%"></i><i style="left:100%"></i></span>
+              </span>
+              <output class="conf-out is-off">не указывать</output>
+            </div>
+            <span class="grow"></span>
+            <button class="btn btn-quiet btn-sm">Пропустить</button>
+            <button class="btn btn-primary btn-sm"><svg aria-hidden="true"><use href="#i-enter"/></svg>Отправить ответ</button>
+          </div>
+          <div class="row row-tools">
+            <button class="btn btn-sm"><svg aria-hidden="true"><use href="#i-arrow-l"/></svg>Продолжить</button>
+            <button class="btn btn-sm"><svg aria-hidden="true"><use href="#i-spark"/></svg>Исследовать тему</button>
+            <button class="btn btn-sm"><svg aria-hidden="true"><use href="#i-doc"/></svg>Материал</button>
+            <button class="btn btn-sm"><svg aria-hidden="true"><use href="#i-alert"/></svg>Противоречие</button>
+          </div>
+        </form>
+        </div>
+        <div class="notes">
+          <p class="lede">Компромисс: шкала живёт в одном ряду с кнопками, но держит четыре ступени &mdash; 0, 50, 75, 100. В трёх пунктах от ступени ползунок к ней притягивается, так что мышью попадаешь в привычные четыре значения; с зажатым Shift защёлка снимается и остаётся точность в 1 пункт. Число справа показывает ровно то, что уйдёт на сервер. На телефоне шкала уходит на свою строку первой, кнопки догоняют.</p>
+          <ul class="spec">
+            <li>Рядов под полем: <b>три</b>, один шов</li>
+            <li>Точность: <b>4 ступени</b>, Shift &mdash; произвольное число</li>
+            <li>Отправится: <code class="payload"></code></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+    <section class="variant">
+      <h2><span class="key">D</span> Пилля &minus; / + и всего два ряда</h2>
+      <div class="sheet">
+        <div class="panel">
+          <div class="panel-feed">
+            <p class="speech">Разбор: <code class="inline">T</code> читаем спокойно, <code class="inline">*T</code> &mdash; когда мутируем или храним ссылку. Осталось собрать правило в одну строку.</p>
+            <div class="check">
+              <div class="check-head">
+                <span class="kind">Проверка пониманием</span>
+                <span class="phase-tag">ждёт ответа</span>
+              </div>
+              <p class="speech">Сформулируй правило сам: для каждого из четырёх признаков скажи, к чему он клонит выбор &mdash; <code class="inline">T</code> или <code class="inline">*T</code>.</p>
+            </div>
+          </div>
+        <form class="answer" onsubmit="return false">
+          <div class="answer-box">
+            <label class="visually-hidden" for="tD">Ответ или вопрос</label>
+            <textarea id="tD" placeholder="Ответь или спроси &mdash; и ведите урок дальше"></textarea>
+          </div>
+          <div class="row">
+            <span class="conf-pill" role="group" aria-label="Уверенность" data-v="0">
+              <button type="button" data-d="-25" aria-label="Меньше уверенности"><svg aria-hidden="true"><use href="#i-minus"/></svg></button>
+              <span class="conf-track"><i></i></span>
+              <span class="conf-val is-off">не указывать</span>
+              <button type="button" data-d="25" aria-label="Больше уверенности"><svg aria-hidden="true"><use href="#i-plus"/></svg></button>
+            </span>
+            <span class="grow"></span>
+            <button class="btn btn-quiet btn-sm">Пропустить</button>
+            <button class="btn btn-primary btn-sm"><svg aria-hidden="true"><use href="#i-enter"/></svg>Отправить ответ</button>
+          </div>
+          <div class="row row-tools">
+            <button class="btn btn-sm"><svg aria-hidden="true"><use href="#i-arrow-l"/></svg>Продолжить</button>
+            <button class="btn btn-sm"><svg aria-hidden="true"><use href="#i-spark"/></svg>Исследовать тему</button>
+            <button class="btn btn-sm"><svg aria-hidden="true"><use href="#i-doc"/></svg>Материал</button>
+            <button class="btn btn-sm"><svg aria-hidden="true"><use href="#i-alert"/></svg>Противоречие</button>
+          </div>
+        </form>
+        </div>
+        <div class="notes">
+          <p class="lede">Самый короткий вариант. Уверенность &mdash; маленькая пилля с дорожкой внутри, она встаёт влево в ряд отправки, и третий ряд пропадает вовсе. Шага 25 хватает для калибровки, спорить за место ей не с чем: справа &mdash; «Пропустить» и «Отправить ответ», снизу за линией &mdash; служебные кнопки. Минус: произвольное число не выставить, только 25 / 50 / 75 / 100.</p>
+          <ul class="spec">
+            <li>Рядов под полем: <b>два</b>, один шов</li>
+            <li>Точность: <b>шаг 25</b>, с фокуса на кнопках</li>
+            <li>Отправится: <code class="payload"></code></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+<script>
+// Нулевая ступень во всех вариантах = «уверенность не отправляется».
+// Ровно так уже делает продукт: confidence уходит на сервер только от 1 до 100.
+const OFF = "не указывать";
+const payload = (form, value) => {
+  // строка «отправится» живёт в колонке справа, ищем её в секции, а не в форме
+  const code = form.closest(".variant").querySelector(".payload");
+  if (code === null) return;
+  const words = form.querySelector("textarea").value.trim();
+  const body = '{"answer": "' + (words === "" ? "\u2026" : words.slice(0, 24)) + '"}';
+  code.textContent = value === 0 ? body : body.replace("}", ', "confidence": ' + value + "}");
+};
+const touch = (form) => {
+  payload(form, Number(form.dataset.confidence ?? 0));
+  const send = form.querySelector(".btn-primary");
+  if (send !== null) send.disabled = form.querySelector("textarea").value.trim() === "";
+};
+
+// A: ступени (базовый кадр 0 ведётся так же)
+for (const stepper of document.querySelectorAll(".stepper")) {
+  const form = stepper.closest("form");
+  const buttons = [...stepper.querySelectorAll("button")];
+  for (const button of buttons) {
+    button.addEventListener("click", () => {
+      for (const other of buttons) other.setAttribute("aria-pressed", String(other === button));
+      form.dataset.confidence = button.dataset.v;
+      touch(form);
+    });
+  }
+}
+
+// B и C: шкала. У C она притягивается к ступеням, Shift снимает защёлку.
+let shift = false;
+addEventListener("keydown", (event) => { if (event.key === "Shift") shift = true; });
+addEventListener("keyup", (event) => { if (event.key === "Shift") shift = false; });
+const STOPS = [0, 50, 75, 100];
+for (const range of document.querySelectorAll(".range")) {
+  const form = range.closest("form");
+  const out = form.querySelector(".conf-out");
+  const paint = () => {
+    let value = Number(range.value);
+    if (range.dataset.snap === "1" && !shift) {
+      const near = STOPS.find((stop) => Math.abs(stop - value) <= 3);
+      if (near !== undefined) value = near;
+    }
+    range.value = String(value);
+    range.style.setProperty("--p", String(value));
+    out.textContent = value === 0 ? OFF : value + "%";
+    out.classList.toggle("is-off", value === 0);
+    form.dataset.confidence = String(value);
+    touch(form);
+  };
+  range.addEventListener("input", paint);
+  range.addEventListener("keyup", paint);
+  paint();
+}
+
+// D: пилля с шагом 25
+for (const pill of document.querySelectorAll(".conf-pill")) {
+  const form = pill.closest("form");
+  const val = pill.querySelector(".conf-val");
+  const track = pill.querySelector(".conf-track");
+  let value = Number(pill.dataset.v);
+  const paint = () => {
+    val.textContent = value === 0 ? OFF : value + "%";
+    val.classList.toggle("is-off", value === 0);
+    track.style.setProperty("--p", String(value));
+    form.dataset.confidence = String(value);
+    touch(form);
+  };
+  for (const button of pill.querySelectorAll("button[data-d]")) {
+    button.addEventListener("click", () => {
+      value = Math.min(100, Math.max(0, value + Number(button.dataset.d)));
+      paint();
+    });
+  }
+  paint();
+}
+
+// поле: без слова кнопка не смотрит в сервер, как в продукте
+for (const form of document.querySelectorAll("form.answer")) {
+  form.querySelector("textarea").addEventListener("input", () => touch(form));
+  touch(form);
+}
+</script>
+</body>
+</html>

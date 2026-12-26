@@ -20,16 +20,35 @@ function declaredParts(): string[] {
   return line.split(",").map((item) => item.trim().replace(/["']/g, "")).filter((item) => item !== "");
 }
 
-/** `t("key")` and `translate(lang, "key")` with a literal: dynamic keys are the
- * family tests' business. Both forms name a key the same way and both render
- * «?? key» when the dictionary lacks it. */
+/** Key names the screen asks the dictionary for. A literal first argument is
+ * the easy case; `t(busy ? "a.on" : "a.off")` names two keys just as loudly and
+ * renders «?? key» just the same, so every call is read to its closing paren
+ * and every dotted literal inside it is collected. Interpolated keys
+ * (`check.purpose.${x}`) stay the family tests' business. */
 function usedKeys(): { file: string; key: string }[] {
   const found: { file: string; key: string }[] = [];
+  const keyShape = /^[a-z0-9_]+(\.[a-z0-9_]+)+$/;
   for (const name of readdirSync(SRC)) {
     if (!/\.(ts|tsx)$/.test(name) || name === "i18n.ts" || name.endsWith(".test.ts")) continue;
     const source = readFileSync(join(SRC, name), "utf8");
-    for (const match of source.matchAll(/\bt\(\s*"([a-z0-9_.]+)"|\btranslate\([^,)]+,\s*"([a-z0-9_.]+)"/g)) {
-      found.push({ file: name, key: match[1] ?? match[2] ?? "" });
+    for (const call of source.matchAll(/\b(?:props\.)?t\(|\btranslate\(/g)) {
+      const open = (call.index ?? 0) + call[0].length - 1;
+      let depth = 0;
+      let end = source.length;
+      for (let i = open; i < source.length; i += 1) {
+        if (source[i] === "(") depth += 1;
+        else if (source[i] === ")") {
+          depth -= 1;
+          if (depth === 0) {
+            end = i;
+            break;
+          }
+        }
+      }
+      for (const literal of source.slice(open, end).matchAll(/"([^"]*)"/g)) {
+        const key = literal[1] ?? "";
+        if (keyShape.test(key)) found.push({ file: name, key });
+      }
     }
   }
   return found;

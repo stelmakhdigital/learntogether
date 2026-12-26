@@ -32,20 +32,35 @@ export const DEFAULT_SHEET: Record<Surface, SheetState> = {
   settings: "full",
 };
 
+/** Ящик = «рейл развёрнут», а не «рейл есть»: на широком окне рейл постоянен
+ * (свёрнутый — полоса в 56px), поэтому открыть поверхность — не повод его прятать.
+ * На телефоне рейл — выдвижный, там его прячет CSS над листом. */
+export const SHEET_KEEPS_RAIL = true;
+
 const SURFACES: Surface[] = ["none", "lessons", "lesson", "reviews", "decks", "chains", "plans", "settings"];
 
 export function shellFromHash(hash: string): Shell {
   const raw = hash.replace(/^#/, "");
   const base: Shell = { surface: "none", session: null, sheet: "half", drawer: true, memory: {} };
+  // рейл остаётся развёрнутым над листом: очередь уроков читают, не сворачивая урок
   // Only the map names the drawer in an address: over a sheet it is noise.
-  const overSheet = { ...base, drawer: false };
-  if (raw.startsWith("ses_")) return { ...overSheet, surface: "lesson", session: raw, sheet: "full" };
-  if (raw === "lessons") return { ...overSheet, surface: "lessons" };
-  if (raw === "reviews") return { ...overSheet, surface: "reviews" };
-  if (raw === "decks") return { ...overSheet, surface: "decks" };
-  if (raw === "chains") return { ...overSheet, surface: "chains" };
-  if (raw === "plans") return { ...overSheet, surface: "plans", sheet: "full" };
-  if (raw === "settings") return { ...overSheet, surface: "settings", sheet: "full" };
+  // Высота берётся из DEFAULT_SHEET: адрес и клик должны открывать одну и ту
+  // же поверхность, иначе #chains приходит половиной экрана, а «Цепочки» из
+  // меню — во всю, и список режется по-разному.
+  const overSheet = (surface: Surface, session: string | null = null): Shell => ({
+    ...base,
+    surface,
+    session,
+    sheet: DEFAULT_SHEET[surface],
+    drawer: SHEET_KEEPS_RAIL,
+  });
+  if (raw.startsWith("ses_")) return overSheet("lesson", raw);
+  if (raw === "lessons") return overSheet("lessons");
+  if (raw === "reviews") return overSheet("reviews");
+  if (raw === "decks") return overSheet("decks");
+  if (raw === "chains") return overSheet("chains");
+  if (raw === "plans") return overSheet("plans");
+  if (raw === "settings") return overSheet("settings");
   // An empty address is the map with the list at hand; #graph is the map alone.
   return { ...base, drawer: raw !== "graph" };
 }
@@ -60,7 +75,13 @@ export function hashOf(shell: Shell): string {
 export function openShell(current: Shell, surface: Surface, session: string | null = null): Shell {
   if (surface === "none") return closeShell(current);
   const sheet = current.memory[surface] ?? DEFAULT_SHEET[surface];
-  return { ...current, surface, session: surface === "lesson" ? session : null, sheet, drawer: false };
+  return {
+    ...current,
+    surface,
+    session: surface === "lesson" ? session : null,
+    sheet,
+    drawer: SHEET_KEEPS_RAIL,
+  };
 }
 
 /** Closing lands on the map with the list within reach — never on a blank canvas. */

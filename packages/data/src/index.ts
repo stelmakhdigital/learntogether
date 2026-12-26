@@ -50,13 +50,15 @@ export {
   type OpenCheck,
 } from "./repos/lesson.ts";
 export { addPracticeNode, listPracticeNodes, removePracticeNode, PRACTICE_NODE_MAX } from "./repos/practice.ts";
-export { reviewStats } from "./repos/reviews.ts";
+export { reviewStats, reviewQueueMeta, reviewWindowCount } from "./repos/reviews.ts";
 
 export {
   cardsOfNode,
   createCard,
   dueCardCount,
   dueCards,
+  windowHorizon,
+  type ReviewWindow,
   getCard,
   recordCardResult,
   type CardRow,

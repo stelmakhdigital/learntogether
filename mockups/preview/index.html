@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>learntogether — сравнение: сейчас / шаблон</title>
+<link rel="stylesheet" href="compare.css">
+</head>
+<body>
+<header class="top">
+  <div class="top-inner">
+    <h1>Сравнение интерфейса</h1>
+    <p class="sub">Слева — то, что сейчас в продукте (:8789). Справа — шаблон-кандидат. Тяни ползунок, чтобы двигать границу.</p>
+    <nav class="links">
+      <a class="btn" href="../ux-template/index.html">Открыть живой шаблон</a>
+      <a class="btn ghost" href="#all">Все пары картинками</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="case">
+    <div class="case-head">
+      <h2><span class="num">1</span> Карта: подписи узлов</h2>
+      <p>Сейчас подписи рисуются без подложек и по всему холсту: залезают на правую панель и в кучу между узлами. В шаблоне зона подписей ограничена видимой частью карты за вычетом панелей, у текста есть плашка и выноска, а при мелком зуме показываются только узлы вокруг фокуса.</p>
+    </div>
+    <div class="cmp" data-before="shots/product-map-1440.png" data-after="shots/map-fixed-1440.png"></div>
+  </section>
+
+  <section class="case">
+    <div class="case-head">
+      <h2><span class="num">2</span> Урок: колонка чтения</h2>
+      <p>У блоков четыре разные ширины: левый край стартует то с 49px, то со 120px от панели, правый зазор гуляет с 58px на 129px — отсюда ощущение «текст прижат к краю». В шаблоне одна колонка <code>min(660px, 100%)</code> с автовыравниванием, её используют лента, карточки и поле ответа.</p>
+    </div>
+    <div class="cmp" data-before="shots/product-lesson-1440.png" data-after="shots/lesson-fixed-1440.png"></div>
+  </section>
+
+  <section class="case">
+    <div class="case-head">
+      <h2><span class="num">3</span> Цепочки: таблица</h2>
+      <p>Заголовки столбцов и ячейки живут в разных сетках и не совпадают по колонкам, строка 85px при 12px тексте. В шаблоне одна сетка <code>75px 414px 530px</code> и для заголовка, и для строк, высота строки 56px.</p>
+    </div>
+    <div class="cmp" data-before="shots/product-chains-1440.png" data-after="shots/chains-fixed-1440.png"></div>
+  </section>
+
+  <section class="case">
+    <div class="case-head">
+      <h2><span class="num">4</span> Повторы: списки</h2>
+      <p>Карточки разбросаны по свободной площади с разными отступами. В шаблоне это обычный список в общей колонке: строка 56px, один разделитель, статус справа.</p>
+    </div>
+    <div class="cmp" data-before="shots/product-reviews-1440.png" data-after="shots/reviews-fixed-1440.png"></div>
+  </section>
+
+  <section class="case">
+    <div class="case-head">
+      <h2><span class="num">5</span> Планы: пустое состояние</h2>
+      <p>Заглушка «пусто» висит посреди пустого экрана. В шаблоне пустое состояние — блок внутри рабочей колонки, там же, где появится список.</p>
+    </div>
+    <div class="cmp" data-before="shots/product-plans-1440.png" data-after="shots/plans-fixed-1440.png"></div>
+  </section>
+
+  <section class="case">
+    <div class="case-head">
+      <h2><span class="num">6</span> Чистый A/B: только подписи</h2>
+      <p>Один и тот же шаблон, один и тот же граф и зум — отличается только правило подписей (переключатель «подписи как надо» в левом нижнем углу шаблона). Так видно, что чинится именно поведением, а не перерисовкой карты.</p>
+    </div>
+    <div class="cmp" data-before="shots/map-broken-1440.png" data-after="shots/map-fixed-1440.png"></div>
+  </section>
+
+  <section class="case" id="all">
+    <div class="case-head">
+      <h2>Пары одним файлом</h2>
+      <p>Если удобнее открыть картинкой, а не ползунком.</p>
+    </div>
+    <ul class="shots">
+      <li><a href="shots/diff-1-graph-1440.png">1. Карта</a></li>
+      <li><a href="shots/diff-2-lesson-1440.png">2. Урок</a></li>
+      <li><a href="shots/diff-3-chains-1440.png">3. Цепочки</a></li>
+      <li><a href="shots/diff-4-reviews-1440.png">4. Повторы</a></li>
+      <li><a href="shots/diff-5-plans-1440.png">5. Планы</a></li>
+      <li><a href="shots/diff-6-labels-ab-1440.png">6. Подписи A/B</a></li>
+      <li><a href="shots/lesson-grid-1440.png">Сетки колонки в шаблоне</a></li>
+      <li><a href="shots/lesson-fixed-390.png">Урок, мобильный 390px</a></li>
+      <li><a href="shots/audit-rules-1440.png">Страница правил внутри шаблона</a></li>
+    </ul>
+  </section>
+</main>
+
+<footer class="foot">
+  <p>Продукт: <a href="http://127.0.0.1:8789/">127.0.0.1:8789</a> (запущен) · Шаблон: <a href="../ux-template/index.html">../ux-template/index.html</a> · Разбор правил: <a href="../ux-template/index.html#audit">страница «Разбор правил»</a></p>
+</footer>
+
+<script src="compare.js"></script>
+</body>
+</html>

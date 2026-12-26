@@ -9,7 +9,7 @@ import {
   coverage,
   FEED_PAGE,
   getNodeByTitle,
-  linkContradiction, activePreset, getFsrsSettings, headSeq, LEGACY_ID, listProviders, nodeFragments, providerKey, recordMaterial, saveProviders, setProviderKey, listPracticeNodes, removePracticeNode, claimQueuedJob, createCard, createDeck, deleteDeck, DEFAULT_DECK_ID, dueCardCount, dueCards, ensureLesson, enqueueJob, finishJob, freshSession, getDeck, getLesson, getProvider, backupCopy, ImportError, importDump, schemaVersion, listJobs, reviewStats, getSetting, addChain, deleteSession, listDecks, listEvents, migrate, renameSession, nodeNeighbors, nodeObservations, openDb, savePositions, getNode, searchNodes, setModel, setProvider, setSetting, tailSeq, upsertNode, createRoadmap, listRoadmaps, renameRoadmap, deleteRoadmap, type Db, type ProviderConfig } from "@lth/data";
+  linkContradiction, activePreset, getFsrsSettings, headSeq, LEGACY_ID, listProviders, nodeFragments, providerKey, recordMaterial, saveProviders, setProviderKey, listPracticeNodes, removePracticeNode, claimQueuedJob, createCard, createDeck, deleteDeck, DEFAULT_DECK_ID, dueCardCount, dueCards, reviewQueueMeta, type ReviewWindow, ensureLesson, enqueueJob, finishJob, freshSession, getDeck, getLesson, getProvider, backupCopy, ImportError, importDump, schemaVersion, listJobs, reviewStats, getSetting, addChain, deleteSession, listDecks, listEvents, migrate, renameSession, nodeNeighbors, nodeObservations, openDb, savePositions, getNode, searchNodes, setModel, setProvider, setSetting, tailSeq, upsertNode, createRoadmap, listRoadmaps, renameRoadmap, deleteRoadmap, type Db, type ProviderConfig } from "@lth/data";
 import { summarizeCalibration } from "@lth/domain";
 import { capField, costFor, MODEL_FIELD_LIMITS, newId, outboundPlan, parseCardPairs, parseExtractedPairs, parseFsrsSettings, parseThemePresetList, PRESET_ID_RE, PRESET_LIMIT, PRESET_NAME_MAX, presetError, type Clock, type ProviderPreset } from "@lth/domain";
 import { openaiCompatible, type ChatRequest, type Message, type Transport } from "@lth/models";
@@ -196,11 +196,42 @@ export function startServer(options: ServerOptions): RunningServer {
     // Fastify defers plugin registration until listen: sync call, async effect.
     app.register(fastifyStatic, { root: pathResolve(options.uiDist) });
     app.setNotFoundHandler((request, reply) => {
-      if (request.url.startsWith("/v1/")) {
+      const url = (request.url.split("?")[0] ?? "/").split("#")[0] ?? "/";
+      if (url.startsWith("/v1/")) {
         void reply.code(404).send({ error: "нет такого маршрута", code: "not_found" });
         return;
       }
+      // Хеш в имени ассета — это и есть версия сборки. Отдать на удалённый
+      // файл документ нельзя: хук ниже помечает /assets/* как immutable, и
+      // браузер хранит этот HTML под именем несуществующего скрипта год,
+      // то есть вкладка навсегда остаётся на «старом интерфейсе».
+      if (url.startsWith("/assets/")) {
+        void reply.code(404).send({ error: "нет такого файла", code: "not_found" });
+        return;
+      }
       void reply.sendFile("index.html");
+    });
+    /* Политика кэша статки. index.html меняет содержимое вместе со сборкой, не
+       меняя имени, — кэш на нём и есть «в двух браузерах разный интерфейс»:
+       вкладка, открытая вчера, продолжает крутить вчерашний документ. Файлы из
+       assets носят хеш в имени, и их наоборот можно держать вечно. Хук здесь, а
+       не в setHeaders: статический плагин перетирает заголовки своими. */
+    app.addHook("onSend", (request, reply, payload, done) => {
+      const url = (request.url.split("?")[0] ?? "/").split("#")[0] ?? "/";
+      if (url.startsWith("/v1/") || reply.statusCode >= 400) {
+        // на ошибке кэш не навешиваем: 404 с immutable жил бы в браузере год
+        done(null, payload);
+        return;
+      }
+      const last = url.slice(url.lastIndexOf("/") + 1);
+      // документа без расширения не бывает: маршрут без точки — это SPA, то
+      // есть index.html, и кэш на нём запрещён так же, как на самом index.html
+      if (url === "/" || url.endsWith(".html") || !last.includes(".")) {
+        reply.header("Cache-Control", "no-store");
+      } else if (url.startsWith("/assets/")) {
+        reply.header("Cache-Control", "public, max-age=31536000, immutable");
+      }
+      done(null, payload);
     });
   }
 
@@ -526,6 +557,8 @@ export function startServer(options: ServerOptions): RunningServer {
     if (title === "") return reply.code(400).send({ error: "название не может быть пустым", code: "title_empty" });
     const roadmap = createRoadmap(db, { title, goal });
     if (roadmap === undefined) return reply.code(404).send({ error: "цели нет в графе", code: "no_goal" });
+    // создан ресурс — 201, как у уроков: один контракт на весь API (m-10)
+    reply.code(201);
     return roadmap;
   });
 
@@ -858,9 +891,17 @@ export function startServer(options: ServerOptions): RunningServer {
     }
   });
 
-  app.get<{ Querystring: { deck?: string } }>("/v1/reviews/queue", (request) => ({
-    cards: dueCards(db, options.now, 20, request.query.deck === undefined ? undefined : request.query.deck),
-  }));
+  // The window is the band's filter: «сегодня» is the open debt, «неделя» shows the
+  // coming seven days, «всё» shows the whole box. meta carries the band's numbers
+  // with the page, so the strip and the list can never quote different counts.
+  app.get<{ Querystring: { deck?: string; window?: string } }>("/v1/reviews/queue", (request) => {
+    const deck = request.query.deck === undefined ? undefined : request.query.deck;
+    const window: ReviewWindow = request.query.window === "week" || request.query.window === "all" ? request.query.window : "today";
+    return {
+      cards: dueCards(db, options.now, 20, deck, window),
+      meta: reviewQueueMeta(db, options.now, deck),
+    };
+  });
   // Dictionary import: one card per «cue<sep>answer» line. Nodes are born
   // with the card (title = cue), so the graph learns what the deck teaches.
   app.post<{ Params: { id: string }; Body: { text?: unknown } }>(
@@ -882,7 +923,10 @@ export function startServer(options: ServerOptions): RunningServer {
   app.post<{ Body: { title?: unknown } }>("/v1/decks", (request, reply) => {
     const title = typeof request.body?.["title"] === "string" ? request.body["title"] : "";
     if (title.trim() === "") return reply.code(400).send({ error: "нужно название колоды", code: "deck_title" });
-    return { deck: createDeck(db, capField(title, 200)) };
+    const deck = createDeck(db, capField(title, 200));
+    // создан ресурс — 201, как у уроков: один контракт на весь API (m-10)
+    reply.code(201);
+    return { deck };
   });
 
   // A deck is a box, not knowledge: its cards survive into the default box.
@@ -1326,13 +1370,24 @@ export function startServer(options: ServerOptions): RunningServer {
     const body = request.body as { check_id?: unknown; answer?: unknown; reasoning?: unknown; confidence?: unknown } | null;
     const checkId = typeof body?.check_id === "string" ? body.check_id : "";
     const raw = body?.answer;
+    /* Ответ на выбор — это позиция, список позиций («отметь все верные»,
+       пустой список — «верных нет») или честное pass/unknown. Список с
+       дробью или строкой внутри — не отметка: такой клиент сломан, и молча
+       бросить его отметку на сверку с ключем нельзя. */
+    const marks =
+      Array.isArray(raw) &&
+      raw.length <= 8 &&
+      raw.every((value) => Number.isInteger(value))
+        ? (raw as number[])
+        : undefined;
     const answer =
       raw === "pass" || raw === "unknown" ? raw
+        : marks !== undefined ? marks
         : Number.isInteger(raw) ? (raw as number)
         : typeof raw === "string" && raw.trim() !== "" ? raw
         : null;
     if (checkId === "" || answer === null) {
-      return await reply.code(400).send({ error: "нужны check_id и answer (число, текст, pass или unknown)", code: "answer_args" });
+      return await reply.code(400).send({ error: "нужны check_id и answer (число, список чисел, текст, pass или unknown)", code: "answer_args" });
     }
     const reasoning = typeof body?.reasoning === "string" && body.reasoning.trim() !== "" ? capField(body.reasoning.trim(), 2000) : undefined;
     // уверенность — процент; за его пределами значения нет, а не урезанное

@@ -73,7 +73,7 @@ test("a defended side settles the conflict, and the transcript records it (M-22)
     prompt: b.title,
     reference: "Позиция верна в изолированной системе.",
     options: ["верно", "неверно"],
-    correctIndex: 0,
+    correct: [0],
   });
   const answered = await s.app.inject({
     method: "POST",

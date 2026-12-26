@@ -2,7 +2,15 @@ import { StrictMode, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { api, readTokenFromUrl, type SessionRow } from "./api.ts";
 import { Icon } from "./Icon.tsx";
-import { LANG_OPTIONS, setPluginStrings, translate, type Lang } from "./i18n.ts";
+import { caption } from "./lib/plain.ts";
+import { watchForNewBuild } from "./lib/deploy.ts";
+import {
+  LANG_OPTIONS,
+  pluralForm,
+  setPluginStrings,
+  translate,
+  type Lang,
+} from "./i18n.ts";
 import { failureKind, failureText } from "./lib/failure.ts";
 import {
   filterSessions,
@@ -21,7 +29,14 @@ import { Graph } from "./Graph.tsx";
 import { Reviews } from "./Reviews.tsx";
 import { Decks } from "./Decks.tsx";
 import { OutboundSection, ProvidersSection } from "./Providers.tsx";
-import type { FsrsSettings, ImportTable, JobView, PluginView, PromptView, ThemePreset } from "./api.ts";
+import type {
+  FsrsSettings,
+  ImportTable,
+  JobView,
+  PluginView,
+  PromptView,
+  ThemePreset,
+} from "./api.ts";
 import { presetCss } from "./lib/theme.ts";
 import {
   appearanceCss,
@@ -33,6 +48,7 @@ import {
   type Appearance,
 } from "./lib/appearance.ts";
 import { keyAction } from "./lib/keys.ts";
+import { markBuild, runningBuild, watchUpdate } from "./lib/update.ts";
 import {
   closeShell,
   reconcileHash,
@@ -56,9 +72,12 @@ import "./looks.css";
 import "./modern.css";
 import "./map.css";
 import "./looks-v2.css";
+import "./styles/template.css";
 
 function useLang(): [Lang, (lang: Lang) => void] {
-  const [lang, setLang] = useState<Lang>((localStorage.getItem("lth.lang") as Lang) ?? "ru");
+  const [lang, setLang] = useState<Lang>(
+    (localStorage.getItem("lth.lang") as Lang) ?? "ru",
+  );
   // the document speaks the language the screen switched to — screen readers
   // pick pronunciation from <html lang>, not from our state
   useEffect(() => {
@@ -71,25 +90,45 @@ function useLang(): [Lang, (lang: Lang) => void] {
   return [lang, apply];
 }
 
-const THEMES = ["dark-ink", "coal-paper", "light-paper", "high-contrast", "sepia"] as const;
+/* Разбор интерфейса идёт по одному утверждённому шаблону
+ * (mockups/ux-template), поэтому визуал зафиксирован: один лук и одна тема.
+ * Правило живёт в lib/look.ts и действует и на адрес: ?look= / ?theme= из
+ * закладки больше не уводят окно на другой слой CSS — именно так одно окно
+ * сутки жило старой полосой ответа, пока второе показывало исправленную. */
+import {
+  LOCK_LOOK,
+  LOCK_THEME,
+  resolveLook,
+  resolveTheme,
+  VISUAL_LOCK,
+} from "./lib/look.ts";
+/* Наружу те же имена: окно человека и отладочные ссылки читают замок отсюда.
+   Одного `export … from` мало — оно не вносит имя в локальную область, и
+   собственный код main.tsx падал на VISUAL_LOCK при typecheck. */
+export { VISUAL_LOCK, LOCK_LOOK, LOCK_THEME };
 
 function useTheme(): [string, (theme: string) => void] {
   const [theme, setTheme] = useState<string>(() => {
     // ?theme= wins once, like ?look= — the variant links arrive in their own light
     const url = new URL(window.location.href);
-    const fromUrl = url.searchParams.get("theme");
-    if (fromUrl !== null && (THEMES as readonly string[]).includes(fromUrl)) {
-      localStorage.setItem("lth.theme", fromUrl);
+    const choice = resolveTheme(
+      url.searchParams.get("theme"),
+      localStorage.getItem("lth.theme"),
+    );
+    if (choice.clearParam) {
       url.searchParams.delete("theme");
       window.history.replaceState(null, "", url);
-      return fromUrl;
     }
-    return localStorage.getItem("lth.theme") ?? "dark-ink";
+    localStorage.setItem("lth.theme", choice.look);
+    return choice.look;
   });
   useEffect(() => {
     document.documentElement.dataset["theme"] = theme;
   }, [theme]);
-  return [theme, (next: string) => (localStorage.setItem("lth.theme", next), setTheme(next))];
+  return [
+    theme,
+    (next: string) => (localStorage.setItem("lth.theme", next), setTheme(next)),
+  ];
 }
 
 const LOOKS = ["v2", "modern", "ref", "hybrid", "tight", "base"] as const;
@@ -100,27 +139,38 @@ const LOOKS = ["v2", "modern", "ref", "hybrid", "tight", "base"] as const;
 function useLook(): [string, (look: string) => void] {
   const [look, setLookState] = useState<string>(() => {
     const url = new URL(window.location.href);
-    const fromUrl = url.searchParams.get("look");
-    if (fromUrl !== null && (LOOKS as readonly string[]).includes(fromUrl)) {
-      localStorage.setItem("lth.look", fromUrl);
+    const choice = resolveLook(
+      url.searchParams.get("look"),
+      localStorage.getItem("lth.look"),
+    );
+    if (choice.clearParam) {
       url.searchParams.delete("look");
       window.history.replaceState(null, "", url);
-      return fromUrl;
     }
-    const stored = localStorage.getItem("lth.look") ?? "v2";
-    return (LOOKS as readonly string[]).includes(stored) ? stored : "v2";
+    localStorage.setItem("lth.look", choice.look);
+    return choice.look;
   });
   useEffect(() => {
     if (look === "base") delete document.documentElement.dataset["look"];
     else document.documentElement.dataset["look"] = look;
   }, [look]);
-  return [look, (next: string) => (localStorage.setItem("lth.look", next), setLookState(next))];
+  return [
+    look,
+    (next: string) => (
+      localStorage.setItem("lth.look", next),
+      setLookState(next)
+    ),
+  ];
 }
 
 /** The picker for variants — in Appearance, where looks live. Choosing is
  * instant and reversible; nothing is saved server-side. */
 /** Язык интерфейса — та же пара кнопок, что и у вида: привычное движение рук. */
-function LanguageSection(props: { t: (key: string) => string; lang: Lang; setLang: (lang: Lang) => void }): React.ReactElement {
+function LanguageSection(props: {
+  t: (key: string) => string;
+  lang: Lang;
+  setLang: (lang: Lang) => void;
+}): React.ReactElement {
   return (
     <div className="plugins-section">
       <h3>{props.t("lang.title")}</h3>
@@ -140,7 +190,11 @@ function LanguageSection(props: { t: (key: string) => string; lang: Lang; setLan
   );
 }
 
-function LookSection(props: { t: (key: string) => string; look: string; setLook: (look: string) => void }): React.ReactElement {
+function LookSection(props: {
+  t: (key: string) => string;
+  look: string;
+  setLook: (look: string) => void;
+}): React.ReactElement {
   return (
     <div className="plugins-section">
       <h3>{props.t("look.title")}</h3>
@@ -223,16 +277,40 @@ function App(): React.ReactElement {
     // ui-lint-disable no-magic-number — брейкпоинт в matchMedia: CSS-переменные в медиа-запросе не подставляются
     // На главной поверхности drawer запоминается (как в референсе): закрыл —
     // остался закрытым после перезагрузки, а не всплыл снова.
-    if (initial.surface === "none" && localStorage.getItem("lth.drawer") !== null) {
-      initial = { ...initial, drawer: localStorage.getItem("lth.drawer") === "1" };
+    if (
+      initial.surface === "none" &&
+      localStorage.getItem("lth.drawer") !== null
+    ) {
+      initial = {
+        ...initial,
+        drawer: localStorage.getItem("lth.drawer") === "1",
+      };
+    }
+    // first visit: the rail is the composition's anchor (Learnharness/rail
+    // references) — the map owns the rest of the screen, the rail stays
+    // one tap away via the capsule menu once closed
+    if (
+      initial.surface === "none" &&
+      localStorage.getItem("lth.drawer") === null
+    ) {
+      initial = { ...initial, drawer: true };
     }
     if (initial.drawer && window.matchMedia("(max-width: 860px)").matches) {
-      return { ...initial, drawer: false, ...(initial.surface === "reviews" ? { sheet: "full" as const } : {}) };
+      return {
+        ...initial,
+        drawer: false,
+        ...(initial.surface === "reviews" ? { sheet: "full" as const } : {}),
+      };
     }
-    // карточка повторения не влезает в половину телефона: на телефоне она
-    // открывается во весь экран (судья C-15: поле 96px + кнопка > half)
+    // На телефоне половина экрана — это 3-4 строки списка поверх карты,
+    // которая на этом размере не читается. Любой surface поднимается во весь
+    // экран; вниз он уходит тем же жестом/стрелкой (судья C-15 про карточку
+    // повторения — то же правило распространяется на списки).
     // ui-lint-disable no-magic-number — брейкпоинт в matchMedia: CSS-переменные в медиа-запросе не подставляются
-    if (initial.surface === "reviews" && window.matchMedia("(max-width: 640px)").matches) {
+    if (
+      initial.surface !== "none" &&
+      window.matchMedia("(max-width: 640px)").matches
+    ) {
       return { ...initial, sheet: "full" as const };
     }
     return initial;
@@ -242,15 +320,30 @@ function App(): React.ReactElement {
       const updated = next(current);
       // Запоминаем drawer только на главной поверхности: шторки сами
       // закрывают его, и это не выбор человека.
-      if (updated.surface === "none") localStorage.setItem("lth.drawer", updated.drawer ? "1" : "0");
+      if (updated.surface === "none")
+        localStorage.setItem("lth.drawer", updated.drawer ? "1" : "0");
       return updated;
     });
-  const [reviewDeck, setReviewDeck] = useState<{ id: string; title: string } | null>(null);
+  const [reviewDeck, setReviewDeck] = useState<{
+    id: string;
+    title: string;
+  } | null>(null);
   const [dueReviews, setDueReviews] = useState(0);
+  /* шаги планов известны только из самого списка: шапка обязана назвать то же число,
+     что человек увидит ниже, а не догадываться по счётчику рейла */
+  const [planTotals, setPlanTotals] = useState<{
+    plans: number;
+    steps: number;
+  } | null>(null);
+  const counts = useRailCounts();
   const opened = shell.surface === "lesson" ? shell.session : null;
   const [draft, setDraft] = useState("");
   const [newKind, setNewKind] = useState<"teach" | "practice">("teach");
-  const [brain, setBrain] = useState<{ model: string | null; preset: string | null; thinking: string | null }>({
+  const [brain, setBrain] = useState<{
+    model: string | null;
+    preset: string | null;
+    thinking: string | null;
+  }>({
     model: null,
     preset: null,
     thinking: null,
@@ -264,14 +357,19 @@ function App(): React.ReactElement {
   // the search answers late; a late answer must not answer for an older keystroke
   const searchSeq = useRef(0);
   const searchTimer = useRef<number | null>(null);
-  const [nodeHits, setNodeHits] = useState<{ id: string; title: string }[] | null>(null);
-  const [focusOn, setFocusOn] = useState<{ id: string; nonce: number } | undefined>(undefined);
+  const [nodeHits, setNodeHits] = useState<
+    { id: string; title: string }[] | null
+  >(null);
+  const [focusOn, setFocusOn] = useState<
+    { id: string; nonce: number } | undefined
+  >(undefined);
   // the keydown listener is mounted once and must still see the current answer
   const helpOpenRef = useRef(false);
   helpOpenRef.current = helpOpen;
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<SideFilter>("all");
-  const t = (key: string, vars?: Record<string, string>): string => translate(lang, key, vars ?? {});
+  const t = (key: string, vars?: Record<string, string>): string =>
+    translate(lang, key, vars ?? {});
 
   useEffect(() => {
     const want = hashOf(shell);
@@ -279,7 +377,8 @@ function App(): React.ReactElement {
   }, [shell]);
 
   useEffect(() => {
-    const onHash = (): void => setShell((current) => reconcileHash(current, location.hash));
+    const onHash = (): void =>
+      setShell((current) => reconcileHash(current, location.hash));
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
@@ -297,7 +396,10 @@ function App(): React.ReactElement {
         event.preventDefault();
         setShell((current) => openShell(current, "lessons"));
         setTimeout(
-          () => document.querySelector<HTMLTextAreaElement>(".desk textarea")?.focus({ preventScroll: true }),
+          () =>
+            document
+              .querySelector<HTMLTextAreaElement>(".desk textarea")
+              ?.focus({ preventScroll: true }),
           0,
         );
       } else if (action === "feedDown" || action === "feedUp") {
@@ -312,21 +414,38 @@ function App(): React.ReactElement {
         // В уроке лента живёт в .lesson-main, а .sheet-body не скроллится вовсе:
         // считали от него — «следующее» сообщение оказывалось за последним, и j
         // прыгал в конец ленты вместо шага.
-        const scroller = body.querySelector<HTMLElement>(".feed")?.closest<HTMLElement>(".lesson-main") ?? body;
+        const scroller =
+          body
+            .querySelector<HTMLElement>(".feed")
+            ?.closest<HTMLElement>(".lesson-main") ?? body;
         const line = scroller.getBoundingClientRect().top;
         // Шаг — по верху сообщения, а не по низу: короткое сообщение (одна строка)
         // целиком влезает в зазор «линия + 40», и на k оно же и выбиралось —
         // лента стояла на месте.
         if (action === "feedDown") {
-          const next = items.find((el) => el.getBoundingClientRect().top > line + 6) ?? last;
+          const next =
+            items.find((el) => el.getBoundingClientRect().top > line + 6) ??
+            last;
           next.scrollIntoView({ block: "start" });
         } else {
-          const prev = [...items].reverse().find((el) => el.getBoundingClientRect().top < line - 6) ?? first;
+          const prev =
+            [...items]
+              .reverse()
+              .find((el) => el.getBoundingClientRect().top < line - 6) ?? first;
           prev.scrollIntoView({ block: "start" });
         }
       } else if (action === "sheetUp" || action === "sheetDown") {
         event.preventDefault();
-        setShell((current) => (current.surface === "none" ? current : stepSheet(current, action === "sheetUp" ? "up" : "down")));
+        setShell((current) =>
+          current.surface === "none"
+            ? current
+            : stepSheet(current, action === "sheetUp" ? "up" : "down"),
+        );
+      } else if (action === "search") {
+        event.preventDefault();
+        document
+          .querySelector<HTMLInputElement>(".capsule-search")
+          ?.focus({ preventScroll: true });
       } else if (action === "blur") {
         (document.activeElement as HTMLElement | null)?.blur();
       } else if (action === "close" && paletteOpenRef.current) {
@@ -335,7 +454,11 @@ function App(): React.ReactElement {
         setHelpOpen(false);
       } else if (action === "close") {
         setShell((current) =>
-          current.surface !== "none" ? closeShell(current) : current.drawer ? setDrawer(current, false) : current,
+          current.surface !== "none"
+            ? closeShell(current)
+            : current.drawer
+              ? setDrawer(current, false)
+              : current,
         );
       }
     };
@@ -351,11 +474,14 @@ function App(): React.ReactElement {
     setScreen(startLoad);
     api
       .sessions()
-      .then((sessions) =>
-        alive &&
-        setScreen((current) =>
-          current.kind === "ready" ? { kind: "ready", sessions } : { kind: "ready", sessions },
-        ),
+      .then(
+        (sessions) =>
+          alive &&
+          setScreen((current) =>
+            current.kind === "ready"
+              ? { kind: "ready", sessions }
+              : { kind: "ready", sessions },
+          ),
       )
       .catch((error: unknown) => {
         if (!alive) return;
@@ -367,6 +493,20 @@ function App(): React.ReactElement {
       alive = false;
     };
   }, [reload]);
+
+  /* Открытая вкладка не замечает пересборки: две браузера на одном столе
+     показывали два разных интерфейса, и человек сверял кадры вручную. Полоса
+     говорит правду про тот код, который она сейчас рисует. */
+  const [stale, setStale] = useState(false);
+  useEffect(
+    () =>
+      watchUpdate(() => {
+        // пока вкладка спрятана — перезагрузка безопасна: человек её не видит
+        if (document.visibilityState === "hidden") window.location.reload();
+        else setStale(true);
+      }),
+    [],
+  );
 
   // A lesson's phase and the waiting flag change while the learner works in
   // it; the badge must not lie, so the list refreshes on a slow tick too.
@@ -381,7 +521,10 @@ function App(): React.ReactElement {
     // Focus after the view swap has committed. No scroll: the desk lives at the
     // foot of the page, and scrolling to it hides the headline under the topbar.
     setTimeout(
-      () => document.querySelector<HTMLTextAreaElement>(".desk textarea")?.focus({ preventScroll: true }),
+      () =>
+        document
+          .querySelector<HTMLTextAreaElement>(".desk textarea")
+          ?.focus({ preventScroll: true }),
       0,
     );
   };
@@ -398,15 +541,22 @@ function App(): React.ReactElement {
     // the row list must learn about the new lesson before the sheet asks it for a title
     setReload((n) => n + 1);
     // the desk's brain choice belongs to the lesson from its very first turn
-    if (brain.model !== null || brain.preset !== null || brain.thinking !== null) {
-      await api.setModel(id, brain.model, brain.thinking, brain.preset).catch(() => undefined);
+    if (
+      brain.model !== null ||
+      brain.preset !== null ||
+      brain.thinking !== null
+    ) {
+      await api
+        .setModel(id, brain.model, brain.thinking, brain.preset)
+        .catch(() => undefined);
     }
     setShell((current) => openShell(current, "lesson", id));
   };
 
   const rename = (id: string, current: string): void => {
     const title = window.prompt(t("session.rename.ask"), current);
-    if (title === null || title.trim() === "" || title.trim() === current) return;
+    if (title === null || title.trim() === "" || title.trim() === current)
+      return;
     api
       .renameSession(id, title.trim())
       .then(() => setReload((n) => n + 1))
@@ -425,16 +575,35 @@ function App(): React.ReactElement {
   };
 
   const open = (id: string | null): void => {
-    setShell((current) => (id === null ? closeShell(current) : openShell(current, "lesson", id)));
+    setShell((current) =>
+      id === null ? closeShell(current) : openShell(current, "lesson", id),
+    );
     setReload((n) => n + 1);
   };
 
+  /* В v2 поиск один на все два списка: полоса над картой ищет узлы и уроки
+     (шаблон, «Поиск по узлам и урокам»), своё поле в рейле больше не нужно. */
+  const railQuery = look === "v2" ? nodeQuery : query;
+  /* «ждёт ответа» — урок, который ждёт хода человека, а не карточка повторения:
+     подвал рейла и строка списка обязаны называть одно и то же число */
+  const waitingSessions =
+    screen.kind === "ready"
+      ? screen.sessions.filter((row) => row.waiting === 1).length
+      : 0;
   const visible = useMemo(
-    () => (screen.kind === "ready" ? filterSessions(screen.sessions, query, filter) : []),
-    [screen, query, filter],
+    () =>
+      screen.kind === "ready"
+        ? filterSessions(screen.sessions, railQuery, filter)
+        : [],
+    [screen, railQuery, filter],
   );
 
-  const active: Surface | "graph" = shell.surface === "none" ? "graph" : shell.surface === "lesson" ? "lessons" : shell.surface;
+  const active: Surface | "graph" =
+    shell.surface === "none"
+      ? "graph"
+      : shell.surface === "lesson"
+        ? "lessons"
+        : shell.surface;
   const openedRow =
     opened === null || screen.kind !== "ready"
       ? null
@@ -449,33 +618,100 @@ function App(): React.ReactElement {
           : shell.surface === "chains"
             ? t("nav.chains")
             : shell.surface === "plans"
-            ? t("nav.plans")
-            : shell.surface === "settings"
-            ? t("settings.title")
-            : t("nav.lessons");
+              ? t("nav.plans")
+              : shell.surface === "settings"
+                ? t("settings.title")
+                : t("nav.lessons");
+
+  /* шапка листа говорит, что в нём лежит, до первой прокрутки: числа те же,
+     что считает рейл, склонение выбирает pluralForm («1 план», «5 планов») */
+  const sheetEyebrow =
+    counts === null
+      ? undefined
+      : shell.surface === "plans"
+        ? planTotals === null
+          ? t(`count.plan.${pluralForm(counts.plans)}`, {
+              n: String(counts.plans),
+            })
+          : `${t(`count.plan.${pluralForm(planTotals.plans)}`, { n: String(planTotals.plans) })} · ${t(
+              `count.step.${pluralForm(planTotals.steps)}`,
+              { n: String(planTotals.steps) },
+            )}`
+        : shell.surface === "reviews"
+          ? t("sheet.eyebrow.reviews", { n: String(counts.due ?? 0) })
+          : shell.surface === "chains"
+            ? `${t(`count.chain.${pluralForm(counts.chains)}`, { n: String(counts.chains) })} · ${t(`count.node.${pluralForm(counts.nodes)}`, { n: String(counts.nodes) })}`
+            : undefined;
+  const sheetMeta =
+    shell.surface === "plans" ? (
+      <span className="meta-note">{t("plans.hint")}</span>
+    ) : undefined;
 
   return (
-    <div className="shell map-shell">
-
-      {helpOpen && <ShortcutsOverlay t={t} onClose={() => setHelpOpen(false)} />}
+    /* поверхность в атрибуте: карта следит за ним и примеряет мир в
+       видимую полосу, когда справа садится панель */
+    <div className="shell map-shell" data-surface={shell.surface}>
+      {helpOpen && (
+        <ShortcutsOverlay t={t} onClose={() => setHelpOpen(false)} />
+      )}
       {paletteOpen && (
         <Palette
           t={t}
           sessions={screen.kind === "ready" ? screen.sessions : []}
           actions={[
-            { id: "new", label: t("palette.new"), run: () => {
-              mutate((current) => openShell(current, "lessons"));
-              setTimeout(() => document.querySelector<HTMLTextAreaElement>(".desk textarea")?.focus({ preventScroll: true }), 0);
-            } },
-            { id: "graph", label: t("nav.graph"), run: () => mutate((current) => closeShell(current)) },
-            { id: "lessons", label: t("nav.lessons"), run: () => mutate((current) => openShell(current, "lessons")) },
-            { id: "reviews", label: t("nav.reviews"), run: () => mutate((current) => openShell(current, "reviews")) },
-            { id: "decks", label: t("nav.decks"), run: () => mutate((current) => openShell(current, "decks")) },
-            { id: "chains", label: t("nav.chains"), run: () => mutate((current) => openShell(current, "chains")) },
-            { id: "plans", label: t("nav.plans"), run: () => mutate((current) => openShell(current, "plans")) },
-            { id: "settings", label: t("settings.title"), run: () => mutate((current) => openShell(current, "settings")) },
+            {
+              id: "new",
+              label: t("palette.new"),
+              run: () => {
+                mutate((current) => openShell(current, "lessons"));
+                setTimeout(
+                  () =>
+                    document
+                      .querySelector<HTMLTextAreaElement>(".desk textarea")
+                      ?.focus({ preventScroll: true }),
+                  0,
+                );
+              },
+            },
+            {
+              id: "graph",
+              label: t("nav.graph"),
+              run: () => mutate((current) => closeShell(current)),
+            },
+            {
+              id: "lessons",
+              label: t("nav.lessons"),
+              run: () => mutate((current) => openShell(current, "lessons")),
+            },
+            {
+              id: "reviews",
+              label: t("nav.reviews"),
+              run: () => mutate((current) => openShell(current, "reviews")),
+            },
+            {
+              id: "decks",
+              label: t("nav.decks"),
+              run: () => mutate((current) => openShell(current, "decks")),
+            },
+            {
+              id: "chains",
+              label: t("nav.chains"),
+              run: () => mutate((current) => openShell(current, "chains")),
+            },
+            {
+              id: "plans",
+              label: t("nav.plans"),
+              run: () => mutate((current) => openShell(current, "plans")),
+            },
+            {
+              id: "settings",
+              label: t("settings.title"),
+              run: () => mutate((current) => openShell(current, "settings")),
+            },
           ]}
-          onPickLesson={(id) => mutate((current) => openShell(current, "lesson", id))}
+          onPickLesson={(id) =>
+            mutate((current) => openShell(current, "lesson", id))
+          }
           onPickNode={(id) => {
             mutate((current) => closeShell(current));
             setFocusOn({ id, nonce: Date.now() });
@@ -484,375 +720,542 @@ function App(): React.ReactElement {
         />
       )}
       <div className="stage">
-      {/* One pill over the map: find a node, and a handle to the list of lessons.
+        {/* One pill over the map: find a node, and a handle to the list of lessons.
           The band of chrome that used to sit across the top lived here — the map
           is the screen, so the chrome floats over it or goes into the drawer. */}
-      <div className="capsule" role="search">
-        <Icon name="search" className="capsule-icon" />
-        {/* uncontrolled on purpose: React touching value/defaultValue on every
+        <div className="capsule" role="search">
+          <Icon name="search" className="capsule-icon" />
+          {/* uncontrolled on purpose: React touching value/defaultValue on every
             keystroke resets the caret and scrambles fast typing */}
-        {/* uncontrolled: React writing value on every keystroke fights the browser
+          {/* uncontrolled: React writing value on every keystroke fights the browser
             over the caret; the async search is debounced so its commit never lands
             mid-word — a commit under the caret lands as scrambled letters */}
-        <input
-          className="capsule-search"
-          type="search"
-          placeholder={t("graph.search.ph")}
-          aria-label={t("graph.search")}
-          autoComplete="off"
-          onChange={(event) => {
-            const q = event.target.value;
-            setNodeQuery(q);
-            if (searchTimer.current !== null) window.clearTimeout(searchTimer.current);
-            const seq = ++searchSeq.current;
-            if (q.trim() === "") {
-              setNodeHits([]);
-              return;
+          <input
+            className="capsule-search"
+            type="search"
+            placeholder={t("graph.search.ph")}
+            aria-label={t("graph.search")}
+            autoComplete="off"
+            onChange={(event) => {
+              const q = event.target.value;
+              setNodeQuery(q);
+              if (searchTimer.current !== null)
+                window.clearTimeout(searchTimer.current);
+              const seq = ++searchSeq.current;
+              if (q.trim() === "") {
+                setNodeHits([]);
+                return;
+              }
+              searchTimer.current = window.setTimeout(() => {
+                void api
+                  .search(q)
+                  .then((r) => {
+                    if (seq === searchSeq.current) setNodeHits(r.results ?? []);
+                  })
+                  .catch(() => {
+                    if (seq === searchSeq.current) setNodeHits([]);
+                  });
+              }, 250);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                setNodeQuery("");
+                setNodeHits(null);
+                return;
+              }
+              if (event.key !== "Enter") return;
+              const first = (nodeHits ?? [])[0];
+              if (first === undefined) return;
+              // Enter walks the camera to the strongest hit — the map answers, the
+              // screen does not change.
+              setFocusOn({ id: first.id, nonce: Date.now() });
+            }}
+          />
+          {/* подсказка клавиши: сама клавиша работает (lib/keys.ts), chip —
+            только её описание; пока человек печатает, подсказку съедает счётчик */}
+          {nodeQuery.trim() === "" && (
+            <kbd className="capsule-slash" aria-hidden="true">
+              /
+            </kbd>
+          )}
+          <span className="capsule-hits" aria-live="polite">
+            {nodeQuery.trim() !== "" && nodeHits !== null
+              ? nodeHits.length === 0
+                ? t("graph.search.none")
+                : t("graph.search.hits", { count: String(nodeHits.length) })
+              : ""}
+          </span>
+          <button
+            type="button"
+            className="icon-btn capsule-menu"
+            aria-label={t("nav.menu")}
+            data-hint={t("hint.menu")}
+            aria-expanded={shell.drawer}
+            onClick={() =>
+              mutate((current) => setDrawer(current, !current.drawer))
             }
-            searchTimer.current = window.setTimeout(() => {
-              void api
-                .search(q)
-                .then((r) => {
-                  if (seq === searchSeq.current) setNodeHits(r.results ?? []);
-                })
-                .catch(() => {
-                  if (seq === searchSeq.current) setNodeHits([]);
-                });
-            }, 250);
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "Escape") {
-              setNodeQuery("");
-              setNodeHits(null);
-              return;
+          >
+            <Icon name="menu" />
+          </button>
+          {nodeQuery.trim() !== "" &&
+            nodeHits !== null &&
+            nodeHits.length > 0 && (
+              <ul
+                className="capsule-results"
+                role="listbox"
+                aria-label={t("graph.search")}
+              >
+                {nodeHits.slice(0, 6).map((hit, index) => (
+                  <li key={hit.id}>
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected={index === 0}
+                      className={
+                        index === 0
+                          ? "capsule-result is-picked"
+                          : "capsule-result"
+                      }
+                      onClick={() => {
+                        setFocusOn({ id: hit.id, nonce: Date.now() });
+                        setNodeQuery("");
+                        setNodeHits(null);
+                      }}
+                    >
+                      <span className="capsule-result-title">
+                        {caption(hit.title)}
+                      </span>
+                      {index === 0 && (
+                        <kbd className="capsule-result-hint">↵</kbd>
+                      )}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+        </div>
+        {stale && (
+          <p className="update-band" role="status">
+            <span>{t("update.available")}</span>
+            <button
+              className="btn-ghost"
+              onClick={() => window.location.reload()}
+            >
+              {t("update.reload")}
+            </button>
+          </p>
+        )}
+        {/* The map never unmounts: camera, zoom and the chosen region survive every sheet.
+          It is the main region of the app — sheets are dialogs over it, not the page. */}
+        <main className="map-home">
+          <Boundary
+            fallback={
+              <p
+                className="state state-error"
+                style={{ padding: "var(--space-6)" }}
+              >
+                {t("graph.error")}
+              </p>
             }
-            if (event.key !== "Enter") return;
-            const first = (nodeHits ?? [])[0];
-            if (first === undefined) return;
-            // Enter walks the camera to the strongest hit — the map answers, the
-            // screen does not change.
-            setFocusOn({ id: first.id, nonce: Date.now() });
-          }}
-        />
-        <span className="capsule-hits" aria-live="polite">
-          {nodeQuery.trim() !== "" && nodeHits !== null
-            ? nodeHits.length === 0
-              ? t("graph.search.none")
-              : t("graph.search.hits", { count: String(nodeHits.length) })
-            : ""}
-        </span>
-        <button
-          type="button"
-          className="icon-btn capsule-menu"
-          aria-label={t("nav.menu")}
-          data-hint={t("hint.menu")}
-          aria-expanded={shell.drawer}
-          onClick={() => mutate((current) => setDrawer(current, !current.drawer))}
-        >
-          <Icon name="menu" />
-        </button>
-        {nodeQuery.trim() !== "" && nodeHits !== null && nodeHits.length > 0 && (
-          <ul className="capsule-results" role="listbox" aria-label={t("graph.search")}>
-            {nodeHits.slice(0, 6).map((hit, index) => (
-              <li key={hit.id}>
+          >
+            {/* exactOptionalPropertyTypes: no focus request is «undefined», it is absent. */}
+            <Graph
+              lang={lang}
+              theme={theme}
+              {...(focusOn === undefined ? {} : { focusOn })}
+              {...(counts === null ? {} : { lessonCount: counts.lessons })}
+              toolbarExtra={
                 <button
                   type="button"
-                  role="option"
-                  aria-selected={index === 0}
-                  className={index === 0 ? "capsule-result is-picked" : "capsule-result"}
-                  onClick={() => {
-                    setFocusOn({ id: hit.id, nonce: Date.now() });
-                    setNodeQuery("");
-                    setNodeHits(null);
-                  }}
+                  className="map-pill"
+                  aria-current={shell.surface === "chains" ? "page" : undefined}
+                  onClick={() =>
+                    mutate((current) => openShell(current, "chains"))
+                  }
                 >
-                  <span className="capsule-result-title">{hit.title}</span>
-                  {index === 0 && <kbd className="capsule-result-hint">↵</kbd>}
+                  <Icon name="chain" />
+                  {t("nav.chains")}
                 </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-      {/* The map never unmounts: camera, zoom and the chosen region survive every sheet.
-          It is the main region of the app — sheets are dialogs over it, not the page. */}
-      <main className="map-home">
-        <Boundary
-          fallback={
-            <p className="state state-error" style={{ padding: "var(--space-6)" }}>
-              {t("graph.error")}
-            </p>
-          }
-        >
-          {/* exactOptionalPropertyTypes: no focus request is «undefined», it is absent. */}
-          <Graph lang={lang} theme={theme} {...(focusOn === undefined ? {} : { focusOn })} />
-        </Boundary>
-        {/* the corner cluster, like the reference: chains and the map gear live
-            top-right, the search stays where eyes already are — top center */}
-        <button
-          type="button"
-          className="icon-btn map-chains"
-          aria-label={t("nav.chains")}
-          aria-current={shell.surface === "chains" ? "page" : undefined}
-          onClick={() => mutate((current) => openShell(current, "chains"))}
-        >
-          <Icon name="graph" />
-          <span>{t("nav.chains")}</span>
-        </button>
-      </main>
+              }
+            />
+          </Boundary>
+        </main>
 
-      {/* The map answers from below: what do you want to learn — teach me or
+        {/* The map answers from below: what do you want to learn — teach me or
           send me to practice, on this brain, at this thinking level. */}
-      {shell.surface === "none" && (
-        <form
-          className="home-composer"
-          aria-label={t("home.ask")}
-          onSubmit={(event) => {
-            event.preventDefault();
-            void create();
-          }}
-        >
-          <HomeToday
-            t={t}
-            waiting={(screen.kind === "ready" ? screen.sessions : []).filter((s) => s.waiting === 1).length}
-            onOpenReviews={() => mutate((current) => openShell(current, "reviews"))}
-            onOpenLessons={() => mutate((current) => openShell(current, "lessons"))}
-          />
-          <div className="home-composer-row">
-            <input
-              value={draft}
-              placeholder={t("home.ask")}
-              aria-label={t("home.ask")}
-              autoComplete="off"
-              onChange={(event) => setDraft(event.target.value)}
-            />
-            <button
-              type="submit"
-              className="home-start"
-              disabled={draft.trim() === ""}
-              aria-label={t("lesson.send")}
-              title={t("hint.send")}
-              data-hint={t("hint.send")}
-            >
-              <Icon name="send" />
-            </button>
-          </div>
-          <div className="home-composer-chips">
-            <span className="home-modes" role="group" aria-label={t("home.modes")}>
-              <button
-                type="button"
-                className={newKind === "teach" ? "mode-chip mode-on" : "mode-chip"}
-                aria-pressed={newKind === "teach"}
-                onClick={() => setNewKind("teach")}
-              >
-                {t("home.teach")}
-              </button>
-              <span className="mode-sep" aria-hidden="true">/</span>
-              <button
-                type="button"
-                className={newKind === "practice" ? "mode-chip mode-on" : "mode-chip"}
-                aria-pressed={newKind === "practice"}
-                onClick={() => setNewKind("practice")}
-              >
-                {t("home.practice")}
-              </button>
-            </span>
-            <DictateButton t={t} onText={(heard) => setDraft((current) => (current === "" ? heard : `${current} ${heard}`))} />
-            <ModelMenu
-              model={brain.model}
-              preset={brain.preset}
-              onPick={(model, preset) => setBrain({ ...brain, model, preset })}
-              t={t}
-            />
-            <label className="home-think">
-              {t("lesson.thinking")}
-              <select
-                value={brain.thinking ?? ""}
-                onChange={(event) =>
-                  setBrain({ ...brain, thinking: event.target.value === "" ? null : event.target.value })
+        {shell.surface === "none" && (
+          <form
+            className="home-composer"
+            aria-label={t("home.ask")}
+            onSubmit={(event) => {
+              event.preventDefault();
+              void create();
+            }}
+          >
+            {/* в v2 карточка вопроса — один вопрос без шапки-счётчика: «ждёт
+              ответа» и «к повтору» читаются в рейле, откуда их и открывают */}
+            {look === "v2" ? null : (
+              <HomeToday
+                t={t}
+                waiting={
+                  (screen.kind === "ready" ? screen.sessions : []).filter(
+                    (s) => s.waiting === 1,
+                  ).length
                 }
+                onOpenReviews={() =>
+                  mutate((current) => openShell(current, "reviews"))
+                }
+                onOpenLessons={() =>
+                  mutate((current) => openShell(current, "lessons"))
+                }
+              />
+            )}
+            <div className="home-composer-row">
+              <input
+                value={draft}
+                placeholder={t("home.ask")}
+                aria-label={t("home.ask")}
+                autoComplete="off"
+                onChange={(event) => setDraft(event.target.value)}
+              />
+            </div>
+            <div className="home-composer-chips">
+              <span
+                className="home-modes"
+                role="group"
+                aria-label={t("home.modes")}
               >
-                <option value="">{t("lesson.thinking.default")}</option>
-                <option value="low">low</option>
-                <option value="medium">medium</option>
-                <option value="high">high</option>
-              </select>
-            </label>
-          </div>
-        </form>
-      )}
-
-      <Sidebar
-        drawerOpen={shell.drawer}
-        look={look}
-        active={active}
-        onChains={() => mutate((c) => openShell(c, "chains"))}
-        menu={(
-          <>
-            {/* шапка панели: бренд и сворачивание — действия самой панели,
-                им место у её края, а не посередине списка */}
-            <div className="brand-row">
-              <h1 className="brand">{t("app.title")}</h1>
+                <button
+                  type="button"
+                  className={
+                    newKind === "teach" ? "mode-chip mode-on" : "mode-chip"
+                  }
+                  aria-pressed={newKind === "teach"}
+                  onClick={() => setNewKind("teach")}
+                >
+                  {t("home.teach")}
+                </button>
+                <span className="mode-sep" aria-hidden="true">
+                  /
+                </span>
+                <button
+                  type="button"
+                  className={
+                    newKind === "practice" ? "mode-chip mode-on" : "mode-chip"
+                  }
+                  aria-pressed={newKind === "practice"}
+                  onClick={() => setNewKind("practice")}
+                >
+                  {t("home.practice")}
+                </button>
+              </span>
+              <DictateButton
+                t={t}
+                onText={(heard) =>
+                  setDraft((current) =>
+                    current === "" ? heard : `${current} ${heard}`,
+                  )
+                }
+              />
+              <ModelMenu
+                model={brain.model}
+                preset={brain.preset}
+                onPick={(model, preset) =>
+                  setBrain({ ...brain, model, preset })
+                }
+                t={t}
+              />
+              <label className="home-think">
+                {t("lesson.thinking")}
+                <select
+                  value={brain.thinking ?? ""}
+                  onChange={(event) =>
+                    setBrain({
+                      ...brain,
+                      thinking:
+                        event.target.value === "" ? null : event.target.value,
+                    })
+                  }
+                >
+                  <option value="">{t("lesson.thinking.default")}</option>
+                  <option value="low">low</option>
+                  <option value="medium">medium</option>
+                  <option value="high">high</option>
+                </select>
+              </label>
+              <span className="home-chips-grow" aria-hidden="true" />
               <button
-                className="rail-collapse"
-                aria-label={t("rail.collapse")}
-                title={t("rail.collapse")}
-                onClick={() => mutate((c) => setDrawer(c, false))}
+                type="submit"
+                className="home-start"
+                disabled={draft.trim() === ""}
+                aria-label={t("lesson.send")}
+                title={t("hint.send")}
+                data-hint={t("hint.send")}
               >
-                <Icon name="collapse" />
+                <Icon name="enter" />
+                <span>{t("home.start")}</span>
               </button>
             </div>
-            <nav className="drawer-nav" aria-label={t("app.title")}>
-              <button className={active === "lessons" ? "drawer-link drawer-link-on" : "drawer-link"} aria-current={active === "lessons" ? "page" : undefined} onClick={() => mutate((c) => openShell(c, "lessons"))}>
-                <Icon name="book" className="nav-icon" />
-                {t("nav.lessons")}
-              </button>
-              <button className={active === "graph" ? "drawer-link drawer-link-on" : "drawer-link"} aria-current={active === "graph" ? "page" : undefined} onClick={() => mutate((c) => setDrawer(closeShell(c), false))}>
-                <Icon name="graph" className="nav-icon" />
-                {t("nav.graph")}
-              </button>
-              <button className={active === "decks" ? "drawer-link drawer-link-on" : "drawer-link"} aria-current={active === "decks" ? "page" : undefined} onClick={() => mutate((c) => openShell(c, "decks"))}>
-                <Icon name="stack" className="nav-icon" />
-                {t("nav.decks")}
-              </button>
-              <button className={active === "plans" ? "drawer-link drawer-link-on" : "drawer-link"} aria-current={active === "plans" ? "page" : undefined} onClick={() => mutate((c) => openShell(c, "plans"))}>
-                <Icon name="frame" className="nav-icon" />
-                {t("nav.plans")}
-              </button>
-              <button
-                className={active === "reviews" ? "drawer-link drawer-link-on" : "drawer-link"}
-                aria-current={active === "reviews" ? "page" : undefined}
-                onClick={() => {
-                  setReviewDeck(null);
+          </form>
+        )}
+
+        <Sidebar
+          drawerOpen={shell.drawer}
+          look={look}
+          counts={counts}
+          queueMeta={waitingMeta(lang, waitingSessions, t)}
+          active={active}
+          onChains={() => mutate((c) => openShell(c, "chains"))}
+          menu={
+            <>
+              {/* шапка панели: бренд и сворачивание — действия самой панели,
+                им место у её края, а не посередине списка */}
+              <div className="brand-row">
+                {/* знак лука перед именем: панель называется так же, как раздел,
+                  и опознаётся по силуэту, а не по тексту (шаблон .brand-mark) */}
+                <Icon name="graph" className="brand-mark" />
+                <h1 className="brand">{t("app.title")}</h1>
+                <button
+                  className="rail-collapse"
+                  aria-label={t("rail.collapse")}
+                  title={t("rail.collapse")}
+                  onClick={() => mutate((c) => setDrawer(c, false))}
+                >
+                  <Icon name="menu" />
+                </button>
+              </div>
+              <nav className="drawer-nav" aria-label={t("app.title")}>
+                <button
+                  className={
+                    active === "lessons"
+                      ? "drawer-link drawer-link-on"
+                      : "drawer-link"
+                  }
+                  aria-current={active === "lessons" ? "page" : undefined}
+                  onClick={() => mutate((c) => openShell(c, "lessons"))}
+                >
+                  <Icon name="book" className="nav-icon" />
+                  <span className="nav-label">{t("nav.lessons")}</span>
+                  <Count value={counts?.lessons} />
+                </button>
+                <button
+                  className={
+                    active === "graph"
+                      ? "drawer-link drawer-link-on"
+                      : "drawer-link"
+                  }
+                  aria-current={active === "graph" ? "page" : undefined}
+                  onClick={() => mutate((c) => setDrawer(closeShell(c), false))}
+                >
+                  <Icon name="graph" className="nav-icon" />
+                  <span className="nav-label">{t("nav.graph")}</span>
+                  <Count value={counts?.nodes} />
+                </button>
+                <button
+                  className={
+                    active === "decks"
+                      ? "drawer-link drawer-link-on"
+                      : "drawer-link"
+                  }
+                  aria-current={active === "decks" ? "page" : undefined}
+                  onClick={() => mutate((c) => openShell(c, "decks"))}
+                >
+                  <Icon name="stack" className="nav-icon" />
+                  <span className="nav-label">{t("nav.decks")}</span>
+                  <Count value={counts?.decks} />
+                </button>
+                <button
+                  className={
+                    active === "plans"
+                      ? "drawer-link drawer-link-on"
+                      : "drawer-link"
+                  }
+                  aria-current={active === "plans" ? "page" : undefined}
+                  onClick={() => mutate((c) => openShell(c, "plans"))}
+                >
+                  <Icon name="frame" className="nav-icon" />
+                  <span className="nav-label">{t("nav.plans")}</span>
+                  <Count value={counts?.plans} />
+                </button>
+                <button
+                  className={
+                    active === "reviews"
+                      ? "drawer-link drawer-link-on"
+                      : "drawer-link"
+                  }
+                  aria-current={active === "reviews" ? "page" : undefined}
+                  onClick={() => {
+                    setReviewDeck(null);
+                    mutate((c) => openShell(c, "reviews"));
+                  }}
+                >
+                  <Icon name="clock" className="nav-icon" />
+                  <span className="nav-label">{t("nav.reviews")}</span>
+                  <Count value={counts?.due ?? dueReviews} urgent />
+                </button>
+              </nav>
+              {/* язык и тема живут в «Настройках»: панели они не навигация,
+                а посередине меню выглядели чужими */}
+            </>
+          }
+          t={t}
+          onStart={startFrom}
+          onCards={toCards}
+          onSettings={() => mutate((c) => openShell(c, "settings"))}
+          rename={rename}
+          remove={remove}
+          query={query}
+          setQuery={setQuery}
+          filter={filter}
+          setFilter={setFilter}
+          screen={screen}
+          onRetry={() => setReload((n) => n + 1)}
+          visible={visible}
+          opened={opened}
+          open={open}
+        />
+
+        {shell.surface !== "none" && (
+          <Sheet
+            key={shell.surface}
+            label={sheetLabel}
+            closeLabel={t("keys.close")}
+            backLabel={t("sheet.back")}
+            eyebrow={sheetEyebrow}
+            meta={sheetMeta}
+            toolLabels={{
+              collapse: t("sheet.tool.collapse"),
+              expand: t("sheet.tool.expand"),
+              wide: t("sheet.tool.wide"),
+              narrow: t("sheet.tool.narrow"),
+            }}
+            state={shell.sheet}
+            peekNote={
+              shell.surface === "lesson" && openedRow !== null
+                ? t(`phase.${openedRow.phase}`)
+                : undefined
+            }
+            compact={shell.surface === "lesson"}
+            onState={(state) => mutate((c) => setSheet(c, state))}
+            onClose={() => mutate(closeShell)}
+          >
+            {shell.surface === "chains" && (
+              <Chains
+                t={(key, vars) => t(key, vars ?? {})}
+                onOpenSession={(id) =>
+                  mutate((c) => openShell(c, "lesson", id))
+                }
+                onError={(message) => window.alert(message)}
+              />
+            )}
+            {shell.surface === "plans" && (
+              <Plans
+                t={(key, vars) => t(key, vars ?? {})}
+                onTotals={setPlanTotals}
+                onPickNode={(id) => {
+                  mutate((current) => closeShell(current));
+                  setFocusOn({ id, nonce: Date.now() });
+                }}
+                onStudy={(title) => {
+                  void api.createSession(title, "teach").then(({ id }) => {
+                    setReload((n) => n + 1);
+                    mutate((current) => openShell(current, "lesson", id));
+                  });
+                }}
+                onError={(message) => window.alert(message)}
+              />
+            )}
+            {shell.surface === "settings" && (
+              <SettingsPanel
+                t={t}
+                lang={lang}
+                setLang={setLang}
+                presets={presets}
+                setPresets={setPresets}
+                theme={theme}
+                setTheme={setTheme}
+                appearance={appearance}
+                setAppearance={setAppearance}
+                look={look}
+                setLook={setLook}
+              />
+            )}
+            {shell.surface === "lesson" && shell.session !== null && (
+              <Lesson
+                sessionId={shell.session}
+                lang={lang}
+                title={openedRow?.title ?? null}
+                waiting={waitingSessions}
+                /* вердикт известен раньше следующего опроса: рейл, полоса и шапка
+                 пересчитываются по нему сразу, а не живут восьмью секундами лжи */
+                onActivity={() => setReload((n) => n + 1)}
+                onBack={() => open(null)}
+              />
+            )}
+            {shell.surface === "reviews" && (
+              /* a deck-filtered queue must not masquerade as the global badge count */
+              <Reviews
+                t={t}
+                onCount={(n) => {
+                  if (reviewDeck === null) setDueReviews(n);
+                }}
+                /* пустая очередь не тупик: «К уроку» ведёт в тот урок, что уже открыт
+                 или ждёт хода, а когда урока нет — в список уроков */
+                onGoLesson={() => {
+                  const target =
+                    visible.find((row) => row.waiting === 1) ?? visible[0];
+                  if (target === undefined)
+                    mutate((c) => openShell(c, "lessons"));
+                  else mutate((c) => openShell(c, "lesson", target.id));
+                }}
+                {...(reviewDeck === null
+                  ? {}
+                  : { deckId: reviewDeck.id, deckTitle: reviewDeck.title })}
+              />
+            )}
+            {shell.surface === "decks" && (
+              <Decks
+                t={t}
+                onReview={(id, title) => {
+                  setReviewDeck({ id, title });
                   mutate((c) => openShell(c, "reviews"));
                 }}
-              >
-                <Icon name="clock" className="nav-icon" />
-                {t("nav.reviews")}
-                {dueReviews > 0 && <span className="tab-badge">{dueReviews}</span>}
-              </button>
-            </nav>
-            {/* язык и тема живут в «Настройках»: панели они не навигация,
-                а посередине меню выглядели чужими */}
-          </>
+              />
+            )}
+            {shell.surface === "lessons" && (
+              <>
+                {screen.kind === "loading" && (
+                  <StateScreen state="loading" t={t} />
+                )}
+                {screen.kind === "error" && (
+                  <StateScreen
+                    state={screen.reason}
+                    t={t}
+                    onRetry={() => setReload((n) => n + 1)}
+                  />
+                )}
+                {screen.kind === "ready" && (
+                  <LessonEmpty
+                    t={t}
+                    draft={draft}
+                    kind={newKind}
+                    setKind={setNewKind}
+                    setDraft={setDraft}
+                    create={create}
+                    waiting={screen.sessions
+                      .filter(
+                        (s) => s.waiting === 1 && s.title !== REVIEWS_TITLE,
+                      )
+                      .slice(0, 5)}
+                    open={open}
+                    brain={brain}
+                    setBrain={setBrain}
+                  />
+                )}
+              </>
+            )}
+          </Sheet>
         )}
-        t={t}
-        onStart={startFrom}
-        onCards={toCards}
-        onSettings={() => mutate((c) => openShell(c, "settings"))}
-        rename={rename}
-        remove={remove}
-        query={query}
-        setQuery={setQuery}
-        filter={filter}
-        setFilter={setFilter}
-        screen={screen}
-        onRetry={() => setReload((n) => n + 1)}
-        visible={visible}
-        opened={opened}
-        open={open}
-      />
-
-      {shell.surface !== "none" && (
-        <Sheet
-          key={shell.surface}
-          label={sheetLabel}
-          closeLabel={t("keys.close")}
-          stateLabels={{
-            peek: t("sheet.state.peek"),
-            half: t("sheet.state.half"),
-            full: t("sheet.state.full"),
-          }}
-          state={shell.sheet}
-          peekNote={shell.surface === "lesson" && openedRow !== null ? t(`phase.${openedRow.phase}`) : undefined}
-          compact={shell.surface === "lesson"}
-          onState={(state) => mutate((c) => setSheet(c, state))}
-          onClose={() => mutate(closeShell)}
-        >
-          {shell.surface === "chains" && (
-            <Chains
-              t={(key, vars) => t(key, vars ?? {})}
-              onOpenSession={(id) => mutate((c) => openShell(c, "lesson", id))}
-              onError={(message) => window.alert(message)}
-            />
-          )}
-          {shell.surface === "plans" && (
-            <Plans
-              t={(key, vars) => t(key, vars ?? {})}
-              onPickNode={(id) => {
-                mutate((current) => closeShell(current));
-                setFocusOn({ id, nonce: Date.now() });
-              }}
-              onStudy={(title) => {
-                void api.createSession(title, "teach").then(({ id }) => {
-                  setReload((n) => n + 1);
-                  mutate((current) => openShell(current, "lesson", id));
-                });
-              }}
-              onError={(message) => window.alert(message)}
-            />
-          )}
-          {shell.surface === "settings" && (
-            <SettingsPanel
-              t={t}
-              lang={lang}
-              setLang={setLang}
-              presets={presets}
-              setPresets={setPresets}
-              theme={theme}
-              setTheme={setTheme}
-              appearance={appearance}
-              setAppearance={setAppearance}
-              look={look}
-              setLook={setLook}
-            />
-          )}
-          {shell.surface === "lesson" && shell.session !== null && (
-            <Lesson sessionId={shell.session} lang={lang} title={openedRow?.title ?? null} onBack={() => open(null)} />
-          )}
-          {shell.surface === "reviews" && (
-            /* a deck-filtered queue must not masquerade as the global badge count */
-            <Reviews
-              t={t}
-              onCount={(n) => {
-                if (reviewDeck === null) setDueReviews(n);
-              }}
-              {...(reviewDeck === null ? {} : { deckId: reviewDeck.id, deckTitle: reviewDeck.title })}
-            />
-          )}
-          {shell.surface === "decks" && (
-            <Decks
-              t={t}
-              onReview={(id, title) => {
-                setReviewDeck({ id, title });
-                mutate((c) => openShell(c, "reviews"));
-              }}
-            />
-          )}
-          {shell.surface === "lessons" && (
-            <>
-              {screen.kind === "loading" && <StateScreen state="loading" t={t} />}
-              {screen.kind === "error" && (
-                <StateScreen state={screen.reason} t={t} onRetry={() => setReload((n) => n + 1)} />
-              )}
-              {screen.kind === "ready" && (
-                <LessonEmpty
-                  t={t}
-                  draft={draft}
-                  kind={newKind}
-                  setKind={setNewKind}
-                  setDraft={setDraft}
-                  create={create}
-                  waiting={screen.sessions.filter((s) => s.waiting === 1 && s.title !== REVIEWS_TITLE).slice(0, 5)}
-                  open={open}
-                  brain={brain}
-                  setBrain={setBrain}
-                />
-              )}
-            </>
-          )}
-        </Sheet>
-      )}
       </div>
     </div>
   );
@@ -866,7 +1269,7 @@ type SidebarProps = {
    * top of the screen now rides at the head of the drawer. */
   menu: React.ReactNode;
   onChains: () => void;
-  t: (key: string) => string;
+  t: PanelT;
   onStart: (kind: "teach" | "practice") => void;
   onCards: () => void;
   onSettings: () => void;
@@ -877,6 +1280,8 @@ type SidebarProps = {
   filter: SideFilter;
   setFilter: (value: SideFilter) => void;
   screen: Screen;
+  counts: RailCounts | null;
+  queueMeta: string;
   onRetry: () => void;
   visible: SessionRow[];
   opened: string | null;
@@ -902,9 +1307,12 @@ function HomeToday(props: {
   useEffect(() => {
     let live = true;
     api
-      .reviewStats()
-      .then((s) => {
-        if (live) setDue(s.dueToday);
+      /* «к повтору» = карточки, открытые сейчас (долг + новые): ровно то, что
+         человек увидит в очереди. Прогноз по дням — другая цифра, и живёт она на
+         странице статистики под своим именем (m-09) */
+      .reviewCount()
+      .then((r) => {
+        if (live) setDue(r.due);
       })
       .catch(() => {
         /* без цифр строки нет */
@@ -917,12 +1325,20 @@ function HomeToday(props: {
   return (
     <div className="home-today" role="status">
       {due > 0 && (
-        <button type="button" className="btn-ghost btn-sm" onClick={props.onOpenReviews}>
+        <button
+          type="button"
+          className="btn-ghost btn-sm"
+          onClick={props.onOpenReviews}
+        >
           {props.t("home.today.due", { n: String(due) })}
         </button>
       )}
       {props.waiting > 0 && (
-        <button type="button" className="btn-ghost btn-sm" onClick={props.onOpenLessons}>
+        <button
+          type="button"
+          className="btn-ghost btn-sm"
+          onClick={props.onOpenLessons}
+        >
           {props.t("home.today.waiting", { n: String(props.waiting) })}
         </button>
       )}
@@ -930,15 +1346,102 @@ function HomeToday(props: {
   );
 }
 
+/** Живые числа рейла (шаблон, «Разделы» со счётчикам): один опрос на весь бок —
+ * уроки, узлы, колоды, планы, очередь, цепочки. Счётчики меняются редко, и
+ * опрос раз в минуту честнее, чем цифры, которые протухли на весь сеанс. */
+export type RailCounts = {
+  lessons: number;
+  nodes: number;
+  decks: number;
+  plans: number;
+  due: number;
+  chains: number;
+};
+
+export function useRailCounts(): RailCounts | null {
+  const [counts, setCounts] = useState<RailCounts | null>(null);
+  useEffect(() => {
+    let live = true;
+    const pull = async (): Promise<void> => {
+      try {
+        const [sessions, graph, decks, roadmaps, queue, chains] =
+          await Promise.all([
+            api.sessions(),
+            api.graph(),
+            api.decks(),
+            api.roadmaps(),
+            api.reviewQueue(),
+            api.chains(),
+          ]);
+        if (!live) return;
+        setCounts({
+          lessons: sessions.length,
+          nodes: graph.nodes.length,
+          decks: decks.decks.length,
+          plans: roadmaps.roadmaps.length,
+          due: queue.cards.length,
+          chains: chains.chains.length,
+        });
+      } catch {
+        /* мир без базы — счётчики молчат */
+      }
+    };
+    void pull();
+    const timer = setInterval(() => void pull(), 60_000);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, []);
+  return counts;
+}
+
+/** «1 ждёт ответа» / «3 ждут ответа» — русское склоннение, а не «1 ждёт». */
+export function waitingMeta(
+  lang: Lang,
+  n: number,
+  t: (key: string, vars?: Record<string, string>) => string,
+): string {
+  if (n === 0) return t("rail.meta.idle");
+  const one = n % 10 === 1 && n % 100 !== 11;
+  return t(one ? "rail.meta.waiting" : "rail.meta.waiting.many", {
+    n: String(n),
+  });
+}
+
+/** Счётчик в строке раздела (шаблон): число прижимается к правому краю, 0 —
+ * тихий, а не пропавший: «ноль колод» — тоже факт, который надо видеть. */
+function Count(props: {
+  value: number | undefined;
+  urgent?: boolean;
+}): React.ReactElement | null {
+  if (props.value === undefined) return null;
+  return (
+    <span
+      className={
+        props.urgent && props.value > 0 ? "nav-count nav-count-on" : "nav-count"
+      }
+    >
+      {props.value}
+    </span>
+  );
+}
+
 function RailStats() {
-  const [stats, setStats] = useState<{ due: number; nodes: number } | null>(null);
+  const [stats, setStats] = useState<{ due: number; nodes: number } | null>(
+    null,
+  );
   const [lang] = useLang();
   useEffect(() => {
     let live = true;
     const pull = async () => {
       try {
-        const [queue, graph] = await Promise.all([api.reviewQueue(), api.graph()]);
-        if (live) setStats({ due: queue.cards.length, nodes: graph.nodes.length });
+        const [queue, graph] = await Promise.all([
+          api.reviewQueue(),
+          api.graph(),
+        ]);
+        if (live)
+          setStats({ due: queue.cards.length, nodes: graph.nodes.length });
       } catch {
         /* мир без базы — подвал молчит */
       }
@@ -957,9 +1460,12 @@ function RailStats() {
   );
 }
 
-function AgentsPanel(props: { t: (key: string) => string }): React.ReactElement {
+type PanelT = (key: string, vars?: Record<string, string>) => string;
+
+function AgentsPanel(props: { t: PanelT }): React.ReactElement {
   const [jobs, setJobs] = useState<JobView[] | null>(null);
-  const [open, setOpen] = useState(true);
+  /* подвал рейла читается одной строкой; список задач — по требованию */
+  const [open, setOpen] = useState(false);
   useEffect(() => {
     let alive = true;
     const load = (): void => {
@@ -975,28 +1481,50 @@ function AgentsPanel(props: { t: (key: string) => string }): React.ReactElement 
       clearInterval(timer);
     };
   }, []);
-  const active = (jobs ?? []).filter((j) => j.status === "queued" || j.status === "running");
+  const active = (jobs ?? []).filter(
+    (j) => j.status === "queued" || j.status === "running",
+  );
+  const status =
+    jobs === null
+      ? ""
+      : active.length === 0
+        ? props.t("agents.empty")
+        : props.t("agents.running", { n: String(active.length) });
   return (
     <div className="agents-panel">
-      <button className="agents-head" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-        <span>{props.t("agents.title")}</span>
+      <button
+        className="agents-head"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <span>
+          <b>{props.t("agents.foot")}</b> {status}
+        </span>
         <span className="tab-badge" hidden={active.length === 0}>
           {active.length}
         </span>
       </button>
       {open && (
-        <ul className="agents-list" tabIndex={0} aria-label={props.t("agents.title")}>
+        <ul
+          className="agents-list"
+          tabIndex={0}
+          aria-label={props.t("agents.title")}
+        >
           {(jobs ?? []).slice(0, 5).map((job) => (
             <li key={job.id} className={`agent-row agent-${job.status}`}>
-              <span className="plugin-name">{job.session_title ?? job.instruction}</span>
+              <span className="plugin-name">
+                {job.session_title ?? job.instruction}
+              </span>
               <span className="plugin-meta">
                 {props.t(`jobs.${job.status}`)}
                 {" · "}
-                {formatWhen(job.created_at, Date.now())}
+                {formatWhen(job.created_at, Date.now(), props.t)}
               </span>
             </li>
           ))}
-          {jobs !== null && jobs.length === 0 && <li className="state">{props.t("agents.empty")}</li>}
+          {jobs !== null && jobs.length === 0 && (
+            <li className="state">{props.t("agents.empty")}</li>
+          )}
         </ul>
       )}
     </div>
@@ -1008,10 +1536,20 @@ function Sidebar(props: SidebarProps): React.ReactElement {
   const t = props.t;
   const queueActs = (
     <span className="queue-actions">
-      <button className="queue-act" aria-label={t("rail.cards")} title={t("rail.cards")} onClick={props.onCards}>
+      <button
+        className="queue-act"
+        aria-label={t("rail.cards")}
+        title={t("rail.cards")}
+        onClick={props.onCards}
+      >
         <Icon name="stack" />
       </button>
-      <button className="queue-act" aria-label={t("rail.new")} title={t("rail.new")} onClick={() => props.onStart("teach")}>
+      <button
+        className="queue-act"
+        aria-label={t("rail.new")}
+        title={t("rail.new")}
+        onClick={() => props.onStart("teach")}
+      >
         <Icon name="plus" />
       </button>
     </span>
@@ -1020,37 +1558,61 @@ function Sidebar(props: SidebarProps): React.ReactElement {
     <ul className="sessions">
       {props.visible.flatMap((session, index) => {
         // the rail is a shelf, not a log: groups of the same-looking rows get
-        // a caption anchor, the way the Raycast panel names «Fallback Commands»
+        // a caption anchor, the way the Raycast panel names «Fallback Commands».
+        // Одна группа — подписи нет: в рейле шаблона строка стоит сразу за
+        // фильтром, служебное слово над всем списком читалось как заголовок.
         const day = 24 * 3600 * 1000;
-        const fresh = Date.parse(session.updated_at) > Date.now() - day;
+        const isFresh = (at: string): boolean => Date.parse(at) > now - day;
+        const fresh = isFresh(session.updated_at);
         const prev = props.visible[index - 1];
+        const twoGroups =
+          props.visible.some((row) => isFresh(row.updated_at)) &&
+          props.visible.some((row) => !isFresh(row.updated_at));
         const caption =
-          index === 0 || (Date.parse(prev!.updated_at) > Date.now() - day) !== fresh;
+          twoGroups && (index === 0 || isFresh(prev!.updated_at) !== fresh);
         return [
           ...(caption
             ? [
                 <li className="list-caption" key={`cap-${session.id}`}>
-                  {props.t(fresh ? "sessions.group.fresh" : "sessions.group.older")}
+                  {props.t(
+                    fresh ? "sessions.group.fresh" : "sessions.group.older",
+                  )}
                 </li>,
               ]
             : []),
           <li key={session.id}>
             <button
-              className={session.id === props.opened ? "session-link session-link-on" : "session-link"}
+              className={
+                session.id === props.opened
+                  ? "session-link session-link-on"
+                  : "session-link"
+              }
               onClick={() => props.open(session.id)}
             >
               <span className="session-title">{session.title}</span>
               <span className="session-meta">
                 <span>{props.t(`phase.${session.phase}`)}</span>
-                <span>{formatWhen(session.updated_at, now)}</span>
-                {session.waiting === 1 && <span className="session-waiting">{props.t("sessions.waiting")}</span>}
+                <span>{formatWhen(session.updated_at, now, props.t)}</span>
+                {session.waiting === 1 && (
+                  <span className="session-waiting">
+                    {props.t("sessions.waiting")}
+                  </span>
+                )}
               </span>
             </button>
             <span className="session-actions">
-              <button className="icon-btn" aria-label={props.t("session.rename")} onClick={() => props.rename(session.id, session.title)}>
+              <button
+                className="icon-btn"
+                aria-label={props.t("session.rename")}
+                onClick={() => props.rename(session.id, session.title)}
+              >
                 <Icon name="pencil" />
               </button>
-              <button className="icon-btn" aria-label={props.t("session.delete")} onClick={() => props.remove(session.id, session.title)}>
+              <button
+                className="icon-btn"
+                aria-label={props.t("session.delete")}
+                onClick={() => props.remove(session.id, session.title)}
+              >
                 <Icon name="trash" />
               </button>
             </span>
@@ -1061,14 +1623,22 @@ function Sidebar(props: SidebarProps): React.ReactElement {
   );
   const queueBody = (
     <>
-      <input
-        className="search"
-        aria-label={props.t("sessions.search")}
-        value={props.query}
-        placeholder={props.t("sessions.search")}
-        onChange={(event) => props.setQuery(event.target.value)}
-      />
-      <div className="filters" role="group" aria-label={props.t("sessions.filters")}>
+      {/* в v2 поиск один — полоса над картой, которая ищет и узлы, и уроки;
+          второе поле в рейле читалось как второй поиск за те же данные */}
+      {props.look === "v2" ? null : (
+        <input
+          className="search"
+          aria-label={props.t("sessions.search")}
+          value={props.query}
+          placeholder={props.t("sessions.search")}
+          onChange={(event) => props.setQuery(event.target.value)}
+        />
+      )}
+      <div
+        className="filters"
+        role="group"
+        aria-label={props.t("sessions.filters")}
+      >
         <button
           className={props.filter === "all" ? "tab tab-on" : "tab"}
           aria-pressed={props.filter === "all"}
@@ -1099,44 +1669,61 @@ function Sidebar(props: SidebarProps): React.ReactElement {
           </button>
         </p>
       )}
-      {props.screen.kind === "ready" && props.visible.length === 0 && <p className="state">{props.t("sessions.empty")}</p>}
+      {props.screen.kind === "ready" && props.visible.length === 0 && (
+        <p className="state">{props.t("sessions.empty")}</p>
+      )}
       {sessionList}
-      <AgentsPanel t={props.t} />
+      {props.look === "v2" ? null : <AgentsPanel t={props.t} />}
     </>
   );
   if (props.look === "v2") {
     return (
-      <aside className="sidebar sidebar-v2">
+      <aside
+        className={`sidebar sidebar-v2${props.drawerOpen ? " sidebar-open" : ""}`}
+      >
         <div className="v2-nav">
           {props.menu}
           <nav className="drawer-nav" aria-label={t("nav.chains")}>
             <button
-              className={props.active === "chains" ? "drawer-link drawer-link-on" : "drawer-link"}
+              className={
+                props.active === "chains"
+                  ? "drawer-link drawer-link-on"
+                  : "drawer-link"
+              }
               aria-current={props.active === "chains" ? "page" : undefined}
               onClick={props.onChains}
             >
               <Icon name="graph" className="nav-icon" />
-              {t("nav.chains")}
+              <span className="nav-label">{t("nav.chains")}</span>
+              <Count value={props.counts?.chains} />
             </button>
             <button
-              className={props.active === "settings" ? "drawer-link drawer-link-on" : "drawer-link"}
+              className={
+                props.active === "settings"
+                  ? "drawer-link drawer-link-on"
+                  : "drawer-link"
+              }
               aria-current={props.active === "settings" ? "page" : undefined}
               onClick={props.onSettings}
             >
               <Icon name="gear" className="nav-icon" />
-              {t("settings.title")}
+              <span className="nav-label">{t("settings.title")}</span>
             </button>
           </nav>
         </div>
         <div className="v2-queue">
-          {/* команды списка — в шапке очереди: они про список, а не про меню;
-              практика выбирается на столе, где и родной KindPicker */}
-          <div className="queue-head">
-            <h2>{t("nav.lessons")}</h2>
+          {/* строка раздела (шаблон): имя списка слева, сколько уроков ждёт
+              ответа справа, команды списка — в конце строки */}
+          <div className="rail-section-title">
+            <span>{t("nav.lessons")}</span>
+            <span className="rail-section-meta">{props.queueMeta}</span>
             {queueActs}
           </div>
           {queueBody}
-          <RailStats />
+          <div className="rail-foot">
+            <RailStats />
+            <AgentsPanel t={props.t} />
+          </div>
         </div>
       </aside>
     );
@@ -1153,7 +1740,7 @@ function Sidebar(props: SidebarProps): React.ReactElement {
       <RailStats />
       <button className="rail-action rail-settings" onClick={props.onSettings}>
         <Icon name="gear" className="nav-icon" />
-        {t("settings.title")}
+        <span className="nav-label">{t("settings.title")}</span>
       </button>
     </aside>
   );
@@ -1170,7 +1757,11 @@ function KindPicker(props: {
   t: (key: string) => string;
 }): React.ReactElement {
   return (
-    <div className="kind-picker" role="group" aria-label={props.t("lesson.kind")}>
+    <div
+      className="kind-picker"
+      role="group"
+      aria-label={props.t("lesson.kind")}
+    >
       {(["teach", "practice"] as const).map((kind) => (
         <button
           key={kind}
@@ -1194,8 +1785,16 @@ function LessonEmpty(props: {
   create: () => Promise<void>;
   waiting: SessionRow[];
   open: (id: string) => void;
-  brain: { model: string | null; preset: string | null; thinking: string | null };
-  setBrain: (brain: { model: string | null; preset: string | null; thinking: string | null }) => void;
+  brain: {
+    model: string | null;
+    preset: string | null;
+    thinking: string | null;
+  };
+  setBrain: (brain: {
+    model: string | null;
+    preset: string | null;
+    thinking: string | null;
+  }) => void;
 }): React.ReactElement {
   const field = useRef<HTMLTextAreaElement>(null);
   // Focus once on mount, without yanking the page down to the foot of the column.
@@ -1215,7 +1814,11 @@ function LessonEmpty(props: {
             <p className="hint">{props.t("empty.waiting")}</p>
             <div className="waiting-list">
               {props.waiting.map((session) => (
-                <button key={session.id} className="session-link" onClick={() => props.open(session.id)}>
+                <button
+                  key={session.id}
+                  className="session-link"
+                  onClick={() => props.open(session.id)}
+                >
                   <span className="session-title">{session.title}</span>
                 </button>
               ))}
@@ -1248,7 +1851,12 @@ function LessonEmpty(props: {
               }
             }}
           />
-          <button className="btn-primary btn-send" type="submit" disabled={props.draft.trim() === ""} aria-label={props.t("sessions.add")}>
+          <button
+            className="btn-primary btn-send"
+            type="submit"
+            disabled={props.draft.trim() === ""}
+            aria-label={props.t("sessions.add")}
+          >
             <Icon name="send" />
           </button>
         </div>
@@ -1260,14 +1868,22 @@ function LessonEmpty(props: {
               model={props.brain.model}
               preset={props.brain.preset}
               t={props.t}
-              onPick={(model, preset) => props.setBrain({ ...props.brain, model, preset })}
+              onPick={(model, preset) =>
+                props.setBrain({ ...props.brain, model, preset })
+              }
             />
           </label>
           <label className="desk-brain">
             {props.t("lesson.thinking")}{" "}
             <select
               value={props.brain.thinking ?? ""}
-              onChange={(event) => props.setBrain({ ...props.brain, thinking: event.target.value === "" ? null : event.target.value })}
+              onChange={(event) =>
+                props.setBrain({
+                  ...props.brain,
+                  thinking:
+                    event.target.value === "" ? null : event.target.value,
+                })
+              }
             >
               <option value="">{props.t("lesson.thinking.default")}</option>
               <option value="off">off</option>
@@ -1276,7 +1892,14 @@ function LessonEmpty(props: {
               <option value="high">high</option>
             </select>
           </label>
-          <DictateButton t={props.t} onText={(text) => props.setDraft(props.draft === "" ? text : props.draft + " " + text)} />
+          <DictateButton
+            t={props.t}
+            onText={(text) =>
+              props.setDraft(
+                props.draft === "" ? text : props.draft + " " + text,
+              )
+            }
+          />
         </div>
       </form>
     </>
@@ -1284,9 +1907,13 @@ function LessonEmpty(props: {
 }
 
 readTokenFromUrl();
+markBuild();
 // Any uncaught error must be readable from the outside (smoke reads stderr).
 window.addEventListener("error", (event) =>
-  console.error("window error", event.error instanceof Error ? event.error.stack : event.message),
+  console.error(
+    "window error",
+    event.error instanceof Error ? event.error.stack : event.message,
+  ),
 );
 const root = document.getElementById("root");
 if (root === null) throw new Error("missing #root container");
@@ -1295,6 +1922,8 @@ createRoot(root).render(
     <App />
   </StrictMode>,
 );
+
+watchForNewBuild();
 
 /** Provider screen: base, model, key. The key reads back as presence only —
  * the server never sends it out, so the field stays empty by design. */
@@ -1328,17 +1957,23 @@ function ThemesSection(props: {
         {props.presets.map((preset) => (
           <li key={preset.name}>
             <span className="plugin-name">{preset.name}</span>
-            <span className="plugin-meta">{Object.keys(preset.tokens).length}</span>
+            <span className="plugin-meta">
+              {Object.keys(preset.tokens).length}
+            </span>
             <button
               className="btn-ghost"
               disabled={busy}
-              onClick={() => save(props.presets.filter((p) => p.name !== preset.name))}
+              onClick={() =>
+                save(props.presets.filter((p) => p.name !== preset.name))
+              }
             >
               {props.t("themes.remove")}
             </button>
           </li>
         ))}
-        {props.presets.length === 0 && <li className="state">{props.t("themes.empty")}</li>}
+        {props.presets.length === 0 && (
+          <li className="state">{props.t("themes.empty")}</li>
+        )}
       </ul>
       <input
         ref={fileRef}
@@ -1365,14 +2000,22 @@ function ThemesSection(props: {
               const candidates: unknown[] = Array.isArray(raw)
                 ? raw
                 : typeof raw === "object" && raw !== null && "presets" in raw
-                  ? (((raw as { presets?: unknown }).presets ?? []) as unknown[])
+                  ? (((raw as { presets?: unknown }).presets ??
+                      []) as unknown[])
                   : [raw];
               const merged = [...props.presets];
               for (const item of candidates) {
                 const preset = item as Partial<ThemePreset> | null;
-                if (typeof preset?.name !== "string" || typeof preset.tokens !== "object" || preset.tokens === null)
+                if (
+                  typeof preset?.name !== "string" ||
+                  typeof preset.tokens !== "object" ||
+                  preset.tokens === null
+                )
                   throw new Error(props.t("themes.bad"));
-                const value: ThemePreset = { name: preset.name, tokens: preset.tokens };
+                const value: ThemePreset = {
+                  name: preset.name,
+                  tokens: preset.tokens,
+                };
                 const at = merged.findIndex((p) => p.name === value.name);
                 if (at === -1) merged.push(value);
                 else merged[at] = value;
@@ -1383,7 +2026,11 @@ function ThemesSection(props: {
         }}
       />
       <div className="deck-create">
-        <button className="btn-ghost" disabled={busy} onClick={() => fileRef.current?.click()}>
+        <button
+          className="btn-ghost"
+          disabled={busy}
+          onClick={() => fileRef.current?.click()}
+        >
           {props.t("themes.import")}
         </button>
         {props.presets.length > 0 && (
@@ -1391,9 +2038,12 @@ function ThemesSection(props: {
             className="btn-ghost"
             disabled={busy}
             onClick={() => {
-              const blob = new Blob([JSON.stringify({ presets: props.presets }, null, 2)], {
-                type: "application/json",
-              });
+              const blob = new Blob(
+                [JSON.stringify({ presets: props.presets }, null, 2)],
+                {
+                  type: "application/json",
+                },
+              );
               const href = URL.createObjectURL(blob);
               const link = document.createElement("a");
               link.href = href;
@@ -1415,7 +2065,9 @@ function ThemesSection(props: {
 
 /** What the server does without the screen asking: background turns, with
  * their honest state — waiting, running, done, or the named reason they failed. */
-function JobsSection(props: { t: (key: string) => string }): React.ReactElement {
+function JobsSection(props: {
+  t: (key: string) => string;
+}): React.ReactElement {
   const [jobs, setJobs] = useState<JobView[] | null>(null);
   const [extractOn, setExtractOn] = useState<boolean | null>(null);
   useEffect(() => {
@@ -1475,7 +2127,9 @@ function JobsSection(props: { t: (key: string) => string }): React.ReactElement 
 
 /** Learner's wishes for the scheduler. Stored sanitized, read back sanitized;
  * the screen shows what the schedule actually uses, not what was typed. */
-function FsrsSection(props: { t: (key: string) => string }): React.ReactElement {
+function FsrsSection(props: {
+  t: (key: string) => string;
+}): React.ReactElement {
   const [fsrs, setFsrs] = useState<FsrsSettings | null>(null);
   const [stepsText, setStepsText] = useState("");
   const [reStepsText, setReStepsText] = useState("");
@@ -1494,7 +2148,11 @@ function FsrsSection(props: { t: (key: string) => string }): React.ReactElement 
     return (
       <div className="plugins-section">
         <h3>{props.t("fsrs.title")}</h3>
-        <p className="state">{note === "offline" ? props.t("state.offline") : props.t("settings.loading")}</p>
+        <p className="state">
+          {note === "offline"
+            ? props.t("state.offline")
+            : props.t("settings.loading")}
+        </p>
       </div>
     );
   }
@@ -1519,7 +2177,9 @@ function FsrsSection(props: { t: (key: string) => string }): React.ReactElement 
         setReStepsText(r.fsrs.relearningStepsMin.join(", "));
         setNote("saved");
       })
-      .catch((error: unknown) => setNote(error instanceof Error ? error.message : String(error)));
+      .catch((error: unknown) =>
+        setNote(error instanceof Error ? error.message : String(error)),
+      );
   };
   const percent = Math.round(fsrs.desiredRetention * 100);
   return (
@@ -1532,16 +2192,29 @@ function FsrsSection(props: { t: (key: string) => string }): React.ReactElement 
           min={70}
           max={97}
           value={percent}
-          onChange={(event) => setFsrs({ ...fsrs, desiredRetention: Number(event.target.value) / 100 })}
+          onChange={(event) =>
+            setFsrs({
+              ...fsrs,
+              desiredRetention: Number(event.target.value) / 100,
+            })
+          }
         />
       </label>
       <label>
         {props.t("fsrs.steps")}
-        <input value={stepsText} onChange={(event) => setStepsText(event.target.value)} placeholder="1, 10" />
+        <input
+          value={stepsText}
+          onChange={(event) => setStepsText(event.target.value)}
+          placeholder="1, 10"
+        />
       </label>
       <label>
         {props.t("fsrs.relearning.steps")}
-        <input value={reStepsText} onChange={(event) => setReStepsText(event.target.value)} placeholder="10" />
+        <input
+          value={reStepsText}
+          onChange={(event) => setReStepsText(event.target.value)}
+          placeholder="10"
+        />
       </label>
       <label>
         {props.t("fsrs.daystart")}
@@ -1551,15 +2224,27 @@ function FsrsSection(props: { t: (key: string) => string }): React.ReactElement 
           max={23}
           value={fsrs.dayStartHour}
           onChange={(event) =>
-            setFsrs({ ...fsrs, dayStartHour: Math.min(23, Math.max(0, Math.round(Number(event.target.value) || 0))) })
+            setFsrs({
+              ...fsrs,
+              dayStartHour: Math.min(
+                23,
+                Math.max(0, Math.round(Number(event.target.value) || 0)),
+              ),
+            })
           }
         />
       </label>
       <div className="deck-create">
-        <button className="btn-primary" onClick={save}>{props.t("fsrs.save")}</button>
+        <button className="btn-primary" onClick={save}>
+          {props.t("fsrs.save")}
+        </button>
       </div>
       <p className="state" aria-live="polite">
-        {note === "saved" ? props.t("fsrs.saved") : note !== "" && note !== "offline" ? note : props.t("fsrs.hint")}
+        {note === "saved"
+          ? props.t("fsrs.saved")
+          : note !== "" && note !== "offline"
+            ? note
+            : props.t("fsrs.hint")}
       </p>
     </div>
   );
@@ -1568,7 +2253,9 @@ function FsrsSection(props: { t: (key: string) => string }): React.ReactElement 
 /** Where every byte that leaves the machine comes from and where it goes.
  * The screen exists because "we respect your privacy" is not a contract;
  * a list of concrete exits is. Keep it true when the transports change. */
-function PrivacySection(props: { t: (key: string) => string }): React.ReactElement {
+function PrivacySection(props: {
+  t: (key: string) => string;
+}): React.ReactElement {
   return (
     <div className="plugins-section">
       <h3>{props.t("privacy.title")}</h3>
@@ -1591,10 +2278,16 @@ function PrivacySection(props: { t: (key: string) => string }): React.ReactEleme
  * read and counted first (`?dry=1` writes nothing), the person sees what would
  * be added, and only then does it land. An instant import makes a downloaded
  * JSON as powerful as a deliberate act. */
-function DataSection(props: { t: (key: string, vars?: Record<string, string>) => string }): React.ReactElement {
+function DataSection(props: {
+  t: (key: string, vars?: Record<string, string>) => string;
+}): React.ReactElement {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
-  const [pending, setPending] = useState<{ name: string; dump: unknown; report: ImportTable[] } | null>(null);
+  const [pending, setPending] = useState<{
+    name: string;
+    dump: unknown;
+    report: ImportTable[];
+  } | null>(null);
   const importRef = useRef<HTMLInputElement>(null);
   /** Which build answered. A copy of the base and a file «from another machine»
    * only mean something against a named version — and a missing answer is said,
@@ -1603,7 +2296,14 @@ function DataSection(props: { t: (key: string, vars?: Record<string, string>) =>
   useEffect(() => {
     api
       .health()
-      .then((health) => setAbout(props.t("data.about", { version: health.version, schema: String(health.schema) })))
+      .then((health) =>
+        setAbout(
+          props.t("data.about", {
+            version: health.version,
+            schema: String(health.schema),
+          }),
+        ),
+      )
       .catch((error: unknown) => setAbout(failureText(error, props.t)));
   }, [props]);
 
@@ -1621,7 +2321,9 @@ function DataSection(props: { t: (key: string, vars?: Record<string, string>) =>
           setNote(props.t("data.import.bad"));
           return null;
         }
-        return api.importPreview(dump).then((r) => setPending({ name: file.name, dump, report: r.report }));
+        return api
+          .importPreview(dump)
+          .then((r) => setPending({ name: file.name, dump, report: r.report }));
       })
       .catch((error: unknown) => setNote(failureText(error, props.t)))
       .finally(() => setBusy(false));
@@ -1633,18 +2335,24 @@ function DataSection(props: { t: (key: string, vars?: Record<string, string>) =>
     api
       .importDump(pending.dump)
       .then((r) => {
-        const sum = (pick: (row: ImportTable) => number): number => r.report.reduce((acc, row) => acc + pick(row), 0);
+        const sum = (pick: (row: ImportTable) => number): number =>
+          r.report.reduce((acc, row) => acc + pick(row), 0);
         const counts = `${props.t("data.import.result")}: ${sum((row) => row.inserted)} · ${sum((row) => row.skipped)}`;
         // The copy is named where it was written: «undo» for an import means
         // restoring that file, and a path nobody can read is no undo at all.
-        setNote(r.backup === null ? counts : `${counts} · ${props.t("data.import.backup", { path: r.backup })}`);
+        setNote(
+          r.backup === null
+            ? counts
+            : `${counts} · ${props.t("data.import.backup", { path: r.backup })}`,
+        );
         setPending(null);
       })
       .catch((error: unknown) => setNote(failureText(error, props.t)))
       .finally(() => setBusy(false));
   };
 
-  const added = pending === null ? [] : pending.report.filter((row) => row.inserted > 0);
+  const added =
+    pending === null ? [] : pending.report.filter((row) => row.inserted > 0);
   return (
     <div className="plugins-section">
       <h3>{props.t("data.title")}</h3>
@@ -1664,7 +2372,11 @@ function DataSection(props: { t: (key: string, vars?: Record<string, string>) =>
         >
           {props.t("data.export")}
         </button>
-        <button className="btn-ghost" disabled={busy} onClick={() => importRef.current?.click()}>
+        <button
+          className="btn-ghost"
+          disabled={busy}
+          onClick={() => importRef.current?.click()}
+        >
           {props.t("data.import")}
         </button>
         <input
@@ -1693,16 +2405,28 @@ function DataSection(props: { t: (key: string, vars?: Record<string, string>) =>
                 <li key={row.table}>
                   <span className="import-table">{row.table}</span>
                   <span className="import-count">+{row.inserted}</span>
-                  <span className="import-skipped">{props.t("data.preview.skipped", { count: String(row.skipped) })}</span>
+                  <span className="import-skipped">
+                    {props.t("data.preview.skipped", {
+                      count: String(row.skipped),
+                    })}
+                  </span>
                 </li>
               ))}
             </ul>
           )}
           <div className="modal-actions">
-            <button className="btn-ghost" disabled={busy} onClick={() => setPending(null)}>
+            <button
+              className="btn-ghost"
+              disabled={busy}
+              onClick={() => setPending(null)}
+            >
               {props.t("data.preview.cancel")}
             </button>
-            <button className="btn-primary" disabled={busy || added.length === 0} onClick={apply}>
+            <button
+              className="btn-primary"
+              disabled={busy || added.length === 0}
+              onClick={apply}
+            >
               {props.t("data.preview.apply")}
             </button>
           </div>
@@ -1718,7 +2442,9 @@ function DataSection(props: { t: (key: string, vars?: Record<string, string>) =>
   );
 }
 
-function PluginsSection(props: { t: (key: string) => string }): React.ReactElement {
+function PluginsSection(props: {
+  t: (key: string) => string;
+}): React.ReactElement {
   const [plugins, setPlugins] = useState<PluginView[] | null>(null);
   const [dir, setDir] = useState("");
   const [url, setUrl] = useState("");
@@ -1741,7 +2467,9 @@ function PluginsSection(props: { t: (key: string) => string }): React.ReactEleme
     api
       .installPlugin(url.trim())
       .then((r) => {
-        setNote(`${props.t("plugins.installed")}: ${r.plugin.name}@${r.plugin.commit?.slice(0, 8) ?? "?"}`);
+        setNote(
+          `${props.t("plugins.installed")}: ${r.plugin.name}@${r.plugin.commit?.slice(0, 8) ?? "?"}`,
+        );
         setUrl("");
         load();
       })
@@ -1758,9 +2486,12 @@ function PluginsSection(props: { t: (key: string) => string }): React.ReactEleme
         <ul className="plugin-list">
           {plugins.map((plugin) => (
             <li key={plugin.name}>
-              <span className="plugin-name">{plugin.description.ru || plugin.name}</span>
+              <span className="plugin-name">
+                {plugin.description.ru || plugin.name}
+              </span>
               <span className="plugin-meta">
-                {plugin.name} · {plugin.version} · {plugin.commit?.slice(0, 8) ?? props.t("plugins.local")}
+                {plugin.name} · {plugin.version} ·{" "}
+                {plugin.commit?.slice(0, 8) ?? props.t("plugins.local")}
               </span>
               <span className="plugin-meta">{plugin.requires.join(", ")}</span>
               <button
@@ -1781,7 +2512,9 @@ function PluginsSection(props: { t: (key: string) => string }): React.ReactEleme
               </button>
             </li>
           ))}
-          {plugins.length === 0 && <li className="state">{props.t("plugins.empty")}</li>}
+          {plugins.length === 0 && (
+            <li className="state">{props.t("plugins.empty")}</li>
+          )}
         </ul>
       )}
       <div className="deck-create">
@@ -1791,7 +2524,11 @@ function PluginsSection(props: { t: (key: string) => string }): React.ReactEleme
           aria-label={props.t("plugins.url")}
           onChange={(event) => setUrl(event.target.value)}
         />
-        <button className="btn-primary" disabled={busy || url.trim() === ""} onClick={install}>
+        <button
+          className="btn-primary"
+          disabled={busy || url.trim() === ""}
+          onClick={install}
+        >
           {props.t("plugins.install")}
         </button>
       </div>
@@ -1807,7 +2544,10 @@ function PluginsSection(props: { t: (key: string) => string }): React.ReactEleme
 
 /** The keyboard is discoverable or it does not exist: one overlay, every
  * combination the app answers to. */
-function ShortcutsOverlay(props: { t: (key: string) => string; onClose: () => void }): React.ReactElement {
+function ShortcutsOverlay(props: {
+  t: (key: string) => string;
+  onClose: () => void;
+}): React.ReactElement {
   const modal = useRef<HTMLDivElement>(null);
   useFocusReturn(modal);
   useEffect(() => {
@@ -1826,7 +2566,11 @@ function ShortcutsOverlay(props: { t: (key: string) => string; onClose: () => vo
       if (!event.shiftKey && document.activeElement === last) {
         event.preventDefault();
         first.focus();
-      } else if (event.shiftKey && (document.activeElement === first || document.activeElement === modal.current)) {
+      } else if (
+        event.shiftKey &&
+        (document.activeElement === first ||
+          document.activeElement === modal.current)
+      ) {
         event.preventDefault();
         last.focus();
       }
@@ -1837,6 +2581,7 @@ function ShortcutsOverlay(props: { t: (key: string) => string; onClose: () => vo
   const rows: [string, string][] = [
     ["Ctrl / Cmd + Enter", props.t("keys.send")],
     ["Ctrl / Cmd + K", props.t("keys.palette")],
+    ["/", props.t("keys.search")],
     ["Enter", props.t("keys.enter")],
     ["↑ ↓", props.t("keys.sheet")],
     ["j k", props.t("keys.feed")],
@@ -1845,8 +2590,19 @@ function ShortcutsOverlay(props: { t: (key: string) => string; onClose: () => vo
     ["Esc", props.t("keys.close")],
   ];
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label={props.t("keys.title")} onClick={props.onClose}>
-      <div ref={modal} className="modal" tabIndex={-1} onClick={(event) => event.stopPropagation()}>
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label={props.t("keys.title")}
+      onClick={props.onClose}
+    >
+      <div
+        ref={modal}
+        className="modal"
+        tabIndex={-1}
+        onClick={(event) => event.stopPropagation()}
+      >
         <h2>{props.t("keys.title")}</h2>
         <table className="deck-table">
           <tbody>
@@ -1873,7 +2629,9 @@ function ShortcutsOverlay(props: { t: (key: string) => string; onClose: () => vo
  * screen can grow without becoming a scroll of everything. */
 /** Speech-to-text endpoint (local whisper.cpp or an explicit cloud). Same
  * rules as the model provider: the key is written but never read back. */
-function DictationSection(props: { t: (key: string) => string }): React.ReactElement {
+function DictationSection(props: {
+  t: (key: string) => string;
+}): React.ReactElement {
   const [base, setBase] = useState("");
   const [model, setModel] = useState("");
   const [apiKey, setApiKey] = useState("");
@@ -1893,29 +2651,47 @@ function DictationSection(props: { t: (key: string) => string }): React.ReactEle
     api
       .setDictation(base.trim(), model.trim(), apiKey.trim())
       .then((r) => {
-        setNote(props.t(r.dictation === null ? "dictation.removed" : "dictation.saved"));
+        setNote(
+          props.t(
+            r.dictation === null ? "dictation.removed" : "dictation.saved",
+          ),
+        );
         setStatus(r.dictation?.base ?? null);
         setApiKey("");
       })
-      .catch((error: unknown) => setNote(error instanceof Error ? error.message : String(error)));
+      .catch((error: unknown) =>
+        setNote(error instanceof Error ? error.message : String(error)),
+      );
   };
   return (
     <div className="plugins-section">
       <h3>{props.t("dictation.title")}</h3>
       <label>
         {props.t("dictation.base")}
-        <input value={base} onChange={(event) => setBase(event.target.value)} placeholder="http://127.0.0.1:8080/v1" />
+        <input
+          value={base}
+          onChange={(event) => setBase(event.target.value)}
+          placeholder="http://127.0.0.1:8080/v1"
+        />
       </label>
       <label>
         {props.t("dictation.model")}
-        <input value={model} onChange={(event) => setModel(event.target.value)} placeholder="whisper-1" />
+        <input
+          value={model}
+          onChange={(event) => setModel(event.target.value)}
+          placeholder="whisper-1"
+        />
       </label>
       <label>
         {props.t("settings.key")}
         <input
           type="password"
           value={apiKey}
-          placeholder={status === null || status === undefined ? props.t("settings.key.unset") : props.t("settings.key.set")}
+          placeholder={
+            status === null || status === undefined
+              ? props.t("settings.key.unset")
+              : props.t("settings.key.set")
+          }
           onChange={(event) => setApiKey(event.target.value)}
         />
       </label>
@@ -1936,7 +2712,28 @@ function DictationSection(props: { t: (key: string) => string }): React.ReactEle
 /** Updates arrive only when the button is pressed, from a feed the person
  * typed themselves. No vendor phone-home, no silent install: the check asks
  * one URL and compares one number, and says which of the two it found. */
-function UpdatesSection(props: { t: (key: string) => string }): React.ReactElement {
+/** Which interface this window actually runs. A tab keeps the code it booted
+ * with, so two windows can show two different screens; this line settles it. */
+function BuildSection(props: {
+  t: (key: string) => string;
+}): React.ReactElement {
+  const build = runningBuild();
+  return (
+    <div className="plugins-section">
+      <h3>{props.t("build.title")}</h3>
+      <p className="state">
+        {props.t("build.hint")}{" "}
+        <code className="meta-note">
+          {build === "" ? props.t("build.dev") : build}
+        </code>
+      </p>
+    </div>
+  );
+}
+
+function UpdatesSection(props: {
+  t: (key: string) => string;
+}): React.ReactElement {
   const [url, setUrl] = useState(localStorage.getItem("lth.updateFeed") ?? "");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -1945,7 +2742,11 @@ function UpdatesSection(props: { t: (key: string) => string }): React.ReactEleme
       <h3>{props.t("updates.title")}</h3>
       <label>
         {props.t("updates.feed")}
-        <input value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://example.org/learntogether/latest.json" />
+        <input
+          value={url}
+          onChange={(event) => setUrl(event.target.value)}
+          placeholder="https://example.org/learntogether/latest.json"
+        />
       </label>
       <div className="deck-create">
         <button
@@ -1959,11 +2760,16 @@ function UpdatesSection(props: { t: (key: string) => string }): React.ReactEleme
               .then((r) =>
                 setNote(
                   r.updateAvailable
-                    ? `${props.t("updates.found")} ${r.current} → ${r.available}`.replace("→", "→")
+                    ? `${props.t("updates.found")} ${r.current} → ${r.available}`.replace(
+                        "→",
+                        "→",
+                      )
                     : `${props.t("updates.current")} ${r.current}`,
                 ),
               )
-              .catch((error: unknown) => setNote(error instanceof Error ? error.message : String(error)))
+              .catch((error: unknown) =>
+                setNote(error instanceof Error ? error.message : String(error)),
+              )
               .finally(() => setBusy(false));
           }}
         >
@@ -1980,7 +2786,18 @@ function UpdatesSection(props: { t: (key: string) => string }): React.ReactEleme
   );
 }
 
-const SETTINGS_PANES = ["providers", "prompts", "appearance", "dictation", "repetitions", "plugins", "jobs", "privacy", "outbound", "data"] as const;
+const SETTINGS_PANES = [
+  "providers",
+  "prompts",
+  "appearance",
+  "dictation",
+  "repetitions",
+  "plugins",
+  "jobs",
+  "privacy",
+  "outbound",
+  "data",
+] as const;
 type SettingsPane = (typeof SETTINGS_PANES)[number];
 
 function SettingsPanel(props: {
@@ -1999,49 +2816,66 @@ function SettingsPanel(props: {
   const [pane, setPane] = useState<SettingsPane>("providers");
   return (
     <div className="settings-body">
-  <nav className="settings-nav" aria-label={props.t("settings.title")}>
-    {SETTINGS_PANES.map((item) => (
-      <button
-        key={item}
-        className={pane === item ? "settings-tab active" : "settings-tab"}
-        aria-current={pane === item ? "page" : undefined}
-        onClick={() => setPane(item)}
-      >
-        {props.t(`settings.tab.${item}`)}
-      </button>
-    ))}
-  </nav>
-  <div className="settings-pane">
-    {pane === "providers" && <ProvidersSection t={props.t} />}
-    {pane === "outbound" && <OutboundSection t={props.t} />}
-    {pane === "appearance" && (
-      <>
-        <LanguageSection t={props.t} lang={props.lang} setLang={props.setLang} />
-        <LookSection t={props.t} look={props.look} setLook={props.setLook} />
-        <AppearanceSection
-          t={props.t}
-          theme={props.theme}
-          setTheme={props.setTheme}
-          presets={props.presets}
-          appearance={props.appearance}
-          setAppearance={props.setAppearance}
-        />
-        <ThemesSection t={props.t} presets={props.presets} setPresets={props.setPresets} />
-      </>
-    )}
-    {pane === "prompts" && <PromptsSection t={props.t} />}
-    {pane === "dictation" && <DictationSection t={props.t} />}
-    {pane === "repetitions" && <FsrsSection t={props.t} />}
-    {pane === "plugins" && <PluginsSection t={props.t} />}
-    {pane === "jobs" && <JobsSection t={props.t} />}
-    {pane === "privacy" && <PrivacySection t={props.t} />}
-    {pane === "data" && (
-      <>
-        <DataSection t={props.t} />
-        <UpdatesSection t={props.t} />
-      </>
-    )}
-          </div>
+      <nav className="settings-nav" aria-label={props.t("settings.title")}>
+        {SETTINGS_PANES.map((item) => (
+          <button
+            key={item}
+            className={pane === item ? "settings-tab active" : "settings-tab"}
+            aria-current={pane === item ? "page" : undefined}
+            onClick={() => setPane(item)}
+          >
+            {props.t(`settings.tab.${item}`)}
+          </button>
+        ))}
+      </nav>
+      <div className="settings-pane">
+        {pane === "providers" && <ProvidersSection t={props.t} />}
+        {pane === "outbound" && <OutboundSection t={props.t} />}
+        {pane === "appearance" && (
+          <>
+            <LanguageSection
+              t={props.t}
+              lang={props.lang}
+              setLang={props.setLang}
+            />
+            {VISUAL_LOCK ? null : (
+              <LookSection
+                t={props.t}
+                look={props.look}
+                setLook={props.setLook}
+              />
+            )}
+            <AppearanceSection
+              t={props.t}
+              theme={props.theme}
+              setTheme={props.setTheme}
+              presets={props.presets}
+              appearance={props.appearance}
+              setAppearance={props.setAppearance}
+            />
+            {VISUAL_LOCK ? null : (
+              <ThemesSection
+                t={props.t}
+                presets={props.presets}
+                setPresets={props.setPresets}
+              />
+            )}
+          </>
+        )}
+        {pane === "prompts" && <PromptsSection t={props.t} />}
+        {pane === "dictation" && <DictationSection t={props.t} />}
+        {pane === "repetitions" && <FsrsSection t={props.t} />}
+        {pane === "plugins" && <PluginsSection t={props.t} />}
+        {pane === "jobs" && <JobsSection t={props.t} />}
+        {pane === "privacy" && <PrivacySection t={props.t} />}
+        {pane === "data" && (
+          <>
+            <DataSection t={props.t} />
+            <UpdatesSection t={props.t} />
+            <BuildSection t={props.t} />
+          </>
+        )}
+      </div>
     </div>
   );
 }
@@ -2049,7 +2883,9 @@ function SettingsPanel(props: {
 /** Prompt roles: whose words are in front of the model, and whether the
  * default or a stored override is what speaks. Editing here changes future
  * turns only; the transcript stays as it was said. */
-function PromptsSection(props: { t: (key: string) => string }): React.ReactElement {
+function PromptsSection(props: {
+  t: (key: string) => string;
+}): React.ReactElement {
   const [rows, setRows] = useState<PromptView[] | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [note, setNote] = useState("");
@@ -2063,7 +2899,8 @@ function PromptsSection(props: { t: (key: string) => string }): React.ReactEleme
       .catch(() => setRows([]));
   };
   useEffect(load, []);
-  if (rows === null) return <p className="state">{props.t("settings.loading")}</p>;
+  if (rows === null)
+    return <p className="state">{props.t("settings.loading")}</p>;
   return (
     <div className="plugins-section">
       <h3>{props.t("prompts.title")}</h3>
@@ -2075,14 +2912,20 @@ function PromptsSection(props: { t: (key: string) => string }): React.ReactEleme
             <label className="prompt-role" htmlFor={`prompt-${row.role}`}>
               {props.t(`prompt.role.${row.role}`)}
             </label>
-            <span className="plugin-meta">{row.isOverride ? props.t("prompts.inuse.override") : props.t("prompts.inuse.default")}</span>
+            <span className="plugin-meta">
+              {row.isOverride
+                ? props.t("prompts.inuse.override")
+                : props.t("prompts.inuse.default")}
+            </span>
           </div>
           <textarea
             id={`prompt-${row.role}`}
             rows={3}
             value={drafts[row.role] ?? ""}
             maxLength={row.max}
-            onChange={(event) => setDrafts({ ...drafts, [row.role]: event.target.value })}
+            onChange={(event) =>
+              setDrafts({ ...drafts, [row.role]: event.target.value })
+            }
           />
           <details className="prompt-default">
             <summary>{props.t("prompts.view.default")}</summary>
@@ -2098,7 +2941,11 @@ function PromptsSection(props: { t: (key: string) => string }): React.ReactEleme
                     load();
                     setNote(props.t("prompts.saved"));
                   })
-                  .catch((error: unknown) => setNote(error instanceof Error ? error.message : String(error)));
+                  .catch((error: unknown) =>
+                    setNote(
+                      error instanceof Error ? error.message : String(error),
+                    ),
+                  );
               }}
             >
               {props.t("prompts.save")}
@@ -2117,7 +2964,11 @@ function PromptsSection(props: { t: (key: string) => string }): React.ReactEleme
                       load();
                       setNote(props.t("prompts.cleared"));
                     })
-                    .catch((error: unknown) => setNote(error instanceof Error ? error.message : String(error)));
+                    .catch((error: unknown) =>
+                      setNote(
+                        error instanceof Error ? error.message : String(error),
+                      ),
+                    );
                 }}
               >
                 {props.t("prompts.clear")}
@@ -2126,7 +2977,11 @@ function PromptsSection(props: { t: (key: string) => string }): React.ReactEleme
           </div>
         </div>
       ))}
-      {note !== "" && <p className="plugin-note" aria-live="polite">{note}</p>}
+      {note !== "" && (
+        <p className="plugin-note" aria-live="polite">
+          {note}
+        </p>
+      )}
     </div>
   );
 }
@@ -2158,44 +3013,59 @@ function AppearanceSection(props: {
   return (
     <div className="plugins-section">
       <h3>{props.t("appearance.themes")}</h3>
-      <div className="theme-grid" role="group" aria-label={props.t("appearance.themes")}>
-        {BUILT_IN_THEMES.map((item) => (
-          <button
-            key={item.key}
-            className={props.theme === item.key ? "theme-card active" : "theme-card"}
-            data-theme={item.key}
-            aria-pressed={props.theme === item.key}
-            onClick={() => props.setTheme(item.key)}
-          >
-            <span className="theme-preview">
-              <span className="tp-page">Aa</span>
-              <i className="tp-dot tp-accent" />
-              <i className="tp-dot tp-ok" />
-              <i className="tp-dot tp-bad" />
-            </span>
-            <span className="theme-name">{item.key}</span>
-            <span className="theme-mode">{item.mode}</span>
-          </button>
-        ))}
-        {props.presets.map((preset) => (
-          <button
-            key={preset.name}
-            className={props.theme === `custom:${preset.name}` ? "theme-card active" : "theme-card"}
-            data-theme={`custom:${preset.name}`}
-            aria-pressed={props.theme === `custom:${preset.name}`}
-            onClick={() => props.setTheme(`custom:${preset.name}`)}
-          >
-            <span className="theme-preview">
-              <span className="tp-page">Aa</span>
-              <i className="tp-dot tp-accent" />
-              <i className="tp-dot tp-ok" />
-              <i className="tp-dot tp-bad" />
-            </span>
-            <span className="theme-name">{preset.name}</span>
-            <span className="theme-mode">CUSTOM</span>
-          </button>
-        ))}
-      </div>
+      {VISUAL_LOCK ? (
+        <p className="state">{props.t("appearance.locked")}</p>
+      ) : null}
+      {VISUAL_LOCK ? null : (
+        <div
+          className="theme-grid"
+          role="group"
+          aria-label={props.t("appearance.themes")}
+        >
+          {BUILT_IN_THEMES.map((item) => (
+            <button
+              key={item.key}
+              className={
+                props.theme === item.key ? "theme-card active" : "theme-card"
+              }
+              data-theme={item.key}
+              aria-pressed={props.theme === item.key}
+              onClick={() => props.setTheme(item.key)}
+            >
+              <span className="theme-preview">
+                <span className="tp-page">Aa</span>
+                <i className="tp-dot tp-accent" />
+                <i className="tp-dot tp-ok" />
+                <i className="tp-dot tp-bad" />
+              </span>
+              <span className="theme-name">{item.key}</span>
+              <span className="theme-mode">{item.mode}</span>
+            </button>
+          ))}
+          {props.presets.map((preset) => (
+            <button
+              key={preset.name}
+              className={
+                props.theme === `custom:${preset.name}`
+                  ? "theme-card active"
+                  : "theme-card"
+              }
+              data-theme={`custom:${preset.name}`}
+              aria-pressed={props.theme === `custom:${preset.name}`}
+              onClick={() => props.setTheme(`custom:${preset.name}`)}
+            >
+              <span className="theme-preview">
+                <span className="tp-page">Aa</span>
+                <i className="tp-dot tp-accent" />
+                <i className="tp-dot tp-ok" />
+                <i className="tp-dot tp-bad" />
+              </span>
+              <span className="theme-name">{preset.name}</span>
+              <span className="theme-mode">CUSTOM</span>
+            </button>
+          ))}
+        </div>
+      )}
       <label className="appearance-row">
         {props.t("appearance.scale")} ({a.scale}%)
         <input
@@ -2204,7 +3074,9 @@ function AppearanceSection(props: {
           max={SCALE_RANGE.max}
           step={5}
           value={a.scale}
-          onChange={(event) => props.setAppearance({ ...a, scale: Number(event.target.value) })}
+          onChange={(event) =>
+            props.setAppearance({ ...a, scale: Number(event.target.value) })
+          }
         />
       </label>
       <label className="appearance-row">
@@ -2215,52 +3087,76 @@ function AppearanceSection(props: {
           max={TEXT_RANGE.max}
           step={5}
           value={a.text}
-          onChange={(event) => props.setAppearance({ ...a, text: Number(event.target.value) })}
+          onChange={(event) =>
+            props.setAppearance({ ...a, text: Number(event.target.value) })
+          }
         />
       </label>
-      <h3>{props.t("appearance.overrides")}</h3>
-      <div className="appearance-row override-row">
-        <select className="tool-select" value={token} onChange={(event) => setToken(event.target.value)} aria-label={props.t("appearance.override.token")}>
-          {OVERRIDE_TOKENS.map((name) => (
-            <option key={name} value={name}>
-              {name}
-            </option>
-          ))}
-        </select>
-        <input type="color" value={color} onChange={(event) => setColor(event.target.value)} aria-label={props.t("appearance.override.color")} />
-        <button
-          className="btn-ghost"
-          onClick={() => props.setAppearance({ ...a, overrides: { ...a.overrides, [token]: color } })}
-        >
-          {props.t("appearance.override.add")}
-        </button>
-        {Object.keys(a.overrides).length > 0 && (
-          <button className="btn-ghost" onClick={() => props.setAppearance({ ...a, overrides: {} })}>
-            {props.t("appearance.override.reset")}
-          </button>
-        )}
-      </div>
-      {Object.keys(a.overrides).length > 0 && (
-        <ul className="override-list">
-          {Object.entries(a.overrides).map(([name, value]) => (
-            <li key={name}>
-              <i className="tp-dot" style={{ background: value }} />
-              <span className="plugin-name">{name}</span>
-              <span className="plugin-meta">{value}</span>
+      {VISUAL_LOCK ? null : <h3>{props.t("appearance.overrides")}</h3>}
+      {VISUAL_LOCK ? null : (
+        <>
+          <div className="appearance-row override-row">
+            <select
+              className="tool-select"
+              value={token}
+              onChange={(event) => setToken(event.target.value)}
+              aria-label={props.t("appearance.override.token")}
+            >
+              {OVERRIDE_TOKENS.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+            <input
+              type="color"
+              value={color}
+              onChange={(event) => setColor(event.target.value)}
+              aria-label={props.t("appearance.override.color")}
+            />
+            <button
+              className="btn-ghost"
+              onClick={() =>
+                props.setAppearance({
+                  ...a,
+                  overrides: { ...a.overrides, [token]: color },
+                })
+              }
+            >
+              {props.t("appearance.override.add")}
+            </button>
+            {Object.keys(a.overrides).length > 0 && (
               <button
                 className="btn-ghost"
-                aria-label={`${props.t("appearance.override.remove")} ${name}`}
-                onClick={() => {
-                  const next = { ...a.overrides };
-                  delete next[name];
-                  props.setAppearance({ ...a, overrides: next });
-                }}
+                onClick={() => props.setAppearance({ ...a, overrides: {} })}
               >
-                <Icon name="close" />
+                {props.t("appearance.override.reset")}
               </button>
-            </li>
-          ))}
-        </ul>
+            )}
+          </div>
+          {Object.keys(a.overrides).length > 0 && (
+            <ul className="override-list">
+              {Object.entries(a.overrides).map(([name, value]) => (
+                <li key={name}>
+                  <i className="tp-dot" style={{ background: value }} />
+                  <span className="plugin-name">{name}</span>
+                  <span className="plugin-meta">{value}</span>
+                  <button
+                    className="btn-ghost"
+                    aria-label={`${props.t("appearance.override.remove")} ${name}`}
+                    onClick={() => {
+                      const next = { ...a.overrides };
+                      delete next[name];
+                      props.setAppearance({ ...a, overrides: next });
+                    }}
+                  >
+                    <Icon name="close" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
       )}
       <p className="state">{props.t("appearance.hint")}</p>
     </div>

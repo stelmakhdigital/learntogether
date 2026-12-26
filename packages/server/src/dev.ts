@@ -1,6 +1,9 @@
 // Dev entry: the same server the desktop shell will embed, on a fixed port.
-// Auth is off unless LTH_TOKEN is set — the server binds to 127.0.0.1, and a
-// token you must paste into a URL every morning guards nothing but your mood.
+// Auth is off unless LTH_TOKEN is set, and a token you must paste into a URL
+// every morning guards nothing but your mood. The bind address is open by
+// default (LTH_HOST=127.0.0.1 narrows it again): the dev machine shows the app
+// on the phone and on the second browser at the LAN address, which is the only
+// way «the same build looks different» gets caught at all.
 //
 // .env (repo root, git-ignored) seeds what a fresh database lacks:
 //   LTH_PROVIDER_BASE  the OpenAI-compatible endpoint (alias: LTH_MODEL_BASE)
@@ -82,5 +85,6 @@ function syncProviderFromEnv(): void {
 }
 syncProviderFromEnv();
 
-await server.app.listen({ host: "127.0.0.1", port });
-console.log(`LTH_READY http://127.0.0.1:${port} token=${server.token === "" ? "off" : server.token}`);
+const host = process.env.LTH_HOST ?? "0.0.0.0";
+await server.app.listen({ host, port });
+console.log(`LTH_READY http://${host}:${port} token=${server.token === "" ? "off" : server.token}`);

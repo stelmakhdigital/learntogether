@@ -63,12 +63,12 @@ test("settings open as a sheet and are named by an address", () => {
   const opened = openShell(home, "settings");
   assert.equal(opened.sheet, "full", "построчные настройки на half режутся");
   assert.equal(hashOf(opened), "settings");
-  assert.equal(openShell(home, "settings").drawer, false, "над листом ящик лишний");
+  assert.equal(openShell(home, "settings").drawer, true, "рейл постоянен и над листом");
 });
 
 test("chains is a place with an address", () => {
   const shell = shellFromHash("#chains");
   assert.equal(shell.surface, "chains");
-  assert.equal(shell.drawer, false, "над листом drawer — лишний");
+  assert.equal(shell.drawer, true, "над листом drawer — развёрнутый рейл");
   assert.equal(hashOf(shell), "chains");
 });

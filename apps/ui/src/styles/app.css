@@ -29,6 +29,7 @@ html {
   --app-26: 26px;
   --app-28: 28px;
   --app-34: 34px;
+  --app-44: 44px;
   --app-80: 80px;
   --app-96: 96px;
   --app-120: 120px;
@@ -751,9 +752,11 @@ section.lesson-main {
   min-width: 0;
   /* the lesson is a region inside the sheet, not a `main` element — so whatever
      the generic `main` rule gave it has to be said here, the feed scroller above
-     all (it is the only scrollbar in this column) */
+     all (it is the only scrollbar in this column).
+     both-edges: a trailing-only gutter shrinks the feed by one gutter on the
+     right and pulls its centered measure ~5px off the composer below. */
   overflow-y: auto;
-  scrollbar-gutter: stable;
+  scrollbar-gutter: stable both-edges;
   /* composer is a sibling below this scroller, not pinned over it: the old
    9rem tail read as a 140px wedge of dead coal under a short dialog */
   padding: var(--space-4);
@@ -772,8 +775,7 @@ section.lesson-main {
      собирается над лентой, а не клином между последним ответом и полем */
   align-content: safe end;
   gap: var(--space-4);
-  /* wide screens earn more measure; 72ch left ~200px dead gutters at 1700px */
-  width: min(90ch, 100%);
+  width: var(--col);
   min-inline-size: 0;
 }
 
@@ -912,8 +914,8 @@ section.lesson-main {
 /* The panel is a card of the reading column, not a strip across the sheet:
  * it opens under the last line of the transcript, above the composer. */
 .sidechat-panel {
-  /* the measure of the feed, minus that column's focus-ring padding */
-  max-inline-size: 632px;
+  /* ровно колонка ленты: панель ответа стоит на тех же краях, что и текст */
+  max-inline-size: var(--col);
   margin-inline: auto;
   margin-block-end: var(--space-3);
   display: grid;
@@ -1082,11 +1084,14 @@ section.lesson-main {
   font-family: var(--font-mono);
   font-size: var(--app-em088);
   background: var(--bg-sunken);
-  border: 1px solid var(--line);
-  border-radius: var(--app-5);
-  padding: var(--app-1) var(--app-5);
-  /* a long token must wrap inside the sheet, not push the page wide */
-  overflow-wrap: anywhere;
+  border-radius: var(--app-4);
+  padding: 0 var(--app-3);
+  /* Код в предложении — цитата, а не плашка: рамка и 5px подложки рвали
+     ритм («Session , Validate ,»), а inline-block + nowrap ещё и отлепляли
+     запятую от токена. min-content у break-word равен самому слову, поэтому
+     в flex-строке варианта токен больше не сворачивается в одну букву. */
+  display: inline;
+  overflow-wrap: break-word;
 }
 .code-wrap {
   display: block;
@@ -1163,48 +1168,36 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
 .check .options {
   display: flex;
   flex-direction: column;
+  gap: var(--space-2);
 }
 
-/* варианты — строки с буквой, как в референсе, а не плитки: волосная
-   черта отделяет, буква говорит номер, точка — выбранный */
+/* варианты — пилюли во всех состояниях: рамка, радиус и отступ общие;
+   выбранная — акцентный бордер, оценённая — заливка вердикта */
 .check .options > * {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: var(--space-2);
   font-family: var(--font-book);
   font-size: var(--fs-body);
   text-align: start;
   background: transparent;
-  border: 0;
-  border-block-start: 1px solid var(--line);
-  border-radius: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
   margin: 0;
-  padding-block: var(--space-2);
-  padding-inline: 0;
+  padding: var(--space-2) var(--space-3);
   /* «A) add(a: 1, b: 2)» — an option is code, and its line is its own */
   white-space: pre-wrap;
 }
 
-.check .options > *:first-child {
-  border-block-start: 0;
-  padding-block-start: 0;
-}
-
 .check .options button:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--bg-active) 60%, transparent);
-}
-
-.option-letter {
-  flex: none;
-  font-family: var(--font-mono);
-  font-size: var(--fs-nano);
-  font-weight: 600;
-  line-height: 1;
-  color: var(--ink-faint);
+  border-color: var(--line-strong);
+  background: var(--bg-hover);
 }
 
 .option-on {
-  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
 .option-on .option-letter {
@@ -1257,14 +1250,14 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
 }
 
 .check .options .option-right {
-  background: color-mix(in srgb, var(--ok) 14%, transparent);
-  border-color: color-mix(in srgb, var(--ok) 45%, transparent);
+  background: var(--verdict-ok-bg);
+  border-color: color-mix(in srgb, var(--ok) 60%, transparent);
   color: var(--ink);
 }
 
 .check .options .option-wrong {
-  background: color-mix(in srgb, var(--bad) 12%, transparent);
-  border-color: color-mix(in srgb, var(--bad) 45%, transparent);
+  background: var(--verdict-bad-bg);
+  border-color: color-mix(in srgb, var(--bad) 60%, transparent);
   color: var(--ink);
 }
 
@@ -1341,9 +1334,9 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
 
 .confidence-bar {
   display: block;
-  height: var(--app-5);
+  height: var(--app-6);
   border-radius: var(--app-999);
-  background: var(--bg-sunken);
+  background: var(--line-strong);
   overflow: hidden;
 }
 
@@ -1387,6 +1380,15 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
   margin: 0;
   font-size: var(--fs-body);
   color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+
+/* teacher prose under a graded card: book voice, full measure, outside the card */
+.check-why-outside {
+  margin: 0;
+  font-family: var(--font-book);
+  font-size: var(--fs-lead);
+  line-height: 1.65;
   overflow-wrap: anywhere;
 }
 
@@ -1627,7 +1629,7 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
   display: grid;
   grid-template-rows: auto auto auto;
   gap: var(--space-2);
-  width: min(90ch, 100%);
+  width: var(--col);
   margin: 0 auto;
   padding: var(--space-2) var(--space-3);
   background: var(--bg-raised);
@@ -1635,6 +1637,32 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
   border-radius: var(--r-lg);
   box-shadow: var(--shadow-2);
   transition: border-color var(--motion-fast) ease;
+}
+
+/* Лента и поле ответа — один скроллер: футер приклеен к его нижнему краю,
+   поэтому стоит на той же колонке чтения, что и лента (общий content-box и
+   общий gutter), а не отдельной пластиной в соседнем контейнере.
+   Ленте задаётся базовая линия 0, а не её гигантское содержимое: иначе в
+   конкуренции за сжатие 25 000px ленты обнуляли футер. Первую строку сетки
+   футера прижимает ниже содержимого (minmax(0, auto)) — прокручивается тело
+   вопроса, а строка ввода с кнопками остаётся на виду. */
+.lesson > .lesson-main {
+  flex: 1 1 0;
+  min-block-size: clamp(200px, 30dvh, 340px);
+}
+
+.lesson-main > .composer {
+  /* футер не участвует в делении высоты скроллера: он стоит в конце потока
+     и приклеивается снизу, поэтому сжиматься ему не за чем */
+  flex: none;
+  min-block-size: 0;
+  grid-template-rows: minmax(0, auto) auto auto;
+}
+
+.answer-dock {
+  min-block-size: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 /* The card the learner is typing into answers with an accent edge. */
@@ -1968,7 +1996,8 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
 }
 
 .reviews {
-  width: min(var(--app-640), 100%);
+  /* одна карточка в момент времени — это проза, а не список */
+  width: var(--col);
   margin: 0 auto;
   display: flex;
   flex-direction: column;
@@ -2044,7 +2073,7 @@ html[lang="en"] .mm-diagram[data-state="loading"]::before {
  * way the reference puts it — the eye rests mid-page, the hand reaches down. */
 .desk {
   margin: var(--space-6) auto 0;
-  width: min(var(--app-760), 100%);
+  width: var(--col);
   display: grid;
   gap: var(--space-2);
   padding: var(--space-3);
@@ -3321,7 +3350,7 @@ html[data-theme="sepia"] {
 .chains {
   display: grid;
   gap: var(--space-3);
-  max-inline-size: 900px;
+  max-inline-size: var(--col-list);
   margin-inline: auto;
 }
 
@@ -3371,7 +3400,11 @@ html[data-theme="sepia"] {
 }
 
 .chains-pick {
-  align-self: center;
+  /* цель нажатия — подпись 28×28, а не флажок: мимо 14px промахиваются */
+  display: grid;
+  place-items: center;
+  inline-size: var(--app-28);
+  block-size: var(--app-28);
 }
 
 .chains-sentence {
@@ -3428,7 +3461,7 @@ html[data-theme="sepia"] {
 .plans {
   display: grid;
   gap: var(--space-4);
-  max-inline-size: 900px;
+  max-inline-size: var(--col-list);
   margin-inline: auto;
 }
 
@@ -3439,10 +3472,21 @@ html[data-theme="sepia"] {
 }
 
 /* select держит ширину самой длинной цели: без min-width:0 он растягивает
-   всю колонку, и на мобильном карточки уезжают за правый край */
+   всю колонку, и на мобильном карточки уезжают за правый край.
+   appearance:none + длинный текст цели разворачивали select в многострочный
+   блок (154px) и тянули за собой поле и кнопку — одна строка с эллипсисом */
 .plans-new input,
 .plans-new select {
   min-width: 0;
+}
+.plans-new select {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-block-size: var(--app-44);
+}
+.plans-new input {
+  min-block-size: var(--app-44);
 }
 
 .plans-list {
@@ -3476,6 +3520,22 @@ html[data-theme="sepia"] {
   white-space: nowrap;
 }
 
+/* прогресс — полоска, а не только «0 из 1»: доля пройденного читается
+   с расстояния, счёт — при поднесении */
+.plans-card-progressbar {
+  block-size: var(--space-1);
+  border-radius: var(--r-pill);
+  background: var(--bg-sunken);
+  overflow: hidden;
+}
+.plans-card-progressbar > span {
+  display: block;
+  block-size: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: inline-size var(--motion-base) var(--ease-out);
+}
+
 .plans-card-progress {
   font-family: var(--font-mono);
   font-size: var(--fs-cap);
@@ -3506,6 +3566,24 @@ html[data-theme="sepia"] {
   block-size: 12px;
   border: 1px solid var(--line-strong);
   border-radius: var(--app-2);
+}
+
+/* текущий шаг — первый непройденный: кольцо-отметка и акцентный край,
+   чтобы глаз нашёл «сейчас» без чтения списка сверху вниз */
+.plans-step.is-current {
+  border-inline-start: 2px solid var(--accent);
+  padding-inline-start: var(--space-2);
+  background: var(--bg-hover);
+  border-radius: var(--r-md);
+}
+.plans-step.is-current .plans-step-mark {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 2px var(--bg-raised);
+  background: var(--accent);
+}
+.plans-step.is-current .plans-step-study {
+  color: var(--accent);
+  border: 1px solid var(--accent);
 }
 
 .plans-step.is-done .plans-step-mark {
@@ -3546,6 +3624,11 @@ html[data-theme="sepia"] {
   .plans-new {
     grid-template-columns: 1fr;
   }
+  /* на телефоне «знаю» дублирует залитую отметку — прячем, иначе ряд
+     шаг + кнопка + статус сплющивает заголовок */
+  .plans-step-status {
+    display: none;
+  }
 }
 
 /* ---------- модель: меню пресетов ---------- */
@@ -3556,10 +3639,16 @@ html[data-theme="sepia"] {
 }
 
 .model-menu-panel {
-  position: absolute;
+  /* координаты считает сам компонент (portal в <body>): у домашнего композера
+     backdrop-filter, у листа урока transform — оба делают «fixed» местным, а
+     .shell/.sheet режут всё абсолютное. Здесь только внешний вид и кап по
+     высоте; вложенный inline перебивает inset и max-block-size */
+  position: fixed;
   inset-block-start: calc(100% + var(--space-1));
   inset-inline-start: 0;
-  z-index: 20;
+  /* над листом (3), рейлом (9) и подсказкой (60): панель теперь сосед
+     этих слоёв по document.body, а не их внук */
+  z-index: 90;
   inline-size: min(340px, 84vw);
   display: grid;
   gap: var(--app-1);
@@ -3571,13 +3660,8 @@ html[data-theme="sepia"] {
   overflow-y: auto;
 }
 
-/* the desk composer is pinned to the bottom of the window: a menu that opens
-   downward falls off the screen and its search box is all a person ever sees.
-   The lesson brain sits in the head now, so its panel opens downward. */
-.desk-brain .model-menu-panel {
-  inset-block-start: auto;
-  inset-block-end: calc(100% + var(--space-1));
-}
+/* Направление раскрытия больше не чинится адресно (было правило для
+   .desk-brain): панель ставится по окну и сама решает, вверх ей или вниз. */
 
 .model-menu-search {
   inline-size: 100%;
@@ -3671,7 +3755,10 @@ option::checkmark {
 }
 
 .mm-model {
+  /* вторую строку занимает id: имя и цена остаются в первой, иначе
+     «цена не задана» сползала под id и ряд читался как три разрозненные строки */
   grid-column: 1 / -1;
+  grid-row: 2;
   font-size: var(--fs-cap);
   color: var(--ink-faint);
   overflow: hidden;
@@ -3680,6 +3767,9 @@ option::checkmark {
 }
 
 .mm-price {
+  grid-column: 2;
+  grid-row: 1;
+  text-align: end;
   font-size: var(--fs-cap);
   color: var(--ink-dim);
   font-variant-numeric: tabular-nums;
@@ -3976,6 +4066,26 @@ button > .icon {
   margin-inline-start: auto;
 }
 
+/* узкий экран: подсказка и кнопки не делят строку — кнопки уходят на свою
+   и растягиваются, иначе «Отправить ответ» режется краем шторки */
+@media (width <= 640px) {
+  .thinking-actions {
+    flex-basis: 100%;
+    margin-inline-start: 0;
+  }
+  .thinking-actions > * {
+    flex: 1 1 0;
+    min-inline-size: 0;
+    padding-inline: var(--space-2);
+  }
+  .answer-dock-head {
+    padding-block-end: var(--space-1);
+  }
+  .check .options > * {
+    padding-block: var(--space-1);
+  }
+}
+
 /* ---------- the lesson composer: a writing line, not a chat box ----------
    The sheet is a book; the input is the ruled line at its foot. No pill,
    no card, no shadow — a hairline, book serif, and a verb that appears
@@ -4264,8 +4374,23 @@ button > .icon {
   display: contents;
 }
 
+/* grid внутри .chains-body ломал закрытое <details>: его содержимое
+   вставало в колонки и печатью лезло на список. Раскрытие — абсолютный
+   контроль в конце строки чипов; раскрытое состояние возвращается в поток. */
+.chains-body {
+  position: relative;
+  padding-inline-end: calc(var(--app-24) + var(--space-2));
+}
+
 .chains-expand {
-  margin-top: var(--space-1);
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-end: 0;
+}
+
+.chains-expand[open] {
+  position: static;
+  padding-inline-end: 0;
 }
 
 .chains-expand summary {
@@ -4281,22 +4406,29 @@ button > .icon {
   display: none;
 }
 
-.chains-expand[open] summary {
-  transform: rotate(0deg);
-}
-
-.chains-expand[open] summary::before {
-  content: "▾";
-  font-size: var(--fs-body);
-}
-
-.chains-expand summary::before {
-  content: "▸";
-  font-size: var(--fs-body);
-}
-
+/* Раскрытие — не глиф шрифта и не строка текста: 24×24 вокруг одной иконки,
+   чтобы в список можно было тыкать пальцем. Поворот — состояние, не декор. */
 .chains-expand summary {
-  font-size: 0;
+  display: grid;
+  place-items: center;
+  inline-size: var(--app-24);
+  block-size: var(--app-24);
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  color: var(--ink-muted);
+}
+
+.chains-expand summary:hover {
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
+.chains-expand summary svg {
+  transition: transform var(--motion-fast) var(--ease-out);
+}
+
+.chains-expand[open] summary svg {
+  transform: rotate(180deg);
 }
 
 /* ---------- прогон 10b, раунд 02: таблица цепочек, подсказки, пустоты ---------- */
@@ -4412,12 +4544,14 @@ button > .icon {
 .chains-pick input[type="checkbox"] {
   appearance: none;
   -webkit-appearance: none;
-  inline-size: 14px;
-  block-size: 14px;
+  inline-size: 16px;
+  block-size: 16px;
+  /* форма-паддинг раздувал флажок до 26px: у флажка свои размеры */
+  padding: 0;
   margin: 0;
-  margin-block-start: var(--app-2);
   border: 1px solid var(--line-strong, var(--line));
-  background: transparent;
+  border-radius: var(--r-sm);
+  background: var(--bg-sunken);
   cursor: pointer;
   display: block;
 }
@@ -4516,18 +4650,21 @@ input[type="search"]::-webkit-search-cancel-button {
   opacity: 0.7;
 }
 
-/* пустой экран = заголовок, объясняющая строка и путь действия (референс 11),
-   не голая подпись по центру */
+/* Пустой экран = заголовок, объясняющая строка и путь действия, собранные в
+   колонку surface'а. Плита по центру пустого поля читалась как «страница
+   кончилась», а не «здесь появится список»: тот же текст живёт там же, где и
+   будущие строки, и левый край совпадает со списком. */
 .empty-plate {
   display: grid;
-  justify-items: center;
-  align-content: center;
-  text-align: center;
-  gap: var(--space-2);
-  /* путь действия обязан стоять в центре доступного поля, а не топиться
-     к шапке: нижняя половина листа пустая читалась как недогруз */
-  min-block-size: max(320px, 100%);
-  padding-block: var(--space-6, var(--space-8));
+  justify-items: start;
+  align-content: start;
+  text-align: start;
+  gap: var(--space-3);
+  inline-size: 100%;
+  max-inline-size: var(--col);
+  margin-inline: auto;
+  min-block-size: 0;
+  padding-block: var(--space-8) var(--space-8);
 }
 
 .empty-title {
@@ -4624,20 +4761,47 @@ input[type="search"]::-webkit-search-cancel-button {
   .thinking-actions {
     grid-column: 1 / -1;
   }
+
+  /* keyboard hint is dead weight on touch, and the dock must fit the sheet */
+  .thinking-keys {
+    display: none;
+  }
+  .thinking-row {
+    grid-template-columns: 1fr;
+  }
+  .answer-dock-head {
+    padding-block-end: 0;
+  }
+  .answer-dock .check {
+    gap: var(--space-1);
+  }
+  .thinking-row {
+    gap: var(--space-1);
+  }
+  html[data-look="v2"] .answer-dock .check {
+    padding: var(--space-3);
+  }
+  .answer-dock .options {
+    gap: var(--space-1);
+  }
+  html[data-look="v2"] .answer-dock .check-prompt {
+    font-size: var(--fs-body);
+    line-height: 1.45;
+  }
+  .answer-dock .thinking-box {
+    margin-top: var(--space-2);
+    padding: var(--space-1) var(--space-2);
+  }
+  .thinking-input {
+    height: var(--app-80);
+  }
 }
 
-/* пустое состояние центруется по всему полю листа, а не топится к шапке */
+/* пустое состояние начинается у верха колонки — там же, где появится список */
 .sheet-body:has(> .empty-plate),
 .sheet-body:has(> .reviews.empty-plate) {
   display: grid;
-  align-content: center;
-}
-
-/* мин-хай-т плиты растягивал ячейку сетки и центрирование сбрасывалось
-   к низу — на центрирующем контейнере он не нужен */
-.sheet-body:has(> .empty-plate) > .empty-plate,
-.sheet-body:has(> .reviews.empty-plate) > .reviews.empty-plate {
-  min-block-size: 0;
+  align-content: start;
 }
 
 /* 375: у цифр нет шапки колонок — подпись колонки переезжает в сама
@@ -4664,5 +4828,10 @@ input[type="search"]::-webkit-search-cancel-button {
   /* без размера был UA 1.17em = 16.4 — вне лесенки */
   margin-block: 0;
   font-size: var(--fs-lead);
-  text-wrap: balance;
+  text-wrap: pretty;
+}
+
+.empty-line {
+  /* мера чтения: строка «что появится здесь» не расползается на весь лист */
+  max-inline-size: 56ch;
 }

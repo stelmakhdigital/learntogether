@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Icon } from "./Icon.tsx";
 import { useFocusReturn } from "./lib/focus.ts";
 import type { SheetState } from "./lib/shell.ts";
@@ -11,8 +11,9 @@ import type { SheetState } from "./lib/shell.ts";
 type Props = {
   label: string;
   closeLabel: string;
-  /** names of the three heights; the segment shows glyphs, these say them out */
-  stateLabels: Record<SheetState, string>;
+  /** what the three head tools do; the glyphs are the same on every surface,
+   * so the names come in from the dictionary instead of being guessed per sheet */
+  toolLabels: { collapse: string; expand: string; wide: string; narrow: string };
   state: SheetState;
   /** what a collapsed sheet says about its content (a lesson's phase); peek
    * must answer «what is open here» without unfolding — see docs/shell.md */
@@ -20,6 +21,12 @@ type Props = {
   /** true — the content brings its own dense header (a lesson): the sheet title
    * folds into the accessible name and the controls become a corner pill. */
   compact?: boolean;
+  /** one quiet line after the title — what is counted here («планов 1»,
+   * «30 цепочек · 30 узлов»); the surface says what it holds before you scroll */
+  eyebrow?: string | undefined;
+  backLabel?: string | undefined;
+  /** sunken band under the head: a hint plus the controls that filter the body */
+  meta?: ReactNode;
   onState: (state: SheetState) => void;
   onClose: () => void;
   children: ReactNode;
@@ -27,12 +34,18 @@ type Props = {
 
 export function Sheet(props: Props): React.ReactElement {
   const box = useRef<HTMLDivElement>(null);
+  const [wide, setWide] = useState(false);
   useFocusReturn(box);
+  const collapsed = props.state === "peek";
+  const collapseLabel = collapsed ? props.toolLabels.expand : props.toolLabels.collapse;
+  const wideLabel = wide ? props.toolLabels.narrow : props.toolLabels.wide;
 
   return (
     <div
       ref={box}
-      className={`sheet sheet-${props.state}${props.compact === true ? " sheet-compact" : ""}`}
+      className={`sheet sheet-${props.state}${props.compact === true ? " sheet-compact" : ""}${
+        wide ? " sheet-wide" : ""
+      }`}
       role="dialog"
       aria-label={props.label}
       tabIndex={-1}
@@ -49,33 +62,61 @@ export function Sheet(props: Props): React.ReactElement {
         </div>
       ) : null}
       <div className="sheet-head">
+        {props.compact === true ? null : (
+          <button
+            type="button"
+            className="icon-btn sheet-back"
+            aria-label={props.backLabel ?? props.closeLabel}
+            title={props.backLabel ?? props.closeLabel}
+            data-hint={props.backLabel ?? props.closeLabel}
+            onClick={props.onClose}
+          >
+            <Icon name="left" />
+          </button>
+        )}
         <h2 className={props.compact === true ? "sheet-title visually-hidden" : "sheet-title"}>{props.label}</h2>
-        <div className="seg" role="group" aria-label={props.label}>
-          {(["peek", "half", "full"] as const).map((state) => (
-            <button
-              key={state}
-              type="button"
-              aria-label={props.stateLabels[state]}
-              title={props.stateLabels[state]}
-              data-hint={props.stateLabels[state]}
-              aria-pressed={props.state === state}
-              onClick={() => props.onState(state)}
-            >
-              <Icon name={state === "peek" ? "down" : state === "half" ? "frame" : "up"} />
-            </button>
-          ))}
+        {props.compact === true || props.eyebrow === undefined ? null : (
+          <span className="sheet-eyebrow">{props.eyebrow}</span>
+        )}
+        {/* The reference keeps three tools at the corner of every panel:
+            collapse the height, take the width, close. Both of them change a
+            real box now — a tool that paints a state nothing obeys is a lie. */}
+        <div className="sheet-tools">
+          <button
+            type="button"
+            className="icon-btn sheet-tool"
+            aria-label={collapseLabel}
+            title={collapseLabel}
+            data-hint={collapseLabel}
+            aria-pressed={collapsed}
+            onClick={() => props.onState(collapsed ? "full" : "peek")}
+          >
+            <Icon name="down" />
+          </button>
+          <button
+            type="button"
+            className="icon-btn sheet-tool"
+            aria-label={wideLabel}
+            title={wideLabel}
+            data-hint={wideLabel}
+            aria-pressed={wide}
+            onClick={() => setWide((current) => !current)}
+          >
+            <Icon name="expand" />
+          </button>
+          <button
+            type="button"
+            className="icon-btn sheet-tool"
+            aria-label={props.closeLabel}
+            title={props.closeLabel}
+            data-hint={props.closeLabel}
+            onClick={props.onClose}
+          >
+            <Icon name="close" />
+          </button>
         </div>
-        <button
-          type="button"
-          className="sheet-close btn-ghost"
-          aria-label={props.closeLabel}
-          title={props.closeLabel}
-          data-hint={props.closeLabel}
-          onClick={props.onClose}
-        >
-          <Icon name="close" />
-        </button>
       </div>
+      {props.meta === undefined ? null : <div className="sheet-meta">{props.meta}</div>}
       <div className="sheet-body">{props.children}</div>
     </div>
   );

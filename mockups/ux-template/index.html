@@ -1,0 +1,643 @@
+<!doctype html>
+<html lang="ru" data-theme="dark-ink" data-look="v2">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>learntogether — шаблон исправленного UI</title>
+<link rel="stylesheet" href="template.css">
+</head>
+<body>
+
+<!-- иконки: штриховые, в духе lucide -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <g id="ico" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></g>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="m20 20-3.6-3.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6.5C10.5 5 8.5 4.5 4 4.8V19c4.5-.3 6.5.2 8 1.7 1.5-1.5 3.5-2 8-1.7V4.8c-4.5-.3-6.5.2-8 1.7Zm0 0V20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
+    <symbol id="i-graph" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.6" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="18" cy="8" r="2.6" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="10" cy="18" r="2.6" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M8.2 7.2 15.6 8m-4.4 8L9.6 9.4m1 .1 6 6.5" fill="none" stroke="currentColor" stroke-width="1.7"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 8 4.5-8 4.5-8-4.5L12 3Zm8 8.5L12 16l-8-4.5m16 4L12 20l-8-4.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
+    <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="12" cy="12" r="1" fill="currentColor"/></symbol>
+    <symbol id="i-review" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.6-5.9M4 5v4h4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 8.5V12l2.5 1.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+    <symbol id="i-chain" viewBox="0 0 24 24"><path d="M9.5 14.5 14.5 9.5m-2.8-1.2 1.6-1.6a3.7 3.7 0 0 1 5.2 5.2l-1.6 1.6m-2.4-1.2-1.6 1.6a3.7 3.7 0 0 1-5.2-5.2l1.6-1.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 3v2.4M12 18.6V21M3 12h2.4M18.6 12H21M5.6 5.6l1.7 1.7M16.7 16.7l1.7 1.7M18.4 5.6l-1.7 1.7M7.3 16.7l-1.7 1.7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9 6.3 6.3M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+    <symbol id="i-chev-d" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-chev-r" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-arrow-l" viewBox="0 0 24 24"><path d="M20 12H4m0 0 6-6m-6 6 6 6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="M12 20V4m0 0-6 6m6-6 6 6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 13 4.5 4.5L19 7" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 9V4h5M20 15v5h-5M15 4h5v5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-enter" viewBox="0 0 24 24"><path d="M20 5v6a4 4 0 0 1-4 4H4m0 0 4-4m-4 4 4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6V3Zm8 0v4h4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M9 12h6M9 16h4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 4l1.6 4.4L18 10l-4.4 1.6L12 16l-1.6-4.4L6 10l4.4-1.6L12 4Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M18.5 16.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7.7-1.8Z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 15.5H3L12 4Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M12 10v4m0 3h.01" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+    <symbol id="i-fit" viewBox="0 0 24 24"><path d="M9 4H4v5M15 4h5v5M15 20h5v-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="2" fill="none" stroke="currentColor" stroke-width="1.7"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5L8 5.5Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
+    <symbol id="i-dot" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="12" cy="12" r="3" fill="currentColor"/></symbol>
+    <symbol id="i-write" viewBox="0 0 24 24"><path d="M4 20h4l10-10-4-4L4 16v4Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="m14 6 4 4" fill="none" stroke="currentColor" stroke-width="1.7"/></symbol>
+  </defs>
+</svg>
+
+<div class="app" id="app">
+
+  <!-- ── левая колонна ─────────────────────────────────────────────────── -->
+  <aside class="rail" id="rail">
+    <div class="rail-head">
+      <svg class="brand-mark" width="20" height="20" aria-hidden="true"><use href="#i-graph"/></svg>
+      <span class="brand">Учимся вместе</span>
+      <span class="grow" style="flex:1"></span>
+      <button class="icon-btn" id="railToggle" title="Свернуть колонку" aria-label="Свернуть колонку">
+        <svg aria-hidden="true"><use href="#i-menu"/></svg>
+      </button>
+    </div>
+
+    <nav class="nav" aria-label="Разделы">
+      <button class="nav-item" data-screen="map"><svg aria-hidden="true"><use href="#i-book"/></svg><span class="nav-label">Уроки</span><span class="nav-count">1</span></button>
+      <button class="nav-item" data-screen="map"><svg aria-hidden="true"><use href="#i-graph"/></svg><span class="nav-label">Граф</span><span class="nav-count">30</span></button>
+      <button class="nav-item" data-screen="map"><svg aria-hidden="true"><use href="#i-layers"/></svg><span class="nav-label">Колоды</span><span class="nav-count">2</span></button>
+      <button class="nav-item" data-screen="plans"><svg aria-hidden="true"><use href="#i-target"/></svg><span class="nav-label">Планы</span><span class="nav-count">1</span></button>
+      <button class="nav-item" data-screen="reviews"><svg aria-hidden="true"><use href="#i-review"/></svg><span class="nav-label">Повторения</span><span class="nav-count">0</span></button>
+      <button class="nav-item" data-screen="chains"><svg aria-hidden="true"><use href="#i-chain"/></svg><span class="nav-label">Цепочки</span><span class="nav-count">30</span></button>
+      <button class="nav-item" data-screen="map"><svg aria-hidden="true"><use href="#i-settings"/></svg><span class="nav-label">Настройки</span></button>
+    </nav>
+
+    <div class="rail-body">
+      <div class="rail-section-title"><span>Уроки</span><span>1 ждёт ответа</span></div>
+      <div class="list-toolbar" style="padding-block:0 var(--s3)">
+        <div class="seg" role="group" aria-label="Фильтр уроков">
+          <button aria-pressed="true">Все</button>
+          <button aria-pressed="false">Ждут</button>
+          <button aria-pressed="false">Практика</button>
+        </div>
+      </div>
+      <button class="lesson-row" data-screen="lesson" aria-current="true">
+        <span class="lesson-title">Указатель в Go</span>
+        <span class="lesson-meta"><span>объяснение</span><span>·</span><span>16 ч</span><span class="waiting">ждёт ответа</span></span>
+      </button>
+    </div>
+
+    <div class="rail-foot">
+      <span><b>к повтору:</b> 0 · <b>узлов:</b> 30</span>
+      <span><b>агенты:</b> никто не работает</span>
+    </div>
+
+    <div class="demo-panel" role="group" aria-label="Переключатели демонстрации">
+      <span class="tag">демо шаблона</span>
+      <label><input type="checkbox" id="dgLabels" checked> подписи как надо</label>
+      <label><input type="checkbox" id="dgGrid"> сетка колонок</label>
+      <label>зум <input type="range" id="dgZoom" min="40" max="220" value="100"></label>
+      <button class="btn btn-sm" id="dgAudit">Разбор правил</button>
+    </div>
+  </aside>
+
+  <!-- ── сцена ─────────────────────────────────────────────────────────── -->
+  <main class="stage" id="stage">
+    <div class="canvas-wrap"><canvas class="map" id="map"></canvas></div>
+
+    <header class="topbar">
+      <label class="search">
+        <svg aria-hidden="true"><use href="#i-search"/></svg>
+        <input type="search" placeholder="Поиск по узлам и урокам" aria-label="Поиск">
+        <kbd>/</kbd>
+      </label>
+      <span class="pill"><b>30</b> узлов · <b>1</b> урок</span>
+      <span class="topbar-spacer"></span>
+      <div class="seg" role="group" aria-label="Масштаб карты">
+        <button id="zoomOut" aria-label="Отдалить" title="Отдалить">−</button>
+        <button id="zoomFit" aria-label="Вписать" title="Вписать"><svg style="block-size:14px;inline-size:14px" aria-hidden="true"><use href="#i-fit"/></svg></button>
+        <button id="zoomIn" aria-label="Приблизить" title="Приблизить">+</button>
+      </div>
+      <button class="pill" id="legendToggle"><svg aria-hidden="true"><use href="#i-dot"/></svg>Обозначения</button>
+      <button class="pill" data-screen="chains"><svg aria-hidden="true"><use href="#i-chain"/></svg>Цепочки</button>
+      <button class="icon-btn" title="Светлая тема" aria-label="Светлая тема"><svg aria-hidden="true"><use href="#i-sun"/></svg></button>
+    </header>
+
+    <div class="legend" id="legend">
+      <div class="lg-head">
+        <span class="lg-title">Обозначения</span>
+        <button class="btn btn-quiet btn-sm" id="legendHide" aria-label="Свернуть обозначения"><svg aria-hidden="true" style="block-size:13px;inline-size:13px"><use href="#i-x"/></svg></button>
+      </div>
+      <div class="lg-row"><i class="sw" style="background:var(--node-aim)"></i>цель урока</div>
+      <div class="lg-row"><i class="sw" style="background:var(--node)"></i>понятие</div>
+      <div class="lg-row"><i class="sw" style="background:var(--node-source)"></i>источник</div>
+      <div class="lg-row"><i class="sw" style="background:var(--node-question)"></i>открытый вопрос</div>
+      <div class="lg-row"><svg width="20" height="8" aria-hidden="true"><path d="M1 4h18" stroke="var(--edge)" stroke-width="1.5"/></svg>связь «требует»</div>
+    </div>
+
+    <div class="map-composer" id="mapComposer">
+      <div class="map-composer-inner">
+        <label class="visually-hidden" for="aimInput">Чему хочешь научиться</label>
+        <textarea id="aimInput" placeholder="Чему хочешь научиться?"></textarea>
+        <div class="composer-bar">
+          <div class="seg" role="group" aria-label="Режим">
+            <button aria-pressed="true">Учить</button>
+            <button aria-pressed="false">Практика</button>
+          </div>
+          <button class="mini-select"><svg aria-hidden="true"><use href="#i-settings"/></svg><span class="val">muse-glimmer-1.5</span><svg aria-hidden="true"><use href="#i-chev-d"/></svg></button>
+          <button class="mini-select">Думать<span class="val">авто</span><svg aria-hidden="true"><use href="#i-chev-d"/></svg></button>
+          <span class="grow"></span>
+          <button class="btn btn-primary"><svg aria-hidden="true"><use href="#i-enter"/></svg>Начать</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── урок ────────────────────────────────────────────────────────── -->
+    <section class="dock" data-screen="lesson" hidden aria-label="Урок">
+      <header class="dock-head">
+        <button class="icon-btn" data-screen="map" title="К списку" aria-label="К списку"><svg aria-hidden="true"><use href="#i-arrow-l"/></svg></button>
+        <span class="dock-title">Указатель в Go</span>
+        <span class="phase-tag">объяснение · шаг 4 из 9</span>
+        <span class="grow"></span>
+        <div class="dock-tools">
+          <button class="icon-btn" title="Свернуть панель" aria-label="Свернуть панель"><svg aria-hidden="true"><use href="#i-chev-d"/></svg></button>
+          <button class="icon-btn" title="Во всю ширину" aria-label="Во всю ширину"><svg aria-hidden="true"><use href="#i-expand"/></svg></button>
+          <button class="icon-btn" data-screen="map" title="Закрыть" aria-label="Закрыть"><svg aria-hidden="true"><use href="#i-x"/></svg></button>
+        </div>
+      </header>
+
+      <div class="dock-meta">
+        <button class="mini-select"><svg aria-hidden="true"><use href="#i-settings"/></svg><span class="val">muse-glimmer-1.5</span><svg aria-hidden="true"><use href="#i-chev-d"/></svg></button>
+        <button class="mini-select">Думать<span class="val">авто</span><svg aria-hidden="true"><use href="#i-chev-d"/></svg></button>
+        <span class="grow"></span>
+        <span class="meta-note"><b>1</b> ждёт ответа · <b>7</b> проверок пройдено</span>
+      </div>
+
+      <div class="scroller" id="feedScroller">
+        <div class="measure">
+          <ol class="feed">
+            <li>
+              <div class="speech">
+                <p>Разбор: в <code class="inline">Go</code> компилятор анализирует, «убегает» ли значение за пределы функции. Увидев <code class="inline">return &amp;x</code>, он размещает <code class="inline">x</code> не на стеке, а в куче. Поэтому адрес остаётся валидным после выхода из <code class="inline">next()</code>, и <code class="inline">*p</code> печатает <code class="inline">42</code>.</p>
+                <p>Висячего указателя нет — просто переменная перестала быть локальной по месту жительства.</p>
+              </div>
+              <button class="fold" aria-expanded="false"><svg aria-hidden="true"><use href="#i-chev-r"/></svg>Действия учителя</button>
+              <button class="fold" aria-expanded="false"><svg aria-hidden="true"><use href="#i-chev-r"/></svg>Размышление учителя</button>
+            </li>
+
+            <li>
+              <div class="step-note">
+                <svg aria-hidden="true"><use href="#i-dot"/></svg>
+                <span>Рождён узел «Функция <code class="inline">makeUser</code> создаёт локальную переменную и возвращает <code class="inline">&amp;u</code>»</span>
+              </div>
+            </li>
+
+            <li>
+              <div class="check">
+                <div class="check-head">
+                  <span class="kind">Предскажи</span>
+                  <span class="phase-tag">завершено</span>
+                  <span class="verdict verdict-ok"><svg aria-hidden="true" style="block-size:13px;inline-size:13px"><use href="#i-check"/></svg>Верно</span>
+                </div>
+                <div class="speech" style="font-size:var(--t-read)">
+                  <p>Функция <code class="inline">makeUser</code> создаёт локальную переменную <code class="inline">u := User{...}</code> и возвращает <code class="inline">&amp;u</code>. Что произойдёт с <code class="inline">u</code> после выхода из функции?</p>
+                </div>
+                <div class="opt-list" data-answered="true">
+                  <button class="opt right" aria-pressed="true"><span class="mark">A</span><span class="txt"><code class="inline">u</code> живёт в куче, пока жив указатель на неё</span></button>
+                  <button class="opt" aria-pressed="false"><span class="mark">B</span><span class="txt">компилятор запретит такой возврат</span></button>
+                  <button class="opt" aria-pressed="false"><span class="mark">C</span><span class="txt"><code class="inline">u</code> исчезнет вместе со стековой рамкой — указатель станет висячим</span></button>
+                </div>
+                <div class="explain">
+                  <span class="lab">Эталон решения</span>
+                  <span class="body">u не уничтожается: компилятор видит escape-анализ — значение убегает через
+возвращаемый указатель, поэтому размещает u в куче. Указатель остаётся
+валидным, пока на него кто-то ссылается.</span>
+                </div>
+              </div>
+            </li>
+
+            <li>
+              <button class="fold" aria-expanded="false"><svg aria-hidden="true"><use href="#i-chev-r"/></svg>Действия учителя</button>
+            </li>
+
+            <li>
+              <div class="check">
+                <div class="check-head">
+                  <span class="kind">Выбор</span>
+                  <span class="phase-tag">ждёт ответа</span>
+                </div>
+                <div class="speech" style="font-size:var(--t-read)">
+                  <p>Какая тройка сигнатур выбрана правильно? Дано: <code class="inline">Start(s *Session)</code> меняет поля и надолго хранит ссылку на сессию внутри сервиса; <code class="inline">Validate(s Session)</code> только читает несколько полей, ничего не меняет; <code class="inline">Find(id int) *Session</code> — если сессии нет, возвращает <code class="inline">nil</code> как «не найдено».</p>
+                </div>
+                <div class="opt-list" data-answered="false">
+                  <button class="opt" aria-pressed="false"><span class="mark">A</span><span class="txt"><code class="inline">Start</code> — <code class="inline">*Session</code>, <code class="inline">Validate</code> — <code class="inline">Session</code>, <code class="inline">Find</code> возвращает <code class="inline">*Session</code></span></button>
+                  <button class="opt" aria-pressed="false"><span class="mark">B</span><span class="txt">Все три принимают и возвращают <code class="inline">Session</code> — указатели лучше избегать</span></button>
+                  <button class="opt" aria-pressed="false"><span class="mark">C</span><span class="txt"><code class="inline">Start</code> — <code class="inline">Session</code>, <code class="inline">Validate</code> — <code class="inline">*Session</code>, <code class="inline">Find</code> возвращает <code class="inline">Session</code></span></button>
+                  <button class="opt" aria-pressed="false"><span class="mark">D</span><span class="txt">Все три принимают и возвращают <code class="inline">*Session</code> — указатели единообразнее</span></button>
+                </div>
+              </div>
+            </li>
+          </ol>
+        </div>
+      </div>
+
+      <form class="answer" onsubmit="return false">
+        <div class="measure">
+        <div class="answer-box">
+          <label class="visually-hidden" for="answerText">Ответ или вопрос</label>
+          <textarea id="answerText" placeholder="Ответь или спроси — и ведите урок дальше"></textarea>
+        </div>
+        <div class="quick-row">
+          <div class="confidence">
+            Уверен на
+            <span class="stepper" role="group" aria-label="Уверенность">
+              <button aria-pressed="false">не знаю</button>
+              <button aria-pressed="true">50%</button>
+              <button aria-pressed="false">75%</button>
+              <button aria-pressed="false">100%</button>
+            </span>
+          </div>
+          <span class="grow"></span>
+          <button class="btn btn-quiet btn-sm">Пропустить</button>
+          <button class="btn btn-primary btn-sm"><svg aria-hidden="true"><use href="#i-enter"/></svg>Отправить ответ</button>
+        </div>
+        <div class="quick-row">
+          <button class="btn btn-sm"><svg aria-hidden="true"><use href="#i-arrow-l"/></svg>Продолжить</button>
+          <button class="btn btn-sm"><svg aria-hidden="true"><use href="#i-spark"/></svg>Исследовать тему</button>
+          <button class="btn btn-sm"><svg aria-hidden="true"><use href="#i-doc"/></svg>Материал</button>
+          <button class="btn btn-sm"><svg aria-hidden="true"><use href="#i-alert"/></svg>Противоречие</button>
+        </div>
+        </div>
+      </form>
+    </section>
+
+    <!-- ── цепочки ─────────────────────────────────────────────────────── -->
+    <section class="dock" data-screen="chains" hidden aria-label="Цепочки">
+      <header class="dock-head">
+        <button class="icon-btn" data-screen="map" title="К карте" aria-label="К карте"><svg aria-hidden="true"><use href="#i-arrow-l"/></svg></button>
+        <span class="dock-title">Цепочки</span>
+        <span class="phase-tag">30 цепочек · 30 узлов</span>
+        <span class="grow"></span>
+        <div class="dock-tools">
+          <button class="icon-btn" title="Свернуть панель" aria-label="Свернуть панель"><svg aria-hidden="true"><use href="#i-chev-d"/></svg></button>
+          <button class="icon-btn" title="Во всю ширину" aria-label="Во всю ширину"><svg aria-hidden="true"><use href="#i-expand"/></svg></button>
+          <button class="icon-btn" data-screen="map" title="Закрыть" aria-label="Закрыть"><svg aria-hidden="true"><use href="#i-x"/></svg></button>
+        </div>
+      </header>
+      <div class="dock-meta">
+        <label class="search" style="inline-size:min(320px,60%);background:var(--bg-raised)">
+          <svg aria-hidden="true"><use href="#i-search"/></svg>
+          <input type="search" placeholder="Поиск по цепочкам" aria-label="Поиск по цепочкам">
+        </label>
+        <span class="grow"></span>
+        <div class="seg" role="group" aria-label="Сортировка">
+          <button aria-pressed="true">Сначала новые</button>
+          <button aria-pressed="false">По узлам</button>
+        </div>
+      </div>
+      <div class="scroller">
+        <div class="measure-wide">
+          <div class="list">
+            <div class="list-cols">
+              <span></span><span>Цепочка</span><span class="num">узлов</span><span class="num created">создана</span>
+            </div>
+            <div class="list-row" data-row tabindex="0">
+              <input type="checkbox" class="visually-hidden" aria-label="Выбрать цепочку">
+              <span></span>
+              <button class="row-btn" aria-expanded="false">
+                <span class="row-title">makeUser возвращает указатель на локальную переменную</span>
+                <span class="row-sub">
+                  <span class="link-chip"><span class="rel">нужен</span> Разобраться в идее указателей в Go</span>
+                </span>
+              </button>
+              <span class="num">1</span>
+              <span class="num created">23 дек</span>
+              <div class="row-detail" hidden>
+                <div class="chain-steps">
+                  <span>Разобраться в идее указателей</span><span class="arrow">→</span>
+                  <span>escape-анализ</span><span class="arrow">→</span>
+                  <span>makeUser возвращает &amp;u</span>
+                </div>
+              </div>
+            </div>
+            <div class="list-row" data-row tabindex="0">
+              <span></span>
+              <button class="row-btn" aria-expanded="false">
+                <span class="row-title">Шапка слайса: указатель + длина + ёмкость</span>
+                <span class="row-sub">
+                  <span class="link-chip"><span class="rel">держит</span> Слайс, map, chan уже содержат указатель</span>
+                  <span class="link-chip"><span class="rel">нужен</span> Копия слайса: общий массив, своя длина</span>
+                </span>
+              </button>
+              <span class="num">2</span>
+              <span class="num created">21 дек</span>
+              <div class="row-detail" hidden>
+                <div class="chain-steps">
+                  <span>Слайс, map, chan уже содержат указатель</span><span class="arrow">∧</span>
+                  <span>Шапка слайса</span><span class="arrow">→</span>
+                  <span>Копия слайса: общий массив, своя длина</span>
+                </div>
+              </div>
+            </div>
+            <div class="list-row" data-row tabindex="0">
+              <span></span>
+              <button class="row-btn" aria-expanded="false">
+                <span class="row-title">Структура Cache хранит user *User, а вызывающий позже меняет user.Name</span>
+                <span class="row-sub">
+                  <span class="link-chip"><span class="rel">нужен</span> Разобраться в идее указателей в Go</span>
+                </span>
+              </button>
+              <span class="num">1</span>
+              <span class="num created">22 дек</span>
+              <div class="row-detail" hidden>
+                <div class="chain-steps"><span>Разобраться в идее указателей</span><span class="arrow">→</span><span>Cache.user.Name</span></div>
+              </div>
+            </div>
+            <div class="list-row" data-row tabindex="0">
+              <span></span>
+              <button class="row-btn" aria-expanded="false">
+                <span class="row-title">nil как третье состояние</span>
+                <span class="row-sub">
+                  <span class="link-chip"><span class="rel">опирается</span> Четыре вопроса выбора T или *T</span>
+                </span>
+              </button>
+              <span class="num">1</span>
+              <span class="num created">22 дек</span>
+              <div class="row-detail" hidden>
+                <div class="chain-steps"><span>Четыре вопроса выбора T или *T</span><span class="arrow">→</span><span>nil как третье состояние</span></div>
+              </div>
+            </div>
+            <div class="list-row" data-row tabindex="0">
+              <span></span>
+              <button class="row-btn" aria-expanded="false">
+                <span class="row-title">Метод — функция с ресивером-аргументом</span>
+                <span class="row-sub">
+                  <span class="link-chip"><span class="rel">нужен</span> Семантика значения: всегда копия</span>
+                </span>
+              </button>
+              <span class="num">1</span>
+              <span class="num created">20 дек</span>
+              <div class="row-detail" hidden>
+                <div class="chain-steps"><span>Семантика значения: всегда копия</span><span class="arrow">→</span><span>Метод — функция с ресивером</span></div>
+              </div>
+            </div>
+            <div class="list-row" data-row tabindex="0">
+              <span></span>
+              <button class="row-btn" aria-expanded="false">
+                <span class="row-title">Стоимость чтения указателя</span>
+                <span class="row-sub">
+                  <span class="link-chip"><span class="rel">опирается</span> Четыре вопроса выбора T или *T</span>
+                </span>
+              </button>
+              <span class="num">1</span>
+              <span class="num created">21 дек</span>
+              <div class="row-detail" hidden>
+                <div class="chain-steps"><span>Четыре вопроса выбора T или *T</span><span class="arrow">→</span><span>Стоимость чтения указателя</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="answer">
+        <div class="measure-wide">
+        <div class="quick-row">
+          <span class="meta-note">Показано <b>6</b> из <b>30</b></span>
+          <span class="grow"></span>
+          <button class="btn btn-sm">Загрузить ещё</button>
+        </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── планы ───────────────────────────────────────────────────────── -->
+    <section class="dock" data-screen="plans" hidden aria-label="Планы">
+      <header class="dock-head">
+        <button class="icon-btn" data-screen="map" title="К карте" aria-label="К карте"><svg aria-hidden="true"><use href="#i-arrow-l"/></svg></button>
+        <span class="dock-title">Планы</span>
+        <span class="phase-tag">1 план · 1 шаг</span>
+        <span class="grow"></span>
+        <div class="dock-tools">
+          <button class="icon-btn" title="Свернуть панель" aria-label="Свернуть панель"><svg aria-hidden="true"><use href="#i-chev-d"/></svg></button>
+          <button class="icon-btn" title="Во всю ширину" aria-label="Во всю ширину"><svg aria-hidden="true"><use href="#i-expand"/></svg></button>
+          <button class="icon-btn" data-screen="map" title="Закрыть" aria-label="Закрыть"><svg aria-hidden="true"><use href="#i-x"/></svg></button>
+        </div>
+      </header>
+      <div class="dock-meta"><span class="meta-note">Путь к цели собирается из узлов карты</span></div>
+      <div class="scroller">
+        <div class="measure">
+          <form class="feed" onsubmit="return false" style="gap:var(--s6)">
+            <div class="form-row">
+              <div class="field">
+                <label for="planName">Название плана</label>
+                <input id="planName" placeholder="Например: указатели">
+              </div>
+              <div class="field">
+                <label for="planGoal">Цель</label>
+                <textarea id="planGoal" placeholder="Что должно получиться в конце">Понять и уметь применять указатели в Go: брать адрес, разыменовывать, выбирать T или *T</textarea>
+              </div>
+              <button class="btn btn-primary"><svg aria-hidden="true"><use href="#i-plus"/></svg>Собрать путь</button>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h3>Тест</h3>
+                <span class="grow"></span>
+                <span class="phase-tag">0 из 1</span>
+                <button class="icon-btn" title="Удалить план" aria-label="Удалить план"><svg aria-hidden="true"><use href="#i-x"/></svg></button>
+              </div>
+              <div class="bar"><i style="width:0%"></i></div>
+              <div class="step">
+                <span class="st-icon"><svg aria-hidden="true"><use href="#i-target"/></svg></span>
+                <span class="grow">
+                  <span class="st-title">Указатели в Go</span>
+                  <span class="st-status" style="display:block">не начат · 12 узлов</span>
+                </span>
+                <button class="btn btn-sm"><svg aria-hidden="true"><use href="#i-play"/></svg>Учить</button>
+              </div>
+            </div>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── повторения ──────────────────────────────────────────────────── -->
+    <section class="dock" data-screen="reviews" hidden aria-label="Повторения">
+      <header class="dock-head">
+        <button class="icon-btn" data-screen="map" title="К карте" aria-label="К карте"><svg aria-hidden="true"><use href="#i-arrow-l"/></svg></button>
+        <span class="dock-title">Повторения</span>
+        <span class="phase-tag">0 к повтору</span>
+        <span class="grow"></span>
+        <div class="dock-tools">
+          <button class="icon-btn" title="Свернуть панель" aria-label="Свернуть панель"><svg aria-hidden="true"><use href="#i-chev-d"/></svg></button>
+          <button class="icon-btn" title="Во всю ширину" aria-label="Во всю ширину"><svg aria-hidden="true"><use href="#i-expand"/></svg></button>
+          <button class="icon-btn" data-screen="map" title="Закрыть" aria-label="Закрыть"><svg aria-hidden="true"><use href="#i-x"/></svg></button>
+        </div>
+      </header>
+      <div class="dock-meta">
+        <span class="meta-note"><b>0</b> к повтору · <b>7</b> закрыто сегодня · <b>34</b> всего</span>
+        <span class="grow"></span>
+        <div class="seg" role="group" aria-label="Интервал">
+          <button aria-pressed="true">Сегодня</button>
+          <button aria-pressed="false">Неделя</button>
+          <button aria-pressed="false">Всё</button>
+        </div>
+      </div>
+      <div class="scroller">
+        <div class="measure">
+          <div class="empty">
+            <h3>Повторять нечего</h3>
+            <p>Все карточки закрыты. Новые появятся, когда ты примешь проверки на уроке — они приходят из того, что ты уже ответил верно или с оговоркой.</p>
+            <div class="row">
+              <button class="btn btn-primary" data-screen="lesson"><svg aria-hidden="true"><use href="#i-play"/></svg>К уроку</button>
+              <button class="btn">Обновить</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── разбор этого шаблона ────────────────────────────────────────── -->
+    <section class="page" data-screen="audit" hidden aria-label="Разбор">
+      <div class="scroller">
+        <div class="measure review-body">
+          <div class="review-lede">
+            <h2>Что здесь переделано</h2>
+            <p>Слева — доказанные проблемы (замерены в живом окне на 1440/1280/390), справа — правило, которое их закрывает. Правила сформулированы так, чтобы их можно было перенести в продукт по одной.</p>
+            <div class="quick-row" style="margin-block-start:var(--s2)">
+              <span class="pill">4 найденные ширины колонок на уроке</span>
+              <span class="pill">2 подписи графа режутся панелью</span>
+              <span class="pill">3 цели нажатия меньше 24px</span>
+            </div>
+          </div>
+
+          <div class="finding">
+            <span class="sev blocker">блокёр</span>
+            <div>
+              <h4>Подписи узлов рисуются под панелью и режутся на середине слова</h4>
+              <p class="evidence">Видимая область измеряется по холсту (<code>box().x</code> = 0), а панель приклеена справа и не учитывается: <code>«Хранение указат…»</code>, <code>«Слайс, map, chan уже»</code> обрезаются границей панели.</p>
+              <p class="fix"><b>Правило.</b> Поле подписей = видимый прямоугольник карты: правый край отнимается по ширине открытой панели. Подпись, которой не хватает места, уходит под диск или молчит, но не режется.</p>
+            </div>
+          </div>
+
+          <div class="finding">
+            <span class="sev blocker">блокёр</span>
+            <div>
+              <h4>Текст подписей читается поверх рёбер и территорий: нет подложки</h4>
+              <p class="evidence">Подпись рисуется одним <code>fillText</code> (<code>--ink</code> по <code>#100E0B</code>), без фона. На сгустке рёбер и синих территорий контраст падает до нечитаемого — кадр 1.</p>
+              <div class="fix" style="display:grid;gap:var(--s2)">
+                <p class="fix" style="margin:0"><b>Правило.</b> У подписи есть плашка: скруглённая подложка <code>rgb(10 10 11 / 82%)</code> + 1px hairline, отступ 3×5px. Текст никогда не лежит прямо на графе.</p>
+                <p class="fix" style="margin:0"><b>Правило.</b> Бюджет подписей по зуму: 0.4× — только цели и наведение, 0.8× — кончёры, 1.2× — все. Подписи всегда по одной гарнитуре, без markdown и inline-кода.</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="finding">
+            <span class="sev blocker">блокёр</span>
+            <div>
+              <h4>На уроке четыре разные ширины контента</h4>
+              <p class="evidence">Замеры от левого края панели: заголовок и лента <code>49px</code> (774 ширины), текст ленты <code>120px</code> (632), композер <code>71px</code> (740), карточка проверки у композера <code>84px</code> (714). Правые поля такие же разные: 58 / 129 / 70 / 83.</p>
+              <p class="fix"><b>Правило.</b> Одна колонка на панель: <code>inline-size: min(66ch, 100%); margin-inline: auto</code> — общий класс для головы, ленты, карточек и композера. Ширина считается от шрифта чтения (17px), а не от служебного 15px.</p>
+            </div>
+          </div>
+
+          <div class="finding">
+            <span class="sev major">мерно</span>
+            <div>
+              <h4>Строчный код разрывает фразу: пробелы вставляются до запятой</h4>
+              <p class="evidence"><code>.code-inline { display: inline-block; padding: 1px 5px; border: 1px }</code> — инлайн-блок не схлопывает пробелы, поэтому «<code>Session</code> , <code>Validate</code>» и «<code>Start</code> — <code>*Session</code>» разъезжаются (кадры на 390 и 1440).</p>
+              <p class="fix"><b>Правило.</b> Строчный код течёт в строке: <code>display: inline</code>, фон вместо рамки, отступ <code>0.08em 0.3em</code>, перенос разрешён. Рамка остаётся у блочных листов кода.</p>
+            </div>
+          </div>
+
+          <div class="finding">
+            <span class="sev major">мерно</span>
+            <div>
+              <h4>Цели нажатия меньше 24px</h4>
+              <p class="evidence">Табы <code>Все / Ждут / Практика</code> — 26×22, чекбоксы выбора цепочки — 24×20, <code>input</code> в настройках — 13×13.</p>
+              <p class="fix"><b>Правило.</b> Минимум 28px по короткой стороне вdense-режиме и 36px в обычном; у чекбокса — прозрачная зона вокруг на 8px. Проверка входит в <code>make check</code>.</p>
+            </div>
+          </div>
+
+          <div class="finding">
+            <span class="sev major">мерно</span>
+            <div>
+              <h4>Кнопки панели притворяются системным окном</h4>
+              <p class="evidence">В шапке панели четыре иконки подряд (∨ □ ∧ ✕) без подписей: сворачивание шторки, состояние, высота, закрытие. На 390px они наезжают на «холодный» заголовок и на пилюлю-граббер.</p>
+              <p class="fix"><b>Правило.</b> Три действия, не четыре: свернуть, развернуть, закрыть. У каждой — подсказка и aria-label; состояния шторки — сегмент, а не копия window-контролов.</p>
+            </div>
+          </div>
+
+          <div class="finding">
+            <span class="sev major">мерно</span>
+            <div>
+              <h4>Список цепочек: шапка колонок не совпадает с ячейками</h4>
+              <p class="evidence">Заголовок «Название» центрован над колонкой, ячейки начинаются на 12px левее; «Свойства» (1290) против значений (1272); колонки заголовка не учитывают чекбокс-колонку.</p>
+              <p class="fix"><b>Правило.</b> Заголовок и строка живут на одной grid-цепочке (<code>34px 1fr 104px 104px</code>); числа — в правой колонке с <code>tabular-nums</code>.</p>
+            </div>
+          </div>
+
+          <div class="finding">
+            <span class="sev major">мерно</span>
+            <div>
+              <h4>Пустые состояния — карточка посреди пустоты</h4>
+              <p class="evidence">«Повторять нечего» — рамка на 800px по центру панели, вокруг ~700px пустого фона; три кнопки одной силы.</p>
+              <p class="fix"><b>Правило.</b> Пустое состояние — блок в колонке чтения, прижат к началу, без карточки; одно главное действие, остальные — тихие. Панель всегда несёт строку метрик, чтобы экран не был мёртвым.</p>
+            </div>
+          </div>
+
+          <div class="finding">
+            <span class="sev major">мерно</span>
+            <div>
+              <h4>Карта стоит в углу: камера вписывает облако в 40% видимой области</h4>
+              <p class="evidence">На 1440 облако из 30 узлов жалось в правой верхней четверти, слева — 500px пустой сетки; <code>fitCamera</code> не знает про композер и шторку.</p>
+              <p class="fix"><b>Правило.</b> Камера вписывается в свободный прямоугольник (минус панель, композер, легенда) и центрирует облако в нём.</p>
+            </div>
+          </div>
+
+          <div class="finding">
+            <span class="sev major">мерно</span>
+            <div>
+              <h4>Markdown и мусорные заголовки уходят в интерфейс</h4>
+              <p class="evidence">Узел графа и строка цепочки с заголовком <code>```go</code>; <code>«Сеmanтика»</code> с латинской «e»; заголовки уроков прямо в подписях содержат <code>`func (c *Counter) Inc()`</code>.</p>
+              <p class="fix"><b>Правило.</b> Из подписей и заголовков вырезаются fence и code-spans, в интерфейсе — только plain text; чистка на границе извлечения узлов, а не в CSS.</p>
+            </div>
+          </div>
+
+          <div class="finding">
+            <span class="sev major">мерно</span>
+            <div>
+              <h4>Служебный текст уходит в 9–11px и faint-контраст</h4>
+              <p class="evidence">Лесенка начинается с <code>--fs-nano: 9px</code>, <code>--fs-micro: 10px</code>; подписи в углу набраны faint-чернилами на угле. Нижняя строка шторки «к повтору: 0 · узлов: 30» читается с трудом.</p>
+              <p class="fix"><b>Правило.</b> Минимальный размер 12px; faint — только иконки и рамки, текст не ниже muted. Микроразмеры 9/10px из лесенки убираются.</p>
+            </div>
+          </div>
+
+          <div class="finding">
+            <span class="sev major">мерно</span>
+            <div>
+              <h4>Шесть каскадных стилей и 572 селектора <code>data-look</code></h4>
+              <p class="evidence"><code>tokens.css</code> → <code>app.css</code> (4777 строк) → <code>looks.css</code> → <code>modern.css</code> → <code>map.css</code> → <code>looks-v2.css</code> (2521). Ширина ленты определяется дважды: <code>min(90ch, 100%)</code> и переопределением <code>calc(78ch + (100% - 78ch) * 0.25)</code>. Отсюда же размеры-токены вида <code>--v2-26: 26px</code>.</p>
+              <p class="fix"><b>Правило.</b> Геометрия живёт в одном месте: каркас, колонки, типографика — в <code>layout.css</code>; лук меняет только цвет, тень и шрифт. Числовые токены заменяются ритмом (<code>--s1…--s8</code>).</p>
+            </div>
+          </div>
+
+          <div class="finding">
+            <span class="sev major">мерно</span>
+            <div>
+              <h4>Композер центрирован по экрану, а не по видимой карте</h4>
+              <p class="evidence"><code>.home-composer { inset-inline-start: 50%; translate: -50% 0 }</code> — с открытой панелью поле уезжает под панель или висит над закрытой её половиной.</p>
+              <p class="fix"><b>Правило.</b> Композер центрируется в свободной области карты; при открытой панели правый край — ширина панели.</p>
+            </div>
+          </div>
+
+          <div class="finding">
+            <span class="sev">мелочь</span>
+            <div>
+              <h4>Список цепочек набирается книжными 17px</h4>
+              <p class="evidence">Строка ~85px из-за серифа и межстрочного 1.6: видно 9 строк вместо 18 при том же экране.</p>
+              <p class="fix"><b>Правило.</b> Сериф — только чтение и заголовки. Списки и таблицы: sans 14px, строка 44–56px, вторичная строка 12px.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="guides" id="guides"></div>
+  </main>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Шаблон и продукт — пары</title>
+<style>
+  :root { --bg:#0c0c0d; --ink:#e9e9ea; --muted:#acacb2; --line:#26262a; --accent:#e8b84b; }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:0 0 96px; background:var(--bg); color:var(--ink);
+         font:14px/1.5 "DejaVu Sans", system-ui, sans-serif; }
+  header { padding:32px 28px 20px; border-bottom:1px solid var(--line); }
+  h1 { margin:0 0 8px; font-size:26px; }
+  header a { color:var(--accent); }
+  header p { margin:4px 0 0; color:var(--muted); max-width:84ch; }
+  section { padding:28px; border-bottom:1px solid var(--line); }
+  h2 { margin:0 0 6px; font-size:20px; display:flex; align-items:baseline; gap:10px; }
+  .num { display:inline-grid; place-items:center; inline-size:24px; block-size:24px;
+         border:1px solid var(--line); border-radius:6px; color:var(--muted); font-size:13px; }
+  .note { margin:0 0 16px; color:var(--muted); }
+  .pair { display:grid; gap:16px; grid-template-columns:repeat(auto-fit,minmax(420px,1fr)); }
+  figure { margin:0; }
+  figcaption { padding:0 0 6px; font-size:12px; letter-spacing:.02em; text-transform:uppercase; }
+  figcaption.tpl { color:var(--muted); }
+  figcaption.now { color:var(--accent); }
+  img { display:block; inline-size:100%; border:1px solid var(--line); border-radius:8px; background:#000; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Шаблон и продукт — пары одним экраном</h1>
+  <p>Слева — утверждённый шаблон (<a href="../ux-template/index.html">живой шаблон на :4310</a>),
+     справа — продукт (<a href="http://localhost:8789" target="_blank">:8789</a>) после переноса
+     ряда карты, карточки обозначений, шапки панели и карточки проверки.
+     Панели теперь задают и высоту, и ширину: шапка каждого листа несёт три значка —
+     свернуть, во всю ширину, закрыть. Кадры сняты 2026-12-24 со свежей сборки.</p>
+</header>
+<section><h2><span class="num">1</span> Карта знаний</h2><p class="note">ряд один: поиск с «/», число узлов, масштаб, обозначения, цепочки</p><div class="pair"><figure><figcaption class="tpl">шаблон (утверждён)</figcaption><img src="img/t1.png" alt="шаблон" loading="lazy"></figure><figure><figcaption class="now">продукт сейчас</figcaption><img src="img/p1.png" alt="продукт" loading="lazy"></figure></div></section>
+<section><h2><span class="num">2</span> Обозначения — карточка</h2><p class="note">карточка у подошвы карты, открывается пилюлей, закрывается крестиком</p><div class="pair"><figure><figcaption class="tpl">шаблон (утверждён)</figcaption><img src="img/t2.png" alt="шаблон" loading="lazy"></figure><figure><figcaption class="now">продукт сейчас</figcaption><img src="img/p2.png" alt="продукт" loading="lazy"></figure></div></section>
+<section><h2><span class="num">3</span> Урок поверх карты</h2><p class="note">шапка значками, полоса метрик, вариант ответа с плашкой буквы</p><div class="pair"><figure><figcaption class="tpl">шаблон (утверждён)</figcaption><img src="img/t3.png" alt="шаблон" loading="lazy"></figure><figure><figcaption class="now">продукт сейчас</figcaption><img src="img/p3.png" alt="продукт" loading="lazy"></figure></div></section>
+<section><h2><span class="num">4</span> Цепочки</h2><p class="note">плотная строка, шапка на колонках</p><div class="pair"><figure><figcaption class="tpl">шаблон (утверждён)</figcaption><img src="img/t4.png" alt="шаблон" loading="lazy"></figure><figure><figcaption class="now">продукт сейчас</figcaption><img src="img/p4.png" alt="продукт" loading="lazy"></figure></div></section>
+<section><h2><span class="num">5</span> Планы</h2><p class="note">один паддинг панели</p><div class="pair"><figure><figcaption class="tpl">шаблон (утверждён)</figcaption><img src="img/t5.png" alt="шаблон" loading="lazy"></figure><figure><figcaption class="now">продукт сейчас</figcaption><img src="img/p5.png" alt="продукт" loading="lazy"></figure></div></section>
+<section><h2><span class="num">6</span> Повторы</h2><p class="note">пустое состояние на колонке</p><div class="pair"><figure><figcaption class="tpl">шаблон (утверждён)</figcaption><img src="img/t6.png" alt="шаблон" loading="lazy"></figure><figure><figcaption class="now">продукт сейчас</figcaption><img src="img/p6.png" alt="продукт" loading="lazy"></figure></div></section>
+<section><h2><span class="num">7</span> Настройки</h2><p class="note">у шаблона настроев нет — сверяй с общим языком панелей</p><div class="pair"><figure><figcaption class="tpl">шаблон (утверждён)</figcaption><img src="img/t7.png" alt="шаблон" loading="lazy"></figure><figure><figcaption class="now">продукт сейчас</figcaption><img src="img/p7.png" alt="продукт" loading="lazy"></figure></div></section>
+<section><h2><span class="num">8</span> Урок на телефоне</h2><p class="note">лист на весь экран, вопрос в ленте, поле ответа одной полосой</p><div class="pair"><figure><figcaption class="tpl">шаблон (утверждён)</figcaption><img src="img/t8.png" alt="шаблон" loading="lazy"></figure><figure><figcaption class="now">продукт сейчас</figcaption><img src="img/p8.png" alt="продукт" loading="lazy"></figure></div></section>
+<section><h2><span class="num">9</span> Состояния панели</h2><p class="note">у шаблона три значка в шапке; в продукте оба первых теперь правда меняют лист: слева свёрнутая панель (только шапка и полоса), справа — развёрнутая во всю сцену</p><div class="pair"><figure><figcaption class="now">свёрнута (только шапка и полоса)</figcaption><img src="img/p-collapse.png" alt="панель свёрнута" loading="lazy"></figure><figure><figcaption class="now">во всю ширину</figcaption><img src="img/p-wide.png" alt="панель во всю ширину" loading="lazy"></figure></div></section>
+<section><h2><span class="num">10</span> Колоды</h2><p class="note">у шаблона колод нет — сверяй с общим языком панелей: шапка на колонках, ячейки без дублей единиц</p><div class="pair"><figure><figcaption class="now">продукт сейчас</figcaption><img src="img/p-decks.png" alt="колоды" loading="lazy"></figure><figure><figcaption class="now">список уроков</figcaption><img src="img/p-lessons.png" alt="список уроков" loading="lazy"></figure></div></section>
+</body>
+</html>

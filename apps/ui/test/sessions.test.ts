@@ -55,9 +55,12 @@ test("the reviews ledger never shows as a lesson in the sidebar", () => {
 
 test("last-activity label: minutes, then hours, then days", () => {
   const now = Date.parse("2026-12-10T12:00:00Z");
-  const at = (iso: string) => formatWhen(iso, now);
-  assert.equal(at("2026-12-10T11:55:00Z"), "5m");
-  assert.equal(at("2026-12-10T09:00:00Z"), "3h");
-  assert.equal(at("2026-12-06T12:00:00Z"), "4d");
-  assert.equal(at("2026-12-10T12:30:00Z"), "0m");
+  // единицы называет словарь; тест держит свою подделку, чтобы не тянуть i18n
+  const t = (key: string, vars?: Record<string, string>) =>
+    `${key}${vars?.["n"] ?? ""}`;
+  const at = (iso: string) => formatWhen(iso, now, t);
+  assert.equal(at("2026-12-10T11:55:00Z"), "when.m5");
+  assert.equal(at("2026-12-10T09:00:00Z"), "when.h3");
+  assert.equal(at("2026-12-06T12:00:00Z"), "when.d4");
+  assert.equal(at("2026-12-10T12:30:00Z"), "when.m0");
 });

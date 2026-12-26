@@ -110,7 +110,7 @@ export const api = {
   answer: (
     id: string,
     checkId: string,
-    answer: number | string,
+    answer: number | number[] | string,
     meta?: { reasoning?: string; confidence?: number },
   ): Promise<{ verdict: string }> =>
     request("POST", `/v1/sessions/${id}/answer`, { check_id: checkId, answer, ...meta }),
@@ -258,8 +258,14 @@ export const api = {
     link.remove();
     URL.revokeObjectURL(href);
   },
-  reviewQueue: (deckId?: string): Promise<{ cards: ReviewCard[] }> =>
-    request("GET", `/v1/reviews/queue${deckId === undefined ? "" : `?deck=${encodeURIComponent(deckId)}`}`),
+  reviewQueue: (
+    deckId?: string,
+    window: ReviewWindow = "today",
+  ): Promise<{ cards: ReviewCard[]; meta?: ReviewQueueMeta }> =>
+    request(
+      "GET",
+      `/v1/reviews/queue?window=${window}${deckId === undefined ? "" : `&deck=${encodeURIComponent(deckId)}`}`,
+    ),
   fsrs: (): Promise<{ fsrs: FsrsSettings }> => request<{ fsrs: FsrsSettings }>("GET", "/v1/settings/fsrs"),
   setFsrs: (body: FsrsSettings): Promise<{ fsrs: FsrsSettings }> =>
     request<{ fsrs: FsrsSettings }>("PUT", "/v1/settings/fsrs", body),
@@ -281,12 +287,17 @@ export const api = {
     request("POST", "/v1/decks", { title }),
   deleteDeck: (deckId: string): Promise<{ ok: boolean }> =>
     request("DELETE", `/v1/decks/${encodeURIComponent(deckId)}`),
-  reviewAnswer: (cardId: string, answer: string, meta?: { confidence?: number }): Promise<{ verdict: string }> =>
+  reviewAnswer: (cardId: string, answer: string, meta?: { confidence?: number }): Promise<{ verdict: string; why?: string }> =>
     request("POST", "/v1/reviews/answer", { card_id: cardId, answer, ...meta }),
   reviewCount: (): Promise<{ due: number }> => request("GET", "/v1/reviews/count"),
   search: (q: string): Promise<{ results?: SearchResult[]; error?: string }> =>
     request("GET", `/v1/search?q=${encodeURIComponent(q)}`),
 };
+
+export type ReviewWindow = "today" | "week" | "all";
+
+/** The repetition band's numbers, counted by the same query that fills the queue. */
+export type ReviewQueueMeta = { due: number; closedToday: number; total: number };
 
 export type ReviewCard = {
   id: string;
@@ -366,7 +377,7 @@ export type RoadmapRow = {
   title: string;
   goal: string;
   goalTitle: string;
-  steps: { id: string; title: string; done: boolean }[];
+  steps: { id: string; title: string; done: boolean; nodes: number }[];
   created_at: string;
 };
 

@@ -199,3 +199,24 @@ HTML отдельной ролью (`packages/server/src/demo.ts`), headless-
 Chromium (playwright) проверяет до 3 попыток с фидбеком об ошибках;
 в урок попадает только чистое демо. Провал — job failed, ученику
 ничего не показывается.
+
+Раунд графа 2026-12-22 (без коммита): повторно сверено с референсами и
+исходниками LearnHarness. Существующий Canvas/D3-граф уже имел зум,
+drag, поиск, hover, inspector узла и физические слайдеры; основное
+расхождение было в иерархии chrome. Добавлена компактная command-bar
+`Карта знаний / N узлов / Вписать всё`, кнопка возвращает камеру к
+полной карте, а gear/tuning и NodePanel получили единый translucent
+inspector-стиль в `looks-v2.css`. На 1440/768/375 проверено: без
+горизонтального overflow, console/page errors отсутствуют; клик по
+«Вписать всё» и открытие 15 controls работают. `pnpm verify`: 304/304.
+
+Overlap audit 2026-12-22: сделана серия Playwright-скриншотов в
+`ui-review/overlap-round-before/` и `ui-review/overlap-round-after/`
+для 375/768/1024/1440, высот 600/900, а также состояний tuning,
+drawer и NodePanel. Автоматический тест пересечений по DOM-rect нашёл
+и исправил: command-bar↔capsule, legend↔composer из-за невидимой
+высоты details, graph-tune↔весь chrome на узких ширинах, NodePanel↔
+search/composer. После исправлений overlap для closed/tuning/node states
+равен 0, `scrollWidth === viewport`, pageerror/console errors отсутствуют.
+NodePanel теперь ограничен областью между верхним chrome и composer;
+при открытых tuning/node inspector вторичный chrome скрывается.

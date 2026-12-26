@@ -1,0 +1,5440 @@
+/* Визуал по утверждённому шаблону (mockups/ux-template, разбор от 2026-12-24).
+ *
+ * Файл — единственный слой геометрии поверх лука v2: колонки, шапки, ритм строк,
+ * casing служебного текста и сила главной кнопки. Цвета, радиусы и гарнитуры
+ * не трогает — они уже взяты из v2 + dark-ink, из них же собран шаблон.
+ * Подключается последним: здесь переопределения, а не новая ветка каскада.
+ * Правила geometry из looks-v2.css переносятся сюда по одному, вместе с кадром,
+ * который доказывает перенос (ui-review/product-ab-2026-12-24/).
+ */
+
+html[data-look="v2"] {
+  /* рейл постоянен: развёрнутый — колонка, свёрнутый — полоса значков */
+  --rail: 272px;
+  --rail-min: 56px;
+  /* панель — ширина колонки чтения с полями, а не «пол-экрана» */
+  --dock: clamp(640px, 46vw, 940px);
+  /* один горизонтальный паддинг на всю панель: шапка, метрики, лента, поле */
+  --pad: 28px;
+  /* высота приклеенного поля ответа: на неё лента отступает снизу при прокрутке */
+  --answer-h: 140px;
+}
+
+html[data-look="v2"] .map-shell {
+  --v2-queue: var(--rail);
+}
+
+/* ── рейл: постоянная колонка ──────────────────────────────────────────────
+   Открытая поверхность больше не прячет меню: очередь уроков читают, не
+   сворачивая урок. На узких окнах (881–1119) рейл остаётся выезжающим — там
+   панель и меню не помещаются рядом. */
+@media (min-width: 1120px) {
+  html[data-look="v2"] .sidebar-v2:not(.sidebar-open) {
+    width: var(--rail-min);
+    transform: none;
+    visibility: visible;
+    transition: width var(--motion-base) var(--ease-drawer);
+  }
+
+  html[data-look="v2"] .sidebar-v2:not(.sidebar-open) :is(.brand, .v2-queue, .nav-label, .tab-badge) {
+    display: none;
+  }
+
+  html[data-look="v2"] .sidebar-v2:not(.sidebar-open) .v2-nav {
+    padding-inline: var(--space-2);
+  }
+
+  html[data-look="v2"] .sidebar-v2:not(.sidebar-open) .drawer-link {
+    justify-content: center;
+    padding-inline: 0;
+  }
+
+  /* значок сворачивания разворачивается стрелкой наружу */
+  html[data-look="v2"] .sidebar-v2:not(.sidebar-open) .rail-collapse {
+    transform: scaleX(-1);
+  }
+
+  /* карта уступает рейлу место — и в свёрнутом состоянии тоже */
+  html[data-look="v2"] .stage .map-home {
+    inset-inline-start: var(--rail);
+  }
+
+  html[data-look="v2"] .stage:has(.sidebar-v2.sidebar-open) .map-home {
+    inset-inline-start: var(--rail);
+  }
+
+  html[data-look="v2"] .map-shell:not(:has(.sidebar-open)) .stage .map-home {
+    inset-inline-start: var(--rail-min);
+  }
+
+  /* поиск и композер живут в видимой части карты, а не по всему окну */
+  html[data-look="v2"] .stage:has(.sidebar-v2.sidebar-open) .capsule {
+    inset-inline-start: calc(var(--rail) + var(--pad));
+    inset-inline-end: auto;
+    inline-size: 320px;
+    transform: none;
+  }
+
+  html[data-look="v2"] .map-shell:not(:has(.sidebar-open)) .stage .capsule {
+    inset-inline-start: calc(var(--rail-min) + var(--pad));
+    inset-inline-end: auto;
+    inline-size: 320px;
+    transform: none;
+  }
+
+  html[data-look="v2"] .stage .home-composer {
+    inset-inline: calc(var(--rail) + var(--pad)) var(--pad);
+    inline-size: min(760px, 100%);
+    margin-inline: auto;
+    translate: none;
+  }
+
+  html[data-look="v2"] .map-shell:not(:has(.sidebar-open)) .stage .home-composer {
+    inset-inline: calc(var(--rail-min) + var(--pad)) var(--pad);
+  }
+
+  /* looks-v2 прибивает композер к «nav + queue» (:has-правило перебивает
+     обычное по весу), и карточка стоит не по центру видимой полосы карты */
+  html[data-look="v2"] .map-shell:has(.sidebar-v2.sidebar-open) .stage .home-composer {
+    inset-inline: calc(var(--rail) + var(--pad)) var(--pad);
+    inline-size: min(760px, 100%);
+    margin-inline: auto;
+    translate: none;
+  }
+}
+
+@media (min-width: 881px) and (max-width: 1119px) {
+  html[data-look="v2"] .map-shell:has(.sheet) .sidebar-v2 {
+    transform: translateX(-100%);
+    visibility: hidden;
+  }
+}
+
+@media (max-width: 880px) {
+  html[data-look="v2"] .map-shell:has(.sheet) .sidebar-v2 {
+    display: none;
+  }
+}
+
+/* ── панель: ширина и один паддинг ───────────────────────────────────────── */
+html[data-look="v2"] .sheet {
+  inline-size: min(var(--dock), 100%);
+  box-shadow: -18px 0 48px rgb(0 0 0 / 45%);
+}
+
+html[data-look="v2"] .sheet-head {
+  padding: var(--space-3) var(--pad);
+  min-block-size: 56px;
+}
+
+html[data-look="v2"] .sheet-body {
+  padding: var(--space-5) var(--pad);
+  scrollbar-gutter: stable both-edges;
+}
+
+/* Лента и поле ответа делят один content-box: у скроллера нет своего
+   горизонтального падения — поле, мера чтения и карточки встают на один край. */
+html[data-look="v2"] .lesson-main {
+  padding-inline: 0;
+  /* прокрутка к сообщению не должна прятать его под приклеенное поле ответа */
+  scroll-padding-block-end: var(--answer-h);
+}
+
+/* Поле ответа приклеено к нижнему краю скроллера: нижняя граница 0, а не −16px,
+   иначе последние 16px строки ввода уходят за край окна. */
+html[data-look="v2"] .lesson-main > .composer {
+  bottom: 0;
+  border: 0;
+  border-block-start: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--bg-raised);
+  padding: var(--space-3) 0 var(--space-4);
+  width: var(--col);
+}/* панель ответа — строка композера,
+а не вторая карточка поверх ленты */
+/* Потолок панели ответа: 32dvh обрезал карточку проверки посередине вариантов,
+и отвечать приходилось{
+  max-block-size: min(52dvh, 520px);
+}
+
+/* на десктопе панель всегда во всю высоту: три кнопки «высоты», которые ничего
+   не меняют, врут — состояния шторки остаются на телефоне */
+@media (min-width: 881px) {
+  html[data-look="v2"] .sheet-head .seg {
+    display: none;
+  }
+
+  html[data-look="v2"] .sheet-compact .sheet-body > .lesson > .lesson-head {
+    padding-inline-end: var(--head-reserve);
+  }
+}
+
+/* ── шапка урока: заголовок, фаза, отдельная строка метрик ───────────────── */
+html[data-look="v2"] .lesson-head {
+  padding-block-end: 0;
+  border-block-end: 0;
+  margin-block-end: var(--space-3);
+  row-gap: var(--space-3);
+}
+
+/* метрики урока — утопленная полоса на всю ширину панели, как в шаблоне:
+   модель и думание слева, цена хода справа; край полосы выходит за паддинг
+   панели, поэтому отступает ровно на резерв плавной кнопки закрытия */
+html[data-look="v2"] .lesson-head {
+  --head-reserve: calc(var(--rail-min) + var(--space-3));
+}
+
+html[data-look="v2"] .lesson-brain {
+  flex: 1 1 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: 38px;
+  margin-inline-start: calc(-1 * var(--pad));
+  margin-inline-end: calc(-1 * var(--head-reserve));
+  padding-inline: var(--pad) calc(var(--head-reserve) + var(--space-3));
+  background: var(--bg-sunken);
+  border-block: 1px solid var(--line);
+  color: var(--ink-muted);
+  font-size: var(--fs-control);
+}
+
+/* счётчик хода — в конец полосы: метрики читаются «модель · думание … цена» */
+html[data-look="v2"] .lesson-brain .usage {
+  order: 9;
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-look="v2"] .lesson-head .phase {
+  font-size: var(--fs-control);
+  color: var(--ink-faint);
+}
+
+/* ── служебный текст: строчные буквы, sans, без разрядки ────────────────────
+   Шаблоном uppercase оставлен только микро-текст складок (ход мыслей, следы)
+   и языковая метка кода — всё остальное читается как обычный текст. */
+html[data-look="v2"] :is(
+    .queue-head h2,
+    .phase,
+    .phase-divider,
+    .check-kind,
+    .check-next,
+    .node-kind,
+    .node-link-kind,
+    .chains-group-title,
+    .chains-cols,
+    .plans-step-status,
+    .mm-group,
+    .rail-action,
+    .composer-tabs .btn-ghost,
+    .composer-tabs summary
+  ) {
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+html[data-look="v2"] .filters .tab,
+html[data-look="v2"] .sidebar-v2 .filters .tab {
+  text-transform: none;
+  letter-spacing: 0;
+  font-family: var(--font-body);
+}
+
+html[data-look="v2"] .sidebar-v2 .session-waiting {
+  text-transform: none;
+  letter-spacing: 0;
+  font-family: var(--font-body);
+}
+
+html[data-look="v2"] .home-composer-chips {
+  text-transform: none;
+  letter-spacing: 0;
+  font-family: var(--font-body);
+}
+
+html[data-look="v2"] .home-modes {
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+/* ── кнопки: главная действие, остальные — тихие ─────────────────────────── */
+html[data-look="v2"] .btn-primary {
+  border-color: transparent;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+html[data-look="v2"] .home-start,
+html[data-look="v2"] .composer-send {
+  inline-size: auto;
+  block-size: 34px;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-inline: var(--space-4);
+  border-radius: var(--r-sm);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-family: var(--font-body);
+  font-size: var(--fs-control);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+html[data-look="v2"] .home-start:hover:not(:disabled),
+html[data-look="v2"] .composer-send:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 88%, white);
+  color: var(--accent-ink);
+}
+
+html[data-look="v2"] :is(.home-start, .composer-send) svg {
+  inline-size: 15px;
+  block-size: 15px;
+}
+
+/* ряд побочных действий у поля ответа: без рамок, одной силы с текстом */
+html[data-look="v2"] .composer-chips .btn-ghost {
+  border-color: transparent;
+  color: var(--ink-muted);
+}
+
+html[data-look="v2"] .composer-chips .btn-ghost:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
+
+/* ── хром карты: пилюли над полотном ──────────────────────────────────────── */
+html[data-look="v2"] .graph-commandbar {
+  block-size: 30px;
+  min-block-size: 0;
+  padding: 0 var(--space-3);
+  border-radius: var(--r-pill);
+  color: var(--ink-muted);
+  font-size: var(--fs-cap);
+}
+
+html[data-look="v2"] .graph-commandbar-title {
+  font-weight: 500;
+}
+
+html[data-look="v2"] .graph-commandbar-action {
+  border-radius: var(--r-pill);
+  color: var(--ink-muted);
+}
+
+html[data-look="v2"] .graph-commandbar-action:hover {
+  color: var(--ink);
+  background: var(--bg-hover);
+}
+
+html[data-look="v2"] .map-chains {
+  block-size: 30px;
+  border-radius: var(--r-pill);
+}
+
+/* карта под панелью остаётся фоном, но не чёрной дырой: разделение держит
+   тень панели, а не затемнение в два раза */
+html[data-look="v2"] .stage:has(.sheet) .map-home {
+  filter: brightness(0.85) saturate(0.95);
+}
+
+/* ── пустое состояние: блок на колонке, а не по ширине текста ─────────────── */
+
+/* Скролл-контейнер над пустотой — сетка без колонок: колонка считается по
+   содержимому, и блок сжимается до абзаца, уходя от общего края */
+html[data-look="v2"] .sheet-body:has(> .empty-plate) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* вводную читают строкой, а не через всё окно — 56ch (шаблон, правило 10) */
+html[data-look="v2"] .empty-line {
+  max-inline-size: 56ch;
+}
+
+/* ── отключённая главная кнопка: не мутное пятно, а тихая обводка ─────────── */
+/* выключенная главная кнопка остаётся янтарной, только тихой: силуэт
+   главной кнопки не должен меняться от того, что поле ещё пустое */
+html[data-look="v2"] :is(.home-start, .composer-send):disabled {
+  /* та же янтарная плита, только тише: сила кнопки не меняется от пустого
+     поля, а 42% opacity превращали латунь в грязно-оливковое пятно */
+  background: color-mix(in srgb, var(--accent) 34%, var(--bg-raised));
+  border: 0;
+  color: color-mix(in srgb, var(--accent) 72%, var(--ink));
+  opacity: 1;
+  cursor: not-allowed;
+}
+
+/* ── домашний композер: пластина не липнет к нижнему краю окна ────────────── */
+@media (min-width: 881px) {
+  html[data-look="v2"] .stage .home-composer {
+    inset-block-end: var(--space-5);
+  }
+}
+
+/* ── узкое окно: главная кнопка остаётся значком, поле не распирает ──────── */
+@media (max-width: 560px) {
+  html[data-look="v2"] :is(.home-start, .composer-send) span {
+    display: none;
+  }
+
+  html[data-look="v2"] :is(.home-start, .composer-send) {
+    inline-size: 34px;
+    padding-inline: 0;
+    justify-content: center;
+  }
+}
+
+html[data-look="v2"] .composer-line textarea,
+html[data-look="v2"] .home-composer-row input {
+  min-inline-size: 0;
+}
+
+/* На телефоне панель во всю ширину: полоса метрик отступает только на паддинг
+   панели, «резерв кнопки» там не нужен — инструменты шапки выше неё */
+@media (max-width: 880px) {
+  html[data-look="v2"] .lesson-brain {
+    margin-inline: calc(-1 * var(--pad));
+    padding-inline: var(--pad);
+  }
+}
+
+/* язык, режимы, вкладки — тоже control без капса: «РУССКИЙ» рядом с «Русский»
+   в одном окне выглядело двумя продуктами */
+html[data-look="v2"] .settings-body .filters .tab,
+html[data-look="v2"] .desk .filters .tab {
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+/* ── домашний композер: предмет на карте, а не тонированная полоса ─────────
+   На dark-ink фон карты и --bg почти равны, поэтому панель на 88% фонового
+   цвета читалась как подпись на стекле. Карточка шаблона держится рамкой,
+   радиусом и тенью; поле ввода внутри — строка письма без своей обводки. */
+html[data-look="v2"] .home-composer {
+  gap: var(--space-3);
+  padding: var(--space-3);
+  background: color-mix(in srgb, var(--bg-raised) 94%, transparent);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-2);
+  backdrop-filter: blur(12px);
+}
+
+html[data-look="v2"] .home-composer-row {
+  gap: var(--space-2);
+}
+
+html[data-look="v2"] .home-composer-row input {
+  min-block-size: 34px;
+  padding-inline: var(--space-2);
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+
+/* ── ряд инструментов: пилюли одной силы (mini-select из шаблона) ──────────
+   «Учить/Практика» были двумя подписями с подчёркиванием, а модель и
+   думание — голым текстом: ряд выглядел колонтитулом, а не инструментом. */
+html[data-look="v2"] .home-composer-chips {
+  align-items: center;
+  gap: var(--space-2);
+  font-family: var(--font-body);
+  font-size: var(--fs-control);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink-muted);
+}
+
+html[data-look="v2"] .home-modes {
+  gap: 2px;
+  padding: 2px;
+  background: var(--bg-sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+}
+
+html[data-look="v2"] .home-modes .mode-sep {
+  display: none;
+}
+
+html[data-look="v2"] .mode-chip {
+  block-size: 26px;
+  padding-inline: var(--space-3);
+  border-radius: calc(var(--r-sm) - 2px);
+  background: none;
+  color: var(--ink-muted);
+  font-family: var(--font-body);
+  font-size: var(--fs-control);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+html[data-look="v2"] .mode-chip:hover {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
+
+html[data-look="v2"] .mode-chip.mode-on {
+  background: var(--bg-active);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+/* модель, думание, микрофон — пилюли той же меры, что сегмент режимов */
+html[data-look="v2"] :is(.home-composer-chips, .lesson-brain) :is(.model-menu > button, select, .dictate .btn-ghost) {
+  min-block-size: 28px;
+  padding-inline: var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--ink-muted);
+  font-family: var(--font-body);
+  font-size: var(--fs-control);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+html[data-look="v2"] :is(.home-composer-chips, .lesson-brain) :is(.model-menu > button, .dictate .btn-ghost):hover {
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
+html[data-look="v2"] .home-think {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* ── поле ответа: тонированная коробка ввода, действия — под ней ───────────
+   Шаблон: строка письма в утопленной коробке, в ней же главная кнопка,
+   ниже — ряд побочных действий. Сейчас поле было голой строкой на raised
+   -фоне, а «Продолжить / Исследовать» висели НАД ним и спорили с лентой. */
+html[data-look="v2"] .lesson-main > .composer > .composer-line {
+  order: 1;
+  align-items: flex-end;
+  padding: var(--space-2) var(--space-3);
+  background: var(--bg-sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+
+html[data-look="v2"] .lesson-main > .composer > .composer-line:focus-within {
+  border-color: var(--line-strong);
+}
+
+html[data-look="v2"] .lesson-main > .composer > .composer-line textarea {
+  background: none;
+  border: 0;
+  padding: 0;
+}
+
+html[data-look="v2"] .lesson-main > .composer > .composer-chips {
+  order: 2;
+  gap: var(--space-2);
+}
+
+html[data-look="v2"] .composer-tabs :is(.btn-ghost, summary) {
+  min-block-size: 30px;
+  display: inline-flex;
+  align-items: center;
+  padding-inline: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  color: var(--ink-muted);
+}
+
+html[data-look="v2"] .composer-tabs :is(.btn-ghost, summary):hover {
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
+/* ── слой карты по шаблону: поиск, строка инструментов, карточка обозначений ─
+   Строка одна: поле поиска слева, число узлов рядом, масштаб и обозначения
+   справа. Все элементы строки сидят на плите 88% с blur, как в шаблоне. */
+html[data-look="v2"] {
+  --search-w: 320px;
+  --plate-glass: color-mix(in srgb, var(--bg-raised) 88%, transparent);
+}
+
+html[data-look="v2"] .stage .capsule {
+  inset-block-start: var(--space-3);
+  inline-size: var(--search-w);
+  min-block-size: 34px;
+  block-size: 34px;
+  gap: var(--space-2);
+  padding-inline: var(--space-3);
+  background: var(--plate-glass);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  box-shadow: none;
+  backdrop-filter: blur(8px);
+  color: var(--ink-muted);
+}
+
+html[data-look="v2"] .capsule-search {
+  font-size: var(--fs-row);
+  color: var(--ink);
+}
+
+html[data-look="v2"] .capsule-icon {
+  inline-size: 15px;
+  block-size: 15px;
+}
+
+html[data-look="v2"] .capsule-slash {
+  padding: 2px 5px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--ink-faint);
+  font-family: var(--font-mono);
+  font-size: var(--fs-cap);
+  line-height: 1;
+}
+
+html[data-look="v2"] .capsule-hits {
+  color: var(--ink-faint);
+  font-size: var(--fs-cap);
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-look="v2"] .capsule-menu {
+  inline-size: 24px;
+  block-size: 24px;
+}
+
+/* строка инструментов карты. Отсчёт — от .graph-wrap, который сам уже стоит за
+   рейлом: рейл в этой формуле дважды раздвигал ряд на 284px, и пилюля числа
+   уезжала от поля поиска через полкарты (шаблон: пилюя прижата к поиску). */
+html[data-look="v2"] .map-tools {
+  position: absolute;
+  z-index: 4;
+  inset-block-start: var(--space-3);
+  inset-inline: calc(var(--pad) + var(--search-w) + var(--space-3)) var(--pad);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+html[data-look="v2"] .map-count {
+  margin-inline-end: auto;
+}
+
+html[data-look="v2"] .map-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  block-size: 30px;
+  padding-inline: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--plate-glass);
+  backdrop-filter: blur(8px);
+  color: var(--ink-muted);
+  font-family: var(--font-body);
+  font-size: var(--fs-cap);
+  white-space: nowrap;
+}
+
+html[data-look="v2"] .map-pill:hover {
+  color: var(--ink);
+  border-color: var(--line-strong);
+}
+
+html[data-look="v2"] .map-pill svg {
+  inline-size: 14px;
+  block-size: 14px;
+}
+
+html[data-look="v2"] .map-pill b {
+  color: var(--ink);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-look="v2"] .map-zoom {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--plate-glass);
+  backdrop-filter: blur(8px);
+  overflow: hidden;
+}
+
+html[data-look="v2"] .map-zoom button {
+  display: grid;
+  place-items: center;
+  inline-size: 30px;
+  block-size: 30px;
+  color: var(--ink-muted);
+}
+
+html[data-look="v2"] .map-zoom button:hover {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
+
+html[data-look="v2"] .map-zoom svg {
+  inline-size: 14px;
+  block-size: 14px;
+}
+
+/* панель села поверх карты: масштаб и обозначения читают с той половины,
+   которую панель закрыла, — остаётся только число узлов (шаблон так же) */
+@media (min-width: 881px) {
+  html[data-look="v2"] .map-shell:has(.sheet) .map-tools > :not(.map-count) {
+    display: none;
+  }
+}
+
+/* панель настроек карты и карточка узла диктуют угол: строка уходит, как
+  looks-v2 делает это со старой командной панелью */
+html[data-look="v2"] .graph-wrap:has(.graph-tune) .map-tools,
+html[data-look="v2"] .graph-wrap:has(.node-panel) .map-tools {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* ── обозначения: карточка у подошвы карты, открыта только когда открыта ── */
+html[data-look="v2"] .map-notes:not([open]) {
+  display: none;
+}
+
+html[data-look="v2"] .map-notes {
+  display: grid;
+  gap: var(--space-2);
+  inline-size: max-content;
+  max-inline-size: 264px;
+  padding: var(--space-3);
+  background: color-mix(in srgb, var(--bg-sunken) 88%, transparent);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-2);
+  backdrop-filter: blur(8px);
+}
+
+html[data-look="v2"] .map-notes > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 0;
+  list-style: none;
+  cursor: pointer;
+  color: var(--ink-faint);
+}
+
+html[data-look="v2"] .map-notes > summary::-webkit-details-marker {
+  display: none;
+}
+
+html[data-look="v2"] .map-notes > summary:hover {
+  color: var(--ink-muted);
+}
+
+html[data-look="v2"] .map-legend-title {
+  color: var(--ink-faint);
+  font-size: var(--fs-cap);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+html[data-look="v2"] .map-legend-x {
+  inline-size: 14px;
+  block-size: 14px;
+  flex-shrink: 0;
+}
+
+html[data-look="v2"] .map-notes .graph-legend {
+  display: grid;
+  gap: var(--space-1);
+  justify-items: start;
+}
+
+html[data-look="v2"] .map-notes .map-hint {
+  margin: 0;
+  color: var(--ink-faint);
+  font-size: var(--fs-cap);
+  line-height: 1.5;
+}
+
+/* список связей — тот же текстовый двойник карты: карточка расширяется,
+   когда его раскрывают, и не режет подписи */
+html[data-look="v2"] .map-notes:has(.graph-list[open]) {
+  max-inline-size: min(420px, calc(100% - 2 * var(--pad)));
+}
+
+/* ── домашний композер рядами шаблона ────────────────────────────────────
+   Строка письма во всю ширину карточки; инструменты одной строкой: режимы,
+   модель, думание … тишина … главная кнопка. */
+html[data-look="v2"] .home-composer-row {
+  inline-size: 100%;
+}
+
+html[data-look="v2"] .home-composer-row input {
+  flex: 1;
+  inline-size: 100%;
+  font-family: var(--font-body);
+  font-size: var(--fs-lead);
+  line-height: 1.4;
+  padding-inline: var(--space-2);
+}
+
+html[data-look="v2"] .home-composer-chips {
+  flex-wrap: wrap;
+}
+
+html[data-look="v2"] .home-chips-grow {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+/* счёт дня — тихая строка над полем, а не пилюля по центру карточки */
+html[data-look="v2"] .home-today {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  justify-content: flex-start;
+  color: var(--ink-faint);
+}
+
+html[data-look="v2"] .home-today .btn-ghost {
+  min-block-size: 0;
+  padding: 0 var(--space-1);
+  color: var(--ink-faint);
+  font-size: var(--fs-cap);
+}
+
+html[data-look="v2"] .home-today .btn-ghost:hover {
+  color: var(--ink);
+}
+
+/* ── панель урока: шапка значками и карточка проверки по шаблону ───────── */
+
+/* кнопка назад — 32×32 значок в один ряд с заголовком */
+html[data-look="v2"] .lesson-back {
+  inline-size: 32px;
+  block-size: 32px;
+  flex-shrink: 0;
+  color: var(--ink-muted);
+}
+
+html[data-look="v2"] .lesson-back:hover {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
+
+/* закрыть панель — тем же значком, что и остальные инструменты шапки */
+html[data-look="v2"] .sheet-close {
+  inline-size: 32px;
+  block-size: 32px;
+  padding: 0;
+  justify-content: center;
+  border: 0;
+  border-radius: var(--r-sm);
+  color: var(--ink-muted);
+}
+
+html[data-look="v2"] .sheet-close:hover {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
+
+/* карточка проверки: утопленная плита, буква варианта — плашка, вердикт — пилюля */
+html[data-look="v2"] .check {
+  background: var(--bg-sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+
+html[data-look="v2"] .check .options > * {
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  background: var(--bg-raised);
+  border-radius: var(--r-sm);
+  font-family: var(--font-body);
+  font-size: var(--fs-body);
+  line-height: 1.5;
+}
+
+html[data-look="v2"] .check .options .option-letter {
+  display: grid;
+  place-items: center;
+  inline-size: 22px;
+  block-size: 22px;
+  min-inline-size: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  color: var(--ink-muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-control);
+  line-height: 1;
+}
+
+html[data-look="v2"] .option-on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+html[data-look="v2"] .option-on .option-letter {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* ответ оценён: тон вердикта держит плашка варианта, а не весь текст строки */
+html[data-look="v2"] .check .options .option-right {
+  color: var(--ink);
+  border-color: color-mix(in srgb, var(--ok) 55%, transparent);
+  background: color-mix(in srgb, var(--ok) 10%, transparent);
+}
+
+html[data-look="v2"] .check .options .option-right .option-letter,
+html[data-look="v2"] .check .options .option-right .option-mark {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+
+html[data-look="v2"] .check .options .option-wrong {
+  color: var(--ink);
+  border-color: color-mix(in srgb, var(--bad) 55%, transparent);
+  background: color-mix(in srgb, var(--bad) 10%, transparent);
+}
+
+html[data-look="v2"] .check .options .option-wrong .option-letter,
+html[data-look="v2"] .check .options .option-wrong .option-mark {
+  border-color: var(--bad);
+  color: var(--bad);
+}
+
+html[data-look="v2"] .check .options .option-pale {
+  color: var(--ink-muted);
+  background: transparent;
+}
+
+html[data-look="v2"] .check-outcome {
+  margin-inline-start: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  block-size: 26px;
+  padding-inline: var(--space-3);
+  border: 1px solid currentcolor;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-control);
+  font-weight: 600;
+}
+
+html[data-look="v2"] .outcome-ok {
+  color: color-mix(in srgb, var(--ok) 70%, white);
+  background: color-mix(in srgb, var(--ok) 16%, transparent);
+}
+
+html[data-look="v2"] .outcome-bad {
+  color: color-mix(in srgb, var(--bad) 70%, white);
+  background: color-mix(in srgb, var(--bad) 14%, transparent);
+}
+
+/* цель вопроса — чип, а не подпись во весь шаг */
+html[data-look="v2"] .check-kind {
+  padding: 2px var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--ink-muted);
+  font-size: var(--fs-control);
+}
+
+/* ── рейл шаблона: счётчики разделов, строка списка, подвал ───────────────
+   Разделы называются одной силой и носят число справа: «Колоды 2» читается
+   как факт, а не как два разных вида текста в одном столбце (претензия
+   2026-12-24: рейл собирал в кучу заголовок, поиск и очередь). */
+html[data-look="v2"] .drawer-link {
+  min-inline-size: 0;
+}
+
+html[data-look="v2"] .nav-count {
+  margin-inline-start: auto;
+  font-family: var(--font-body);
+  font-size: var(--fs-micro);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-faint);
+  flex-shrink: 0;
+}
+
+html[data-look="v2"] .nav-count-on {
+  color: var(--accent);
+}
+
+/* строка списка: имя, сколько уроков ждёт ответа, команды списка */
+html[data-look="v2"] .rail-section-title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: var(--space-4) 0 var(--space-2);
+  font-family: var(--font-body);
+  font-size: var(--fs-cap);
+  letter-spacing: 0;
+  color: var(--ink-faint);
+}
+
+html[data-look="v2"] .rail-section-title > span:first-child {
+  color: var(--ink-muted);
+}
+
+html[data-look="v2"] .rail-section-meta {
+  margin-inline-start: auto;
+}
+
+html[data-look="v2"] .rail-section-title .queue-actions {
+  align-self: center;
+}
+
+html[data-look="v2"] .rail-section-title .queue-act {
+  inline-size: 22px;
+  block-size: 22px;
+  border-color: var(--line);
+}
+
+/* подвал: две тихие строки — «к повтору · узлов» и «агенты: …» */
+html[data-look="v2"] .rail-foot {
+  display: grid;
+  gap: var(--space-1);
+  margin-block-start: auto;
+  padding-block-start: var(--space-3);
+  border-block-start: 1px solid var(--line);
+  font-family: var(--font-body);
+  font-size: var(--fs-cap);
+  color: var(--ink-faint);
+}
+
+html[data-look="v2"] .rail-foot b {
+  color: var(--ink-muted);
+  font-weight: 500;
+}
+
+html[data-look="v2"] .rail-foot .rail-stats {
+  margin-block-start: 0;
+  padding-block-start: 0;
+  border-block-start: 0;
+}
+
+html[data-look="v2"] .rail-foot .agents-panel {
+  margin-block-start: 0;
+  padding-block-start: 0;
+  border-block-start: 0;
+}
+
+html[data-look="v2"] .rail-foot .agents-head {
+  padding-block: 0;
+  font-size: var(--fs-cap);
+  color: var(--ink-faint);
+}
+
+html[data-look="v2"] .rail-foot .agents-head:hover {
+  color: var(--ink-muted);
+}
+
+/* свёрнутый рейл — полоса значков: числа и строки раздела молчат */
+@media (min-width: 1120px) {
+  html[data-look="v2"] .sidebar-v2:not(.sidebar-open) .nav-count {
+    display: none;
+  }
+}
+
+/* ── рейл шаблона: ритм строк, сегмент фильтра, метка строки ────────────── */
+html[data-look="v2"] .sidebar-v2 .drawer-link {
+  block-size: 36px;
+  min-block-size: 36px;
+  padding-block: 0;
+  letter-spacing: 0;
+}
+
+/* фильтр очереди — сегмент из шаблона (одна коробка, нажатый пункт светлее),
+   а не три подписи с подчёркиванием: они спорили с заголовком списка */
+html[data-look="v2"] .sidebar-v2 .filters {
+  display: inline-flex;
+  gap: 2px;
+  align-self: flex-start;
+  padding: 2px;
+  margin-block: 0 var(--space-3);
+  background: var(--bg-sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+}
+
+html[data-look="v2"] .sidebar-v2 .filters .tab {
+  block-size: 24px;
+  min-block-size: 24px;
+  padding: 0 var(--space-3);
+  border-radius: 4px;
+  font-family: var(--font-body);
+  font-size: var(--fs-cap);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+html[data-look="v2"] .sidebar-v2 .filters .tab:hover {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
+
+html[data-look="v2"] .sidebar-v2 .filters .tab-on {
+  background: var(--bg-active);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+/* метка строки списка одной строкой: «объяснение · 16 ч · ждёт ответа» */
+html[data-look="v2"] .sidebar-v2 .session-meta {
+  gap: var(--space-2);
+  font-size: var(--fs-cap);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+html[data-look="v2"] .sidebar-v2 .session-waiting {
+  font-family: var(--font-body);
+  font-size: var(--fs-cap);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+/* ── широкая полоса карты: рейл постоянный, гамбургер не нужен ────────────
+   Рейл сворачивается и раскрывается своей стрелкой; третья кнопка поверх
+   карты только шумела (шаблон: ряда поиска/пилюль достаточно). */
+@media (min-width: 1120px) {
+  html[data-look="v2"] .capsule-menu {
+    display: none;
+  }
+}
+
+/* ── чип «Думать»: подпись и выбор — одна плита (шаблон: mini-select) ───── */
+html[data-look="v2"] .home-think {
+  block-size: 30px;
+  padding-inline: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--plate-glass);
+  color: var(--ink-muted);
+  font-family: var(--font-body);
+  font-size: var(--fs-control);
+}
+
+html[data-look="v2"] .home-think select {
+  border: 0;
+  background: none;
+  padding-inline: 0;
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: var(--fs-control);
+}
+
+/* главная кнопка пустого поля: латунь тише, но остаётся латунью */
+html[data-look="v2"] :is(.home-start, .composer-send):disabled {
+  background: color-mix(in srgb, var(--accent) 62%, var(--bg-raised));
+  color: color-mix(in srgb, var(--accent-ink) 78%, var(--ink));
+}
+
+/* ── урок: ступень чтения 17px, заголовок 20, опции ярким чернилом ────────
+   Шаблон читает ленту 17px/1.55 и называет урок заголовком 20px; 26px serif
+   перетягивал на себя внимание от текста, а muted-опции тонули в плите. */
+html[data-look="v2"] {
+  --fs-prose: 17px;
+}
+
+html[data-look="v2"] .lesson-head .lesson-topic {
+  font-size: var(--fs-lead);
+  letter-spacing: 0;
+  line-height: 1.25;
+}
+
+html[data-look="v2"] .check .options .option {
+  color: var(--ink);
+}
+
+/* складка «действия / размышление учителя» — ordinary строка, а не капс-лог:
+   в шаблоне это кнопка fold с тире-шевронами и обычным регистром */
+html[data-look="v2"] .thinking summary,
+html[data-look="v2"] .check-thinking summary,
+html[data-look="v2"] .trace-group > summary {
+  font-family: var(--font-body);
+  font-size: var(--fs-row);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink-faint);
+}
+
+html[data-look="v2"] .thinking summary::before,
+html[data-look="v2"] .check-thinking summary::before,
+html[data-look="v2"] .trace-group > summary::before {
+  content: "›";
+  display: inline-block;
+  margin-inline-end: var(--space-2);
+  color: var(--ink-faint);
+  transition: rotate var(--motion-fast) var(--ease-out);
+}
+
+html[data-look="v2"] details[open] > summary::before {
+  rotate: 90deg;
+}
+
+/* ── уверенность: степпер шаблона вместо ползунка ────────────────────────
+   Четыре остановки читаются с одного взгляда, ползунок обязан был смотреть на
+   число; 0 остаётся «не знаю» и никуда не уезжает в калибровку. */
+html[data-look="v2"] .confidence {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-family: var(--font-body);
+  font-size: var(--fs-cap);
+  color: var(--ink-faint);
+}
+
+html[data-look="v2"] .stepper {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  overflow: hidden;
+}
+
+html[data-look="v2"] .stepper button {
+  block-size: 26px;
+  padding-inline: var(--space-3);
+  font-family: var(--font-body);
+  font-size: var(--fs-cap);
+  color: var(--ink-muted);
+}
+
+html[data-look="v2"] .stepper button:hover {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
+
+html[data-look="v2"] .stepper button[aria-pressed="true"] {
+  background: var(--bg-active);
+  color: var(--ink);
+}
+
+/* ── закрыть панель: тихий значок, рамка чужого правила ─────────────────── */
+html[data-look="v2"] .sheet-head .sheet-close,
+html[data-look="v2"] .sheet-head .sheet-close.btn-ghost {
+  inline-size: 32px;
+  block-size: 32px;
+  border: 0;
+  background: none;
+  color: var(--ink-muted);
+}
+
+html[data-look="v2"] .sheet-head .sheet-close:hover {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
+
+/* ── складки: один шеврон вместо штатного треугольника ──────────────────── */
+html[data-look="v2"] .thinking > summary,
+html[data-look="v2"] .check-thinking > summary,
+html[data-look="v2"] .trace-group > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+}
+
+html[data-look="v2"] .thinking > summary::-webkit-details-marker,
+html[data-look="v2"] .check-thinking > summary::-webkit-details-marker,
+html[data-look="v2"] .trace-group > summary::-webkit-details-marker {
+  display: none;
+}
+
+/* ── свечение кластеров: тёплое поле карты (шаблон, правило «карта живая») ─
+   Тона территорий в dark-инке приглушены (L 23-42%) — их рисуют оболочкой, а
+   не светом. Для мягких пятен под узлами шаблон берёт те же тона, но светлее
+   и теплее: два тона уходят в ржавчину и кирпич, чтобы поле читалось тёплым
+   при шести кластерах, а не сине-фиолетовым. */
+html[data-look="v2"][data-theme="dark-ink"] {
+  --map-cluster-0: hsl(38 45% 42%);
+  --map-cluster-1: hsl(190 30% 38%);
+  --map-cluster-2: hsl(18 42% 40%);
+  --map-cluster-3: hsl(55 26% 36%);
+  --map-cluster-4: hsl(350 28% 40%);
+  --map-cluster-5: hsl(28 40% 38%);
+}
+
+/* ── настройки: навигация уступает место детали ───────────────────────────
+   220px на семь коротких ярлыков съедали треть панели, и детали оставалось
+   365px — карточка эндпоинта упиралась в край окна. */
+html[data-look="v2"] .settings-body {
+  grid-template-columns: minmax(148px, 176px) minmax(0, 1fr);
+}
+
+/* ── строка списка: команды не съедают место метки ────────────────────────
+   Карандаш и корзина стояли отдельной колонкой и сужали метку на 56px —
+   «ждёт ответа» обрезалось на середине слова. Теперь они ложатся поверх
+   строки, когда строка в руке или в фокусе. */
+html[data-look="v2"] .sidebar-v2 .sessions li {
+  position: relative;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+html[data-look="v2"] .sidebar-v2 .session-actions {
+  position: absolute;
+  inset-block-start: var(--v2-5);
+  inset-inline-end: var(--space-2);
+  padding: 2px;
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+}
+
+/* ── узкие ширины: верх карты — одна полоса, поиск под ней ────────────────
+   На ≤880 капсула поиска стала элементом сетки (looks-v2), а `.map-tools`
+   оставался абсолютным с отсчётом от ширины поиска: на 390px ряд сжимался в
+   щель, и пилюли переезжали через верх карты прямо на строку поиска. */
+@media (max-width: 880px) {
+  html[data-look="v2"] .map-tools {
+    inset-block-start: var(--space-4);
+    inset-inline: var(--space-4) var(--space-4);
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    row-gap: var(--space-2);
+  }
+
+  /* поиск уходит на ряд ниже инструментов; резерв «Цепочек» справа не нужен,
+     этот ряд теперь над ним */
+  html[data-look="v2"] .capsule {
+    margin-block-start: calc(var(--space-4) + var(--v2-30) + var(--space-2));
+    /* на 641–880 капсула жила в сетке без левого паддинга: поле поиска
+       касался края окна (кадр 768: x=0) */
+    margin-inline: var(--space-4);
+  }
+
+  /* легенда на телефоне — карточка с потолком и своей прокруткой: полный
+     список связей вырастал до полкарты и прятал под собой узлы */
+  html[data-look="v2"] .map-notes[open] {
+    max-block-size: min(42dvh, 320px);
+    overflow-y: auto;
+  }
+
+  /* «колесо — масштаб» на касании не обещание, а шум */
+  html[data-look="v2"] .map-notes .map-hint {
+    display: none;
+  }
+}
+
+/* на телефоне ряд инструментов тесен: пилюли остаются значками (подпись
+   живёт в a11y-дереве и в подсказке), число узлов и так стоит в рейле */
+@media (max-width: 640px) {
+  html[data-look="v2"] .map-tools .map-count {
+    display: none;
+  }
+
+  html[data-look="v2"] .map-tools .map-pill {
+    font-size: 0;
+    gap: 0;
+    padding-inline: var(--space-2);
+  }
+
+  html[data-look="v2"] .map-tools .map-pill svg {
+    inline-size: 15px;
+    block-size: 15px;
+  }
+}
+
+/* ═══ Слой 1:1 ─ значения из mockups/ux-template/template.css ═════════════
+   Утверждён не вкус, а кадр: каждое правило называет статью шаблона, откуда
+   взято число. Ниже этого блока правил нет, он говорит последнее слово. */
+html[data-look="v2"][data-theme="dark-ink"] {
+  /* шаблон :root: hairline 10/18, faint #8B8B92, ok #7FB871, радиус 8, тень */
+  --line: rgb(255 255 255 / 10%);
+  --line-strong: rgb(255 255 255 / 18%);
+  --ink-faint: #8B8B92;
+  --ok: #7FB871;
+  --r-md: 8px;
+  --shadow-2: 0 18px 48px rgb(0 0 0 / 55%), 0 0 0 1px rgb(255 255 255 / 3%);
+}
+
+html[data-look="v2"] {
+  --rail: 248px; /* .app grid-template-columns: var(--rail) */
+  --fs-cap: 12px; /* --t-xs: лесенка шаблона не знает 9/10/11px */
+  --search-w: 300px; /* .search inline-size: 300px */
+
+  /* имена шаблона рядом с рабочими: сверяем кадр, а не переводим наизусть */
+  --t-xs: 12px;
+  --t-sm: 13px;
+  --t-md: 14px;
+  --t-lg: 15px;
+  --t-read: 17px;
+  --t-title: 20px;
+  --t-page: 28px;
+  --measure: 660px;
+  --measure-list: 900px;
+  --plate: rgb(10 10 11 / 82%);
+}
+
+/* ── рейл: .rail ────────────────────────────────────────────────────────────
+   padding 20/12/12, gap 20; brand — display 16; строки 36px с иконкой 16;
+   счётчик 12px faint прижат вправо; секция 12px faint; подвал 12px с b muted */
+html[data-look="v2"] .sidebar-v2 {
+  padding: var(--space-5) var(--space-3) var(--space-3);
+  gap: var(--space-5);
+}
+
+html[data-look="v2"] .sidebar-v2 .brand {
+  font-family: var(--font-display);
+  font-size: 16px;
+}
+
+html[data-look="v2"] .sidebar-v2 .drawer-link {
+  gap: var(--space-3);
+  padding-inline: var(--space-3);
+  border-radius: var(--r-sm);
+  font-family: var(--font-body);
+  font-size: var(--fs-cap);
+}
+
+html[data-look="v2"] .sidebar-v2 .drawer-link .nav-icon,
+html[data-look="v2"] .sidebar-v2 .drawer-link svg {
+  inline-size: 16px;
+  block-size: 16px;
+}
+
+html[data-look="v2"] .sidebar-v2 .drawer-link-on .nav-icon,
+html[data-look="v2"] .sidebar-v2 .drawer-link-on svg:first-child {
+  color: var(--accent);
+}
+
+html[data-look="v2"] .sidebar-v2 .nav-count {
+  margin-inline-start: auto;
+  color: var(--ink-faint);
+  font-size: var(--fs-cap);
+}
+
+html[data-look="v2"] .rail-section-title {
+  padding: 0 var(--space-2) var(--space-2);
+  color: var(--ink-faint);
+  font-size: var(--fs-cap);
+}
+
+/* .lesson-row: плита с отступом 12 и стартовой чертой 2px, заголовок display 15 */
+html[data-look="v2"] .sidebar-v2 .sessions li {
+  padding: var(--space-3);
+  border: 0;
+  border-inline-start: 2px solid transparent;
+  border-radius: var(--r-sm);
+  background: none;
+}
+
+html[data-look="v2"] .sidebar-v2 .sessions li:hover {
+  background: var(--bg-hover);
+}
+
+html[data-look="v2"] .sidebar-v2 .sessions li.session-on,
+html[data-look="v2"] .sidebar-v2 .sessions li[aria-current="true"] {
+  border-inline-start-color: var(--accent);
+  background: var(--bg-active);
+}
+
+html[data-look="v2"] .sidebar-v2 .session-title {
+  font-family: var(--font-display);
+  font-size: var(--fs-prose);
+  line-height: 1.3;
+}
+
+html[data-look="v2"] .sidebar-v2 .session-meta,
+html[data-look="v2"] .sidebar-v2 .session-waiting,
+html[data-look="v2"] .rail-foot {
+  font-size: var(--fs-cap);
+}
+
+html[data-look="v2"] .rail-foot {
+  color: var(--ink-faint);
+  font-size: var(--fs-cap);
+  line-height: 1.5;
+}
+
+html[data-look="v2"] .rail-foot b {
+  color: var(--ink-muted);
+  font-weight: 500;
+}
+
+/* .seg: коробка 2px sunken, кнопки 28px с радиусом 4 — один и тот же блок
+   живёт в фильтре очереди, в ряду карты и в композере */
+html[data-look="v2"] .sidebar-v2 .filters,
+html[data-look="v2"] .home-modes,
+html[data-look="v2"] .map-zoom {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  background: var(--bg-sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  overflow: hidden;
+}
+
+html[data-look="v2"] .map-zoom {
+  block-size: 32px;
+}
+
+html[data-look="v2"] .sidebar-v2 .filters .tab,
+html[data-look="v2"] .home-modes .mode-chip,
+html[data-look="v2"] .map-zoom button {
+  block-size: 28px;
+  min-block-size: 28px;
+  padding: 0 var(--space-3);
+  border-radius: 4px;
+  background: none;
+  color: var(--ink-muted);
+  font-family: var(--font-body);
+  font-size: var(--fs-cap);
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
+}
+
+html[data-look="v2"] .map-zoom button {
+  display: grid;
+  place-items: center;
+  inline-size: 30px;
+  padding: 0;
+}
+
+html[data-look="v2"] .sidebar-v2 .filters .tab:hover,
+html[data-look="v2"] .home-modes .mode-chip:hover,
+html[data-look="v2"] .map-zoom button:hover {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
+
+html[data-look="v2"] .sidebar-v2 .filters .tab-on,
+html[data-look="v2"] .home-modes .mode-on,
+html[data-look="v2"] .map-zoom button[aria-pressed="true"] {
+  background: var(--bg-active);
+  color: var(--ink);
+}
+
+html[data-look="v2"] .home-modes .mode-sep {
+  display: none;
+}
+
+/* .icon-btn: 32×32, радиус 6, muted → ink (шаблон: иконка всегда служебная) */
+html[data-look="v2"] .graph-gear,
+html[data-look="v2"] .icon-btn {
+  display: grid;
+  place-items: center;
+  inline-size: 32px;
+  block-size: 32px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--ink-muted);
+}
+
+html[data-look="v2"] .graph-gear:hover,
+html[data-look="v2"] .icon-btn:hover {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
+
+html[data-look="v2"] .graph-gear svg,
+html[data-look="v2"] .icon-btn svg {
+  inline-size: 16px;
+  block-size: 16px;
+}
+
+/* ── ряд карты: .search + .pill + .seg + .icon-btn ──────────────────────────
+   поиск: 300×34, радиус 6 (не пилюля), фон raised@88 с блюром, kbd 11 mono */
+html[data-look="v2"] .capsule {
+  border-radius: var(--r-sm);
+  background: var(--plate-glass);
+  backdrop-filter: blur(8px);
+}
+
+html[data-look="v2"] .capsule-search {
+  font-size: var(--fs-row);
+}
+
+html[data-look="v2"] .capsule-search::placeholder {
+  color: var(--ink-faint);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+html[data-look="v2"] .capsule-slash {
+  padding: 2px 5px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--ink-faint);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+/* .legend: 16px от нижнего левого угла, 224px, плита 10/11/12@82, строки 12 */
+html[data-look="v2"] .map-notes {
+  inset-inline-start: var(--space-4);
+  inset-block-end: var(--space-4);
+  gap: var(--space-2);
+  padding: var(--space-3);
+  max-inline-size: 224px;
+  background: rgb(10 10 11 / 82%);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  backdrop-filter: blur(8px);
+}
+
+html[data-look="v2"] .map-notes .graph-legend {
+  gap: var(--space-2);
+}
+
+html[data-look="v2"] .map-notes .graph-legend > * {
+  gap: var(--space-2);
+  color: var(--ink-muted);
+  font-size: var(--fs-cap);
+}
+
+html[data-look="v2"] .map-legend-title {
+  color: var(--ink-faint);
+  font-size: var(--fs-cap);
+  letter-spacing: 0.04em;
+}
+
+/* текстовый двойник карты (числа, подсказка, список связей) не участвует в
+   кадре шаблона: он остаётся в дереве доступности, но не в сетке */
+html[data-look="v2"] .map-notes .map-hint,
+html[data-look="v2"] .map-notes .map-legend-extra {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ── композер карты: .map-composer ─────────────────────────────────────────
+   карточка min(760,100%), поля 12/12/8, фон 18/18/20@94, блюр 12, тень;
+   строка письма 44px (шрифт 15/1.5), ниже — ряд инструментов 30px */
+html[data-look="v2"] .home-composer {
+  inline-size: min(760px, calc(100% - 2 * var(--space-6)));
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-3) var(--space-2);
+  background: rgb(18 18 20 / 94%);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-2);
+  backdrop-filter: blur(12px);
+}
+
+html[data-look="v2"] .home-composer-row,
+html[data-look="v2"] .home-composer-row input {
+  block-size: 44px;
+}
+
+html[data-look="v2"] .home-composer-row input {
+  padding-inline: var(--space-2);
+  background: none;
+  border: 0;
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: var(--t-lg); /* шаблон: .map-composer textarea */
+  line-height: 1.5;
+}
+
+html[data-look="v2"] .home-composer-row input::placeholder {
+  color: var(--ink-faint);
+}
+
+html[data-look="v2"] .home-composer-chips {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* порядок ряда шаблона: режимы, модель, думание … тишина … главная кнопка;
+   диктовка — лишняя рука шаблона, она стоит за главной кнопкой */
+html[data-look="v2"] .home-composer-chips .home-modes { order: 1; }
+html[data-look="v2"] .home-composer-chips .model-menu { order: 2; }
+html[data-look="v2"] .home-composer-chips .home-think { order: 3; }
+html[data-look="v2"] .home-composer-chips .home-chips-grow { order: 4; }
+html[data-look="v2"] .home-composer-chips .dictate { order: 5; }
+html[data-look="v2"] .home-composer-chips .home-start { order: 6; }
+
+/* .mini-select: 30px, sunken, радиус 6, подпись faint, значение ink */
+html[data-look="v2"] .model-menu > button,
+html[data-look="v2"] .home-think {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  block-size: 30px;
+  padding-inline: var(--space-2) var(--space-3);
+  background: var(--bg-sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  color: var(--ink-muted);
+  font-family: var(--font-body);
+  font-size: var(--fs-cap);
+  white-space: nowrap;
+  max-inline-size: 220px;
+}
+
+html[data-look="v2"] .model-menu > button:hover,
+html[data-look="v2"] .home-think:hover {
+  color: var(--ink);
+  border-color: var(--line-strong);
+}
+
+html[data-look="v2"] .model-menu > button svg {
+  inline-size: 12px;
+  block-size: 12px;
+  opacity: 0.8;
+}
+
+html[data-look="v2"] .model-menu-label,
+html[data-look="v2"] .home-think select {
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html[data-look="v2"] .home-think select {
+  background: none;
+  border: 0;
+  font-family: inherit;
+  font-size: inherit;
+}
+
+/* .btn-primary: 34px, радиус 6, латунь, чернила #0C0C0D, 600 — и в пустом
+   поле силэт главной кнопки не меняется (шаблон: кнопка всегда яркая) */
+html[data-look="v2"] .home-start {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  block-size: 34px;
+  padding-inline: var(--space-4);
+  background: var(--accent);
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  color: var(--accent-ink);
+  font-size: var(--fs-row);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+html[data-look="v2"] .home-start svg {
+  inline-size: 15px;
+  block-size: 15px;
+}
+
+html[data-look="v2"] .home-start:hover {
+  background: color-mix(in srgb, var(--accent) 88%, white);
+}
+
+html[data-look="v2"] .home-start:disabled {
+  opacity: 1;
+  color: var(--accent-ink);
+}
+
+/* .dictate в compozere — тихая иконка, а не третья подпись ряда */
+html[data-look="v2"] .home-composer .dictate > button {
+  display: grid;
+  place-items: center;
+  inline-size: 32px;
+  block-size: 32px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--ink-muted);
+  font-size: 0;
+}
+
+html[data-look="v2"] .home-composer .dictate > button:hover {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
+
+/* ── панель: .dock-head + .dock-meta ───────────────────────────────────────
+   шапка 56px с padding 12/28: значок назад, заголовок display 20, phase-tag
+   12 faint, grow, три значка инструментов; ниже — sunken-строка 38px */
+html[data-look="v2"] .lesson-head {
+  gap: var(--space-3);
+  padding: var(--space-3) var(--pad) 0;
+  min-block-size: 56px;
+  border-block-end: 0;
+}
+
+html[data-look="v2"] .lesson-topic {
+  font-family: var(--font-display);
+  font-size: var(--t-title, 20px);
+  line-height: 1.25;
+  letter-spacing: 0;
+}
+
+html[data-look="v2"] .lesson-head .phase {
+  color: var(--ink-faint);
+  font-size: var(--fs-cap);
+  white-space: nowrap;
+}
+
+html[data-look="v2"] .lesson-brain {
+  gap: var(--space-3);
+  min-block-size: 38px;
+  padding: var(--space-2) var(--pad);
+  background: var(--bg-sunken);
+  border-block-end: 1px solid var(--line);
+  color: var(--ink-faint);
+  font-size: var(--fs-cap);
+}
+
+html[data-look="v2"] .lesson-brain .usage,
+html[data-look="v2"] .lesson-brain .usage-line {
+  color: var(--ink-faint);
+  font-size: var(--fs-cap);
+}
+
+html[data-look="v2"] .lesson-brain .usage b {
+  color: var(--ink-muted);
+  font-weight: 500;
+}
+
+/* ── лента урока: .speech + .fold + .check + .opt ──────────────────────────
+   читательская мера 660, проза 17/1.65, служебный текст капсом 12, карточка
+   проверки — sunken-плита 20px с радиусом 8, вариант — raised с плашкой 22 */
+html[data-look="v2"] .lesson-main > .feed,
+html[data-look="v2"] .feed {
+  gap: var(--space-6);
+  padding: var(--space-6) 0;
+}
+
+html[data-look="v2"] .speech {
+  font-size: var(--t-read);
+  line-height: 1.65;
+}
+
+html[data-look="v2"] .speech p {
+  margin: 0 0 var(--space-4);
+}
+
+html[data-look="v2"] .thinking summary,
+html[data-look="v2"] .check-thinking summary,
+html[data-look="v2"] .trace-group > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  block-size: 30px;
+  color: var(--ink-faint);
+  font-family: var(--font-body);
+  font-size: var(--t-xs);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+html[data-look="v2"] .thinking summary:hover,
+html[data-look="v2"] .check-thinking summary:hover,
+html[data-look="v2"] .trace-group > summary:hover {
+  color: var(--ink-muted);
+}
+
+html[data-look="v2"] .thinking[open] > summary,
+html[data-look="v2"] .check-thinking[open] > summary,
+html[data-look="v2"] .trace-group[open] > summary {
+  color: var(--ink-muted);
+}
+
+html[data-look="v2"] .thinking summary::before,
+html[data-look="v2"] .check-thinking summary::before,
+html[data-look="v2"] .trace-group > summary::before {
+  content: "›";
+  font-size: var(--t-md);
+  line-height: 1;
+  transition: transform 160ms var(--ease-drawer);
+}
+
+html[data-look="v2"] .thinking[open] > summary::before,
+html[data-look="v2"] .check-thinking[open] > summary::before,
+html[data-look="v2"] .trace-group[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+html[data-look="v2"] .thinking > div,
+html[data-look="v2"] .check-thinking > div,
+html[data-look="v2"] .trace-group > ul {
+  padding-inline-start: var(--space-5);
+  color: var(--ink-muted);
+  font-size: var(--t-sm);
+  line-height: 1.6;
+}
+
+html[data-look="v2"] .step-note {
+  gap: var(--space-2);
+  color: var(--ink-muted);
+  font-size: var(--t-sm);
+}
+
+html[data-look="v2"] .check {
+  gap: var(--space-4);
+  padding: var(--space-5);
+  background: var(--bg-sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+
+html[data-look="v2"] .check-head {
+  gap: var(--space-3);
+  font-size: var(--t-xs);
+}
+
+html[data-look="v2"] .check-kind,
+html[data-look="v2"] .check .kind {
+  padding: 2px var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--ink-muted);
+  font-size: var(--t-xs);
+}
+
+html[data-look="v2"] .check-verdict,
+html[data-look="v2"] .verdict {
+  gap: var(--space-2);
+  block-size: 26px;
+  padding-inline: var(--space-3);
+  border-radius: var(--r-pill);
+  font-size: var(--t-xs);
+  font-weight: 600;
+}
+
+html[data-look="v2"] .check .options {
+  gap: var(--space-2);
+}
+
+html[data-look="v2"] .check .options .option-right,
+html[data-look="v2"] .check .options > li {
+  gap: var(--space-3);
+  padding: var(--space-3);
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  color: var(--ink);
+  font-size: var(--t-md);
+  line-height: 1.5;
+}
+
+html[data-look="v2"] .check .options .option-letter,
+html[data-look="v2"] .check .options .option-mark {
+  inline-size: 22px;
+  block-size: 22px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  color: var(--ink-muted);
+  font-family: var(--font-mono);
+  font-size: var(--t-xs);
+}
+
+/* ── поле ответа: .answer + .answer-box + .quick-row ──────────────────────
+   плита sunken с текстом 14/1.5 от 42px, ниже — строка уверенности и
+   действий; кнопки рядом с полем больше не рисуют вторую «главную» */
+html[data-look="v2"] .composer {
+  gap: var(--space-3);
+  padding: var(--space-3) 0 var(--space-4);
+  background: var(--bg-raised);
+  border-block-start: 1px solid var(--line);
+  border-radius: 0;
+}
+
+html[data-look="v2"] .composer-line {
+  display: block;
+  gap: 0;
+  padding: var(--space-3);
+  background: var(--bg-sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+
+html[data-look="v2"] .composer-line:focus-within {
+  border-color: var(--line-strong);
+}
+
+html[data-look="v2"] .composer-line textarea {
+  min-block-size: 42px;
+  background: none;
+  border: 0;
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: var(--t-md);
+  line-height: 1.5;
+}
+
+html[data-look="v2"] .composer-line textarea::placeholder {
+  color: var(--ink-faint);
+}
+
+html[data-look="v2"] .composer-line .composer-send {
+  display: none;
+}
+
+html[data-look="v2"] .composer-quick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+html[data-look="v2"] .composer-quick > .grow {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+html[data-look="v2"] .confidence {
+  gap: var(--space-2);
+  color: var(--ink-faint);
+  font-size: var(--t-xs);
+}
+
+html[data-look="v2"] .stepper {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  overflow: hidden;
+}
+
+html[data-look="v2"] .stepper button {
+  block-size: 24px;
+  padding-inline: var(--space-3);
+  color: var(--ink-muted);
+  font-size: var(--t-xs);
+}
+
+html[data-look="v2"] .stepper button[aria-pressed="true"] {
+  background: var(--bg-active);
+  color: var(--ink);
+}
+
+html[data-look="v2"] .composer-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* .btn / .btn-sm: 34 и 28, радиус 6, sunken с hairline; quiet — без рамки */
+html[data-look="v2"] .composer-chips .btn-ghost,
+html[data-look="v2"] .composer-quick .btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  block-size: 28px;
+  padding-inline: var(--space-3);
+  background: var(--bg-sunken);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  color: var(--ink);
+  font-size: var(--t-xs);
+}
+
+html[data-look="v2"] .composer-chips .btn-ghost:hover,
+html[data-look="v2"] .composer-quick .btn-ghost:hover {
+  background: var(--bg-hover);
+}
+
+html[data-look="v2"] .composer-quick .composer-send {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  block-size: 28px;
+  padding-inline: var(--space-3);
+  background: var(--accent);
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  color: var(--accent-ink);
+  font-size: var(--t-xs);
+  font-weight: 600;
+}
+
+html[data-look="v2"] .composer-quick .composer-send svg {
+  inline-size: 15px;
+  block-size: 15px;
+}
+
+html[data-look="v2"] .composer-quick .composer-send:disabled {
+  background: color-mix(in srgb, var(--accent) 55%, var(--bg-raised));
+  color: color-mix(in srgb, var(--accent-ink) 60%, transparent);
+}
+
+/* ── добивка ряда карты и панели: то, что выдавало продукт прицельно ────── */
+
+/* `.icon-btn` выше по файлу вернул display:grid всем значкам, в том числе
+   кнопке меню внутри поиска: на широком окне её не должно быть вовсе */
+@media (min-width: 1120px) {
+  html[data-look="v2"] .capsule-menu {
+    display: none;
+  }
+}
+
+/* градиент верха: ряд карты лежит на затемнении, как .topbar в шаблоне,
+   а не висит над голой картой */
+html[data-look="v2"] .graph-wrap::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: 0;
+  block-size: 96px;
+  z-index: 3;
+  pointer-events: none;
+  background: linear-gradient(rgb(10 10 11 / 92%), rgb(10 10 11 / 0));
+}
+
+/* .dock-head: закрыть — такой же значок, что и остальные (без плиты) */
+html[data-look="v2"] .sheet-head .sheet-close,
+html[data-look="v2"] .sheet-close {
+  display: grid;
+  place-items: center;
+  inline-size: 32px;
+  block-size: 32px;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: var(--r-sm);
+  color: var(--ink-muted);
+  font-size: 0;
+}
+
+html[data-look="v2"] .sheet-head .sheet-close:hover,
+html[data-look="v2"] .sheet-close:hover {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
+
+html[data-look="v2"] .sheet-close svg {
+  inline-size: 16px;
+  block-size: 16px;
+}
+
+/* .dock-meta: значок модели вместо подписи «Модель» (она остаётся в
+   доступном имени кнопки), «Думать» — mini-select с подписью внутри */
+html[data-look="v2"] .model-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+html[data-look="v2"] .model-picker > label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  block-size: 30px;
+  padding-inline: var(--space-2) var(--space-3);
+  background: var(--bg-sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  color: var(--ink-muted);
+  font-size: var(--t-xs);
+  white-space: nowrap;
+  max-inline-size: 240px;
+}
+
+html[data-look="v2"] .model-picker > label:first-child {
+  /* подпись «Модель» исчезает из кадра, но остаётся в доступном имени */
+  font-size: 0;
+  padding-inline-start: 0;
+  background: none;
+  border: 0;
+}
+
+html[data-look="v2"] .model-picker > label:first-child > * {
+  font-size: var(--t-xs);
+}
+
+html[data-look="v2"] .model-picker > label:hover {
+  color: var(--ink);
+  border-color: var(--line-strong);
+}
+
+html[data-look="v2"] .model-picker select {
+  background: none;
+  border: 0;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: inherit;
+}
+
+/* главная кнопка поля ответа: та же латунь, что и в пустом поле (шаблон) */
+html[data-look="v2"] .composer-quick .composer-send,
+html[data-look="v2"] .composer-quick .composer-send:disabled {
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+html[data-look="v2"] .composer-quick .composer-send:hover {
+  background: color-mix(in srgb, var(--accent) 88%, white);
+}
+
+/* строка «Уверен на …» в карточке проверки = quick-row шаблона: значок
+   уверенности слева, тишина, «Не знаю»/«Пропустить», главная кнопка */
+html[data-look="v2"] .thinking-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+html[data-look="v2"] .thinking-row .thinking-keys {
+  display: none;
+}
+
+html[data-look="v2"] .thinking-row .thinking-actions {
+  margin-inline-start: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+html[data-look="v2"] .thinking-row .thinking-actions .btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  block-size: 28px;
+  padding-inline: var(--space-3);
+  background: none;
+  border: 0;
+  border-radius: var(--r-sm);
+  color: var(--ink-muted);
+  font-size: var(--t-xs);
+}
+
+html[data-look="v2"] .thinking-row .thinking-actions .btn-ghost:hover {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
+
+html[data-look="v2"] .thinking-row .thinking-actions .btn-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  block-size: 28px;
+  padding-inline: var(--space-3);
+  background: var(--accent);
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  color: var(--accent-ink);
+  font-size: var(--t-xs);
+  font-weight: 600;
+}
+
+html[data-look="v2"] .thinking-row .thinking-actions .btn-primary:disabled {
+  background: color-mix(in srgb, var(--accent) 45%, var(--bg-sunken));
+  color: color-mix(in srgb, var(--accent-ink) 55%, transparent);
+}
+
+/* второстепенные команды ряда карты и композера: в кадре шаблона их нет,
+   они приходят, когда рука на соответствующей строке */
+html[data-look="v2"] .queue-actions {
+  opacity: 0;
+  transition: opacity 140ms var(--ease-drawer);
+}
+
+html[data-look="v2"] .rail-section-title:hover .queue-actions,
+html[data-look="v2"] .queue-actions:focus-within,
+html[data-look="v2"] .queue-actions:hover {
+  opacity: 1;
+}
+
+html[data-look="v2"] .composer-collapse {
+  display: none;
+}
+
+/* ── списки: .list-cols + .list-row (цепочки, колоды, планы) ───────────────
+   колонки 34 | 1fr | 104 | 104, шапка 12px faint без капса и моно, прилипает;
+   строка от 56px с hairline снизу, числа вправо табулярной парой */
+html[data-look="v2"] .chains-cols {
+  grid-template-columns: 34px minmax(0, 1fr) 104px 104px;
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  padding: var(--space-2) 0;
+  background: var(--bg-raised);
+  font-family: var(--font-body);
+  font-size: var(--t-xs);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink-faint);
+}
+
+html[data-look="v2"] .chains-row {
+  grid-template-columns: 34px minmax(0, 1fr) 104px 104px;
+  align-items: start;
+  min-block-size: 56px;
+  padding: var(--space-3) 0;
+}
+
+html[data-look="v2"] .chains-title {
+  color: var(--ink);
+  font-size: var(--t-md);
+  line-height: 1.45;
+}
+
+html[data-look="v2"] .chains-props,
+html[data-look="v2"] .chains-created {
+  text-align: end;
+  color: var(--ink-muted);
+  font-family: var(--font-body);
+  font-size: var(--t-sm);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+html[data-look="v2"] .chains-created .chain-year {
+  color: var(--ink-faint);
+}
+
+/* .link-chip: подпись связи тихо, текст узла — рабочая ступень */
+html[data-look="v2"] .chains-row .chain-chip,
+html[data-look="v2"] .chains-row .chains-session {
+  gap: var(--space-1);
+  padding: 2px var(--space-2);
+  background: var(--bg-sunken);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--ink-muted);
+  font-family: var(--font-body);
+  font-size: var(--t-xs);
+  letter-spacing: 0;
+  text-transform: none;
+  max-inline-size: 340px;
+}
+
+/* Ширина поиска: при 1120+ длина поля приходила не из переменной, и правый
+   край поля на 8px залезал в строку инструментов (мерка перекрытий это
+   ловит). max-inline-size режет независимо от того, кто выставил ширину. */
+html[data-look="v2"] .stage .capsule,
+html[data-look="v2"] .map-home .capsule {
+  max-inline-size: var(--search-w);
+}
+
+/* Обозначения прижаты к левому нижнему углу только там, где композер не
+   растянут на всю сцену: ниже 1120 он шире, и карточка уходит над ним */
+@media (max-width: 1119px) {
+  html[data-look="v2"] .map-notes {
+    inset-block-end: calc(var(--space-4) + var(--map-150) + var(--space-2));
+  }
+}
+
+/* `display:flex` перебивает ua [hidden]: ряд ответа прятался только глазами,
+   а не деревом */
+html[data-look="v2"] .composer-quick[hidden] {
+  display: none;
+}
+
+/* .dock-title: заголовок панели — display 20 на всех поверхностях, не 28;
+   год в колонке даты не нужен: лента живёт неделями (шаблон: «23 дек») */
+html[data-look="v2"] .sheet-title {
+  font-family: var(--font-display);
+  font-size: var(--t-title);
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+html[data-look="v2"] .chain-year {
+  display: none;
+}
+
+/* Шапка листа для урока — пустая 40px полоса с плитой у правого края: в v2
+   заголовок несёт строка урока, поэтому плита убрана, а значок живёт на ней */
+html[data-look="v2"] .sheet-head {
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+
+/* ловушка каскада: `.composer-chips .btn-ghost` возвращает display:grid туда,
+   где его только что выключили */
+html[data-look="v2"] .composer-chips .composer-collapse {
+  display: none;
+}/* .kind: подпись типа проверки — пилюля с hairline{
+  align-self: center;
+  padding: 2px var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--ink-muted);
+  font-size: var(--t-xs);
+  text-transform: capitalize;
+  white-space: nowrap;
+}
+
+/* Плита крестика в компактной панели: `.sheet-compact .sheet-head` красит
+   полосу sunken — значок должен сидеть на панели, а не на подставке */
+html[data-look="v2"] .sheet-compact .sheet-head {
+  background: none;
+  box-shadow: none;
+}
+
+/* ═══ Слой 1:1 «б» — кадр шаблона по замерам ═══════════════════════════════
+   Числа сняты с утверждённого шаблона в том же окне 1440×900
+   (.tmp/cmp2/geo2.mjs) и сверены с продуктом (.tmp/cmp2/geo.mjs, geo3.mjs).
+   Правое слово здесь: после этого блока правил нет. */
+
+/* .app/:root — малый радиус шаблона 6 (лук нёс 8), от него зависят плиты
+   строк, пилюли фильтров, mini-select и кнопки */
+html[data-look="v2"] {
+  --r-sm: 6px;
+  --map-grid: rgb(240 230 214 / 4.5%); /* шаблон: пыль полотна 4.5% */
+}
+
+/* ── рейл: контент в 12px от края панели (.rail padding-inline 12, .nav
+      padding 0, .nav-item padding-inline 12 → иконка на 24px) ───────────── */
+html[data-look="v2"] .sidebar-v2 .v2-nav,
+html[data-look="v2"] .sidebar-v2 .v2-queue {
+  padding-inline: 0;
+}
+
+/* один список, а не два: в шаблоне .nav — сетка с шагом 2px; разделитель
+   под «Настройками» не нужен, в .railHairline только у подвала */
+html[data-look="v2"] .sidebar-v2 .v2-nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding-block: 0;
+  border-block-end: 0;
+}
+
+html[data-look="v2"] .sidebar-v2 .v2-nav .drawer-nav {
+  display: grid;
+  gap: 2px;
+}
+
+html[data-look="v2"] .sidebar-v2 .v2-nav .drawer-nav + .drawer-nav {
+  margin-block-start: 0;
+}
+
+/* .rail-head: строка 32px с паддингом 8, знак лука 20px, сворачивание —
+   простой значок 32×32 без плиты и рамки */
+html[data-look="v2"] .sidebar-v2 .brand-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: 32px;
+  padding: 0 var(--space-2);
+}
+
+/* .brand — одна строка: знак 20 + имя + сворачивание, перенос «вместе»
+   раздувал шапку рейла вдвое */
+html[data-look="v2"] .sidebar-v2 .v2-nav .brand {
+  padding: 0;
+  margin: 0;
+  min-inline-size: 0;
+  font-size: 16px;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html[data-look="v2"] .brand-mark {
+  inline-size: 20px;
+  block-size: 20px;
+  flex-shrink: 0;
+  color: var(--ink-muted);
+}
+
+html[data-look="v2"] .sidebar-v2 .rail-collapse,
+html[data-look="v2"] .rail-collapse {
+  display: grid;
+  place-items: center;
+  inline-size: 32px;
+  block-size: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--ink-muted);
+}
+
+html[data-look="v2"] .sidebar-v2 .rail-collapse:hover,
+html[data-look="v2"] .rail-collapse:hover {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
+
+html[data-look="v2"] .sidebar-v2 .rail-collapse svg,
+html[data-look="v2"] .rail-collapse svg {
+  inline-size: 16px;
+  block-size: 16px;
+}
+
+/* .nav-item: 36px, подпись body 14 (не 12), без рамки; активный — свет
+   9% и акцентная иконка, обводки нет ни у какой строки */
+html[data-look="v2"] .sidebar-v2 .drawer-link {
+  border: 0;
+  background: none;
+  color: var(--ink-muted);
+  font-size: var(--t-md);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+html[data-look="v2"] .sidebar-v2 .drawer-link:hover {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
+
+html[data-look="v2"] .sidebar-v2 .drawer-link-on,
+html[data-look="v2"] .sidebar-v2 .drawer-link-on:hover {
+  background: var(--bg-active);
+  color: var(--ink);
+}
+
+/* .rail-section-title: имя списка и счётчик в одну строку (12px faint) */
+html[data-look="v2"] .rail-section-title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  white-space: nowrap;
+}
+
+html[data-look="v2"] .rail-section-meta {
+  margin-inline-start: auto;
+  white-space: nowrap;
+  color: var(--ink-faint);
+  font-size: var(--t-xs);
+}
+
+/* .lesson-title — display 15/1.3 (лук поднимал до 17 и строка ползла) */
+html[data-look="v2"] .sidebar-v2 .session-title {
+  font-size: var(--t-lg);
+  line-height: 1.3;
+}
+
+/* .legend — коробка 224px (в продукте сжималась до 165) */
+html[data-look="v2"] .map-notes {
+  inline-size: 224px;
+  max-inline-size: 224px;
+}
+
+/* ── .mini-select: 30px, радиус 6, sunken, hairline, шеврон справа ────────
+   модель и «Думать» должны быть одним видом поля; в продукте модель была
+   без шеврона, а «Думать» распадалось на подпись и отдельный список */
+html[data-look="v2"] .home-think,
+html[data-look="v2"] .model-menu > button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  block-size: 30px;
+  padding-inline: var(--space-2) var(--space-3);
+  background: var(--bg-sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  color: var(--ink-muted);
+  font-size: var(--t-xs);
+  white-space: nowrap;
+  max-inline-size: 220px;
+}
+
+html[data-look="v2"] .home-composer-chips .model-menu > button,
+html[data-look="v2"] .home-think:hover,
+html[data-look="v2"] .model-menu > button:hover {
+  color: var(--ink);
+  border-color: var(--line-strong);
+}
+
+html[data-look="v2"] .home-think::after,
+html[data-look="v2"] .model-menu > button::after {
+  content: "";
+  inline-size: 12px;
+  block-size: 12px;
+  flex-shrink: 0;
+  opacity: 0.8;
+  background-color: currentColor;
+  -webkit-mask: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>') center / contain no-repeat;
+  mask: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>') center / contain no-repeat;
+}
+
+/* ряд композера и полоса модели: лук красит обводкой и сам select внутри
+   поля (правило с :is(.model-menu > button, select, …), вес 0-4-2). Тот же
+   вес здесь, но обводка остаётся коробке, а не значению внутри неё */
+html[data-look="v2"] :is(.home-composer-chips, .lesson-brain) :is(.model-menu > button, .home-think, .dictate .btn-ghost) {
+  block-size: 30px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  padding-inline: var(--space-2) var(--space-3);
+  background: var(--bg-sunken);
+  color: var(--ink-muted);
+  font-size: var(--t-xs);
+}
+
+html[data-look="v2"] :is(.home-composer-chips, .lesson-brain) :is(.home-think select, .dictate .btn-ghost) {
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  background: none;
+  color: var(--ink);
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+html[data-look="v2"] :is(.home-composer-chips, .lesson-brain) .model-menu > button:hover,
+html[data-look="v2"] :is(.home-composer-chips, .lesson-brain) .home-think:hover {
+  color: var(--ink);
+  border-color: var(--line-strong);
+  background: var(--bg-sunken);
+}
+
+/* диктовка — за главную кнопку: в ряду шаблона её нет, она не конкурент */
+html[data-look="v2"] .home-composer-chips .dictate {
+  order: 5;
+}
+
+html[data-look="v2"] .home-think select,
+html[data-look="v2"] .home-composer-chips .home-think select,
+html[data-look="v2"] .lesson-brain .home-think select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding: 0;
+  margin: 0;
+  background: none;
+  border: 0;
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: var(--t-xs);
+  text-align: start;
+}
+
+html[data-look="v2"] .home-think > span,
+html[data-look="v2"] .home-think {
+  color: var(--ink-muted);
+}
+
+html[data-look="v2"] .home-think select {
+  background: none;
+  border: 0;
+  color: var(--ink);
+}
+
+/* .btn и .btn-primary: 34px, радиус 6, паддинг 16, подпись 13/600;
+   главная кнопка — латунь с тёмными чернилами и в пустом поле тоже
+   (шаблон снят именно с пустым полем: «Чему хочешь научиться?») */
+html[data-look="v2"] .home-start,
+html[data-look="v2"] .btn-primary,
+html[data-look="v2"] .btn-primary:disabled,
+html[data-look="v2"] .home-start:disabled {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  block-size: 34px;
+  padding-inline: var(--space-4);
+  background: var(--accent);
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  color: var(--accent-ink);
+  font-family: var(--font-body);
+  font-size: var(--t-sm);
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+html[data-look="v2"] .home-start svg,
+html[data-look="v2"] .btn-primary svg {
+  inline-size: 15px;
+  block-size: 15px;
+}
+
+html[data-look="v2"] .home-start:hover,
+html[data-look="v2"] .btn-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 88%, white);
+}
+
+html[data-look="v2"] .home-start:disabled,
+html[data-look="v2"] .btn-primary:disabled {
+  cursor: not-allowed;
+}
+
+html[data-look="v2"] .btn-primary.btn-sm {
+  block-size: 28px;
+  padding-inline: var(--space-3);
+  font-size: var(--t-xs);
+}
+
+/* диктовка — за главную кнопку: в ряду шаблона её нет, она не конкурент */
+html[data-look="v2"] .home-composer-chips {
+  position: relative;
+}
+
+
+/* ── панель урока: .dock-head 56 и .dock-meta 38 ───────────────────────── */
+html[data-look="v2"] .lesson-head {
+  min-block-size: 56px;
+  padding-block: var(--space-3);
+}
+
+html[data-look="v2"] .lesson-topic {
+  font-size: var(--t-title);
+  line-height: 1.25;
+}
+
+html[data-look="v2"] .lesson-brain {
+  min-block-size: 38px;
+  padding-block: 4px;
+}
+
+html[data-look="v2"] .lesson-brain .model-menu > button,
+html[data-look="v2"] .lesson-brain .home-think {
+  block-size: 30px;
+}
+
+/* вердикт в домене называется correct/incorrect — старые .outcome-ok/.bad
+   не совпадали ни разу, и пилюля красилась сплошной зеленью */
+html[data-look="v2"] .check-outcome.outcome-correct,
+html[data-look="v2"] .check-outcome.outcome-ok {
+  background: rgb(127 184 113 / 18%);
+  border-color: rgb(127 184 113 / 40%);
+  color: #A8D89F;
+}
+
+html[data-look="v2"] .check-outcome.outcome-incorrect,
+html[data-look="v2"] .check-outcome.outcome-bad {
+  background: rgb(210 105 95 / 16%);
+  border-color: rgb(210 105 95 / 40%);
+  color: #EFA79F;
+}
+
+/* .opt — 14/1.5 (шаблон), плита raised, радиус 6 */
+html[data-look="v2"] .check .options > * {
+  font-size: var(--t-md);
+  line-height: 1.5;
+}
+
+/* .explain: эталон — плашка raised с латунной чертой слева, подпись
+   капителью, тело моно 13/1.6 muted */
+html[data-look="v2"] .check-solution {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  background: var(--bg-raised);
+  border: 0;
+  border-inline-start: 2px solid var(--accent);
+  border-radius: 0 var(--r-sm) var(--r-sm) 0;
+}
+
+html[data-look="v2"] .check-solution .section-label {
+  color: var(--ink-faint);
+  font-size: var(--t-xs);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+html[data-look="v2"] .check-solution .solution-body {
+  color: var(--ink-muted);
+  font-family: var(--font-mono);
+  font-size: var(--t-sm);
+  line-height: 1.6;
+}
+
+/* .speech — 17/1.65 */
+html[data-look="v2"] .say,
+html[data-look="v2"] .check-prompt {
+  line-height: 1.65;
+}
+
+/* .stepper: коробка с hairline, ячейки 24px без своих рамок (шаблон);
+   cells 34px с обводкой превращали один счётчик в четыре кнопки */
+html[data-look="v2"] .stepper {
+  border-radius: var(--r-sm);
+}
+
+html[data-look="v2"] .stepper button {
+  block-size: 24px;
+  min-block-size: 24px;
+  padding: 0 var(--space-3);
+  background: none;
+  border: 0;
+  border-radius: 0;
+  color: var(--ink-muted);
+  font-size: var(--t-xs);
+}
+
+html[data-look="v2"] .stepper button[aria-pressed="true"] {
+  background: var(--bg-active);
+  color: var(--ink);
+}
+
+/* шапка карточки в доке остаётся на месте: род хода и статус читаются в
+   .check-head, как в шаблоне; строка дока — только состояние и команды */
+
+/* .thinking-box — как .explain: тихая плашка с чертой, а не поле в поле */
+html[data-look="v2"] .thinking-box {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  background: var(--bg-raised);
+  border: 0;
+  border-inline-start: 2px solid var(--line-strong);
+  border-radius: 0 var(--r-sm) var(--r-sm) 0;
+}
+
+html[data-look="v2"] .thinking-label {
+  color: var(--ink-faint);
+  font-size: var(--t-xs);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+html[data-look="v2"] .thinking-input {
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--ink-muted);
+  font-family: var(--font-mono);
+  font-size: var(--t-sm);
+  line-height: 1.6;
+}
+
+/* подсказка про клавиши — не экранное слово: в кадре шаблона её нет */
+html[data-look="v2"] .thinking-keys {
+  display: none;
+}
+
+html[data-look="v2"] .thinking-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+html[data-look="v2"] .thinking-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-inline-start: auto;
+}
+
+/* слова ряда — тихие (шаблон: «Пропустить» без рамки), кнопка — латунь */
+html[data-look="v2"] .thinking-actions .btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  block-size: 34px;
+  padding-inline: var(--space-2);
+  background: none;
+  border: 0;
+  border-radius: var(--r-sm);
+  color: var(--ink-muted);
+  font-size: var(--t-sm);
+}
+
+html[data-look="v2"] .thinking-actions .btn-ghost:hover {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
+
+/* .quick-row: значок + слово, 28px, sunken с hairline */
+html[data-look="v2"] .composer-tabs :is(.btn-ghost, summary) svg {
+  inline-size: 14px;
+  block-size: 14px;
+  flex-shrink: 0;
+}
+
+html[data-look="v2"] .composer-tabs summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* .answer-box — плита 12, поле 14/1.5 от 42px (шаблон .answer-box) */
+html[data-look="v2"] .composer-line {
+  padding: var(--space-3);
+}
+
+html[data-look="v2"] .composer-line textarea {
+  min-block-size: 42px;
+  font-size: var(--t-md);
+  line-height: 1.5;
+}
+
+/* ── добивка после портала ряда ответа ─────────────────────────────────── */
+
+/* рейл: у имени нет нижнего hairline (он читался как подчёркивание), у
+   активной строки нет латунной черты — в .nav-item только свет 9% */
+html[data-look="v2"] .sidebar-v2 .v2-nav .brand {
+  border-block-end: 0;
+}
+
+html[data-look="v2"] .sidebar-v2 .drawer-link,
+html[data-look="v2"] .sidebar-v2 .drawer-link-on {
+  box-shadow: none;
+}
+
+/* письменная строка: поле во всю плиту (шаблон .answer-box textarea 100%) */
+html[data-look="v2"] .composer .composer-line textarea {
+  inline-size: 100%;
+}
+
+/* порядок ряда (шаблон): карточка → плита поля → ряд ответа → тихие chips */
+html[data-look="v2"] .composer {
+  display: flex;
+  flex-direction: column;
+}
+
+html[data-look="v2"] .composer > .composer-line {
+  order: 2;
+}
+
+html[data-look="v2"] .composer > .composer-quick {
+  order: 3;
+}
+
+html[data-look="v2"] .composer > .composer-tabs {
+  order: 4;
+}/* шапка дока: имя хода,
+вопрос в одну строку{
+  flex: 1;
+  min-inline-size: var(--space-2);
+}
+
+/* поле «Думать» в полосе модели урока: та же коробка, что и в композере,
+   а не обводка вокруг нативного списка */
+html[data-look="v2"] :is(.home-composer-chips, .lesson-brain) :is(.model-menu > button, .home-think, .model-picker > label:last-child, .dictate .btn-ghost) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  block-size: 30px;
+  padding-inline: var(--space-2) var(--space-3);
+  background: var(--bg-sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  color: var(--ink-muted);
+  font-size: var(--t-xs);
+  white-space: nowrap;
+}
+
+html[data-look="v2"] :is(.home-composer-chips, .lesson-brain) :is(.home-think::after, .model-picker > label::after) {
+  content: "";
+  inline-size: 12px;
+  block-size: 12px;
+  flex-shrink: 0;
+  opacity: 0.8;
+  background-color: currentColor;
+  -webkit-mask: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>') center / contain no-repeat;
+  mask: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>') center / contain no-repeat;
+}
+
+/* вес правила лука с :is(.model-menu > button, select, …); «.dictate .btn-ghost»
+   здесь только ради веса — обводка остаётся коробке, а не значению внутри */
+html[data-look="v2"] :is(.home-composer-chips, .lesson-brain) :is(select, .dictate .btn-ghost select) {
+  appearance: none;
+  -webkit-appearance: none;
+  padding: 0;
+  margin: 0;
+  background: none;
+  border: 0;
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: var(--t-xs);
+}
+
+/* полоса модели урока: коробка одна, подпись «Модель» остаётся в имени поля,
+   но не ест место (в ряду шаблона подписей нет) */
+html[data-look="v2"] .lesson-brain .model-picker > label:first-child {
+  font-size: 0;
+}
+
+html[data-look="v2"] .lesson-brain .model-picker > label .model-menu {
+  font-size: var(--t-xs);
+}
+
+/* шеврон нельзя положить внутрь :is() — ::after там невалиден, правило
+   отбрасывается целиком; для поля «Думать» в полосе модели — отдельно */
+/* шеврон поля модели — внутри кнопки (.model-menu > button::after выше);
+   у подписи «Модель» своего шеврона быть не должно */
+
+/* ── последний слух ряда: порядок и яркость главной кнопки ────────────────
+   Выше по файлу есть `.composer > .composer-chips { order: 2 }` и
+   `.thinking-row .thinking-actions .btn-primary` со своим паддингом и
+   «потухшей» латунью — здесь те же селекторы с тем же весом и последним
+   словом: карточка → поле → ряд ответа → тихие chips, кнопка яркая всегда
+   (шаблон снят с пустым полем, и кнопка на нём жёлтая). */
+html[data-look="v2"] .lesson-main > .composer > .composer-line {
+  order: 2;
+}
+
+html[data-look="v2"] .lesson-main > .composer > .composer-chips {
+  order: 4;
+}
+
+html[data-look="v2"] .lesson-main > .composer > .composer-quick {
+  order: 3;
+}
+
+html[data-look="v2"] .thinking-row .thinking-actions .btn-primary,
+html[data-look="v2"] .thinking-row .thinking-actions .btn-primary:disabled {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  block-size: 34px;
+  padding-inline: var(--space-4);
+  background: var(--accent);
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  color: var(--accent-ink);
+  font-family: var(--font-body);
+  font-size: var(--t-sm);
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  opacity: 1;
+}
+
+html[data-look="v2"] .thinking-row .thinking-actions .btn-primary:disabled {
+  cursor: not-allowed;
+}
+
+html[data-look="v2"] .thinking-row .thinking-actions .btn-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 88%, white);
+}
+
+html[data-look="v2"] .home-start:disabled,
+html[data-look="v2"] .composer-send:disabled {
+  opacity: 1;
+}
+
+/* ── колонка чтения: один gutter вместо двух ─────────────────────────────
+   .sheet-body и .lesson-main резервировали место под полосу прокрутки с двух
+   сторон сразу, и колонка теряла 20px против шаблона; поле ответа и лента
+   стоят в одном скроллере, поэтому правого резерва достаточно */
+html[data-look="v2"] .sheet:has(.lesson) > .sheet-body,
+html[data-look="v2"] .lesson-main {
+  scrollbar-gutter: stable;
+}
+
+/* ряд ответа умещается в одну строку: слово «Пропустить» — 8px, ячейки
+   счётчика — 10px; латунная кнопка keeps 16px (шаблон .btn) */
+html[data-look="v2"] .thinking-actions .btn-ghost {
+  padding-inline: var(--space-2);
+}
+
+html[data-look="v2"] .thinking-row .stepper button {
+  padding-inline: 10px;
+}
+
+/* блок «Уверен на …» нёс flex-basis: 100% и выталкивал кнопки на вторую
+   строку; в .confidence ряда шаблона все три части стоят в одну линию */
+html[data-look="v2"] .thinking-row .confidence {
+  flex: 0 1 auto;
+  flex-basis: auto;
+}
+
+/* ── тона территорий: поле шаблона разноцветное, а не одно тёплое ─────────
+   Шаблон (CLUSTERS) кладёт под узлы синий, бирюзу, янтарь и кирпич; выше по
+   файлу все шесть тонов были сведены к тёплым, и карта читалась одним рыжим
+   пятном. Берём палитру шаблона и два соседних тона из той же светимости. */
+html[data-look="v2"][data-theme="dark-ink"] {
+  --map-cluster-0: hsl(210 40% 42%);
+  --map-cluster-1: hsl(185 35% 38%);
+  --map-cluster-2: hsl(38 45% 40%);
+  --map-cluster-3: hsl(330 28% 40%);
+  --map-cluster-4: hsl(55 26% 38%);
+  --map-cluster-5: hsl(208 30% 40%);
+}/* ── док ответа = одна плита карточки (.check) ────────────────────────────
+   В шаблоне карточка — единая утопленная плита: шапка (род + статус + вердикт),
+вопрос,
+варианты. В продукте шапка дока стояла НАД плитой,
+и вопрос
+   выглядел вторым уровнем. Теперь плитка — сам док{
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  background: var(--bg-sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}/* сетка плиты: одна колонка minmax(0,
+1fr){
+  grid-template-columns: minmax(0, 1fr);
+}/* строка дока: состояние тем же служебным шрифтом{
+  order: 1;
+  color: var(--ink-faint);
+  font-size: var(--t-xs);
+}
+
+/* шеврон поля «Думать» в полосе модели урока — у коробки подписи */
+html[data-look="v2"] .lesson-brain .model-picker > label:last-child::after {
+  content: "";
+  inline-size: 12px;
+  block-size: 12px;
+  flex-shrink: 0;
+  opacity: 0.8;
+  background-color: currentColor;
+  -webkit-mask: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>') center / contain no-repeat;
+  mask: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>') center / contain no-repeat;
+}
+
+/* .meta-note справа полосы модели (шаблон .dock-meta .meta-note) */
+html[data-look="v2"] .lesson-brain .meta-note {
+  margin-inline-start: auto;
+  color: var(--ink-faint);
+  font-size: var(--t-xs);
+  white-space: nowrap;
+}
+
+html[data-look="v2"] .lesson-brain .meta-note b {
+  color: var(--ink-muted);
+  font-weight: 500;
+}
+
+/* полоса модели не переносится: поля слева, метрика прижата вправо */
+html[data-look="v2"] .lesson-brain {
+  flex-wrap: nowrap;
+}
+
+html[data-look="v2"] .lesson-brain .meta-note {
+  flex-shrink: 0;
+}
+
+/* ═══ Слой 1:1 «в» — полосы панели и ряд карты по второму замеру ═══════════
+   Числа сняты кадр в кадр с утверждённого шаблона в окне 1440×900:
+   панель урока — .tmp/cmp3/tmeas.mjs и thead.mjs, карта — tmap.mjs.
+   Правое слово здесь: дальше правил нет. */
+
+/* ── панель урока: head / meta / answer — полосы на всю ширину ────────────
+   Было: .sheet-body держал паддинг 20/28, все три полосы сидели внутри него
+   короткими обрывками, и до края окна оставалась 20px щель.
+   Стало по шаблону: .dock-head 0..57, .dock-meta 57..104, .scroller,
+   .answer 747..900 — каждая полоса сама рисует свои 28px. */
+html[data-look="v2"] .sheet-body:has(> .lesson) {
+  display: block;
+  padding: 0;
+  gap: 0;
+  scrollbar-gutter: auto;
+}
+
+html[data-look="v2"] .sheet-body:has(> .lesson) > .lesson {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: 100%;
+}
+
+/* .dock-head: 56px, паддинг 12/28; справа — резерв под значки листа
+   (три кнопки 32 с шагом 4 = 104px + 40px до них, как в шаблоне) */
+html[data-look="v2"] .sheet-compact .sheet-body > .lesson > .lesson-head {
+  --head-reserve: 144px;
+  align-items: center;
+  min-block-size: 56px;
+  margin-block-end: 0;
+  padding: var(--space-3) var(--head-reserve) var(--space-3) var(--pad);
+  border-block-end: 0;
+}
+
+/* .dock-meta: утопленная полоса 47px на всю ширину панели; поля слева,
+   «ждёт ответа · пройдено» прижато вправо (шаблон .dock-meta .meta-note) */
+html[data-look="v2"] .sheet-compact .lesson-brain {
+  /* база с запасом на отрицательные поля: иначе полоса не переносится под
+     заголовок, а жмётся к нему в один ряд и режет счётчики (M-02) */
+  flex: 1 1 calc(100% + var(--pad) + var(--head-reserve));
+  min-block-size: 47px;
+  margin-inline: calc(-1 * var(--pad)) calc(-1 * var(--head-reserve));
+  padding: var(--space-2) var(--pad);
+  background: var(--bg-sunken);
+  border-block: 1px solid var(--line);
+}
+
+/* .scroller: свои 28px по бокам, тонкая полоса, которая не двигает текст */
+html[data-look="v2"] .lesson-main {
+  padding: 0 var(--pad);
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scroll-padding-block-end: 0;
+}
+
+/* .answer: нижняя полоса самой панели, а не приклеенный футер ленты.
+   Приклеенный футер не мерил себя: лента за 30 000px отдала футеру столько,
+   сколько не смогла съесть, и вариант ответа уходил под поле ввода. */
+html[data-look="v2"] .lesson > .composer {
+  position: static;
+  display: grid;
+  gap: var(--space-3);
+  width: auto;
+  /* авто-отступы из базовой .composer отменяют растяжку грида: полоса
+     сжималась до 632 и вставала по центру, то есть уже меры ленты */
+  margin-inline: 0;
+  padding: var(--space-3) var(--pad) var(--space-4);
+  background: var(--bg-raised);
+  border: 0;
+  border-block-start: 1px solid var(--line);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* .answer-box: плита 12 с hairline, поле от 42px (шаблон .answer-box) */
+html[data-look="v2"] .composer .composer-line {
+  display: block;
+  padding: var(--space-3);
+  background: var(--bg-sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+
+html[data-look="v2"] .composer .composer-line:focus-within {
+  border-color: var(--line-strong);
+}
+
+html[data-look="v2"] .composer .composer-line textarea {
+  min-block-size: 42px;
+  color: var(--ink);
+}
+
+html[data-look="v2"] .composer .composer-line textarea::placeholder {
+  color: var(--ink-faint);
+}
+
+/* ── ряд ответа: .quick-row 28px, шаг 8, quiet-слово и латунная кнопка ────
+   .btn-sm шаблона = 28px, паддинг 1px 12px, подпись 12/600, радиус 6;
+   «Пропустить» — .btn-quiet: слова без рамки и фона. */
+html[data-look="v2"] .composer-quick,
+html[data-look="v2"] .thinking-row {
+  min-block-size: 28px;
+}
+
+html[data-look="v2"] .thinking-row .confidence {
+  color: var(--ink-faint);
+  font-size: var(--t-xs);
+}
+
+html[data-look="v2"] .stepper {
+  display: inline-flex;
+  min-block-size: 26px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  overflow: hidden;
+}
+
+html[data-look="v2"] .stepper button {
+  block-size: 24px;
+  padding-inline: var(--space-3);
+  font-size: var(--t-xs);
+}
+
+html[data-look="v2"] .thinking-actions .btn-ghost,
+html[data-look="v2"] .thinking-actions .btn-primary,
+html[data-look="v2"] .thinking-actions .btn-primary:disabled {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  block-size: 28px;
+  padding-inline: var(--space-3);
+  border-radius: var(--r-sm);
+  font-family: var(--font-body);
+  font-size: var(--t-xs);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+html[data-look="v2"] .thinking-actions .btn-ghost {
+  background: none;
+  border: 1px solid transparent;
+  color: var(--ink-muted);
+}
+
+html[data-look="v2"] .thinking-actions .btn-ghost:hover {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
+
+html[data-look="v2"] .thinking-actions .btn-primary svg,
+html[data-look="v2"] .thinking-actions .btn-ghost svg {
+  inline-size: 13px;
+  block-size: 13px;
+}
+
+/* .quick-row вторым рядом (Продолжить · Исследовать · Материал ·
+   Противоречие) — пластины sunken с hairline, 28px (шаблон .btn.btn-sm) */
+html[data-look="v2"] .composer-tabs :is(.btn-ghost, summary),
+html[data-look="v2"] .composer-fold {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  block-size: 28px;
+  padding-inline: var(--space-3);
+  background: var(--bg-sunken);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  color: var(--ink-muted);
+  font-family: var(--font-body);
+  font-size: var(--t-xs);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+html[data-look="v2"] .composer-tabs :is(.btn-ghost, summary):hover,
+html[data-look="v2"] .composer-fold:hover {
+  background: var(--bg-sunken);
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
+html[data-look="v2"] .composer-collapse {
+  padding-inline: var(--space-2);
+}
+
+/* .check-head: чип рода хода + служебное слово статуса + пилюля вердикта
+   со знаком (шаблон .kind + .phase-tag + .verdict) */
+html[data-look="v2"] .check-state {
+  color: var(--ink-faint);
+  font-size: var(--t-xs);
+  white-space: nowrap;
+}
+
+html[data-look="v2"] .check-outcome {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  block-size: 26px;
+  padding-inline: var(--space-3);
+  border-radius: var(--r-pill);
+  font-size: var(--t-xs);
+  font-weight: 600;
+}
+
+html[data-look="v2"] .check-outcome svg {
+  inline-size: 13px;
+  block-size: 13px;
+}
+
+/* вердикты без знака (честное «не знаю», без ответа) — та же пластина,
+   что ok/bad, только латунная: в .verdict шаблона фон окрашенный, не обводка */
+html[data-look="v2"] .check-outcome.outcome-no_answer,
+html[data-look="v2"] .check-outcome.outcome-unknown_admitted {
+  background: rgb(232 184 75 / 10%);
+  border-color: rgb(232 184 75 / 40%);
+  color: var(--accent);
+}
+
+/* .opt и .mark (шаблон): плита raised, паддинг 12, шаг 12, знак 22×22
+   mono 12/18 с hairline-strong */
+html[data-look="v2"] .check .options {
+  display: grid;
+  gap: var(--space-2);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+html[data-look="v2"] .check .option {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  color: var(--ink);
+  font-size: var(--t-md);
+  line-height: 1.5;
+}
+
+html[data-look="v2"] .check .option:hover {
+  border-color: var(--line-strong);
+}
+
+html[data-look="v2"] .check .option-letter,
+html[data-look="v2"] .check .option-mark {
+  display: grid;
+  place-items: center;
+  inline-size: 22px;
+  block-size: 22px;
+  flex-shrink: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  color: var(--ink-muted);
+  font-family: var(--font-mono);
+  font-size: var(--t-xs);
+  line-height: 1.5;
+}
+
+html[data-look="v2"] .check .option > :last-child {
+  min-inline-size: 0;
+}
+
+/* строчный код в вопросе и вариантах течёт текстом, а не дробит фразу
+   на плашки (шаблон code.inline: 0.9em, фон 6%, радиус 5) */
+html[data-look="v2"] .code-inline {
+  padding: 0.08em 0.3em;
+  background: rgb(255 255 255 / 6%);
+  border-radius: 5px;
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+
+/* .fold («Действия учителя», «Размышление учителя»): 30px, капитель 12,
+   faint, знак 12 (шаблон .fold) */
+html[data-look="v2"] .lesson-main details > summary.fold,
+html[data-look="v2"] .thinking > summary,
+html[data-look="v2"] .trace-group > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  block-size: 30px;
+  color: var(--ink-faint);
+  font-size: var(--t-xs);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+html[data-look="v2"] .thinking > summary:hover,
+html[data-look="v2"] .trace-group > summary:hover {
+  color: var(--ink-muted);
+}
+
+html[data-look="v2"] .thinking > summary svg,
+html[data-look="v2"] .trace-group > summary svg {
+  inline-size: 12px;
+  block-size: 12px;
+}
+
+/* ── рейл: очередь уроков = .lesson-row шаблона ───────────────────────────
+   Строка на всю колонку, паддинг 12, радиус 6, перенос в 2px; активная —
+   свет 9% и латунная черта 2px слева. Тёплая пластина с отступом 14px
+   делала из очереди набор карточек, а не список. */
+html[data-look="v2"] .sidebar-v2 .sessions {
+  display: grid;
+  gap: 2px;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+html[data-look="v2"] .sidebar-v2 .sessions > li {
+  min-inline-size: 0;
+}
+
+html[data-look="v2"] .sidebar-v2 .session-link {
+  display: grid;
+  gap: 2px;
+  inline-size: 100%;
+  padding: var(--space-3);
+  background: none;
+  border: 0;
+  border-inline-start: 2px solid transparent;
+  border-radius: var(--r-sm);
+  text-align: start;
+}
+
+html[data-look="v2"] .sidebar-v2 .session-link:hover {
+  background: var(--bg-hover);
+}
+
+html[data-look="v2"] .sidebar-v2 .session-link-on,
+html[data-look="v2"] .sidebar-v2 .session-link-on:hover {
+  background: var(--bg-active);
+  border-inline-start-color: var(--accent);
+}
+
+html[data-look="v2"] .sidebar-v2 .session-meta {
+  display: flex;
+  gap: var(--space-2);
+  margin-block-start: 0;
+  color: var(--ink-faint);
+  font-size: var(--t-xs);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+html[data-look="v2"] .sidebar-v2 .session-title {
+  font-weight: 400;
+}
+
+/* «ранее» — служебная подпись списка, а не строка-карточка: в .rail-section-title
+   шаблона это 12px faint с отступом 8 вниз */
+html[data-look="v2"] .sidebar-v2 .list-caption {
+  padding: 0 var(--space-2) var(--space-2);
+  background: none;
+  border: 0;
+  border-radius: 0;
+  color: var(--ink-faint);
+  font-size: var(--t-xs);
+}
+
+/* значки переименования/удаления не едят ширину строки: они появляются на
+   наведении и сидят над ней, как .session-actions в базовом луке */
+html[data-look="v2"] .sidebar-v2 .session-actions {
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+}
+
+/* секция очереди: 22px (12px подпись + 8 вниз). Кнопки «Колоды» и «Новый
+   урок» в этой строке — дубли навигации (есть строка «Колоды» и «Начать»
+   в композере), в кадре шаблона их нет */
+html[data-look="v2"] .sidebar-v2 .queue-actions {
+  display: none;
+}
+
+/* подвал рейла: две строки по 18px, как .rail-foot шаблона (h=45) */
+html[data-look="v2"] .sidebar-v2 .agents-panel,
+html[data-look="v2"] .sidebar-v2 .agents-head {
+  min-block-size: 18px;
+  line-height: 18px;
+}
+
+/* ── ряд карты: поиск в 16px от рейла, пилюля узлов — сразу за ним ────────
+   шаблон: .search x=264 (рейл 248 + 16), .pill x=576 (300+12); правый
+   край ряда — 16px от края окна. Повтор селектора в конце файла = последнее
+   слово, прежние формулы держали отступ 28. */
+html[data-look="v2"] .stage:has(.sidebar-v2.sidebar-open) .capsule {
+  inset-inline-start: calc(var(--rail) + var(--space-4));
+}
+
+html[data-look="v2"] .map-shell:not(:has(.sidebar-open)) .stage .capsule {
+  inset-inline-start: calc(var(--rail-min) + var(--space-4));
+}
+
+html[data-look="v2"] .map-tools {
+  inset-inline: calc(var(--space-4) + var(--search-w) + var(--space-3)) var(--space-4);
+}
+
+/* поиск жив и над открытым уроком: в шаблоне ряд не гаснет, панель — правая
+   половина карты, а поиск остаётся на своей */
+html[data-look="v2"] .shell:has(.sheet-full) .capsule {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* .seg масштаба (шаблон): пластина sunken 34px, паддинг 2, радиус 6,
+   ячейки 34×28 без своих рамок; пилюля делала группу кнопок галкой */
+html[data-look="v2"] .map-zoom {
+  padding: 2px;
+  background: var(--bg-sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+}
+
+html[data-look="v2"] .map-zoom button {
+  inline-size: 34px;
+  block-size: 28px;
+}
+
+/* .legend (шаблон): коробка по содержимому, не шире 176px, строки 12px */
+html[data-look="v2"] .map-notes {
+  inline-size: max-content;
+  max-inline-size: 176px;
+}
+
+/* ── значки правого края шапки листа: три icon-btn 32, без пластины ───────
+   шаблон .dock-tools: 3 кнопки 32×32 с шагом 4, радиус 6, фон прозрачный,
+   hover — свет 5%; последняя — закрытие. */
+html[data-look="v2"] .sheet-compact .sheet-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  inset-inline-end: var(--pad);
+  inset-block-start: var(--space-3);
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+
+html[data-look="v2"] .sheet-compact .sheet-head .seg {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0;
+  background: none;
+}
+
+html[data-look="v2"] .sheet-compact .sheet-head :is(.seg button, .sheet-close.btn-ghost) {
+  display: grid;
+  place-items: center;
+  inline-size: 32px;
+  block-size: 32px;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: var(--r-sm);
+  color: var(--ink-muted);
+}
+
+html[data-look="v2"] .sheet-compact .sheet-head :is(.seg button, .sheet-close.btn-ghost):hover {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
+
+html[data-look="v2"] .sheet-compact .sheet-head :is(.seg button, .sheet-close.btn-ghost) svg {
+  inline-size: 16px;
+  block-size: 16px;
+}
+
+/* на десктопе у листа две высоты, как в шаблоне: свернуть и развернуть.
+   Средняя кнопка («половина») дублирует состояниe, которого на десктопе нет,
+   а её место в .dock-tools занимает плашка развернуть */
+@media (min-width: 881px) {
+  html[data-look="v2"] .sheet-compact .sheet-head .seg button:nth-child(2) {
+    display: none;
+  }
+
+  /* знак «развернуть» — плашка, а не стрелка вверх (шаблон #i-frame) */
+  html[data-look="v2"] .sheet-compact .sheet-head .seg button:nth-child(3) svg {
+    display: none;
+  }
+
+  html[data-look="v2"] .sheet-compact .sheet-head .seg button:nth-child(3)::after {
+    content: "";
+    inline-size: 16px;
+    block-size: 16px;
+    background-color: currentColor;
+    -webkit-mask: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>') center / contain no-repeat;
+    mask: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>') center / contain no-repeat;
+  }
+}
+
+/* ═══ Слой 1:1 «г» — последние пригонки после слоя «в» ═════════════════════
+   Здесь только те щели, которые замер показал после полос: ширина текста,
+   высота шапки, вес главной кнопки 28, ряд чипов и порядок статуса. */
+
+/* полоса прокрутки панели съедала 10px у колонки текста: 651 вместо 661 */
+html[data-look="v2"] .sheet-body:has(> .lesson) {
+  overflow: hidden;
+}
+
+/* шапка + meta-строка = 104px (56 + 47): row-gap 12 раздувал полосу до 116 */
+html[data-look="v2"] .sheet-compact .sheet-body > .lesson > .lesson-head {
+  row-gap: 0;
+}
+
+/* главная кнопки ряда «Твоё рассуждение» — 28px, как .btn.btn-sm шаблона.
+   Правило выше даёт этому же селектору 34px, здесь равный вес и последнее слово */
+html[data-look="v2"] .thinking-row .thinking-actions .btn-primary,
+html[data-look="v2"] .thinking-row .thinking-actions .btn-primary:disabled {
+  block-size: 28px;
+  padding-inline: var(--space-3);
+  font-size: var(--t-xs);
+}
+
+html[data-look="v2"] .thinking-row .thinking-actions .btn-primary svg {
+  inline-size: 13px;
+  block-size: 13px;
+}
+
+/* сворачивающий значок — пластина 28 со знаком, а не подписанная кнопка:
+   с подписью он не влезал в ряд и уезжал на вторую строку */
+html[data-look="v2"] .composer-tabs .composer-collapse {
+  inline-size: 28px;
+  block-size: 28px;
+  padding: 0;
+  justify-content: center;
+}
+
+/* статус идёт сразу за чипом рода хода (gap 12), вправо прижат только вердикт */
+html[data-look="v2"] .check-head {
+  justify-content: flex-start;
+}
+
+html[data-look="v2"] .check-head .phase-tag,
+html[data-look="v2"] .check-state {
+  margin-inline-start: 0;
+}
+
+html[data-look="v2"] .check-head .check-outcome {
+  margin-inline-start: auto;
+}
+
+/* ═══ Слой 1:1 «д» — гарнитура, полоса прокрутки, пол кнопок, ряды поля ════
+   Три причины расходиться с шаблоном при верных числах:
+   1) гарнитура v2 начинается с Manrope, а на этой машине Manrope и
+      Source Serif 4 установлены -> буквы рисуются не тем шрифтом, что в
+      утверждённом шаблоне (там стеки начинаются с system-ui и Iowan);
+   2) scrollbar-gutter: stable на теле листаreserved 10px даже при
+      overflow: hidden -> колонка урока 651 вместо 661;
+   3) базовое button { min-height: 34px } держало кнопки ряда в 34,
+      как ни задавай block-size. */
+
+/* гарнитура — ровно стеки шаблона: голос чтения serif, служебный — системный
+   гротеск, техника — системная моноширинная */
+html[data-look="v2"] {
+  --font-book: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, "Times New Roman", serif;
+  --font-display: var(--font-book);
+  --font-serif: var(--font-book);
+  --font-body: system-ui, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", monospace;
+}
+
+/* лист урока не скроллится сам (скроллится лента), полоса съедает ширину */
+html[data-look="v2"] .sheet:has(.lesson) > .sheet-body,
+html[data-look="v2"] .lesson-main {
+  scrollbar-gutter: auto;
+}/* пол кнопок: базовые 34px убраны там,
+где шаблон задал 26–28 */
+html[data-look="v2"] .thinking-row .thinking-actions > button,
+html[data-look="v2"] .composer-quick :is(.btn-ghost,
+.btn-primary),
+html[data-look="v2"] .composer-tabs :is(.btn-ghost,
+summary){
+  min-block-size: 0;
+  min-height: 0;
+}
+
+/* ── нижняя полоса: поле и два ряда сидят вплотную, как в .measure шаблона
+   (там form.answer grid gap 12, но внутри один .measure block) */
+html[data-look="v2"] .composer {
+  gap: 0;
+}
+
+html[data-look="v2"] .composer > .composer-quick {
+  padding-block: 0;
+  margin-block: 0;
+}
+
+html[data-look="v2"] .thinking-row {
+  min-block-size: 28px;
+}
+
+/* плита поля: textarea как inline-block добавляла ~5px придаточной строки */
+html[data-look="v2"] .composer .composer-line {
+  display: grid;
+}
+
+html[data-look="v2"] .composer .composer-line textarea {
+  display: block;
+}
+
+/* chips-ряд: 28px пластинами без подпирающего min-block-size 30 */
+html[data-look="v2"] .composer-tabs :is(.btn-ghost, summary) {
+  padding-block: 1px;
+}/* команды дока (Не знаю · свернуть) — те же 28px пластины{
+  block-size: 28px;
+  padding: 1px var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  font-size: var(--t-xs);
+}
+
+/* ═══ Слой 1:1 «е» — вес правил, а не порядок ══════════════════════════════
+   Селекторы выше `.composer` и `.lesson > .composer` весят (0,3,1), поэтому
+   мои (0,2,1) перебивали не всё. Здесь тот же вес и последнее слово. */
+
+/* колонка сетки по умолчанию растёт по max-content: полоса ленты и поля
+   выходила на 676 при листе 661, то есть за правый край окна */
+html[data-look="v2"] .sheet-body:has(> .lesson) > .lesson {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* ряды нижней полосы вплотную (в .measure шаблона children block без gap) */
+html[data-look="v2"] .lesson > .composer {
+  gap: 0;
+}
+
+/* ряд ответа въезжал с margin-top 8: полоса становилась 36 вместо 28 */
+html[data-look="v2"] .thinking-row {
+  margin-block-start: 0;
+  min-block-size: 28px;
+}
+
+/* значок строки навигации подпирал подпись на 6px: метка в 58 вместо 52 */
+html[data-look="v2"] .sidebar-v2 .drawer-link :is(svg, .nav-icon) {
+  margin-inline-end: 0;
+  margin-block-start: 0;
+}
+
+/* ═══ Слой 1:1 «ж» — значок и подпись: один зазор, а не два ════════════════
+   Базовое `button > .icon { margin-inline-end: 6px }` складывалось с gap 8:
+   каждая кнопка со значком была шире шаблона на 6px, ряд чипов не влезал в
+   605 и переносился, а значок в квадратной кнопке съезжал влево на 3px.
+   В шаблоне значок отделён только gap 8 (--s2) и сам он 15px (.btn svg). */
+html[data-look="v2"] button > .icon {
+  margin-inline-end: 0;
+}
+
+html[data-look="v2"] button:has(> .icon) {
+  gap: var(--space-2);
+}
+
+html[data-look="v2"] .composer-tabs :is(.btn-ghost, summary) > .icon {
+  inline-size: 15px;
+  block-size: 15px;
+}
+
+html[data-look="v2"] .thinking-actions :is(.btn-ghost, .btn-primary) > .icon {
+  inline-size: 15px;
+  block-size: 15px;
+}
+
+/* сворачивание поля — ручка в правом краю самой плиты, а не пятая кнопка
+   ряда: ряд ответа в шаблоне держит ровно четыре пластины на 605px */
+html[data-look="v2"] .composer .composer-line {
+  position: relative;
+}
+
+html[data-look="v2"] .composer .composer-line textarea {
+  padding-inline-end: 26px;
+}
+
+html[data-look="v2"] .composer-collapse {
+  position: absolute;
+  inset-inline-end: 6px;
+  inset-block-start: calc(50% - 12px);
+  display: grid;
+  place-items: center;
+  inline-size: 24px;
+  block-size: 24px;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  color: var(--ink-faint);
+}
+
+html[data-look="v2"] .composer-collapse:hover {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
+
+html[data-look="v2"] .composer-collapse > .icon {
+  inline-size: 14px;
+  block-size: 14px;
+}
+
+/* ═══ Слой 1:1 «з» — очередь и легенда ═════════════════════════════════════
+   Очередь — сетка, и она же flex-ребёнок с flex: 1 1 auto. align-content по
+   умолчанию stretch, а auto-строки получают добавок: подпись «ранее»
+   раздувалась до 141px, строка урока — до 186px, и активный урок уезжал в
+   низ колонки вместо места под фильтром (шаблон: .lesson-row сразу за
+   .list-toolbar, 60px). */
+html[data-look="v2"] .sidebar-v2 .sessions {
+  align-content: start;
+}
+
+/* плита строки несёт .session-link (у него и латунная черта, и свет 9%),
+   паддинг самой li вдвое отодвигал её от края: 26px вместо 12 */
+html[data-look="v2"] .sidebar-v2 .sessions > li {
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+
+html[data-look="v2"] .sidebar-v2 .sessions > li.list-caption {
+  padding: 0 var(--space-2) var(--space-2);
+}
+
+/* «Обозначения» в шаблоне живут и на экране урока: рейл 248 + лист 640
+   оставляют сцене 292px, коробки 224+16 хватает. Ниже 1200 тесно, там
+   легенда остаётся скрытой за шторкой. */
+@media (min-width: 1200px) {
+  html[data-look="v2"] .stage:has(.sheet) .map-notes[open] {
+    display: grid;
+  }
+}
+
+/* ═══ Слой 1:1 «и» — шапка листа и полоса метрик ═══════════════════════════
+   В шаблоне у каждого листа одна и та же рамка: .dock-head (назад, имя,
+   служебный счётчик, значки) и под ней утопленная .dock-meta 38px. Продукт
+   начинал список сразу под заголовком, и экраны планов/повторений читались
+   как список полей без берегов. */
+html[data-look="v2"] .sheet:not(.sheet-compact) .sheet-head {
+  gap: var(--space-3);
+  min-block-size: 56px;
+  padding: var(--space-3) var(--pad);
+  border-block-end: 0;
+}
+
+html[data-look="v2"] .sheet-back {
+  display: grid;
+  place-items: center;
+  inline-size: 32px;
+  block-size: 32px;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: var(--r-sm);
+  color: var(--ink-muted);
+}
+
+html[data-look="v2"] .sheet-back:hover {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
+
+html[data-look="v2"] .sheet-back > .icon {
+  inline-size: 16px;
+  block-size: 16px;
+}
+
+/* имя листа — display 20, счётчик рядом — служебные 12 faint (шаблон
+   .dock-title + .phase-tag: подпись и число не спорят за вес) */
+html[data-look="v2"] .sheet:not(.sheet-compact) .sheet-title {
+  flex: 0 1 auto;
+  font-family: var(--font-display);
+  font-size: var(--t-title);
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 1.25;
+  text-transform: none;
+  color: var(--ink);
+  max-inline-size: none;
+  min-inline-size: 0;
+}
+
+html[data-look="v2"] .sheet-eyebrow {
+  color: var(--ink-faint);
+  font-size: var(--t-xs);
+  white-space: nowrap;
+}
+
+/* значки справа: .dock-tools — три icon-btn 32 без подноса; ряд высот
+   живёт только там, где высота правда меняется (телефон) */
+html[data-look="v2"] .sheet:not(.sheet-compact) .sheet-close {
+  display: grid;
+  place-items: center;
+  inline-size: 32px;
+  block-size: 32px;
+  margin-inline-start: auto;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: var(--r-sm);
+  color: var(--ink-muted);
+}
+
+html[data-look="v2"] .sheet:not(.sheet-compact) .sheet-close:hover {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
+
+html[data-look="v2"] .sheet:not(.sheet-compact) .sheet-close > .icon {
+  inline-size: 16px;
+  block-size: 16px;
+}
+
+/* .dock-meta: 38px, паддинг 8/28, hairline снизу, sunken; и как слот листа,
+   и как первая строка тела (ей надо выйти из паддинга тела) */
+html[data-look="v2"] .sheet-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-block-size: 38px;
+  padding: var(--space-2) var(--pad);
+  background: var(--bg-sunken);
+  border-block-end: 1px solid var(--line);
+  color: var(--ink-faint);
+  font-size: var(--t-xs);
+  font-weight: 400;
+}
+
+html[data-look="v2"] .sheet-meta .meta-note {
+  color: var(--ink-faint);
+  font-size: var(--t-xs);
+}
+
+html[data-look="v2"] .sheet-body > .sheet-meta:first-child {
+  margin: calc(-1 * var(--space-5)) calc(-1 * var(--pad)) var(--space-5);
+  border-block-start: 1px solid var(--line);
+}
+
+/* тело листа: 24/28, как .scroller + .feed; полоса метрик выходит на всю
+   ширину своим отрицательным полем */
+html[data-look="v2"] .sheet:not(.sheet-compact) .sheet-body {
+  padding: var(--space-5) var(--pad);
+}
+
+/* ── поля планов: подпись над полем (.field), а не placeholder внутри ──────
+   ряд form-row: два поля и кнопка, выровненная по нижнему краю полей */
+html[data-look="v2"] .plans-new {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(220px, 1.4fr) auto;
+  align-items: end;
+  gap: var(--space-3);
+}
+
+html[data-look="v2"] .plans-field {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+
+html[data-look="v2"] .plans-field > span {
+  color: var(--ink-faint);
+  font-size: var(--t-xs);
+}
+
+html[data-look="v2"] .plans-field :is(.plans-new-title, .plans-new-goal) {
+  inline-size: 100%;
+  min-inline-size: 0;
+  padding: var(--space-3);
+  background: var(--bg-sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: var(--t-md);
+  line-height: 1.5;
+}
+
+html[data-look="v2"] .plans-field .plans-new-title:focus,
+html[data-look="v2"] .plans-field .plans-new-goal:focus {
+  border-color: var(--line-strong);
+}
+
+/* ═══ Слой 1:1 «й» — пустая плита по масштабу шаблона ══════════════════════
+   В шаблоне пустой экран — .empty h3 display 20/500 и обычная строка чтения
+   14/1.6, ограниченная 56ch. Продукт рисовал заголовок дисплейной величиной,
+   а строку растягивал на всю панель: пустой экран перекрикивал контент. */
+html[data-look="v2"] .empty-title {
+  font-family: var(--font-display);
+  font-size: var(--t-title);
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+html[data-look="v2"] .empty-line {
+  font-size: var(--t-md);
+  line-height: 1.6;
+  max-inline-size: 56ch;
+}
+
+/* ═══ Слой 1:1 «к» — телефон: лента не наезжает на полосу ответа ════════════
+   min-block-size: clamp(200px, 30dvh, 340px) у ленты — это ПОЛ строки
+   сетки, а строка на телефоне получает столько, что осталось после дока.
+   Коробка ленты вырастала ниже своей строки и рисовалась поверх футера:
+   «ДЕЙСТВИЯ УЧИТЕЛЯ» влезало в вопрос карточки (390×844). Пол снимаем,
+   а карточку вопроса держим в 30dvh, чтобы ленте осталось место. */
+@media (max-width: 880px) {
+  html[data-look="v2"] .lesson > .lesson-main {
+    min-block-size: 0;
+  }
+}
+
+/* ═══ Слой 1:1 «л» — таблица колод ═════════════════════════════════════════
+   Подпись единицы живёт в ячейке только там, где шапки нет (≤640 thead
+   скрыт). Выше шапка на месте, и «0 Карт.» под заголовком «Карт.» читалось
+   как повтор: строка колод раздувалась втрое. Ряд действий при этом лез на
+   вторую строку — тем же правилом кнопкам возвращается высота 28. */
+@media (min-width: 641px) {
+  html[data-look="v2"] .deck-col-tag {
+    display: none;
+  }
+
+  html[data-look="v2"] .deck-table td:last-child {
+    white-space: nowrap;
+  }
+
+  html[data-look="v2"] .deck-table :is(td, th):last-child :is(.btn-ghost, .btn-danger),
+  html[data-look="v2"] .deck-table td:last-child button {
+    block-size: 28px;
+    min-height: 0;
+    padding-inline: var(--space-3);
+    font-size: var(--t-xs);
+  }
+
+  /* заголовок панели статистики — карточный display 20, не дисплейная величина */
+  html[data-look="v2"] .stats-panel h3 {
+    font-family: var(--font-display);
+    font-size: var(--t-title);
+    font-weight: 500;
+    line-height: 1.25;
+  }
+}
+
+/* ═══ Слой 1:1 «м» — инструменты шапки, полоса-фильтр, список цепочек ═══════
+   Три вещи, которые шаблон держит на каждом листе, а продукт — нет:
+   1) .dock-tools: три значка 32 без пластины, и оба первых что-то меняют;
+   2) .dock-meta: инструменты списка (поиск, порядок, окно) живут в утопленной
+      полосе под шапкой, а не первым полем над таблицей;
+   3) .list-row: 34|1fr|104|104, заголовок 14/1.45, посылки чипами ниже,
+      подробности — по клику, а не вторым этажом у каждой строки. */
+
+/* ── значки правого края: .dock-tools ──────────────────────────────────────
+   вес важнее порядка: прежнему .sheet-close правило выше давало 32 и отступ
+   авто, теперь ряд собирают три одинаковых кнопки */
+html[data-look="v2"] .sheet-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-inline-start: auto;
+  flex: none;
+}
+
+html[data-look="v2"] .sheet-tool {
+  display: grid;
+  place-items: center;
+  inline-size: 32px;
+  block-size: 32px;
+  min-height: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: var(--r-sm);
+  color: var(--ink-muted);
+}
+
+html[data-look="v2"] .sheet-tool:hover {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
+
+html[data-look="v2"] .sheet-tool[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--bg-active);
+}
+
+html[data-look="v2"] .sheet-tool > .icon {
+  inline-size: 16px;
+  block-size: 16px;
+}
+
+/* компактный лист (урок): тот же ряд, но он живёт в углу над лентой */
+html[data-look="v2"] .sheet-compact .sheet-tools {
+  margin-inline-start: 0;
+}
+
+/* ── «во всю ширину»: панель занимает сцену, мера чтения растёт вместе ──────
+   ширина панели — единственная, что остаётся карте, поэтому разворот
+   честный: панель перекрывает сцену целиком, а карта под ней дышит */
+html[data-look="v2"] .sheet-wide {
+  inline-size: 100%;
+}
+
+html[data-look="v2"] .sheet-wide .sheet-body > :is(.plans, .reviews, .decks, .chains) {
+  max-inline-size: var(--measure-list);
+}
+
+html[data-look="v2"] .sheet-wide .lesson-main > .composer,
+html[data-look="v2"] .sheet-wide .lesson-main > .lesson-main-inner {
+  width: min(var(--measure-list), 100%);
+}
+
+/* ── «свернуть панель»: лист остаётся шапкой, тело уходит ──────────────────
+   в v2 панель приклеена и сверху, и снизу, поэтому height:auto сам по себе
+   ничего не делает: нижний край надо отпустить */
+@media (min-width: 881px) {
+  html[data-look="v2"] .sheet-peek {
+    inset-block-end: auto;
+    block-size: auto;
+    max-block-size: 45dvh;
+    border-block-end: 1px solid var(--line-strong);
+    border-radius: 0 0 var(--r-md) 0;
+    box-shadow: var(--shadow-2);
+  }
+}
+
+/* ── утопленная полоса: и слот листа, и первая/последняя строка тела ───────
+   отрицательные поля выводят её на край панели, как .dock-meta в шаблоне */
+html[data-look="v2"] .sheet-body > .reviews > .sheet-meta:first-child,
+html[data-look="v2"] .sheet-body > .chains > .sheet-meta:first-child {
+  margin: calc(-1 * var(--space-5)) calc(-1 * var(--pad)) 0;
+  flex: none;
+}
+
+html[data-look="v2"] .chains-shown {
+  margin: var(--space-3) calc(-1 * var(--pad)) calc(-1 * var(--space-5));
+  border-block-start: 1px solid var(--line);
+  border-block-end: 0;
+  background: var(--bg-raised);
+  flex: none;
+}
+
+html[data-look="v2"] .chains-shown .meta-note b {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+/* ── поиск в полосе: поле с значком, не пилюля на всю ширину ─────────────── */
+html[data-look="v2"] .chains-search {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  inline-size: min(320px, 60%);
+  block-size: 30px;
+  padding-inline: var(--space-2);
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  color: var(--ink-faint);
+}
+
+html[data-look="v2"] .chains-search > .icon {
+  inline-size: 14px;
+  block-size: 14px;
+  flex: none;
+}
+
+html[data-look="v2"] .chains-search > input {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: var(--t-md);
+}
+
+html[data-look="v2"] .chains-search > input:focus {
+  outline: none;
+}
+
+html[data-look="v2"] .chains-search:focus-within {
+  border-color: var(--line-strong);
+}
+
+/* ── строка списка: сетка и типографика .list-row ───────────────────────── */
+html[data-look="v2"] .chains-cols,
+html[data-look="v2"] .chains-row {
+  grid-template-columns: 34px minmax(0, 1fr) 104px 104px;
+  align-items: start;
+  gap: var(--space-3);
+}
+
+html[data-look="v2"] .chains-row {
+  padding: var(--space-3) 0;
+  min-block-size: 56px;
+}
+
+html[data-look="v2"] .chains-cols {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  background: var(--bg-raised);
+  padding: var(--space-2) 0;
+  border-block-end: 1px solid var(--line);
+  font-size: var(--t-xs);
+  color: var(--ink-faint);
+}
+
+html[data-look="v2"] .chains-body {
+  padding-inline-end: 0;
+  min-inline-size: 0;
+}
+
+/* строка целиком — кнопка: нажать можно и на заголовок, и на чипы */
+html[data-look="v2"] .chains-title-btn {
+  display: block;
+  inline-size: 100%;
+  text-align: start;
+  padding: 0;
+  background: none;
+  border: 0;
+  min-inline-size: 0;
+}
+
+html[data-look="v2"] .chains-title {
+  font-size: var(--t-md);
+  font-weight: 400;
+  line-height: 1.45;
+  -webkit-line-clamp: unset;
+  display: block;
+}
+
+html[data-look="v2"] .chains-chain {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-block-start: var(--space-2);
+  font-size: var(--t-xs);
+}
+
+html[data-look="v2"] .chains-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 2px var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--bg-sunken);
+  color: var(--ink-muted);
+  font-size: var(--t-xs);
+  max-inline-size: 340px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html[data-look="v2"] .chains-rel {
+  color: var(--ink-faint);
+}
+
+html[data-look="v2"] .chains-props,
+html[data-look="v2"] .chains-created {
+  font-family: var(--font-body);
+  font-size: var(--t-sm);
+  color: var(--ink-muted);
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  padding-block-start: 2px;
+}
+
+/* подробности: цепочка как порядок, а не ещё одна простыня */
+html[data-look="v2"] .chains-detail {
+  display: grid;
+  gap: var(--space-2);
+  margin-block-start: var(--space-3);
+  padding: var(--space-3);
+  background: var(--bg-sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+}
+
+html[data-look="v2"] .chains-steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--t-sm);
+  color: var(--ink-muted);
+}
+
+html[data-look="v2"] .chains-detail .chains-arrow {
+  color: var(--ink-faint);
+  display: inline;
+}
+
+html[data-look="v2"] .chains-term {
+  color: var(--ink);
+}
+
+html[data-look="v2"] .chains-summary {
+  font-size: var(--t-md);
+  line-height: 1.6;
+  color: var(--ink-muted);
+}
+
+/* ── шаг плана: значок, заголовок над статусом, «Учить» со значком ───────── */
+html[data-look="v2"] .plans-step-mark {
+  display: grid;
+  place-items: center;
+  inline-size: 18px;
+  block-size: 18px;
+  color: var(--ink-faint);
+}
+
+html[data-look="v2"] .plans-step-mark > .icon {
+  inline-size: 14px;
+  block-size: 14px;
+}
+
+html[data-look="v2"] .plans-step.is-done .plans-step-mark {
+  color: var(--state-ok);
+}
+
+html[data-look="v2"] .plans-step-main {
+  display: grid;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+html[data-look="v2"] .plans-step-status {
+  font-family: var(--font-body);
+  font-size: var(--t-xs);
+  color: var(--ink-faint);
+}
+
+html[data-look="v2"] .plans-step-study {
+  align-self: center;
+  block-size: 28px;
+  min-height: 0;
+  padding-inline: var(--space-3);
+  font-size: var(--t-xs);
+}
+
+html[data-look="v2"] .plans-card-delete {
+  display: grid;
+  place-items: center;
+  inline-size: 32px;
+  block-size: 32px;
+  min-height: 0;
+  padding: 0;
+  color: var(--ink-muted);
+}
+
+html[data-look="v2"] .plans-card-delete > .icon {
+  inline-size: 16px;
+  block-size: 16px;
+}
+
+html[data-look="v2"] .plans-field .plans-new-goal {
+  resize: vertical;
+  min-block-size: 74px;
+}
+
+/* ═══ Слой 1:1 «н» — карточка хода и полоса ответа в одну строку ═══════════
+   Открытая проверка вернулась в ленту, и рядом с ней всплыли три мелочи,
+   которые шаблон держит иначе: вариант как пластина 12/12, заголовок урока
+   20, а не 21, и служебная строка фазы — обычным шрифтом, не моноширинным. */
+
+/* вариант ответа: победил селектор .options > * с паддингом 8/12 и
+   прозрачным фоном; у референса .opt — 12 со всех сторон и raised-фон */
+html[data-look="v2"] .check .options:not(.options-settled) > .option {
+  padding: var(--space-3);
+  background: var(--bg-raised);
+  border-radius: var(--r-sm);
+}
+
+/* имя урока в шапке — display 20, как .dock-title; 21 спорил с полосой 56 */
+html[data-look="v2"] .lesson-topic {
+  font-size: var(--t-title);
+}
+
+/* фаза и место в пути — служебные 12 обычным шрифтом (.phase-tag),
+   моноширинный превращал «объяснение · шаг 3 из 3» в технический лог */
+html[data-look="v2"] .lesson-head .phase {
+  font-family: var(--font-body);
+  font-size: var(--t-xs);
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink-faint);
+}
+
+/* «не знаю» у края шапки карточки: тихая подпись 12, цель нажатия 28 */
+html[data-look="v2"] .check-head {
+  align-items: center;
+  gap: var(--space-3);
+}
+
+html[data-look="v2"] .check-unknown {
+  margin-inline-start: auto;
+  block-size: 28px;
+  min-height: 0;
+  padding-inline: var(--space-3);
+  background: none;
+  border: 0;
+  border-radius: var(--r-sm);
+  color: var(--ink-muted);
+  font-family: var(--font-body);
+  font-size: var(--t-xs);
+  font-weight: 400;
+}
+
+html[data-look="v2"] .check-unknown:hover {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
+
+
+/* ── полосы инструментов списка: пластина .seg без капса ──────────────────
+   в фильтре повторов и в порядке цепочек референс keeps ordinary регистр 12 */
+html[data-look="v2"] .sheet-meta .seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  background: var(--bg-sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+}
+
+html[data-look="v2"] .sheet-meta .seg button {
+  block-size: 28px;
+  min-height: 0;
+  padding-inline: var(--space-3);
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  color: var(--ink-muted);
+  font-family: var(--font-body);
+  font-size: var(--t-xs);
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
+}
+
+html[data-look="v2"] .sheet-meta .seg button:hover {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
+
+html[data-look="v2"] .sheet-meta .seg [aria-pressed="true"] {
+  background: var(--bg-active);
+  color: var(--ink);
+}
+
+html[data-look="v2"] .sheet-meta .seg button:disabled {
+  opacity: 0.5;
+}
+
+/* конец списка цепочек: кнопка той же пластины, что .btn.btn-sm референса */
+html[data-look="v2"] .chains-shown .btn-ghost {
+  block-size: 28px;
+  min-height: 0;
+  padding-inline: var(--space-3);
+  background: var(--bg-sunken);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: var(--t-xs);
+  font-weight: 400;
+}
+
+html[data-look="v2"] .chains-shown .btn-ghost:hover {
+  background: var(--bg-hover);
+}
+
+/* имя урока в шапке: правило .lesson-head .lesson-topic (--fs-lead 21)
+   весил выше; мера та же, что у .dock-title — display 20 */
+html[data-look="v2"] .lesson-head .lesson-topic {
+  font-size: var(--t-title);
+}
+
+/* ═══ Слой 1:1 «о» — шаг плана без латуни, поиск над листом, шторка честно ═══
+
+   1) .step у референса — значок, заголовок, статус и кнопка. Никакого
+      акцентного края и подсветки строки: «сейчас» называет кнопка «Учить»,
+      которая стоит только на одном шаге. Латунь оставлена только пройденным.
+   2) Поиск карты живёт и над открытым листом: у шаблона он в левой половине
+      сцены, панель его не касается. Масштаб и обозначения справа панель
+      закрывает собой — они скрыты, под панелью не должно быть ловушек клика.
+   3) «Свернуть панель» обязана прятать тело: в v2 display:flex у .sheet-body
+      весил выше правила шторки, и лист показывал обрезанный контент вместо
+      шапки. */
+
+html[data-look="v2"] .plans-step.is-current {
+  border-inline-start: 0;
+  padding-inline-start: 0;
+  background: none;
+  border-radius: 0;
+}
+
+html[data-look="v2"] .plans-step.is-current .plans-step-mark {
+  border-color: var(--line-strong);
+  box-shadow: none;
+  background: none;
+  color: var(--ink-faint);
+}
+
+html[data-look="v2"] .plans-step.is-current .plans-step-study {
+  color: var(--ink);
+  border-color: var(--line-strong);
+  background: var(--bg-sunken);
+}
+
+html[data-look="v2"] .plans-step.is-current .plans-step-study:hover {
+  background: var(--bg-hover);
+}
+
+/* ── поиск над листом ──────────────────────────────────────────────────────
+   ширина 320 от края рейла: до панели 778 остаётся зазор, ряд не спорит */
+@media (min-width: 881px) {
+  html[data-look="v2"] .map-shell:has(.sheet) .capsule {
+    display: flex;
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  /* разворот на всю сцену: панель легла поверх поиска — ряд уходит, как
+     у шаблона уходят масштаб и обозначения под панелью */
+  html[data-look="v2"] .map-shell:has(.sheet-wide) .capsule {
+    display: none;
+  }
+}
+
+/* ── шторка: тело листа не рисуется, когда лист свёрнут ─────────────────── */
+html[data-look="v2"] .sheet-peek > .sheet-body {
+  display: none;
+}
+
+/* «во всю ширину» — вся ВИДИМАЯ сцена: панель приклеена к окну, поэтому
+   ширину мерим за вычетом колонки, иначе шапка листа уезжает под рейл */
+@media (min-width: 881px) {
+  html[data-look="v2"] .map-shell:has(.sidebar-open) .sheet-wide {
+    inline-size: calc(100% - var(--rail));
+  }
+
+  html[data-look="v2"] .map-shell:not(:has(.sidebar-open)) .sheet-wide {
+    inline-size: calc(100% - var(--rail-min));
+  }
+}
+
+/* одна строка 28 — правило десктопа; на телефоне ряд обязан переноситься,
+   иначе «уверен на» и «не знаю» складываются в две строки и лезут на стопку */
+@media (min-width: 881px) {
+  html[data-look="v2"] .thinking-row {
+    flex-wrap: nowrap;
+    min-block-size: 28px;
+  }
+}
+
+@media (max-width: 880px) {
+  html[data-look="v2"] .thinking-row .confidence-mini {
+    flex: 1 1 100%;
+    min-inline-size: 0;
+  }
+
+  html[data-look="v2"] .thinking-row .stepper button {
+    white-space: nowrap;
+  }
+
+  html[data-look="v2"] .thinking-actions {
+    margin-inline-start: auto;
+  }
+}
+
+/* ── слой «п»: ряд ответа держит меру ленты ─────────────────────────────
+   .thinking-row встал в .composer-quick как flex-элемент по ширине контента:
+   латунная кнопка кончалась на 1383, а ряд действий под ней — на 1412.
+   Тот же вес (0,4,1), что у правила выше, и последнее слово. */
+html[data-look="v2"] .composer-quick > .thinking-row {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+/* счётчик уверенности в ряду ответа: шаблон даёт 12px плечо и обычное
+   начертание (74.7×24 на ячейку); у Product было 10px и 500 — ячейка
+   «не знаю» раздувалась до 71px, и весь счётчик ехал влево */
+html[data-look="v2"] .thinking-row .stepper button {
+  padding-inline: var(--space-3);
+  font-weight: 400;
+}
+
+/* «Уверен на …» — 28px в строку шаблона, а не 26 */
+html[data-look="v2"] .thinking-row .confidence {
+  min-block-size: 28px;
+  align-items: center;
+}
+
+/* ── слой «р»: list-листы держат меру шаблона ────────────────────────────
+   scrollbar-gutter: stable both-edges резервировал по 10px с каждой стороны:
+   план, повторы и цепочки шли 585.4 при мере 605.4, а левый край съезжал
+   с 806.6 на 816.6 относительно шапки. У шаблона полоса тонкая и место
+   под неё не выкупается. */
+html[data-look="v2"] .sheet-body:has(> :is(.plans, .reviews, .chains, .decks)) {
+  scrollbar-gutter: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+/* ── слой «р»: карточка плана = пластина шаблона (.card) ────────────────
+   Было: r16, паддинг 12, рамка line-strong, фон прозрачный, ряды без
+   собственной plates — карточка читалась подписным списком, а не блоком.
+   Шаблон: sunken 8,8,10 + рамка line + r-md 8 + паддинг 20 + шаги 16. */
+html[data-look="v2"] .plans-card {
+  padding: var(--space-5);
+  background: var(--bg-sunken);
+  border: 1px solid var(--line);
+  border-radius: 8px; /* = --r-md у шаблона; наш токен шире */
+  gap: var(--space-4);
+}
+
+html[data-look="v2"] .plans-card-head {
+  gap: var(--space-3);
+}
+
+/* заголовок плана — та же дисплейная антиква, что и тема урока (20/500) */
+html[data-look="v2"] .plans-card-title {
+  font-family: var(--font-display);
+  font-size: var(--t-title);
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+/* полоса прогресса: фон --bg-active (9% белого), а не sunken — на sunken
+   трек не отличался от карточки и прогресс не читался */
+html[data-look="v2"] .plans-card-progressbar {
+  background: var(--bg-active);
+}
+
+/* ── слой «р»: шаг плана = пластина (.step), значок без коробки ──────────
+   Базовая .plans-step-mark несла квадрат 12×12 с рамкой; от неё оставалась
+   граница, хотя грид уже рисовал 18×18 — получалась коробка вокруг мишени.
+   Шаблон: мишень 15px латунная, без рамки; ряд — raised-пластина с рамкой. */
+html[data-look="v2"] .plans-step {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+}
+
+html[data-look="v2"] .plans-step.is-current {
+  border-inline-start: 1px solid var(--line);
+  padding-inline-start: var(--space-3);
+  padding-block: var(--space-3);
+  border-radius: var(--r-sm);
+  background: var(--bg-raised);
+}
+
+/* правая колонка шага тянется на всё, что осталось после мишени и кнопки
+   (шаблон .step .grow { flex: 1 }) — без этого заголовок сжимался до слова */
+html[data-look="v2"] .plans-step-main {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+/* глобальная кнопка несёт min-height 34 под палец: у заголовка шага это
+   раздувало строку до 76 вместо 56 — здесь текст, а не кнопка действия */
+html[data-look="v2"] .plans-step-title {
+  min-block-size: 0;
+}
+
+html[data-look="v2"] .plans-step-mark {
+  inline-size: 15px;
+  block-size: 15px;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: none;
+  color: var(--accent);
+}
+
+html[data-look="v2"] .plans-step-mark > .icon {
+  inline-size: 15px;
+  block-size: 15px;
+}
+
+html[data-look="v2"] .plans-step.is-current .plans-step-mark {
+  border: 0;
+  color: var(--accent);
+}
+
+html[data-look="v2"] .plans-step.is-done .plans-step-mark {
+  color: var(--ok);
+}
+
+/* заголовок шага — 14 обычный (было 15/600 из общего голоса списка) */
+html[data-look="v2"] .plans-step-title {
+  font-family: var(--font-body);
+  font-size: var(--t-md);
+  font-weight: 400;
+  line-height: 1.15;
+}
+
+html[data-look="v2"] .plans-step-study {
+  border-radius: var(--r-sm);
+  padding-block: 1px;
+}
+
+/* цель — 74px как .field textarea шаблона; rows=3 раздувал поле до 89 */
+html[data-look="v2"] .plans-new-goal {
+  min-block-size: 74px;
+}
+
+/* подпись поля: 12/ink-faint (шаблон .field label) — span наследовал 15px */
+html[data-look="v2"] .plans-field > span {
+  font-size: var(--t-xs);
+  color: var(--ink-faint);
+}
+
+/* ── слой «с»: цепочки — флажок молчит, пока его не позвали ──────────────
+   У шаблона первая колонка строки пустая (флажок скрыт), отбор цепочек —
+   служебное действие. Держим его живым, но тихим: пластина появляется на
+   наведении, фокусе и когда выбор уже сделан. */
+html[data-look="v2"] .chains-pick input[type="checkbox"] {
+  opacity: 0;
+  transition: opacity 140ms var(--ease-out);
+}
+
+html[data-look="v2"] .chains-row:hover .chains-pick input[type="checkbox"],
+html[data-look="v2"] .chains-row:focus-within .chains-pick input[type="checkbox"],
+html[data-look="v2"] .chains-pick input[type="checkbox"]:checked,
+html[data-look="v2"] .chains-pick input[type="checkbox"]:focus-visible {
+  opacity: 1;
+}
+
+/* чипы связей: у шаблона r4 и обычное начертание (12/400); наши были r6/500
+   и перетягивали на себя взгляд из каждой строки */
+html[data-look="v2"] .chains-chip {
+  border-radius: 4px;
+  font-weight: 400;
+}
+
+html[data-look="v2"] .chains-chip .chains-rel {
+  font-weight: 400;
+}
+
+/* ── слой «т»: колоды говорят голосом списка шаблона ─────────────────────
+   1) имя колоды — не заголовок чтения, а строка списка (.row-title = 14/400);
+   2) утопленная полоса под шапкой, как у планов/повторов/цепочек;
+   3) прогноз: латунью остаётся колонка «сегодня», остальные — тихий тон,
+      иначе восемь кирпичных полос кричали громче самих колод;
+   4) подпись «сегодня: N» — сноска, а не пластина поля ввода. */
+html[data-look="v2"] .deck-table th[scope="row"] {
+  font-family: var(--font-body);
+  font-size: var(--t-md);
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+html[data-look="v2"] .sheet-body > .decks > .sheet-meta:first-child {
+  margin: calc(-1 * var(--space-5)) calc(-1 * var(--pad)) 0;
+  flex: none;
+}
+
+html[data-look="v2"] .stats-bar {
+  background: color-mix(in srgb, var(--accent) 26%, transparent);
+  opacity: 1;
+}
+
+html[data-look="v2"] .stats-forecast .stats-bar:first-child {
+  background: var(--accent);
+}
+
+html[data-look="v2"] .stats-panel > p.state {
+  padding: 0;
+  background: none;
+  border: 0;
+  font-family: var(--font-body);
+  font-size: var(--t-sm);
+  color: var(--ink-muted);
+}
+
+/* цель нажатия у заголовка шага: строка остаётся 16px, а попадание —
+   28px за счёт полей и отрицательного внешнего отступа (вид не меняется) */
+html[data-look="v2"] .plans-step-title {
+  padding-block: 6px;
+  margin-block: -6px;
+}
+
+/* ── слой «у»: фраза варианта льётся, а не рассыпается на плашки ─────────
+   Кнопка варианта — flex с зазором 12 (шаблон .opt: значок + текст). Пока
+   текст варианта не был обёрнут, каждый `код` и каждый межсловесный span
+   вставал отдельным элементом строки: 12px + свой пробел + 0.3em паддинга
+   плашки, и «Start — *Session, Validate…» читалось разбитым на гавани.
+   Внутри .option-text — обычная текстовая раскладка, зазор остаётся один:
+   между плашкой буквы и фразой. */
+html[data-look="v2"] .option-text {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+}
+
+/* плашка кода обязана переноситься внутри фразы, а не раздувать строку */
+html[data-look="v2"] .code-inline {
+  overflow-wrap: anywhere;
+}
+
+/* ── слой «с»: вариант ответа — одна строка, как .opt в шаблоне ──────────
+   Base app.css ставит .check .options > * flex-wrap: wrap и white-space:
+   pre-wrap. С текстом, который просит всю ширину, перенос сбрасывал фразу
+   под плашку буквы: вариант вырастал с 48px до 81–102px, а предпоследний
+   перенос внутри фразы читался как лишний пробел. Шаблон: flex без переноса,
+   значок 22×22, текст 14/21 рядом (mockups/ux-template .opt). */
+html[data-look="v2"] .check .options > * {
+  flex-wrap: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* знак вердикта сидит на плашке буквы маленьким бейджем: он не отнимает
+   меру у фразы и не висит вторым боксом в начале строки */
+html[data-look="v2"] .check .options .option-letter {
+  position: relative;
+}
+
+html[data-look="v2"] .check .options .option-letter[data-mark]::after {
+  content: attr(data-mark);
+  position: absolute;
+  inset-block-start: -7px;
+  inset-inline-end: -7px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1;
+}
+
+/* перечисления в вопросе: колонка маркера по ширине знака, а не 2.2em.
+   В шаблоне отступ списка 1.1em; наши маркеры — те, что сказаны («-», «2)»,
+   «(3)»), поэтому 2em с правом выравниванием держит и черточку, и цифру,
+   и скобки, не залазя на текст пункта. */
+html[data-look="v2"] .md-item {
+  grid-template-columns: 2em minmax(0, 1fr);
+  column-gap: var(--app-em03);
+  padding-inline-start: 0;
+}
+
+/* ── слой «д»: шапка карточки не рвёт подписи на узких экранах ───────────
+   На 390px «Проверка пониманием» и «Не знаю» переносились по слову и шапка
+   вырастала в два ряда букв. Подписи — неделимые: чип и статус пишутся в
+   одну строку, а вся шапка при нехватке места переносится целиком. */
+html[data-look="v2"] .check-head {
+  flex-wrap: wrap;
+  row-gap: var(--space-2);
+}
+
+html[data-look="v2"] .check-kind,
+html[data-look="v2"] .check-head .phase-tag,
+html[data-look="v2"] .check-head .check-outcome,
+html[data-look="v2"] .check-unknown {
+  white-space: nowrap;
+}
+
+/* ═══ Полоса ответа, вариант A (утверждён 2026-12-24) ════════════════════
+   Снято с mockups/confidence/index.html, кадр A: тот же степпер уверенности,
+   но ряды под полем разведены. До этого `html[data-look="v2"] .composer`
+   ставил gap: 0, и три ряда шли вплотную: строка отправки и тихий ряд
+   инструментов читались одной строкой из четырёх кнопок.
+   Числа варианта A: 16px между рядами, ступень 28 в один рост с кнопками,
+   hairline между ступенями, перед рядом инструментов линия. */
+html[data-look="v2"] .lesson > .composer {
+  row-gap: var(--space-4);
+  padding-block: var(--space-4) var(--space-5);
+  padding-inline: var(--pad);
+}
+
+/* ступень уверенности — 28px, как все кнопки полосы; зазор внутри 10,
+   иначе длинная подпись нулевой ступени выталкивает кнопку наружу ряда */
+html[data-look="v2"] .stepper button {
+  block-size: 28px;
+  padding-inline: 10px;
+}
+
+/* ступени читаются шкалой, а не четырьмя отдельными кнопками: разделитель
+   только между соседними, у первой и последней его нет */
+html[data-look="v2"] .stepper button + button {
+  border-inline-start: 1px solid var(--line);
+}
+
+/* тихий ряд инструментов отделяется той же линией, что и шапка полосы:
+   16 (ряд) + 8 (воздух перед линией) + 16 (воздух после линии) */
+html[data-look="v2"] .lesson > .composer > .composer-chips {
+  border-block-start: 1px solid var(--line);
+  margin-block-start: var(--space-2);
+  padding-block-start: var(--space-4);
+}
+
+/* Свёрнутая полоса ответа: на экране остаётся только значок.
+   Базовое `.composer-folded > :not(.composer-fold) { display: none }` весит
+   0-2-0, а правила ряда выше (`html[data-look="v2"] .composer-line`,
+   `.composer-quick`, `.composer-chips`) дают 0-2-1 и перебивают его: значок
+   появлялся, но под ним оставались и поле, и ряд ответа, и тихий ряд, а
+   justify-items: end сжимал поле к правому краю. Тот самый «текст справа». */
+html[data-look="v2"] .composer.composer-folded > :not(.composer-fold) {
+  display: none;
+}
+
+
+/* ══════════════════════════════════════════════════════════════════════════
+   2026-12-25 · разбор QA-прогона (qa/REPORT.md). Ниже — последние правила
+   каскада: в этом файле решает порядок, а не намерение, поэтому правки M-01…
+   M-09 и полосы хода живут здесь и проверяются кадрами, а не чтением.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* M-01 · плита результатов поиска: сетка с auto-треком и li без
+   min-inline-size:0 растягивались до max-content — строка на 1739px в плите
+   195px. Трек minmax(0,1fr) возвращает плите её ширину, эллипсис у заголовка
+   уже был, ему не хватало только этого. */
+.capsule-results {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.capsule-results > li {
+  min-inline-size: 0;
+  overflow: hidden;
+}
+
+.capsule-result {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+/* M-02 · полоса модели: min-content 719px при листе 662 — счётчики «N ждёт
+   ответа · M пройдено» срезались на 1280 и исчезали на 768/390. Полоса
+   переносится, имя модели урезается, цифры уезжают на вторую строку. */
+html[data-look="v2"] .lesson-brain {
+  flex-wrap: wrap;
+  row-gap: var(--space-1);
+  min-inline-size: 0;
+  /* Отрицательные поля полосы (вылезают за паддинг панели, как в шаблоне)
+     съедали её базовый размер: flex-basis:100% не переносил полосу на свою
+     строку, и она теснилась в одном ряду с заголовком. Базой берём ширину
+     строки с запасом на те же поля — полоса ложится под шапку, как .dock-meta
+     в утверждённом шаблоне (57..104). */
+  flex-basis: calc(100% + var(--pad) + var(--head-reserve));
+}
+
+html[data-look="v2"] .lesson-brain > * {
+  min-inline-size: 0;
+}
+
+html[data-look="v2"] .lesson-brain .model-picker,
+html[data-look="v2"] .lesson-brain .model-picker label {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+/* Имя модели ужимается эллипсисом ровно на столько, на сколько не хватает
+   места: полоса обязана остаться ОДНОЙ строкой, как .dock-meta в шаблоне
+   (мини-селекты слева, счётчики справа). Фиксированный ch-потолок резал
+   «Qwen3.8-…» там, где имя целиком влезало; теперь режет только flex. */
+html[data-look="v2"] .lesson-brain .model-picker label,
+html[data-look="v2"] .lesson-brain .model-picker .model-menu,
+html[data-look="v2"] .lesson-brain .model-picker .model-menu > button {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+html[data-look="v2"] .lesson-brain .model-picker .model-menu > button {
+  overflow: hidden;
+}
+
+html[data-look="v2"] .lesson-brain .model-picker .model-menu-label {
+  display: block;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html[data-look="v2"] .lesson-brain label {
+  white-space: nowrap;
+}
+
+/* метрики не режем: им хватает второй строки, ellipsis съел бы саму цифру */
+html[data-look="v2"] .lesson-brain .meta-note {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* M-03 · строка списка уроков: nowrap съедал «ждёт ответа» на 12px. Разрешаем
+   перенос — подпись остаётся читаемой, а не обрезанной. */
+html[data-look="v2"] .sidebar-v2 .session-meta {
+  white-space: normal;
+  flex-wrap: wrap;
+  row-gap: 2px;
+  overflow: visible;
+}
+
+html[data-look="v2"] .sidebar-v2 .session-meta > * {
+  min-inline-size: 0;
+}
+
+html[data-look="v2"] .sidebar-v2 .session-waiting {
+  flex-shrink: 0;
+}
+
+/* M-09 · ручка сворачивания поля вернулась. Её выключало
+   `.composer-answer .composer-collapse`: «пока отвечаешь, сворачивать нельзя».
+   Сворачивать можно всегда, но ряд ответа при этом остаётся на экране —
+   свернуть поле не значит лишить возможности ответить. */
+html[data-look="v2"] .composer .composer-line .composer-collapse {
+  display: grid;
+}
+
+html[data-look="v2"] .composer.composer-folded.composer-answer > .composer-quick {
+  display: flex;
+}
+
+/* ход учителя виден: полоса под лентой, а не догадка по кнопке «Стоп» */
+html[data-look="v2"] .thinking-band {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+  color: var(--ink-faint);
+  font-size: var(--t-sm);
+  font-style: italic;
+}
+
+html[data-look="v2"] .thinking-dots {
+  display: inline-flex;
+  gap: 4px;
+}
+
+html[data-look="v2"] .thinking-dots i {
+  inline-size: 5px;
+  block-size: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+  opacity: 0.35;
+  animation: lth-think 1.1s ease-in-out infinite;
+}
+
+html[data-look="v2"] .thinking-dots i:nth-child(2) {
+  animation-delay: 0.18s;
+}
+
+html[data-look="v2"] .thinking-dots i:nth-child(3) {
+  animation-delay: 0.36s;
+}
+
+@keyframes lth-think {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: translateY(0);
+  }
+  50% {
+    opacity: 0.9;
+    transform: translateY(-2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-look="v2"] .thinking-dots i {
+    animation: none;
+    opacity: 0.6;
+  }
+}
+
+/* вкладка не замечает пересборки: честная полоса вместо сравнения скриншотов */
+html[data-look="v2"] .update-band {
+  /* по окну, а не по сцене: лист урока и панель лежат выше сцены, и полоса
+     внутри сцены пряталась под ними ровно тогда, когда её и нужно показать */
+  position: fixed;
+  /* край по центру, а не обе границы: inset-inline: 50% пинет левый И правый
+     край, доступная ширина обнуляется, и полоса сжималась в колонку из одного
+     слова (кадр band-01-sheet-open) */
+  inset-inline-start: 50%;
+  inline-size: max-content;
+  /* потолок — чтобы на узком окне полоса не накрывала весь верхний ряд */
+  max-inline-size: calc(100vw - 2 * var(--space-4));
+  inset-block-start: calc(var(--space-2) + var(--safe-top, 0px));
+  transform: translateX(-50%);
+  /* над листом (3), рейлом (9) и подсказкой (60): переезд на окно ради этого */
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  background: var(--bg-raised);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-2);
+  color: var(--ink-muted);
+  font-size: var(--t-sm);
+}
+
+/* M-04 · объяснение вердикта и пункты карточки в повторениях */
+html[data-look="v2"] .verdict-why {
+  display: block;
+  margin-block-start: var(--space-2);
+  color: var(--ink-muted);
+  font-size: var(--t-sm);
+  line-height: 1.5;
+}
+
+html[data-look="v2"] .review-points {
+  margin-block-start: var(--space-3);
+  padding: var(--space-3);
+  background: var(--bg-sunken);
+  border-inline-start: 2px solid var(--accent);
+  border-radius: var(--r-sm);
+}
+
+html[data-look="v2"] .review-points .section-label {
+  margin: 0 0 var(--space-2);
+  color: var(--ink-faint);
+  font-size: var(--t-xs);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+html[data-look="v2"] .review-points ul {
+  margin: 0;
+  padding-inline-start: var(--space-4);
+  display: grid;
+  gap: var(--space-1);
+  color: var(--ink-muted);
+  font-size: var(--t-sm);
+  line-height: 1.45;
+}
+
+/* залоченный ряд ответа обязан оставаться читаемым: серая кнопка, в которой
+   не разобрать выбранный вариант, выглядит как сломанный урок */
+html[data-look="v2"] .option:disabled {
+  cursor: default;
+  opacity: 0.72;
+}
+
+html[data-look="v2"] .option.option-on:disabled {
+  opacity: 1;
+}
+
+html[data-look="v2"] .stepper button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+/* m-08 · телефон: поле не имеет права съедать треть экрана — 336px из 844
+   оставляли ленте три строки. Потолок строки — 68px, лента дышит под ней. */
+@media (max-width: 600px) {
+  html[data-look="v2"] .lesson > .composer {
+    padding-block: var(--space-2) var(--space-3);
+  }
+
+  html[data-look="v2"] .composer .composer-line textarea {
+    max-block-size: 68px;
+    overflow-y: auto;
+  }
+
+  html[data-look="v2"] .thinking-row {
+    row-gap: var(--space-2);
+  }
+}
+
+/* m-06 · пустая карта: заглушка ищет центр ВИДИМОГО полотна. Пока лист урока
+   открыт, он закрыл правую половину, и сообщение «карты ещё нет» сидело ровно
+   под панелью — то есть нигде. */
+@media (min-width: 881px) {
+  html[data-look="v2"] .map-shell:has(.sheet-compact) .graph-wrap > .state {
+    inset-inline: 0 var(--dock);
+    inset-block-start: 50%;
+    transform: translateY(-50%);
+    inline-size: auto;
+    max-inline-size: none;
+  }
+
+  html[data-look="v2"] .map-shell:has(.sidebar-open):has(.sheet-compact) .graph-wrap > .state {
+    inset-inline-start: calc(var(--drawer-w) + var(--space-4));
+  }
+}
+
+/* m-12 · список мозгов (всплывашка у чипа модели). Панель теперь живёт в
+   document.body и ставится по окну, поэтому в v2 она обязана быть той же
+   пластиной, что поле поиска и легенда: raised + тонкая линия + 6px, а не
+   голый input с жёлтым кольцом на весь лист. */
+html[data-look="v2"] .model-menu-panel {
+  display: grid;
+  gap: 2px;
+  padding: var(--space-2);
+  background: var(--bg-raised);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  box-shadow: var(--shadow-2);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+html[data-look="v2"] .model-menu-search {
+  block-size: 30px;
+  margin-block-end: var(--app-2);
+  padding-inline: var(--space-3);
+  background: var(--bg-sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  color: var(--ink);
+  font-size: var(--fs-row);
+}
+
+html[data-look="v2"] .model-menu-search::placeholder {
+  color: var(--ink-faint);
+}
+
+html[data-look="v2"] .model-menu-search:focus-visible {
+  border-color: var(--line-strong);
+  outline: none;
+}
+
+html[data-look="v2"] .model-menu-panel [role="option"] {
+  align-items: baseline;
+  gap: var(--app-2) var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--r-sm);
+  color: var(--ink);
+}
+
+html[data-look="v2"] .model-menu-panel [role="option"]:hover {
+  background: var(--bg-hover);
+}
+
+html[data-look="v2"] .model-menu-panel [role="option"][aria-selected="true"] {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+html[data-look="v2"] .model-menu-panel .mm-model {
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+}
+
+/* m-14 · список мозгов прокручивается тонкой полосой: на Windows толстая
+   нативная полоса съедала треть ширины строк */
+html[data-look="v2"] .model-menu-panel {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+html[data-look="v2"] .model-menu-panel .model-error {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-row);
+}
+
+/* ═══ m-15 · низкое окно: лента наезжала на полосу ответа ═══════════════════
+   min-block-size у ленты — это пол её строки сетки. Когда после шапки и
+   полосы ответа остаётся меньше этого пола, коробка ленты вырастала за
+   границу строки и рисовалась поверх футера, а футер — поверх вариантов:
+   клик по варианту перехватывал footer.composer, «Отправить ответ» так и
+   оставалась серой. Человек это описывает как «кнопки не прожимаются».
+   Пол снимали только на телефоне (≤880px); на десктопной ширине при окне
+   1280×420 наезд оставался (кадр overlay-1280x420). Пол привязан к окну, а
+   не к ширине: лента никогда не может занять больше, чем осталось после
+   шапки (~122) и полосы ответа (~220). */
+@media (min-width: 881px) {
+  html[data-look="v2"] .lesson > .lesson-main {
+    min-block-size: max(
+      0px,
+      min(
+        clamp(200px, 30dvh, 340px),
+        calc(100dvh - var(--lesson-chrome, 420px))
+      )
+    );
+  }
+
+  /* узкий десктоп: полоса ответа переносится в два ряда и съедает больше */
+  html[data-look="v2"] .lesson {
+    --lesson-chrome: 420px;
+  }
+
+  @media (max-width: 1023px) {
+    html[data-look="v2"] .lesson {
+      --lesson-chrome: 540px;
+    }
+  }
+}
+
+/* в тесном окне шапка не имеет права съедать полтора экрана: её ряды
+   ужимаются, и полосе ответа остаётся место под ленту */
+@media (max-height: 560px) {
+  html[data-look="v2"] .lesson-head {
+    min-block-size: 0;
+    padding-block: var(--space-1);
+    gap: var(--space-1);
+  }
+
+  html[data-look="v2"] .lesson > .composer {
+    padding-block: var(--space-2) var(--space-2);
+    gap: var(--space-2);
+  }
+}
+
+/* ═══ Слой 1:1 «м» — ряд уверенности не разваливается ══════════════════════
+   Подпись «Уверен на» и нулевая ступень «не указывать» переносились внутрь
+   себя: блок «Уверен на …» стоит в ряду с flex: 0 1 auto и на десктопе тоже
+   сжимался ниже собственной содержимой. Полоса ответа подрастала на 14px,
+   ступень в 28px выглядела раздавленной, а шкала теряла вид одной линии —
+   в шаблоне все три части («Уверен на» + четыре пластины) стоят в одну.
+   Теперь группе нельзя сжиматься меньше содержимого, а ряду — не переноситься:
+   не влезает → блок уходит ниже целиком, как на телефоне, а не рвётся по буквам. */
+html[data-look="v2"] .confidence > span,
+html[data-look="v2"] .stepper button {
+  white-space: nowrap;
+}
+
+@media (min-width: 881px) {
+  html[data-look="v2"] .thinking-row {
+    flex-wrap: wrap;
+  }
+
+  html[data-look="v2"] .thinking-row .confidence {
+    min-inline-size: max-content;
+  }
+}
+
+/* ═══ Слой 1:1 «н» — главная кнопка ряда не переносится ════════════════════
+   На реальном окне (2748x1337) кнопка «Отправить ответ» сжималась до 113px и
+   вставала в две строки — жёлтая пластина с разорванной фразой выглядит как
+   сломанная, и человек не понимает, что она вообще нажимается. Ряд умеет
+   переносить блоки целиком (правило выше), поэтому каждой кнопке ряда
+   возвращаем одну строку: тесно — уедет ниже, а не разорвётся. */
+@media (min-width: 1200px) {
+  html[data-look="v2"] .thinking-actions button,
+  html[data-look="v2"] .composer-quick .composer-send,
+  html[data-look="v2"] .composer-quick .btn-primary,
+  html[data-look="v2"] .composer-quick .btn-ghost {
+    white-space: nowrap;
+  }
+}
+
+/* ═══ Слой 1:1 «п» — выбор варианта обязан быть виден ══════════════════════
+   B-09: отмеченный вариант получал рамку в 1px и подложку на 8% — на строке
+   шириной 600px это почти не читается. Человек нажимал тот же вариант по семь
+   раз и решал, что карточка мертва, хотя выбор ставился с первого клика.
+   Отдача — три сигнала разом: залитая плашка буквы, акцентное кольцо вокруг
+   ряда, и слово о выборе в строке с кнопкой отправки, куда смотрят глаза. */
+html[data-look="v2"] .option.option-on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg-raised));
+  box-shadow:
+    inset 0 0 0 1px var(--accent),
+    0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+html[data-look="v2"] .option.option-on .option-letter {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+html[data-look="v2"] .option.option-on .option-text {
+  color: var(--ink);
+}
+
+/* слово о выборе стоит в ряду ответа, у кнопки: глаз идёт туда, а не гуляет
+   по ленте в поисках тонкой рамки */
+html[data-look="v2"] .answer-picked {
+  --icon-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 9px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+  font-size: var(--t-xs);
+  white-space: nowrap;
+}
+
+/* тихое слово до выбора: то же место в ряду, что и акцентная плашка после, —
+   только без цвета, чтобы не спорить с главной кнопкой */
+html[data-look="v2"] .answer-hint {
+  color: var(--ink-faint);
+  font-size: var(--t-xs);
+  white-space: nowrap;
+}
+
+/* ═══ Слой 1:1 «р» — полоса обновления и заглушка пустой карты ═════════════
+   Две доводки после прогона пользовательского пути (2026-12-26). */
+
+/* m-16 · полоса «вышла свежая версия» на узких окнах ложилась ровно на строку
+   инструментов: замер на 820 и 390 — под ней оказались поле поиска, кнопки
+   рейла и пилюля «Обозначения». На десктопе полоса стоит по центру никого не
+   трогая, поэтому ниже 881 опускаем её под строку инструментов. Высота строки
+   разная (поисковая капсула 88px, перенесённые пилюли на телефоне 132px),
+   потолок считаем токенами верхней полосы карты, а не числом. */
+@media (max-width: 880px) {
+  html[data-look="v2"] .update-band {
+    inset-block-start: calc(var(--safe-top, 0px) + var(--map-64) + var(--map-56) + var(--space-4));
+  }
+}
+
+/* m-06 доводка · в v2 рейл стоит в потоке (`.sidebar-v2`), и полотно карты
+   начинается сразу за ним. Правило для `.sidebar-open` прибавляло ширину шторки
+   ещё раз, и заглушка «карт ещё нет» уезжала вправо: на 2748x1337 её центр
+   1207 вместо центра видимого полотна 1023, то есть мимо на 184px. */
+@media (min-width: 881px) {
+  html[data-look="v2"] .map-shell:has(.sidebar-open):has(.sheet-compact) .graph-wrap > .state {
+    inset-inline-start: 0;
+  }
+}
+
+/* ═══ Слой 1:1 «с» — проверка с несколькими верными ═══════════════════════
+   Вопрос «отметь все верные» добавляет в список второй сорт строк: это не
+   очередной вариант, а утверждение о всём списке — «ни один не верен». */
+
+/* отделённо от вариантов: свой отступ и волосок сверху, чтобы ряд не читался
+   как пункт D и не просил отметить его вместе с настоящими вариантами */
+html[data-look="v2"] .check .options .option-none {
+  margin-block-start: var(--space-2);
+  box-shadow: inset 0 1px 0 var(--line);
+  color: var(--ink-muted);
+}
+
+/* знак пустого множества — значок в той же плашке 22px, что и буквы A/B/C,
+   чтобы ряд держал сетку списка и не разъезжался с ней по высоте */
+html[data-look="v2"] .check .options .option-letter-none {
+  color: var(--ink-faint);
+}
+
+html[data-look="v2"] .check .options .option-letter-none svg {
+  inline-size: 13px;
+  block-size: 13px;
+}
+
+/* отмеченный ряд «верных нет» живёт тем же акцентом, что и отмеченный вариант */
+html[data-look="v2"] .check .options .option-none.option-on {
+  color: var(--ink);
+}
+
+/* разделитель не нужен над рядом, когда он остался единственным содержимым
+   оценённой плиты (список свёрнут вердиктом) */
+html[data-look="v2"] .check .options-settled .option-none {
+  box-shadow: none;
+}

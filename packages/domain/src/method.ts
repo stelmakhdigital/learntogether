@@ -88,10 +88,19 @@ export function nextPhases(from: Phase): readonly Phase[] {
  * never accepted from the caller.
  */
 export type ChoiceCheck = {
-  /** Index into options where the right one lives, chosen at ask time. */
-  correctIndex: number;
+  /** Indices into options that the reference asserts, chosen at ask time.
+   * One index — a usual question; several — «отметь все верные»; an empty
+   * list — the trap where none of the options is right. */
+  correctIndices: readonly number[];
+  /** The question asks for every right option, so the learner may mark
+   * several (and, when the key is empty, none at all). */
+  multi?: boolean;
   options: readonly string[];
 };
+
+/** A mark the learner leaves on a choice question: positions in the shown
+ * order. One position for a usual question, any subset for a multi one. */
+export type ChoiceMark = number | readonly number[];
 
 export type Verdict = "correct" | "incorrect" | "unknown_admitted" | "no_answer";
 
@@ -113,10 +122,27 @@ export function shownOrder(checkId: string, count: number): number[] {
   return order;
 }
 
-export function gradeChoice(check: ChoiceCheck, answer: "pass" | "unknown" | number): Verdict {
+/** Marks compared as sets: order on the screen is shuffled, and a multi
+ * answer that hits every right option and no wrong one is correct no matter
+ * how it was clicked. An empty mark is only correct against an empty key. */
+export function gradeChoice(
+  check: ChoiceCheck,
+  answer: "pass" | "unknown" | ChoiceMark,
+): Verdict {
   if (answer === "unknown") return "unknown_admitted";
   if (answer === "pass") return "no_answer";
-  return answer === check.correctIndex ? "correct" : "incorrect";
+  const mark = normalizeMark(answer);
+  const key = normalizeMark(check.correctIndices);
+  if (mark.length !== key.length) return "incorrect";
+  return mark.every((value, index) => value === key[index]) ? "correct" : "incorrect";
+}
+
+/** Sorted, de-duplicated, integers only — so `[2, 2, 0]` and `[0, 2]` are the
+ * same answer and a stray fraction cannot hide a position. */
+export function normalizeMark(mark: ChoiceMark): number[] {
+  const list: readonly number[] = Array.isArray(mark) ? mark : [mark as number];
+  const unique = new Set<number>(list.filter((value) => Number.isInteger(value)));
+  return [...unique].sort((a, b) => a - b);
 }
 
 /** Free-text verdicts come from an evaluator model, but only through this

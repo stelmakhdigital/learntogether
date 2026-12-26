@@ -12,6 +12,9 @@ export type FeedItem =
       prompt: string;
       options: string[];
       free: boolean;
+      /** «отметь все верные»: ряд принимает несколько отметок и ответ
+       * «верных нет». Ленты без поля читаются как обычный один вариант. */
+      multi: boolean;
       planNode: string;
       /** зачем вопрос: проб уровня, предсказание до объяснения, проверка
        * пониманием. Старые ленты без поля читаются как understand. */
@@ -31,11 +34,13 @@ export type FeedItem =
       why: string;
       confidence: number;
       reference: string;
-      /** What the learner pointed at, in shown order — number for a choice,
-       * the free text, or pass/unknown. Older transcripts carry nothing. */
-      answer: number | string | null;
-      /** The key in the same shown order; revealed only with the verdict. */
-      correct: number | null;
+      /** What the learner pointed at, in shown order — a number for one
+       * option, a list of them for «отметь все верные» (empty for «верных
+       * нет»), the free text, or pass/unknown. Older transcripts carry nothing. */
+      answer: number | number[] | string | null;
+      /** The key in the same shown order; revealed only with the verdict.
+       * A list for a multi question, empty when none of the options is right. */
+      correct: number | number[] | null;
       /** The learner's own words about the answer, carried by `reasoning_of`. */
       reasoning: string;
       /** The transcript line those words came from, so the feed does not show
@@ -95,6 +100,7 @@ export function toFeed(events: readonly EventRow[]): FeedItem[] {
         prompt: asText(event.payload["prompt"]),
         options: rawOptions.map(asText),
         free: event.payload["free"] === true,
+        multi: event.payload["multi"] === true,
         planNode: asText(event.payload["plan_node"]),
         purpose: purposeOf(event.payload["purpose"]),
         seq: event.seq,
@@ -107,11 +113,8 @@ export function toFeed(events: readonly EventRow[]): FeedItem[] {
         why: asText(event.payload["why"]),
         confidence: typeof event.payload["confidence"] === "number" ? event.payload["confidence"] : 0,
         reference: asText(event.payload["reference"]),
-        answer:
-          typeof event.payload["answer"] === "number"
-            ? event.payload["answer"]
-            : asText(event.payload["answer"]) || null,
-        correct: typeof event.payload["correct"] === "number" ? event.payload["correct"] : null,
+        answer: markOf(event.payload["answer"]),
+        correct: keyOf(event.payload["correct"]),
         reasoningSeq: typeof event.payload["reasoning_of"] === "number" ? event.payload["reasoning_of"] : null,
         reasoning:
           typeof event.payload["reasoning_of"] === "number"
@@ -277,6 +280,26 @@ export function mergeBySeq(existing: EventRow[], incoming: EventRow[]): EventRow
  * UI не тянет пакет domain — слой ленты держит свой тип. */
 export const CHECK_PURPOSES = ["probe", "predict", "understand"] as const;
 export type CheckPurpose = (typeof CHECK_PURPOSES)[number];
+
+/** A mark read off the wire: one position, a list of positions, or the
+ * learner's own words. Lists arrive sorted and de-duplicated from the server;
+ * a mixed junk list is treated as no mark rather than as a partial answer. */
+function markOf(value: unknown): number | number[] | string | null {
+  if (typeof value === "number") return value;
+  if (Array.isArray(value)) {
+    const list = value.filter((item): item is number => typeof item === "number");
+    return list.length === value.length ? list : null;
+  }
+  if (typeof value === "string") return value;
+  return null;
+}
+
+/** The key is positions only: a string there means an older transcript that
+ * carried nothing, and nothing must not turn into a fake correct answer. */
+function keyOf(value: unknown): number | number[] | null {
+  const mark = markOf(value);
+  return typeof mark === "string" ? null : mark;
+}
 
 function purposeOf(value: unknown): CheckPurpose {
   const text = typeof value === "string" ? value : "";

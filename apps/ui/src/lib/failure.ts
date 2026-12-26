@@ -15,6 +15,20 @@ export function failureKind(error: unknown): FailureState {
   return "error";
 }
 
+/** A stopped turn is not a failed one. `abort()` throws a DOMException named
+ * "AbortError" in the browser and a plainer "signal is aborted without reason"
+ * in undici; both mean the same human act — someone pressed «Стоп» — and the
+ * feed already carries the quiet truth about it. Showing a red line here calls
+ * an intention a breakdown (M-06: the raw engine sentence after a deliberate
+ * stop). */
+export function isAbort(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) return false;
+  const e = error as { name?: unknown; message?: unknown };
+  if (e.name === "AbortError") return true;
+  const message = typeof e.message === "string" ? e.message : "";
+  return /aborted|abort\(\)/i.test(message);
+}
+
 /** Words for a failure, chosen by what actually happened.
  *
  * Eleven call sites used to put `error.message` on the screen: a person on a
@@ -25,6 +39,8 @@ export function failureKind(error: unknown): FailureState {
  * it into "could not load" would throw away the only useful part.
  */
 export function failureText(error: unknown, t: (key: string) => string): string {
+  // пустая строка — «ничего не случилось»: вызывающий рисует своё слово
+  if (isAbort(error)) return "";
   const kind = failureKind(error);
   if (kind !== "error") return t(`state.${kind}`);
   /* A refusal about the form (4xx) keeps the server's own sentence: it is the only

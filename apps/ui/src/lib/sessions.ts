@@ -4,6 +4,10 @@ export const REVIEWS_TITLE = "повторения"; // i18n-ignore
 
 import type { SessionRow } from "../api.ts";
 
+/** Экранные слова берутся из словаря: единицу времени называет язык интерфейса,
+ * а не латиница «на все языки сразу» (шаблон: «16 ч», а не «16h»). */
+type Translate = (key: string, vars?: Record<string, string>) => string;
+
 /** Sidebar filters are pure: search by title (case-insensitive), waiting
  * first — a lesson that asks an answer should not hide under newer noise. */
 export type SideFilter = "all" | "waiting" | "practice";
@@ -24,14 +28,14 @@ export function filterSessions(
   return kept.sort((a, b) => b.waiting - a.waiting);
 }
 
-/** Compact "last activity" label: 5m / 3h / 4d — units are latin on purpose,
- * they read the same in both UI languages and keep the i18n gate clean. */
-export function formatWhen(iso: string, nowMs: number): string {
+/** Compact "last activity" label: 5 мин / 3 ч / 4 дн — та же мера, что в
+ * шаблоне, и единица из словаря, а не латинская буква посреди русской строки. */
+export function formatWhen(iso: string, nowMs: number, t: Translate): string {
   const minutes = Math.max(0, Math.floor((nowMs - Date.parse(iso)) / 60_000));
-  if (minutes < 60) return `${minutes}m`;
+  if (minutes < 60) return t("when.m", { n: String(minutes) });
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h`;
-  return `${Math.floor(hours / 24)}d`;
+  if (hours < 24) return t("when.h", { n: String(hours) });
+  return t("when.d", { n: String(Math.floor(hours / 24)) });
 }
 
 /** What a data screen shows while it waits, fails, or holds rows. */

@@ -12,7 +12,7 @@ export function seedGradedProbes(db: Db, sessionId: string, count: number, purpo
       prompt: `проб ${i + 1}: что уже держишь`,
       reference: "эталон проба",
       options: ["держу", "не держу"],
-      correctIndex: 0,
+      correct: [0],
       purpose,
     });
     gradeCheck(db, check.id, 0);

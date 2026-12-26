@@ -130,8 +130,16 @@ html[data-look="v2"] .sidebar-v2 {
   transform: none;
   visibility: visible;
   padding: 0;
-  transition: none;
+  transition: transform var(--motion-base) var(--ease-drawer), visibility 0s;
   opacity: 1;
+}
+
+/* closed drawer: out of the way, not a permanent column over the map.
+   The capsule menu button is the handle back. */
+html[data-look="v2"] .sidebar-v2:not(.sidebar-open) {
+  transform: translateX(-100%);
+  visibility: hidden;
+  transition: transform var(--motion-base) var(--ease-drawer), visibility 0s var(--motion-base);
 }
 
 html[data-look="v2"] .sidebar-v2 .v2-nav {
@@ -355,7 +363,12 @@ html[data-look="v2"] .sidebar-v2 .filters .tab {
   font-weight: 400;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  min-height: 0;
+  /* полоска остаётся текстовой, а зона нажатия — нет: 28px по высоте и
+     воздух по бокам, чтобы «Ждут» не промахивался на телефоне */
+  min-block-size: var(--app-28);
+  display: inline-grid;
+  place-items: center;
+  padding-inline: var(--space-2);
 }
 
 html[data-look="v2"] .sidebar-v2 .filters .tab:hover {
@@ -542,28 +555,39 @@ html[data-look="v2"] .sidebar-v2 .plugin-meta {
 /* ---------- detail column ---------- */
 
 html[data-look="v2"] .map-home {
-  inset-inline-start: var(--v2-queue);
+  inset-inline-start: 0;
   inset-inline-end: 0;
   inset-block: 0;
 }
 
 html[data-look="v2"] .sheet {
-  inset-inline-start: var(--v2-queue);
+  /* structural round: sheets dock as full-height panels on the right
+     instead of bottom sheets over the map (judges r03–r05, user-approved) */
+  inset-inline-start: auto;
   inset-inline-end: 0;
   inset-block-start: 0;
   inset-block-end: 0;
   margin-inline: 0;
+  inline-size: min(880px, 100%);
+  height: auto;
   border: none;
-  border-radius: var(--r-lg);
+  border-inline-start: 1px solid var(--line);
+  border-radius: 0;
   box-shadow: none;
-  background: var(--bg);
+  background: var(--bg-raised);
+}
+/* all three heights dock the same way now: full height, right side */
+html[data-look="v2"] .sheet-half,
+html[data-look="v2"] .sheet-peek {
+  inset-block-start: 0;
+  height: auto;
 }
 
 html[data-look="v2"] .home-composer {
-  inset-inline-start: calc(var(--v2-nav) + var(--v2-queue) + var(--space-4));
-  inset-inline-end: var(--space-4);
-  translate: none;
-  inline-size: auto;
+  inset-inline-start: 50%;
+  inset-inline-end: auto;
+  translate: -50% 0;
+  inline-size: min(760px, calc(100% - var(--space-8)));
   inset-block-end: 0;
   background: color-mix(in srgb, var(--bg) 88%, transparent);
   backdrop-filter: blur(10px);
@@ -670,7 +694,7 @@ html[data-look="v2"] .home-think select {
 
 html[data-look="v2"] .capsule {
   inset-block-start: var(--space-4);
-  inset-inline-start: calc(var(--v2-nav) + var(--v2-queue) + var(--space-4));
+  inset-inline-start: var(--space-4);
   /* Правый край — до «Цепочек»: шестерёнка (44px) и цепочки (~91px) живут в том
      же ряду над картой. Мобильная капсула резервирует ровно столько же
      (резерв на правый край — 168); без резерва капсула лежала поверх обеих кнопок, и
@@ -678,6 +702,7 @@ html[data-look="v2"] .capsule {
   inset-inline-end: var(--v2-168);
   transform: none;
   inline-size: auto;
+  max-inline-size: 680px;
   border-radius: var(--r-pill);
   background: var(--bg-sunken);
   border: 1px solid var(--line);
@@ -685,6 +710,19 @@ html[data-look="v2"] .capsule {
   backdrop-filter: none;
   padding: var(--space-2) var(--space-3);
   gap: var(--space-2);
+}
+
+/* with the drawer open, the map chrome steps aside for its column */
+html[data-look="v2"] .stage:has(.sidebar-v2.sidebar-open) .map-home {
+  inset-inline-start: var(--v2-queue);
+}
+html[data-look="v2"] .stage:has(.sidebar-v2.sidebar-open) .home-composer {
+  inset-inline-start: calc(var(--v2-nav) + var(--v2-queue) + var(--space-4));
+  translate: none;
+  inline-size: min(760px, calc(100% - var(--v2-queue) - var(--space-8)));
+}
+html[data-look="v2"] .stage:has(.sidebar-v2.sidebar-open) .capsule {
+  inset-inline-start: calc(var(--v2-nav) + var(--v2-queue) + var(--space-4));
 }
 
 html[data-look="v2"] .capsule-search {
@@ -777,6 +815,21 @@ html[data-look="v2"] .sheet-body {
   flex-direction: column;
   gap: var(--space-4);
 }
+/* short sheets keep their content under the head (Learnharness rhythm);
+   long content scrolls from the top as before */
+html[data-look="v2"] .sheet:not(.sheet-compact) .sheet-body {
+  justify-content: flex-start;
+}
+/* one reading measure for the sheet surfaces, not the full sheet width */
+html[data-look="v2"] .sheet-body > .plans,
+html[data-look="v2"] .sheet-body > .reviews,
+html[data-look="v2"] .sheet-body > .decks,
+html[data-look="v2"] .sheet-body > .chains {
+  inline-size: 100%;
+  max-inline-size: var(--col-list);
+  margin-inline: auto;
+}
+
 
 /* пластина над заголовком урока: обводка делала из неё рамку поверх рамки,
    подъёма --bg-sunken достаточно, чтобы она читалась отдельным блоком */
@@ -803,7 +856,9 @@ html[data-look="v2"] .sheet-compact .seg button {
 }
 
 html[data-look="v2"] .sheet-compact .sheet-body > .lesson > .lesson-head {
-  padding-inline-end: var(--v2-172);
+  /* sheet-head is absolute over this row: reserve its width plus a gap,
+     or the thinking picker runs under the sheet controls */
+  padding-inline-end: calc(var(--v2-172) + var(--space-6));
 }
 
 html[data-look="v2"] .sheet-compact .lesson-head .phase {
@@ -839,13 +894,10 @@ html[data-look="v2"] .lesson-main {
   padding: var(--space-5) var(--space-6);
 }
 
-/* Поле чтения: 78ch считаются от шрифта ленты (служебный, 15px), а речь
-   учителя набрана книжными 18px — колонка выходила ~60ch чтения между двумя
-   широкими полями. Правило берёт четверть свободного поля с каждой стороны;
-   на узком экране 100% остаётся потолком (если 78ch шире ленты, calc сам
-   уходит за 100% и min его обрезает). */
+/* Мера общая с композером и панелью ответа (--reading-col): три формулы
+   (78ch-здесь, 90ch-там, 632px-в-панели) давали три разных левых края. */
 html[data-look="v2"] .feed {
-  width: min(calc(78ch + (100% - 78ch) * 0.25), 100%);
+  width: var(--col);
   gap: var(--space-4);
 }
 
@@ -891,21 +943,29 @@ html[data-look="v2"] .check {
   gap: var(--space-3);
 }
 
+html[data-look="v2"] .check .options {
+  gap: var(--space-2);
+}
+
 html[data-look="v2"] .check .options > * {
   font-family: var(--font-book);
   font-size: var(--fs-body);
   background: transparent;
-  border: 0;
-  border-block-start: 1px solid var(--line);
-  border-radius: 0;
-  padding-block: var(--space-2);
-  padding-inline: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: var(--space-2) var(--space-3);
   white-space: pre-wrap;
 }
 
-html[data-look="v2"] .check .options > *:first-child {
-  border-block-start: 0;
-  padding-block-start: 0;
+html[data-look="v2"] .check .options button:hover:not(:disabled) {
+  border-color: var(--line-strong);
+  background: var(--bg-hover);
+}
+
+html[data-look="v2"] .option-on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  box-shadow: none;
 }
 
 /* Оценённая карточка в v2 — те же залитые пилюли, что и в базовом луке. */
@@ -925,14 +985,14 @@ html[data-look="v2"] .check .options-settled > *:first-child {
 }
 
 html[data-look="v2"] .check .options .option-right {
-  background: color-mix(in srgb, var(--ok) 14%, transparent);
-  border-color: color-mix(in srgb, var(--ok) 45%, transparent);
+  background: var(--verdict-ok-bg);
+  border-color: color-mix(in srgb, var(--ok) 60%, transparent);
   color: var(--ink);
 }
 
 html[data-look="v2"] .check .options .option-wrong {
-  background: color-mix(in srgb, var(--bad) 12%, transparent);
-  border-color: color-mix(in srgb, var(--bad) 45%, transparent);
+  background: var(--verdict-bad-bg);
+  border-color: color-mix(in srgb, var(--bad) 60%, transparent);
   color: var(--ink);
 }
 
@@ -950,15 +1010,6 @@ html[data-look="v2"] .check-outcome.outcome-incorrect {
   background: var(--bad);
   color: var(--bg-sunken);
   border-color: transparent;
-}
-
-html[data-look="v2"] .check .options button:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--bg-raised) 60%, transparent);
-}
-
-html[data-look="v2"] .option-on {
-  background: color-mix(in srgb, var(--accent) 8%, transparent);
-  box-shadow: none;
 }
 
 html[data-look="v2"] .check-head {
@@ -1070,8 +1121,8 @@ html[data-look="v2"] .thinking-quote {
 }
 
 html[data-look="v2"] .composer {
-  /* та же четверть поля, что у ленты: поле ввода и текст стоят в одной колонке */
-  width: min(calc(90ch + (100% - 90ch) * 0.25), 100%);
+  /* поле ввода и текст стоят в одной колонке */
+  width: var(--col);
   background: var(--bg-raised);
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
@@ -1138,75 +1189,10 @@ html[data-look="v2"] .composer-answer {
   gap: var(--space-3);
 }
 
-html[data-look="v2"] .answer-dock {
-  display: flex;
-  flex-direction: column;
-  min-inline-size: 0;
-}
+/* M-09 (2026-12-25): раньше здесь поле нельзя было свернуть «пока отвечаешь».
+   Ручку вернули: сворачивание прячет письменную строку, а ряд ответа остаётся
+   на экране — свернуть поле не значит лишиться возможности ответить. */
 
-/* полоса вопроса: сворачивает панель, чтобы читать текст выше; при
-   свёрнутом виде остаётся только она — вопрос не теряется из виду */
-html[data-look="v2"] .answer-dock-head {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding-block-end: var(--space-2);
-}
-
-html[data-look="v2"] .answer-dock-kind {
-  flex: none;
-  font-family: var(--font-mono);
-  font-size: var(--fs-cap);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--ink-faint);
-}
-
-html[data-look="v2"] .answer-dock-prompt {
-  flex: 1;
-  min-inline-size: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--ink-muted);
-  font-size: var(--fs-body);
-}
-
-html[data-look="v2"] .answer-dock-toggle {
-  flex: none;
-  display: grid;
-  place-items: center;
-  inline-size: 28px;
-  block-size: 28px;
-  background: none;
-  border: 0;
-  border-radius: var(--r-sm);
-  color: var(--ink-muted);
-  cursor: pointer;
-}
-
-html[data-look="v2"] .answer-dock-toggle:hover {
-  color: var(--ink);
-  background: var(--bg-active);
-}
-
-html[data-look="v2"] .answer-dock-folded .check {
-  display: none;
-}
-
-/* пока отвечаешь, поле нельзя свернуть: свернуть панель ответа — это
-     спрятать возможность ответить */
-html[data-look="v2"] .composer-answer .composer-collapse {
-  display: none;
-}
-
-html[data-look="v2"] .answer-dock .check {
-  background: transparent;
-  border: 0;
-  box-shadow: none;
-  padding: 0;
-  margin: 0;
-}
 
 /* в ленте от открытой проверки остаётся строка: куда смотреть */
 html[data-look="v2"] .check-docked {
@@ -1406,7 +1392,7 @@ html[data-look="v2"] .frontier-line {
 /* ---------- reviews ---------- */
 
 html[data-look="v2"] .reviews {
-  width: min(var(--v2-720), 100%);
+  width: var(--col);
   margin: 0;
   display: flex;
   flex-direction: column;
@@ -1460,18 +1446,15 @@ html[data-look="v2"] .reviews textarea {
 
 /* ---------- empty plate ---------- */
 
+/* Без рамки и заливки: пустое состояние — часть колонки, а не карточка,
+   плавающая в пустом листе. Действия остаются в одну строку. */
 html[data-look="v2"] .empty-plate {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
   gap: var(--space-3);
-  padding: var(--space-6);
-  border: 1px solid var(--line);
-  background: var(--bg-raised);
-  max-width: var(--v2-560);
-  min-block-size: 0;
-  text-align: start;
-  box-shadow: inset 0 1px 0 var(--inset-highlight);
+  border: 0;
+  background: none;
+  box-shadow: none;
+  padding-block: var(--space-8);
+  padding-inline: 0;
 }
 
 html[data-look="v2"] .empty-title {
@@ -1518,7 +1501,7 @@ html[data-look="v2"] .empty-caption {
 
 html[data-look="v2"] .desk {
   margin: var(--space-6) auto 0;
-  width: min(var(--v2-760), 100%);
+  width: var(--col);
   display: grid;
   gap: var(--space-2);
   padding: var(--space-3);
@@ -1620,6 +1603,11 @@ html[data-look="v2"] .deck-table th[scope="row"] {
   color: var(--ink);
 }
 
+html[data-look="v2"] .deck-col-tag {
+  margin-inline-start: var(--space-1);
+  color: var(--ink-muted);
+}
+
 /* ---------- chains: table-like list ---------- */
 
 html[data-look="v2"] .chains {
@@ -1665,7 +1653,8 @@ html[data-look="v2"] .chains-row {
   display: grid;
   grid-template-columns: 24px minmax(0, 1fr) 44px 100px;
   gap: var(--space-3);
-  align-items: start;
+  align-items: center;
+  min-block-size: 56px;
   padding: var(--space-2) var(--space-1);
   border-block-end: 1px solid var(--line);
 }
@@ -1678,14 +1667,19 @@ html[data-look="v2"] .chains-row:has(.chains-pick input:checked) {
   background: color-mix(in srgb, var(--accent) 8%, var(--bg-raised));
 }
 
+/* Список набран служебным саним: сериф остаётся у чтения и заголовков.
+   Заголовок — максимум две строки: вопрос целиком отдаётся в title и живёт на
+   карте, а список не распадается на пятистрочные простыни. */
 html[data-look="v2"] .chains-title {
-  font-family: var(--font-display);
-  font-size: var(--fs-prose);
-  font-weight: 400;
-  line-height: 1.25;
+  font-family: var(--font-body);
+  font-size: var(--fs-row);
+  font-weight: 500;
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   white-space: normal;
-  overflow: visible;
-  text-overflow: clip;
+  overflow: hidden;
   color: var(--ink);
 }
 
@@ -1963,6 +1957,12 @@ html[data-look="v2"] input[type="range"] {
     white-space: nowrap;
   }
 
+  /* closed drawer leaves the grid entirely on narrow screens — the
+     transform slide above would still reserve its row */
+  html[data-look="v2"] .sidebar-v2:not(.sidebar-open) {
+    display: none;
+  }
+
   html[data-look="v2"] .sidebar-v2 .v2-nav .drawer-nav {
     flex-direction: row;
     flex-wrap: wrap;
@@ -2117,15 +2117,21 @@ html[data-look="v2"] input[type="range"] {
 
   html[data-look="v2"] .settings-body {
     grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
     height: auto;
   }
 
   html[data-look="v2"] .settings-nav {
     flex-direction: row;
+    flex-wrap: nowrap;
     overflow-x: auto;
     border-inline-end: 0;
     border-block-end: 1px solid var(--line);
     padding: var(--space-2);
+  }
+  html[data-look="v2"] .settings-tab {
+    white-space: nowrap;
+    flex-shrink: 0;
   }
 
   html[data-look="v2"] .settings-pane {
@@ -2197,6 +2203,148 @@ html[data-look="v2"] input[type="range"] {
 
   html[data-look="v2"] .deck-table td:nth-child(5) button {
     white-space: nowrap;
+  }
+}
+
+/* ---------- knowledge graph workspace ----------
+   The canvas is the product surface. Chrome is a restrained command bar, not
+   a pile of floating cards: a title/count anchors orientation, Fit all is the
+   recovery action, and the inspector owns the right edge when a node is open. */
+html[data-look="v2"] .graph-commandbar {
+  position: absolute;
+  inset-block-start: calc(var(--space-4) + var(--v2-48) + var(--space-2));
+  inset-inline-start: var(--space-4);
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--v2-30);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--bg-raised) 88%, transparent);
+  box-shadow: var(--shadow-1);
+  backdrop-filter: blur(12px);
+  color: var(--ink-muted);
+  font-size: var(--fs-control);
+}
+html[data-look="v2"] .graph-commandbar-title {
+  color: var(--ink);
+  font-weight: 600;
+}
+html[data-look="v2"] .graph-commandbar-count {
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+}
+html[data-look="v2"] .graph-commandbar-action {
+  border: 0;
+  border-inline-start: 1px solid var(--line);
+  padding: var(--space-1) var(--space-2);
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+html[data-look="v2"] .graph-commandbar-action:hover {
+  color: var(--ink);
+  background: var(--bg-hover);
+}
+html[data-look="v2"] .graph-gear {
+  inset-block-start: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--bg-raised) 88%, transparent);
+  box-shadow: var(--shadow-1);
+  backdrop-filter: blur(12px);
+}
+html[data-look="v2"] .graph-tune {
+  inset-block-start: calc(var(--space-4) + var(--v2-48) + var(--space-6) + var(--space-2));
+  max-block-size: calc(100dvh - var(--v2-48) - var(--space-4) - var(--map-150) - var(--space-6) - var(--space-6));
+  box-sizing: border-box;
+  inline-size: min(var(--v2-560), calc(100% - 2 * var(--space-4)));
+  border-radius: var(--r-lg);
+  background: color-mix(in srgb, var(--bg-raised) 96%, transparent);
+  box-shadow: var(--shadow-2);
+  backdrop-filter: blur(16px);
+  text-transform: none;
+  letter-spacing: 0;
+}
+html[data-look="v2"] .map-notes {
+  inset-inline-start: var(--space-4);
+  inset-inline-end: auto;
+  inset-block-start: auto;
+  inset-block-end: calc(var(--space-4) + var(--map-150) + var(--space-2));
+  block-size: auto;
+  max-block-size: none;
+  max-inline-size: min(var(--v2-560), calc(100dvw - 2 * var(--space-4)));
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--bg-raised) 88%, transparent);
+  box-shadow: var(--shadow-1);
+  backdrop-filter: blur(12px);
+}
+html[data-look="v2"] .map-notes summary {
+  padding-inline: var(--space-1);
+  color: var(--ink-muted);
+}
+html[data-look="v2"] .map-notes[open] {
+  max-block-size: min(60dvh, var(--v2-560));
+  overflow-y: auto;
+}
+html[data-look="v2"] .graph-wrap:has(.graph-tune) .graph-commandbar,
+html[data-look="v2"] .graph-wrap:has(.graph-tune) .map-notes {
+  visibility: hidden;
+  pointer-events: none;
+}
+html[data-look="v2"] .node-panel {
+  top: calc(var(--space-4) + var(--v2-48) + var(--space-2));
+  inset-inline-end: var(--space-4);
+  inset-block-end: calc(var(--space-4) + var(--map-150) + var(--space-2));
+  box-sizing: border-box;
+  width: min(var(--app-376), calc(100dvw - 2 * var(--space-4)));
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: color-mix(in srgb, var(--bg-raised) 96%, transparent);
+  box-shadow: var(--shadow-2);
+  backdrop-filter: blur(16px);
+}
+html[data-look="v2"] .graph-wrap:has(.node-panel) .map-notes,
+html[data-look="v2"] .graph-wrap:has(.node-panel) .graph-commandbar {
+  visibility: hidden;
+  pointer-events: none;
+}
+html[data-look="v2"] .node-panel-head button {
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  color: var(--ink-muted);
+}
+html[data-look="v2"] .node-panel-head button:hover {
+  color: var(--ink);
+  background: var(--bg-hover);
+}
+@media (max-width: 640px) {
+  html[data-look="v2"] .graph-commandbar {
+    inset-block-start: calc(var(--space-4) + var(--v2-48) + var(--space-6) + var(--space-4));
+    inset-inline: var(--space-4) var(--space-4);
+    inline-size: auto;
+    justify-content: space-between;
+  }
+  html[data-look="v2"] .graph-commandbar-action {
+    margin-inline-start: auto;
+  }
+  html[data-look="v2"] .graph-tune {
+    inset-block-start: calc(var(--space-4) + var(--v2-48) + var(--space-6) + var(--space-6) + var(--space-4) + var(--space-6));
+    max-block-size: calc(100dvh - var(--v2-48) - var(--space-4) - var(--map-230) - var(--space-6) - var(--v2-48) - var(--space-4));
+    inline-size: min(var(--v2-560), calc(100% - 2 * var(--space-4)));
+  }
+  html[data-look="v2"] .map-notes {
+    inset-block-end: calc(var(--space-4) + var(--map-230) + var(--space-2));
+  }
+  html[data-look="v2"] .node-panel {
+    top: calc(var(--v2-96) + var(--space-2));
+    inset-inline: var(--space-4);
+    inset-block-end: calc(var(--space-4) + var(--map-230) + var(--space-2));
+    width: auto;
+    max-block-size: none;
   }
 }
 
@@ -2293,4 +2441,21 @@ html[data-look="v2"] .stats-panel h3 {
 /* caret сортировки: 8px глиф был нечиблябелен; decorative, но пусть будет ступенью */
 html[data-look="v2"] .sort-caret {
   font-size: var(--fs-nano);
+}
+
+/* ui-lint-disable no-magic-number — брейкпоинт: var() в @media запрещён */
+@media (max-width: 640px) {
+  /* open drawer on a phone: one icon row, no second line of labels
+     pressing on the composer */
+  html[data-look="v2"] .sidebar-v2 .v2-nav .brand,
+  html[data-look="v2"] .sidebar-v2 .rail-collapse {
+    display: none;
+  }
+  html[data-look="v2"] .sidebar-v2 .v2-nav .drawer-link {
+    font-size: 0;
+    padding: var(--space-2);
+  }
+  html[data-look="v2"] .sidebar-v2 .v2-nav {
+    flex-wrap: nowrap;
+  }
 }

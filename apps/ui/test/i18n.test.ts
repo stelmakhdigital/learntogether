@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { hasKey, keys, translate } from "../src/i18n.ts";
+import { dictionaryKeys, hasKey, keys, translate } from "../src/i18n.ts";
 
 const GATE = fileURLToPath(new URL("../../../scripts/check-i18n.mjs", import.meta.url));
 
@@ -16,6 +16,20 @@ test("every key speaks both languages", () => {
     assert.ok(hasKey("ru", key), `ключ ${key} есть в ru`);
     assert.ok(hasKey("en", key), `ключ ${key} есть в en`);
   }
+});
+
+test("the two dictionaries hold the same key set, in both directions", () => {
+  /* parity walked one way only: «every ru key exists in en». When an unclosed
+     comment ate three keys out of the Russian dictionary, that direction still
+     passed, and the answer button showed «?? lesson.answer.send» to a learner
+     who then had every reason to believe the button was broken. */
+  const ru = new Set(dictionaryKeys("ru"));
+  const en = new Set(dictionaryKeys("en"));
+  assert.ok(ru.size > 100 && en.size > 100, "оба словаря наполнены");
+  const onlyEn = [...en].filter((key) => !ru.has(key));
+  assert.deepEqual(onlyEn, [], "есть в en и пропали из ru");
+  const onlyRu = [...ru].filter((key) => !en.has(key));
+  assert.deepEqual(onlyRu, [], "есть в ru и пропали из en");
 });
 
 test("a missing key is visible as missing, not silently in another language", () => {

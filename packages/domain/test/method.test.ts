@@ -6,6 +6,7 @@ import {
   canRunInBackground,
   canUse,
   gradeChoice,
+  normalizeMark,
   nextRating,
   shownOrder,
   type Capability,
@@ -28,7 +29,8 @@ test("phase moves are explicit, jumps are refusals", () => {
 });
 
 test("the verdict counts from the server key, the shown order is seeded but guessable by nobody", () => {
-  const check = { correctIndex: 2, options: ["a", "b", "c", "d"] };
+  const key = 2;
+  const check = { correctIndices: [key], options: ["a", "b", "c", "d"] };
   assert.equal(gradeChoice(check, 2), "correct");
   assert.equal(gradeChoice(check, 0), "incorrect");
   assert.equal(gradeChoice(check, "unknown"), "unknown_admitted");
@@ -39,8 +41,31 @@ test("the verdict counts from the server key, the shown order is seeded but gues
   assert.deepEqual(shownOrder("chk_alpha", 4), order, "тот же id — тот же порядок");
   assert.notDeepEqual(shownOrder("chk_beta", 4), order, "другой id — другой порядок");
 
-  const shownPosition = order.indexOf(check.correctIndex);
+  const shownPosition = order.indexOf(key);
   assert.ok(shownPosition >= 0 && shownPosition < 4);
+});
+
+test("a multi question is graded as a set, not as the last click", () => {
+  const check = { correctIndices: [0, 2], multi: true, options: ["a", "b", "c", "d"] };
+  assert.equal(gradeChoice(check, [0, 2]), "correct");
+  assert.equal(gradeChoice(check, [2, 0]), "correct", "порядок отметок не важен");
+  assert.equal(gradeChoice(check, [0, 2, 2]), "correct", "двойной клик по той же букве — одна отметка");
+  assert.equal(gradeChoice(check, [0]), "incorrect", "один из двух верных — не ответ");
+  assert.equal(gradeChoice(check, [0, 2, 3]), "incorrect", "захваченный дистрактор стоит зачёта");
+  assert.equal(gradeChoice(check, []), "incorrect", "пусто при верных вариантах — не ответ");
+});
+
+test("the trap where none of the options is right pays off only for an empty mark", () => {
+  const check = { correctIndices: [], multi: true, options: ["a", "b", "c"] };
+  assert.equal(gradeChoice(check, []), "correct");
+  assert.equal(gradeChoice(check, [1]), "incorrect");
+  assert.equal(gradeChoice(check, "unknown"), "unknown_admitted", "честное «не знаю» — не провал ловушки");
+});
+
+test("marks are normalized: fractions and repeats cannot hide a position", () => {
+  assert.deepEqual(normalizeMark([2, 2, 0]), [0, 2]);
+  assert.deepEqual(normalizeMark([1.5, 1, 3]), [1, 3]);
+  assert.deepEqual(normalizeMark(2), [2]);
 });
 
 test("rating follows verdicts, honest ignorance is its own grade", () => {

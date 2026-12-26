@@ -63,8 +63,27 @@ export type DueCard = Omit<CardRow, "last_result" | "last_at"> & {
  * screen counts them as «new», and a queue that hides them leaves them with no
  * way to be learned at all. A new card has no date yet — the first answer
  * gives it one. */
-export function dueCards(db: Db, now: Clock = systemClock, limit = 20, deckId?: string): DueCard[] {
+/** How far ahead the repetition screen is allowed to look. «today» is the
+ * debt that is already open (overdue plus what falls due by this moment),
+ * «week» shows the coming seven days, «all» shows every card the deck holds. */
+export type ReviewWindow = "today" | "week" | "all";
+
+/** The horizon a window answers to, as the ISO instant the due date is compared with. */
+export function windowHorizon(now: Date, window: ReviewWindow): string {
+  if (window === "all") return "9999-12-31T23:59:59.999Z";
+  if (window === "week") return new Date(now.getTime() + 7 * 86_400_000).toISOString();
+  return now.toISOString();
+}
+
+export function dueCards(
+  db: Db,
+  now: Clock = systemClock,
+  limit = 20,
+  deckId?: string,
+  window: ReviewWindow = "today",
+): DueCard[] {
   const capped = Math.max(1, Math.min(limit, 100));
+  const horizon = windowHorizon(now(), window);
   const rows = (deckId === undefined
     ? db.prepare(
         `select c.id, c.node_id, c.cue, c.variants, c.points, c.deck_id,
@@ -80,7 +99,7 @@ export function dueCards(db: Db, now: Clock = systemClock, limit = 20, deckId?: 
          where ((n.due_at is not null and n.due_at <= ?) or n.fsrs_state = 'new') and c.deck_id = ?
          order by n.due_at is null, coalesce(n.due_at, n.created_at) limit ?`,
       )
-  ).all(...(deckId === undefined ? [now().toISOString(), capped] : [now().toISOString(), deckId, capped])) as (
+  ).all(...(deckId === undefined ? [horizon, capped] : [horizon, deckId, capped])) as (
     Omit<DueCard, "points" | "variants" | "reason"> & { points: string; variants: string; fsrs_state: string }
   )[];
   return rows.map(({ fsrs_state, ...row }) => ({

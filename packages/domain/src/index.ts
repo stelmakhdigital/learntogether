@@ -11,6 +11,7 @@ export {
   capabilities,
   fsrsRating,
   gradeChoice,
+  normalizeMark,
   parseEvaluatorVerdict,
   nextRating,
   nextPhases,
@@ -18,6 +19,7 @@ export {
   PHASES,
   type Capability,
   type ChoiceCheck,
+  type ChoiceMark,
   type Phase,
   type Verdict,
 } from "./method.ts";

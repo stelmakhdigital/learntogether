@@ -6,8 +6,10 @@ import { zoom, zoomIdentity, type ZoomBehavior, type ZoomTransform } from "d3-zo
 import { api, type GraphData, type NodeScreen } from "./api.ts";
 import { Icon } from "./Icon.tsx";
 import { adjacency } from "./lib/graph-view.ts";
-import { convexHull, inflateHull, sphereAnchor, sphereIdentity } from "./lib/spheres.ts";
-import { translate } from "./i18n.ts";
+import { convexHull, inflateHull, sphereAnchor, sphereIdentity, territoryLabels } from "./lib/spheres.ts";
+import { caption } from "./lib/plain.ts";
+import { pluralForm, translate } from "./i18n.ts";
+import type { ReactNode } from "react";
 import type { Lang } from "./i18n.ts";
 
 type Props = {
@@ -16,12 +18,22 @@ type Props = {
   /** «Focus this node» from the capsule — a nonce, so the same node twice still
    * walks the camera back to it. */
   focusOn?: { id: string; nonce: number };
+  /** пилюли ряда карты, которые принадлежат оболочке (цепочки): ряд один */
+  toolbarExtra?: ReactNode;
+  /** сколько уроков живёт в мире: пилюля ряда называет узлы и уроки вместе */
+  lessonCount?: number | undefined;
 };
+
+/** «30 узлов · 1 урок»: число и существительное одной ступенью, склоннение —
+ * по русской форме (pluralForm), а не «30 узловов». */
+function countPhrase(lang: Lang, what: "nodes" | "lessons", n: number): string {
+  return translate(lang, `graph.count.${what}.${pluralForm(n)}`, { n: String(n) });
+}
 
 /** A node of the live picture: the server row plus whatever d3-force mutates. */
 /** Насколько тускнеет узел, до которого урок ещё не дошёл: достаточно, чтобы
  * яркое ядро читалось ядром, но подпись оставалась дочитываемой при наведении. */
-const UNTOUCHED_FADE = 0.42;
+const UNTOUCHED_FADE = 0.82;
 
 /** Одна мера для диска и его подписи: нетронутый узел тускнеет целиком, иначе
  * граница понимания кончается на середине слова. */
@@ -71,8 +83,8 @@ const VIEW_DEFAULT: GraphView = {
   edgeWidth: 0.85,
   edgeAlpha: 0.95,
   glow: true,
-  halos: true,
-  labelSize: 11,
+  halos: false,
+  labelSize: 12,
   labelEarly: false,
   labelUntil: 0.45,
   spread: 480,
@@ -93,6 +105,18 @@ const VIEW_DEFAULT: GraphView = {
 
 const PHYSICS_KEYS = ["repulsion", "attraction", "edgeLength", "centerPull", "clusterPull", "friction"] as const;
 
+/* Плотность по осям (d-01): холст широкий, а сила к центру одна на обе оси,
+   поэтому облако оставалось круглым посреди прямоугольного полотна — половина
+   кадра пустовала, а камера упиралась в потолок масштаба. Облако обязано
+   принять форму кадра: размах оси ∝ 1/√(сила), значит силы относятся как
+   (h/w)². Степень 0.75 — не полная подгонка: при 1.0 редкий кластер из трёх
+   узлов растягивался в ленту через весь экран. */
+function axisPull(centerPull: number, w: number, h: number): { x: number; y: number } {
+  const aspect = Math.min(3, Math.max(0.34, w / Math.max(1, h)));
+  const k = Math.pow(aspect, 0.75);
+  return { x: centerPull / k, y: centerPull * k };
+}
+
 function physicsOf(view: GraphView): Record<string, number> {
   const out: Record<string, number> = {};
   for (const key of PHYSICS_KEYS) out[key] = view[key];
@@ -111,16 +135,6 @@ function Row(props: { label: string; value: string; children: React.ReactNode })
       {props.children}
     </label>
   );
-}
-
-// one hue per lesson, stable across repaints: the halo and its nodes share it,
-// so color alone answers «which lesson grew this cloud»
-function lessonHue(session: string): number {
-  let h = 0;
-  for (let i = 0; i < session.length; i += 1) h = (h * 31 + session.charCodeAt(i)) >>> 0;
-  // a curated trio — lime, teal, sand — instead of the whole wheel: a third
-  // brand colour must not be minted from a hash
-  return [82, 160, 42][h % 3]!;
 }
 
 function readView(): GraphView {
@@ -155,23 +169,9 @@ function readView(): GraphView {
     с альфой (на программном растере это десятки миллисекунд). Пиксель в
     пиксель с холстом совпадать обязано геометрически, а не разрешением. */
 const REGION_SCALE = 2;
-const REGION_TINTS = [
-  "hsl(80 45% 22.6%)",
-  "hsl(165 45% 24%)",
-  "hsl(210 45% 31.8%)",
-  "hsl(268 45% 42.3%)",
-  "hsl(330 45% 38.5%)",
-  "hsl(38 45% 25.9%)",
-] as const;
-const regionTint = (index: number): string => REGION_TINTS[index % REGION_TINTS.length]!;
-/** Затемнённая область — не альфой: в общем буфере альфы нет, поэтому тон
-    не-фокусной сферы спускается к фону (то же, что давала альфа 0.05 против
-    0.2, когда прозрачность надевалась на каждую сферу). */
-const regionDimTint = (index: number): string => {
-  const m = /^hsl\((\d+) 45% ([\d.]+)%\)$/.exec(regionTint(index));
-  if (m === null) return "hsl(210 30% 18%)";
-  return `hsl(${m[1]} 30% ${(Number(m[2]) * 0.42).toFixed(1)}%)`;
-};
+const REGION_TINT_COUNT = 6;
+const regionTint = (el: Element | null, index: number, dim = false): string =>
+  cssVar(el, `--map-cluster-${index % REGION_TINT_COUNT}${dim ? "-dim" : ""}`);
 /** Тон области держится за идентичность, а не за порядок: номера сфер
     пересчитываются по размеру, и один новый урок перекрашивал бы все области,
     хотя их состав не менялся. Хеш метки (корня склейки) стабилен между кадрами
@@ -190,14 +190,14 @@ const regionTones = (keyBySphere: Map<number, string>): Map<number, number> => {
   const used = new Set<number>();
   for (const sphere of [...keyBySphere.keys()].sort((a, b) => (keyBySphere.get(a) ?? "").localeCompare(keyBySphere.get(b) ?? ""))) {
     const key = keyBySphere.get(sphere) ?? "";
-    for (let step = 0; step < REGION_TINTS.length; step += 1) {
-      const tone = (keyHash(key) + step) % REGION_TINTS.length;
+    for (let step = 0; step < REGION_TINT_COUNT; step += 1) {
+      const tone = (keyHash(key) + step) % REGION_TINT_COUNT;
       if (used.has(tone)) continue;
       used.add(tone);
       out.set(sphere, tone);
       break;
     }
-    if (!out.has(sphere)) out.set(sphere, keyHash(key) % REGION_TINTS.length);
+    if (!out.has(sphere)) out.set(sphere, keyHash(key) % REGION_TINT_COUNT);
   }
   return out;
 };
@@ -299,7 +299,16 @@ function toVisual(t: ZoomTransform, z: number): ZoomTransform {
 }
 
 function radiusOf(n: SimNode, v: GraphView): number {
-  return (n.kind === "aim" ? 6.5 : 3 + Math.sqrt(n.degree) * 1.7 + n.rating * 0.6) * v.scale;
+  // база по шаблону: концепт и цель видны на вписанном кадре, степень — надбавка
+  const base = n.kind === "aim" ? 8 : 4.6 + Math.sqrt(n.degree) * 1.5 + n.rating * 0.7;
+  return base * v.scale;
+}
+
+/** Радиус диска на экране. Камера не уводит диски под два пикселя: на вписанном
+ * кадре карта обязана читаться картой, а не пылью, а попадать мышью надо по
+ * тому же кругу, который нарисован. Нижняя граница — 62% базового размера. */
+function screenRadius(n: SimNode, v: GraphView, k: number, grow = 1): number {
+  return radiusOf(n, v) * Math.min(2.1, 0.62 + k * 0.55) * grow;
 }
 
 /**
@@ -308,9 +317,14 @@ function radiusOf(n: SimNode, v: GraphView): number {
  * the physics while the picture moves. Canvas draws it; d3-zoom owns the
  * camera; the text twin under the canvas keeps the map readable without sight.
  */
-export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
+export function Graph({ lang, theme, focusOn, toolbarExtra, lessonCount }: Props): React.ReactElement {
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const notesRef = useRef<HTMLDetailsElement | null>(null);
+  /* легенда — карточка, которую открывают пилюлей сверху (шаблон): <details>
+     остаётся текстовым двойником карты, но управляется извне */
+  /* на телефоне легенда закрыла бы полкарты: там она открывается кнопкой,
+     на широком окне — встречает человека открытой, как в шаблоне */
+  const [legendOpen, setLegendOpen] = useState(() => window.innerWidth >= 881);
   const [data, setData] = useState<GraphData | null>(null);
   const [error, setError] = useState(false);
   const [size, setSize] = useState({ w: 0, h: 0 });
@@ -399,6 +413,12 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
      сфокусированная сфера. Совпала — слой уже правильный, пересобирать нечего
      (пересборка всех сфер раз в 150 ms и была всплеском p95). */
   const fieldState = useRef<{ sig: string; focus: number | null } | null>(null);
+  /* the field is painted in screen space: a pan or zoom invalidates it even
+     when the world itself is cold and the hulls are reusable */
+  const fieldTransform = useRef<ZoomTransform | null>(null);
+  /* Мягкие пятна поля красятся по территориям (ветви внутри сферы), а не по
+     сферам: один урок = одна сфера = одно рыжее пятно на всю карту. */
+  const fieldRef = useRef<{ groups: Map<number, SimNode[]>; tone: Map<number, number> } | null>(null);
   const spheresRef = useRef<{
     of: Map<string, number>;
     groups: Map<number, SimNode[]>;
@@ -459,25 +479,60 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
   const measureBox = (): FreeBox => {
     const el = canvas.current;
     if (el === null) return { x: 0, y: 0, w: size.w, h: size.h };
-    const rail = document.querySelector(".sidebar.sidebar-open");
-    const left = rail !== null && getComputedStyle(rail).transform === "none" ? rail.getBoundingClientRect().width : 0;
+    /* Всё считается в КООРДИНАТАХ ХОЛСТА. Раньше рейл отнимался его шириной,
+       хотя холст уже начинается за рейлом (inset-inline-start): свободный
+       прямоугольник уезжал на 272px влево, и мир примерялся не в видимую
+       полосу, а вползашивания правее неё (замер 1440: холст l=272 w=1158,
+       рейл = 272, и карта считала свободными 614px там, где их 886). */
+    const cr = el.getBoundingClientRect();
+    const rail = document.querySelector(".sidebar-v2.sidebar-open");
+    const left = rail !== null && getComputedStyle(rail).transform === "none"
+      ? Math.max(0, rail.getBoundingClientRect().right - cr.left)
+      : 0;
     const sheet = document.querySelector<HTMLElement>(".map-shell .sheet");
-    const covered = sheet !== null && sheet.getBoundingClientRect().height < window.innerHeight * 0.9 ? sheet.getBoundingClientRect().height : 0;
+    /* Панель лежит СПРАВА (десктоп) либо снизу (штора на телефоне). Правому
+       листу раньше отнимали его ВЫСОТУ: пол уезжал вверх, а по горизонтали мир
+       по-прежнему примерялся на всю ширину — центр графа уходил за панель, и
+       над видимой частью карты оставалась чёрная пустота (1440: слева от
+       панели жил один узел и росчерк подписей). */
+    let sidePad = 0;
+    let sheetPad = 0;
+    if (sheet !== null) {
+      const sr = sheet.getBoundingClientRect();
+      /* лист во всю высоту — это правая панель; ниже половины — нижняя шторка;
+         лист на весь экран закрывает карту, и отступ ей не нужен */
+      const overCanvas = sr.width >= cr.width * 0.9;
+      const fullHeight = sr.height >= cr.height * 0.9;
+      if (overCanvas && fullHeight) {
+        // шторка на телефоне: карты под ней не видно
+      } else if (fullHeight) {
+        sidePad = Math.max(0, cr.right - sr.left);
+      } else {
+        sheetPad = Math.max(0, cr.bottom - sr.top);
+      }
+    }
     // живой прямоугольник: поверх канваса сидит хром экрана — поиск сверху и
     // композер снизу; узлы и подписи не должны под них уходить (A/B-17 п.1)
     const search = document.querySelector<HTMLElement>("input.capsule-search");
     const composer = document.querySelector<HTMLElement>(".home-composer");
     const notes = document.querySelector<HTMLElement>(".map-notes");
     // скрытый шторкой хром не занимает место: rect у display:none — нули
-    const top = search !== null && search.getBoundingClientRect().height > 0 ? search.getBoundingClientRect().bottom + 16 : 0;
-    const composerPad = composer !== null && composer.getBoundingClientRect().height > 0 ? size.h - composer.getBoundingClientRect().top + 8 : 0;
+    const top = search !== null && search.getBoundingClientRect().height > 0
+      ? Math.max(0, search.getBoundingClientRect().bottom + 16 - cr.top)
+      : 0;
+    const composerPad = composer !== null && composer.getBoundingClientRect().height > 0
+      ? Math.max(0, cr.bottom - composer.getBoundingClientRect().top + 8)
+      : 0;
     // легенда у подошвы тоже занятое место: раскрытая на телефоне она отнимает
     // нижнюю полосу карты, поэтому узлы и подписи живут над ней, а не под ней
-    const sheetTop = sheet !== null ? sheet.getBoundingClientRect().top : size.h;
-    const notesPad = notes !== null && notes.getBoundingClientRect().height > 0 && notes.getBoundingClientRect().top > size.h * 0.5 && notes.getBoundingClientRect().top < sheetTop ? size.h - notes.getBoundingClientRect().top + 8 : 0;
-    const bottomPad = Math.max(composerPad, notesPad);
-    const w = Math.max(80, size.w - left);
-    const h = Math.max(80, size.h - covered - top - bottomPad);
+    const sheetTop = sheet !== null ? sheet.getBoundingClientRect().top : cr.bottom;
+    const notesRect = notes !== null ? notes.getBoundingClientRect() : null;
+    const notesPad = notesRect !== null && notesRect.height > 0 && notesRect.top > cr.top + cr.height * 0.5 && notesRect.top < sheetTop
+      ? Math.max(0, cr.bottom - notesRect.top + 8)
+      : 0;
+    const bottomPad = Math.max(composerPad, notesPad, sheetPad);
+    const w = Math.max(80, size.w - left - sidePad);
+    const h = Math.max(80, size.h - top - bottomPad);
     return { x: left, y: top, w, h };
   };
 
@@ -494,15 +549,63 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
     const dpr = window.devicePixelRatio || 1;
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = cssVar(el, "--map-bg");
-    ctx.fillRect(0, 0, size.w, size.h);
+    /* The main canvas must not paint an opaque --map-bg over the territories
+       layer below it: that fill hid the cluster glow entirely. The layer
+       below carries the background (and the glow) whenever halos are on. */
+    if (v.halos && spheresRef.current !== null) {
+      ctx.clearRect(0, 0, size.w, size.h);
+    } else {
+      ctx.fillStyle = cssVar(el, "--map-bg");
+      ctx.fillRect(0, 0, size.w, size.h);
+    }
 
-    const grid = 96 * t.k;
-    if (grid > 14) {
+    /* Территории кластеров (шаблон, правило «карта тёплая»): мягкие радиальные
+       пятна по каждой сфере, залитые «lighter» под рёбрами и узлами. Без них
+       поле плоское, а урок читается только по подписям. */
+    {
+      const field = fieldRef.current;
+      if (field !== null) {
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        /* центр пятна — 34% тона (шаблон: colorStop(0, … / 34%)); 0.3 с
+           радиусом +130 гасли в фоне, и поле оставалось плоским */
+        ctx.globalAlpha = 0.45;
+        for (const [idx, list] of field.groups) {
+          if (list.length < 2) continue;
+          const cxW = list.reduce((sum, n) => sum + (n.x ?? 0), 0) / list.length;
+          const cyW = list.reduce((sum, n) => sum + (n.y ?? 0), 0) / list.length;
+          /* Пятно территории обязано держаться своей ветви, а не «+90 пикселей
+             экрана в любую сторону»: при фиксированной прибавке ореол уезжал за
+             пределы узлов на целую половину кадра, и карта вписывалась в рамку
+             свечением, а не узлами — отсюда ощущение мелкого графа (2026-12-24). */
+          const spreadW = Math.max(
+            60,
+            ...list.map((n) => Math.hypot((n.x ?? 0) - cxW, (n.y ?? 0) - cyW)),
+          );
+          const cx = t.applyX(cxW);
+          const cy = t.applyY(cyW);
+          const rad = (spreadW + Math.min(120, spreadW * 0.45)) * t.k;
+          const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, rad);
+          g.addColorStop(0, regionTint(el, field.tone.get(idx) ?? idx));
+          g.addColorStop(1, "rgb(0 0 0 / 0%)");
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+
+    /* пыль полотна — как в шаблоне (drawMap «фон карты и сетка»): шаг 26px,
+       точка 1×1, тёплый 4.5%. Шаг 96px давал пустое чёрное поле, и карта
+       читалась как список подписей, а не как тёплая бумага. */
+    const grid = 26 * t.k;
+    if (grid > 6) {
       ctx.fillStyle = cssVar(el, "--map-grid");
       const phase = (value: number): number => ((value % grid) + grid) % grid;
       for (let gx = phase(t.x); gx < size.w; gx += grid) {
-        for (let gy = phase(t.y); gy < size.h; gy += grid) ctx.fillRect(gx - 1, gy - 1, 2, 2);
+        for (let gy = phase(t.y); gy < size.h; gy += grid) ctx.fillRect(gx, gy, 1, 1);
       }
     }
 
@@ -649,7 +752,11 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
         (fieldState.current === null ||
           fieldState.current.sig !== sig ||
           fieldState.current.focus !== focusSphere ||
-          !reuse);
+          !reuse ||
+          fieldTransform.current === null ||
+          fieldTransform.current.x !== t.x ||
+          fieldTransform.current.y !== t.y ||
+          fieldTransform.current.k !== t.k);
       if (rebuild) {
         /* Общий буфер собирается с нуля: маски сфер непрозрачны, и наложение
            двух территорий даёт тон поздней, а не произведение прозрачностей. */
@@ -667,7 +774,7 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
              в общем буфере альфы нет, а fillRect по охвату на каждую сферу и
              два масштабированных блита на сферу (57 блитов на кадр) были почти
              всей ценой кадра-догонялки. */
-          const paint = litSphere ? regionTint(spheres.tone.get(idx) ?? 0) : regionDimTint(spheres.tone.get(idx) ?? 0);
+          const paint = regionTint(el, spheres.tone.get(idx) ?? 0, !litSphere);
           fc.fillStyle = paint;
           fc.strokeStyle = paint;
           fc.lineCap = "round";
@@ -701,7 +808,7 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
           for (const n of list) {
             const px = t.applyX(n.x ?? 0) - 0.5;
             const py = t.applyY(n.y ?? 0) - 0.5;
-            const pr = Math.max(2, (radiusOf(n, v) * t.k * 1.9 + 13) / S);
+            const pr = Math.max(2, (screenRadius(n, v, t.k) * 1.9 + 13) / S);
             grow(px, py, pr * S);
             fc.beginPath();
             fc.arc(px / S, py / S, pr, 0, Math.PI * 2);
@@ -748,16 +855,19 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
         caps.push({ x: top.x, y: labelY - 7, hw: w / 2 + 8, hh: 8 });
       }
       if (rebuild) {
-        /* 0.2 по луме 76 над фоном 14 — подъём ~10 уровней: область видна,
+        /* 0.3 по луме 76 над фоном 14 — подъём ~10 уровней: область видна,
            подпись узла над ней сильнее. Один раз на весь слой, поэтому в
            наложении двух территорий яркость не удваивается. */
         rctx.setTransform(rs, 0, 0, rs, 0, 0);
         rctx.clearRect(0, 0, rEl!.width / rs, rEl!.height / rs);
-        rctx.globalAlpha = 0.2;
+        rctx.fillStyle = cssVar(el, "--map-bg");
+        rctx.fillRect(0, 0, rEl!.width / rs, rEl!.height / rs);
+        rctx.globalAlpha = 0.3;
         rctx.imageSmoothingEnabled = true;
         rctx.drawImage(bufs.f, 0, 0, fw, fh, 0, 0, fw * S, fh * S);
         rctx.globalAlpha = 1;
         fieldState.current = { sig, focus: focusSphere };
+        fieldTransform.current = t;
       }
       if (due) regionPaintedAt.current = now;
     } else if (regions.current !== null) {
@@ -766,6 +876,7 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       rEl.getContext("2d")?.clearRect(0, 0, rEl.width, rEl.height);
       hullCache.current = null;
       fieldState.current = null;
+      fieldTransform.current = null;
     }
 
     const edgeStyle: Record<string, { color: string; dash: number[] }> = {
@@ -866,15 +977,13 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       const grow = 1 - (1 - born) * (1 - born) * (1 - born);
       const p = t.apply([n.x, n.y]);
       if (p[0] < -40 || p[0] > size.w + 40 || p[1] < -40 || p[1] > size.h + 40) continue;
-      const r = Math.max(3.6, radiusOf(n, v) * t.k * grow);
-      // один акцент — лайм (судья C-02): узлы урока нейтральные, оттенок урока
-      // читается только по яркости; цель (aim) всегда лаймовая
-      const paint =
-        n.kind === "aim"
-          ? (kindColors["aim"] ?? "#b8f24a")
-          : n.session === ""
-            ? (kindColors[n.kind] ?? kindColors["concept"]!)
-            : `hsl(80 9% ${57 + (lessonHue(n.session) % 4) * 4}%)`;
+      const r = Math.max(3.6, screenRadius(n, v, t.k, grow));
+      /* узел красится по роду, как в карточке «Обозначения»: цель — янтарный
+         ромб, вопрос и источник — полые кольца своего цвета, понятие — тёплый
+         камень. Белые диски читались как «всё одно и то же» (претензия
+         2026-12-24: «интерфейс не похож на шаблон») */
+      const paint = kindColors[n.kind] ?? (kindColors["concept"] ?? cssVar(el, "--graph-node"));
+      const hollow = n.kind === "source" || n.kind === "question";
       /* Граница понимания на карте: яркое ядро — то, что держат карточки
          повторения, тусклое поле — куда урок ещё не дошёл. Без этого узла
          «не тронут» светится так же, как узел «держу», и карта врёт. */
@@ -906,15 +1015,28 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
         ctx.closePath();
       } else ctx.arc(p[0], p[1], r, 0, Math.PI * 2);
       if (v.glow && !dim) {
-        ctx.shadowBlur = Math.min(16, 3 + r);
+        ctx.shadowBlur = Math.min(8, 2 + r);
         ctx.shadowColor = paint;
       }
-      ctx.fillStyle = paint;
-      ctx.fill();
-      ctx.shadowBlur = 0;
-      ctx.strokeStyle = outline;
-      ctx.lineWidth = 1;
-      ctx.stroke();
+      if (hollow) {
+        /* кольцо своего цвета, нутро — цвет полотна: залитый диск делал
+           «вопрос» темнее «понятия» на светлом свечении кластера */
+        ctx.globalAlpha = fade * grow * 0.92;
+        ctx.fillStyle = cssVar(el, "--map-bg");
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.globalAlpha = fade * grow;
+        ctx.strokeStyle = paint;
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = paint;
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
       // дуга знания: лаймовая доля окружности = rating/5, у цели дуги нет
       if (n.kind !== "aim" && n.rating > 0) {
         ctx.strokeStyle = cssVar(el, "--accent");
@@ -929,7 +1051,9 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
     // Labels under the lamps: shown once the camera is close, when the dial
     // says always, or whenever the node is in focus. Overlap is refused
     // greedily, strongest first — a colliding label is a worse map than a silent one.
-    ctx.font = `${v.labelSize}px ${getComputedStyle(el).fontFamily}`;
+    /* подпись карты — служебный текст, а не голос учителя: sans, средней
+       силы, одной гарнитурой на всю карту (шаблон, правило 3) */
+    ctx.font = `500 ${v.labelSize}px ${cssVar(el, "--font-body")}`;
     ctx.textAlign = "center";
     /* всё, что занимает место на карте: диски и уже нарисованные подписи.
      rect'ы, а не точки: подпись — двухстрочный блок, не пиксель */
@@ -938,34 +1062,61 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
     if (box().h < 340) return;
     // подписи молчат, пока мир входит: пусть сначала встанут лампы
     if (!reduce && now < entranceUntil) return;
-    const placed: { x: number; y: number; hw: number; hh: number }[] = [...caps];
+    /* подписи помечены: важнее них на карте только диски и хром, поэтому
+       цель и фокус могут встать поверх обычной подписи, а не молчать */
+    const placed: { x: number; y: number; hw: number; hh: number; label?: boolean }[] = [...caps];
     // discs claim their ground first: a label glued over a neighbour's node
     // read as a stray dot on the glyphs (кадр 01, судья B раунда 04)
     for (const n of nodes) {
       if (n.x === undefined || n.y === undefined) continue;
       // диск — круг радиуса r: его прямоугольник r×r, а не r/2×r/2
-      const hw = Math.max(4.5, radiusOf(n, v) * t.k);
+      const hw = Math.max(4.5, screenRadius(n, v, t.k));
       placed.push({ x: t.applyX(n.x), y: t.applyY(n.y), hw, hh: hw });
     }
     // легенда и угловые кнопки — тоже занятое место: подпись под ними не читается
     const chrome: { x: number; y: number; hw: number; hh: number }[] = [];
-    for (const sel of [".map-notes", ".map-chains", ".graph-gear", ".capsule", ".home-composer"]) {
+    for (const sel of [
+      ".map-notes",
+      ".map-chains",
+      ".graph-gear",
+      ".capsule",
+      ".capsule-results",
+      ".home-composer",
+      ".graph-commandbar",
+      ".node-panel",
+      ".sidebar-v2",
+    ]) {
       const el = document.querySelector<HTMLElement>(sel);
       if (el === null) continue;
       const r = el.getBoundingClientRect();
+      // скрытый хром (display:none под листом) даёт нулевой rect в (0,0) —
+      // такое «препятствие» отнимало бы место у подписей в углу карты
+      if (r.width < 1 || r.height < 1) continue;
       chrome.push({ x: r.left + r.width / 2, y: r.top + r.height / 2, hw: r.width / 2, hh: r.height / 2 });
     }
     const want = nodes
       .filter((n) => {
-
         if (n.x === undefined) return false;
-        // тесный экран — не повод молчать: телефон подписывает всех тем же
-        // перебором сторон (судья C-01: «2 подписи из 8 — догадываться запрещено»)
-        return true; // desktop: у каждой точки есть подпись — спор за место
-        // решают кандидаты размещения ниже, а не право молчать (раунд 21)
+        /* Бюджет подписей по зуму. Ползунок «Подписи с зума» обещал это и
+           рисовал всех всегда: общий план читается стеной текста, и плашка её
+           не спасает. Ниже порога остаются узлы, о которых человек спрашивает
+           карту (фокус и его соседи, цель), и держатели смысла (степень >= 3);
+           остальное доезжает приблизижением. Выше порога — как в раунде 21. */
+        if (t.k >= v.labelUntil || v.labelEarly) return true;
+        if (focusId !== null && near.has(n.id)) return true;
+        if (n.kind === "aim") return true;
+        return n.degree >= 3;
       })
-      .sort((a, b) => (near.has(b.id) ? 1 : 0) - (near.has(a.id) ? 1 : 0) + (b.degree - a.degree))
-      .slice(0, 140);
+      /* Порядок — лексикографический: цель, фокус, потом держатели смысла.
+         Раньше приоритеты складывались, и концентратор со степенью 6 вытеснял
+         цель последнего урока из бюджета — карта без того, зачем её открыли */
+      .sort((a, b) => (b.kind === "aim" ? 1 : 0) - (a.kind === "aim" ? 1 : 0) || (near.has(b.id) ? 1 : 0) - (near.has(a.id) ? 1 : 0) || b.degree - a.degree)
+      /* Бюджет подписей — от площади читаемого кадра, а не «все, кого пустил
+         зум». Общее окно на 768 и телефон на 390 вмещают разное число имён, а
+         спор за место у них один: лишняя подпись не дополняет карту, она
+         закрывает соседа (претензия «текст перекрывает граф»). Первыми уходят
+         сироты без степеней, последним — цель и фокус. */
+      .slice(0, Math.max(8, Math.min(26, Math.round((box().w * box().h) / 52000))));
     // the rail floats over the canvas: a label drawn under it is unreadable,
     // so the readable box starts to the right of an open drawer and ends at the
     // screen edge; labels are pulled into it, never cut by it. The drawer is not
@@ -989,9 +1140,16 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       // a caption is a map label, not the lesson itself: it owns two lines of
       // at most 40% of the visible band, breaks on words, and bows out with an
       // ellipsis — sentences are what the node is for
-      const maxW = Math.max(84, Math.min(180, size.w < 640 ? box().w * 0.26 : box().w * 0.2));
-      const ls = size.w < 640 ? 9 : v.labelSize;
-      const words = n.title.split(" ");
+      /* Мера подписи растёт вместе с холстом: на 180px заголовок «Функция `makeUser`
+         создаёт локальную…» резался до обрывка там, где свободного места на три
+         строки (d-01). 260px — потолок, ниже которого подпись всё ещё остаётся
+         подписью, а не абзацем. */
+      const maxW = Math.max(84, Math.min(260, size.w < 640 ? box().w * 0.34 : box().w * 0.26));
+      /* halo around a disc: on a phone band 6px ate the only free row, and the
+         aim stayed anonymous; 3px still keeps the glyph off the plate */
+      const gap = size.w < 640 ? 3 : 6;
+      const ls = size.w < 640 ? Math.max(11, v.labelSize - 1) : v.labelSize;
+      const words = caption(n.title).split(" ");
       const lines: string[] = [];
       let rest = words;
       while (rest.length > 0 && lines.length < 2) {
@@ -1042,21 +1200,25 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       while (lines.length > 0 && lines[lines.length - 1] === "…") lines.pop();
       if (lines.length === 0) continue;
       let w = Math.max(...lines.map((l) => ctx.measureText(l).width));
-      const r = Math.max(4.5, radiusOf(n, v) * t.k);
+      const r = Math.max(4.5, screenRadius(n, v, t.k));
       let blockH = lines.length * ls + (lines.length - 1) * 2 + 2;
       const own = t.apply([n.x ?? 0, n.y ?? 0]);
+      /* узел, который человек ищет на карте глазами: он подписан всегда,
+       даже когда кадр мал и теснится с чужой подписью */
+      const must = n.kind === "aim" || (focusId !== null && near.has(n.id));
       /* кандидат = центр подписи (lx, mid). Перебираем стороны: под, над,
        справа, слева, диагонали — первая неконфликтующая выигрывает
        (Obsidian/Cosmograph делают так же); раньше была одна сторона «под», и
        узел без воздуха снизу молча оставался без имени */
-      const fits = (lx: number, mid: number): boolean => {
-        if (lx - w / 2 < railLeft + 12 || lx + w / 2 > size.w - 12) return false;
+      const fits = (lx: number, mid: number, hard = true): boolean => {
+        if (lx - w / 2 - 9 < railLeft + 12 || lx + w / 2 + 9 > size.w - 12) return false;
         if (mid - blockH / 2 < box().y + 2 || mid + blockH / 2 > box().y + box().h - 4) return false;
-        return !placed.some(
+        const ground = hard ? placed : placed.filter((q) => q.label !== true);
+        return !ground.some(
           (q) =>
             !(Math.abs(q.x - own[0]) < 1 && Math.abs(q.y - own[1]) < 1) &&
-            Math.abs(q.x - lx) < q.hw + w / 2 + 6 &&
-            Math.abs(q.y - mid) < q.hh + blockH / 2 + 6,
+            Math.abs(q.x - lx) < q.hw + w / 2 + gap &&
+            Math.abs(q.y - mid) < q.hh + blockH / 2 + gap,
         ) && !chrome.some(
           (q) =>
             Math.abs(q.x - lx) < q.hw + w / 2 + 6 &&
@@ -1087,29 +1249,37 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
         [p[0] - r * 2.2 - w / 2 - 4, p[1] - r * 2.2 - blockH / 2],
       ];
       let pick: [number, number] | null = null;
-      for (const [cx, cy] of cands) {
-        const clamped: [number, number] = [
-          Math.min(Math.max(cx, railLeft + w / 2 + 20), size.w - w / 2 - 20),
-          cy,
-        ];
-        if (fits(clamped[0], clamped[1])) { pick = clamped; break; }
+      for (const hard of must ? [true, false] : [true]) {
+        for (const [cx, cy] of cands) {
+          const clamped: [number, number] = [
+            /* запас клампа совпадает с проверкой границ (w/2 + 9 против 12):
+               на 1px шире — и подпись у правого края отбрасывалась молча */
+            Math.min(Math.max(cx, railLeft + w / 2 + 22), size.w - w / 2 - 22),
+            cy,
+          ];
+          if (fits(clamped[0], clamped[1], hard)) { pick = clamped; break; }
+        }
+        if (pick !== null) break;
       }
       if (pick === null) {
         // фраза не влезла нигде — рисуем первое слово: голых точек не остаётся
-        const full = n.title.split(" ")[0] ?? "";
+        const raw = caption(n.title).split(" ")[0] ?? "";
+        // висячая запятая на обрывке читается разрезом, а не подписью
+        const full = raw.replace(/[,;:.!?)]+$/, "");
         // слово целиком: «Самостоятел…» судьи зовут разрезом (C-15), режем лишь гигантов
         const word = full.length > 16 ? `${full.slice(0, 15)}…` : full;
         if (word === "") continue;
         const w2 = ctx.measureText(word).width + 2;
         const bH2 = ls + 4;
-        const fits2 = (lx: number, mid: number): boolean => {
-          if (lx - w2 / 2 < railLeft + 12 || lx + w2 / 2 > size.w - 12) return false;
+          const fits2 = (lx: number, mid: number, hard = true): boolean => {
+          if (lx - w2 / 2 - 9 < railLeft + 12 || lx + w2 / 2 + 9 > size.w - 12) return false;
           if (mid - bH2 / 2 < box().y + 2 || mid + bH2 / 2 > box().y + box().h - 4) return false;
-          return !placed.some(
+          const ground = hard ? placed : placed.filter((q) => q.label !== true);
+          return !ground.some(
             (q) =>
               !(Math.abs(q.x - own[0]) < 1 && Math.abs(q.y - own[1]) < 1) &&
-              Math.abs(q.x - lx) < q.hw + w2 / 2 + 6 &&
-              Math.abs(q.y - mid) < q.hh + bH2 / 2 + 6,
+              Math.abs(q.x - lx) < q.hw + w2 / 2 + gap &&
+              Math.abs(q.y - mid) < q.hh + bH2 / 2 + gap,
           ) && !chrome.some(
             (q) =>
               Math.abs(q.x - lx) < q.hw + w2 / 2 + 6 &&
@@ -1138,56 +1308,36 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
           [p[0] + r * 2.2 + w2 / 2 + 4, p[1] - r * 2.2 - bH2 / 2],
           [p[0] - r * 2.2 - w2 / 2 - 4, p[1] - r * 2.2 - bH2 / 2],
         ];
-        for (const [cx, cy] of cands2) {
-          const cl: [number, number] = [
-            Math.min(Math.max(cx, railLeft + w2 / 2 + 12), size.w - w2 / 2 - 12),
-            cy,
-          ];
-          if (fits2(cl[0], cl[1])) {
-            pick = cl;
-            lines.length = 0;
-            lines.push(word);
-            w = w2;
-            blockH = bH2;
-            break;
-          }
-        }
-        if (pick === null) {
-          // последний шанс: слово у точки, пусть даже с минимальным нахлёстом —
-          // молчащая точка хуже подписи, которая читается
-          let best: [number, number] | null = null;
-          let bestScore = Infinity;
+        for (const hard of must ? [true, false] : [true]) {
           for (const [cx, cy] of cands2) {
             const cl: [number, number] = [
-              Math.min(Math.max(cx, railLeft + w2 / 2 + 12), size.w - w2 / 2 - 12),
-              Math.min(Math.max(cy, box().y + bH2 / 2 + 2), box().y + box().h - bH2 / 2 - 4),
+              Math.min(Math.max(cx, railLeft + w2 / 2 + 22), size.w - w2 / 2 - 22),
+              cy,
             ];
-            let score = 0;
-            for (const q of placed) {
-              if (Math.abs(q.x - own[0]) < 1 && Math.abs(q.y - own[1]) < 1) continue;
-              const ox = Math.max(0, Math.min(q.x + q.hw, cl[0] + w2 / 2) - Math.max(q.x - q.hw, cl[0] - w2 / 2));
-              const oy = Math.max(0, Math.min(q.y + q.hh, cl[1] + bH2 / 2) - Math.max(q.y - q.hh, cl[1] - bH2 / 2));
-              score += ox * oy;
+            if (fits2(cl[0], cl[1], hard)) {
+              pick = cl;
+              lines.length = 0;
+              lines.push(word);
+              w = w2;
+              blockH = bH2;
+              break;
             }
-            for (const q of chrome) {
-              const ox = Math.max(0, Math.min(q.x + q.hw, cl[0] + w2 / 2) - Math.max(q.x - q.hw, cl[0] - w2 / 2));
-              const oy = Math.max(0, Math.min(q.y + q.hh, cl[1] + bH2 / 2) - Math.max(q.y - q.hh, cl[1] - bH2 / 2));
-              score += ox * oy;
-            }
-            if (score < bestScore) { bestScore = score; best = cl; }
           }
-          if (best === null) continue;
-          pick = best;
-          lines.length = 0;
-          lines.push(word);
-          w = w2;
-          blockH = bH2;
+          if (pick !== null) break;
         }
+        if (pick === null) continue; // no clean spot: a silent node beats overlapping labels
       }
       const [lx, mid] = pick;
       const ly = mid - blockH / 2 + ls;
-      placed.push({ x: lx, y: mid, hw: w / 2, hh: blockH });
-      ctx.globalAlpha = 0.95 * (curFade.get(n.id) ?? 1) * frontierFade(n, clashRef.current);
+      /* Плашка. Подпись без подложки ложится на свечение кластера и на рёбра —
+         именно это на скриншоте читается как «текст перекрывает граф».
+         Половина высоты в claimed-боксе раньше писалась полной (hh: blockH),
+         из-за чего подписи разбегались вдвое дальше нужного. */
+      const padX = 7;
+      const padY = 4;
+      placed.push({ x: lx, y: mid, hw: w / 2 + padX + 2, hh: blockH / 2 + padY + 2, label: true });
+      const alpha = Math.max(0.9, 0.96 * (curFade.get(n.id) ?? 1) * frontierFade(n, clashRef.current));
+      ctx.globalAlpha = alpha;
       /* уехавшую дальше, чем на палец от диска, подписи ведся тонкая
        выноска к владельцу: подпись без точки-хозяина читается как ошибка */
       const dOwner = Math.hypot(lx - own[0], mid - own[1]);
@@ -1195,7 +1345,7 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
         const ux = (lx - own[0]) / dOwner;
         const uy = (mid - own[1]) / dOwner;
         ctx.strokeStyle = cssVar(el, "--ink-faint");
-        ctx.globalAlpha *= 0.6;
+        ctx.globalAlpha = alpha * 0.6;
         ctx.lineWidth = 1;
         const tx = ux !== 0 ? Math.abs(w / 2 / ux) : Infinity;
         const ty = uy !== 0 ? Math.abs((blockH / 2) / uy) : Infinity;
@@ -1204,8 +1354,22 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
         ctx.moveTo(own[0] + ux * (r + 2), own[1] + uy * (r + 2));
         ctx.lineTo(lx - ux * tt, mid - uy * tt);
         ctx.stroke();
-        ctx.globalAlpha = (focusId !== null && !near.has(n.id) ? 0.2 : 0.82) * frontierFade(n, clashRef.current);
       }
+      const plateW = w + padX * 2;
+      const plateH = blockH + padY * 2;
+      /* плашка держит подпись, а не тонирована свечением: на 88% тёплое
+         пятно просвечивало сквозь фон и текст терялся (претензия от
+         2026-12-24 — «текст перекрывает граф»). Шаблон: плотная подложка */
+      ctx.globalAlpha = Math.min(1, alpha * 1.05);
+      ctx.fillStyle = cssVar(el, "--map-plate");
+      ctx.beginPath();
+      ctx.roundRect(lx - plateW / 2, mid - plateH / 2, plateW, plateH, 6);
+      ctx.fill();
+      ctx.globalAlpha = Math.min(1, alpha * 0.8);
+      ctx.strokeStyle = cssVar(el, "--line-strong");
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.globalAlpha = alpha;
       ctx.fillStyle = cssVar(el, "--ink");
       ctx.textAlign = "center";
       lines.forEach((line, i) => {
@@ -1220,6 +1384,142 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
     draw();
   }, [draw, hover, selected, theme, view, pathTick]);
 
+
+  // ── the camera fit ─────────────────────────────────────────────────────────
+  /* Frame the cloud from the positions the simulation is actually running
+     with. The first fit used to run on the server's cold layout (a world
+     11 461×5 228 clamped to k=0.25), so the opening view was an empty grid
+     until the sim cooled and refit — the API and the styles were fine, the
+     camera was framing a world that no longer existed. */
+  const fitCamera = useCallback((): void => {
+    const nodes = nodesRef.current;
+    if (nodes.length === 0 || sizeRef.current.w === 0) return;
+    const xs = nodes.map((n) => n.x ?? 0);
+    const ys = nodes.map((n) => n.y ?? 0);
+    // Trim the outer decile per axis: one stray node used to stretch the
+    // bounds and shrink the whole cluster to a corner island in empty space.
+    const trim = (vals: number[]): [number, number] => {
+      const sorted = [...vals].sort((a, b) => a - b);
+      const cut = Math.max(1, Math.floor(sorted.length * 0.1));
+      return [sorted[cut] ?? sorted[0] ?? 0, sorted[sorted.length - 1 - cut] ?? sorted[sorted.length - 1] ?? 0];
+    };
+    const [minX, maxX] = trim(xs);
+    const [minY, maxY] = trim(ys);
+    const w = maxX - minX + 240;
+    const h = maxY - minY + 240;
+    /* Нижняя граница кадра — читаемая подпись (шаблон: K_MIN 0.55). Когда облако
+       не влезает и на этой границе, центр берём не по всему миру, а вокруг цели
+       последнего урока: в кадре осмысленная часть карты, остальное — за
+       панорамированием. */
+    const fit = 0.92 * Math.min(box().w / w, box().h / h);
+    const k = Math.min(2.2, Math.max(0.55, fit));
+    let cx = (maxX + minX) / 2;
+    let cy = (maxY + minY) / 2;
+    if (fit < 0.55) {
+      const aims = nodes.filter((n) => n.kind === "aim");
+      const aim = aims[aims.length - 1];
+      if (aim !== undefined) {
+        cx = aim.x ?? cx;
+        cy = aim.y ?? cy;
+      }
+    }
+    const b = box();
+    transformRef.current = zoomIdentity.translate(b.x + b.w / 2 - cx * k, b.y + b.h / 2 - cy * k).scale(k);
+    fitted.current = true;
+    /* d3-zoom keeps its own transform: a fit made after the behavior attached
+       must reach it, or the first wheel zoom starts from identity instead */
+    if (zoomRef.current !== null && canvas.current !== null) {
+      zoomRef.current.transform(select(canvas.current), toVisual(transformRef.current, zoomFactor(canvas.current)));
+    }
+    draw();
+  }, [draw]);
+  /* До первой примерки мир живёт в своих координатах: на широком окне это
+     горстка подписей в левом верхнем углу под панелью инструментов и пустота
+     на весь остальной экран — первый кадр выглядит сломанным (замер на
+     2490x1337: так стоят 2.5 с, пока физика не остынет до примерки).
+     Центрируем БЕЗ масштаба: карта видна с первого кадра, а настоящая примерка
+     приходит своим чередом, когда облако осядет. Программный transform не
+     помечает камеру ручной (у него нет sourceEvent), так что рука человека
+     здесь ничего не перебивает. */
+  const lastCentered = useRef({ x: Number.NaN, y: Number.NaN });
+  const centerWorld = useCallback((): void => {
+    const nodes = nodesRef.current;
+    if (nodes.length === 0 || sizeRef.current.w === 0) return;
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (const n of nodes) {
+      const x = n.x ?? 0;
+      const y = n.y ?? 0;
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+    const b = box();
+    const x = b.x + b.w / 2 - (minX + maxX) / 2;
+    const y = b.y + b.h / 2 - (minY + maxY) / 2;
+    // облако расползается плавно: дёргать камеру на каждый тик нет смысла
+    if (Math.abs(x - lastCentered.current.x) < 3 && Math.abs(y - lastCentered.current.y) < 3) return;
+    lastCentered.current = { x, y };
+    transformRef.current = zoomIdentity.translate(x, y);
+    if (zoomRef.current !== null && canvas.current !== null) {
+      zoomRef.current.transform(select(canvas.current), toVisual(transformRef.current, zoomFactor(canvas.current)));
+    }
+  }, []);
+
+  const resetCamera = useCallback((): void => {
+    cameraTouched.current = false;
+    fitted.current = false;
+    fitCamera();
+  }, [fitCamera]);
+
+  /* пилюли −/+ из шаблона: колесо крутит камеру руками, кнопка ведёт камеру
+     плавно на один шаг вокруг центра видимой полосы. Свой rAF, а не
+     d3-transition: тянуть ради 180ms ещё одну d3-зависимость не за чем */
+  const zoomRaf = useRef(0);
+  const zoomBy = useCallback((factor: number): void => {
+    const el = canvas.current;
+    const zb = zoomRef.current;
+    if (el === null || zb === null) return;
+    const b = box();
+    cameraTouched.current = true;
+    fitted.current = true;
+    const t0 = transformRef.current;
+    const k1 = Math.min(6, Math.max(0.15, t0.k * factor));
+    const cx = b.x + b.w / 2;
+    const cy = b.y + b.h / 2;
+    const wx = (cx - t0.x) / t0.k;
+    const wy = (cy - t0.y) / t0.k;
+    const x1 = cx - wx * k1;
+    const y1 = cy - wy * k1;
+    const start = performance.now();
+    window.cancelAnimationFrame(zoomRaf.current);
+    const step = (now: number): void => {
+      const p = Math.min(1, (now - start) / 180);
+      const e = 1 - Math.pow(1 - p, 3);
+      const t = zoomIdentity.translate(t0.x + (x1 - t0.x) * e, t0.y + (y1 - t0.y) * e).scale(t0.k + (k1 - t0.k) * e);
+      transformRef.current = t;
+      zb.transform(select(el), toVisual(t, zoomFactor(el)));
+      if (p < 1) zoomRaf.current = window.requestAnimationFrame(step);
+    };
+    zoomRaf.current = window.requestAnimationFrame(step);
+  }, [draw]);
+
+  const toggleLegend = useCallback((): void => {
+    if (notesRef.current !== null) notesRef.current.open = !notesRef.current.open;
+  }, []);
+
+  /* карточка обозначений отнимает у карты нижнюю полосу: подписи должны
+     переехать, как только она встала или ушла (<details> даёт toggle) */
+  const onLegendToggle = useCallback((): void => {
+    setLegendOpen(notesRef.current !== null && notesRef.current.open);
+    window.setTimeout(() => {
+      boxOnce.current = null;
+      draw();
+    }, 0);
+  }, [draw]);
 
   // ── the simulation ─────────────────────────────────────────────────────────
   useEffect(() => {
@@ -1280,6 +1580,31 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       keyBySphere.set(s, `t:${[...new Set(list)].sort().slice(0, 8).join("|")}`);
     }
     spheresRef.current = { of, groups, tone: regionTones(keyBySphere), key: keyBySphere };
+    /* Территории поля: ветви вокруг опорных узлов внутри своей сферы. Узлы те
+       же объекты, что и в симуляции, — пятна живут по их текущим позициям. */
+    {
+      const territory = territoryLabels(
+        data.nodes.map((n) => ({ id: n.id, session: n.session, kind: n.kind })),
+        data.edges,
+        of,
+      );
+      const number = new Map<string, number>();
+      const keyByRegion = new Map<number, string>();
+      const byRegion = new Map<number, SimNode[]>();
+      for (const n of nodes) {
+        const label = territory.get(n.id) ?? `sphere:${of.get(n.id) ?? 0}`;
+        let idx = number.get(label);
+        if (idx === undefined) {
+          idx = number.size;
+          number.set(label, idx);
+          keyByRegion.set(idx, label);
+        }
+        const list = byRegion.get(idx);
+        if (list === undefined) byRegion.set(idx, [n]);
+        else list.push(n);
+      }
+      fieldRef.current = { groups: byRegion, tone: regionTones(keyByRegion) };
+    }
     clashRef.current = new Set(
       data.edges.filter((e) => e.kind === "contradicts").flatMap((e) => [e.from_node, e.to_node]),
     );
@@ -1294,8 +1619,8 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
     const sim = forceSimulation<SimNode>(nodes)
       .force("charge", forceManyBody<SimNode>().strength(v.repulsion))
       .force("link", forceLink<SimNode, SimLink>(links).distance(v.edgeLength).strength(v.attraction))
-      .force("x", forceX<SimNode>(0).strength(v.centerPull))
-      .force("y", forceY<SimNode>(0).strength(v.centerPull))
+      .force("x", forceX<SimNode>(0).strength(axisPull(v.centerPull, sizeRef.current.w, sizeRef.current.h).x))
+      .force("y", forceY<SimNode>(0).strength(axisPull(v.centerPull, sizeRef.current.w, sizeRef.current.h).y))
       .force("cluster", sphereForce(() => spheresRef.current?.groups ?? new Map<number, SimNode[]>(), () => clusterStrength.current))
       .force("collide", forceCollide<SimNode>((n) => radiusOf(n, viewRef.current) + 16))
       /* d3 считает мир существующим, пока alpha не упадёт ниже alphaMin, и по
@@ -1309,21 +1634,29 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       .on("tick", () => draw());
     simRef.current = sim;
     nodesRef.current = nodes;
-    /* Пере-примерка камеры после остывания симуляции живёт здесь, а не в
-       отдельном эффекте: тот регистрировался при первом рендере, когда
-       simRef ещё пуст, и «end» никогда не доходил — камера оставалась
-       вжатой по холодной раскладке сервера (мир 11 461×5 228, k=0,25). */
+    /* First framing waits until the layout has mostly settled: framing the
+       cold server positions puts the camera on a world the sim is about to
+       pull apart. The tick fires the moment alpha drops; «end» refits once
+       more on the resting layout. */
+    sim.on("tick.fit", () => {
+      if (cameraTouched.current || fitted.current) return;
+      if (sim.alpha() < 0.2) {
+        fitCamera();
+        return;
+      }
+      centerWorld();
+    });
     sim.on("end.refit", () => {
-      if (cameraTouched.current || refitOnce.current || !fitted.current) return;
+      if (cameraTouched.current || refitOnce.current) return;
       refitOnce.current = true;
-      fitted.current = false;
-      setData((d) => (d === null ? d : { ...d }));
+      fitCamera();
     });
     return () => {
+      sim.on("tick.fit", null);
       sim.on("end.refit", null);
       sim.stop();
     };
-  }, [data, worldGen, draw]);
+  }, [data, worldGen, draw, fitCamera, centerWorld]);
 
   // the first view frames the cloud; later the camera is the person's business
   useEffect(() => {
@@ -1333,19 +1666,11 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
 
   // «fitted» means already framed: the first load fits, later the camera is the person's
     if (data === null || size.w === 0 || fitted.current || nodesRef.current.length === 0) return;
-    const nodes = nodesRef.current;
-    const xs = nodes.map((n) => n.x ?? 0);
-    const ys = nodes.map((n) => n.y ?? 0);
-    const w = Math.max(...xs) - Math.min(...xs) + 220;
-    const h = Math.max(...ys) - Math.min(...ys) + 220;
-    const k = Math.min(2.2, Math.max(0.25, 0.95 * Math.min(box().w / w, box().h / h)));
-    const cx = (Math.max(...xs) + Math.min(...xs)) / 2;
-    const cy = (Math.max(...ys) + Math.min(...ys)) / 2;
-    const b = box();
-    transformRef.current = zoomIdentity.translate(b.x + b.w / 2 - cx * k, b.y + b.h / 2 - cy * k).scale(k);
-    fitted.current = true;
-    draw();
-  }, [data, size, worldGen, draw]);
+    // a hot simulation is still pulling the cloud apart — the tick.fit
+    // handler frames it once alpha drops, framing now would fit a ghost
+    if (simRef.current !== null && simRef.current.alpha() > 0.2) return;
+    fitCamera();
+  }, [data, size, worldGen, draw, fitCamera]);
 
   // человек тронул камеру рукой — её больше не трогаем; пока нет — мир
   // примеряется заново, когда физика остыла (после загрузки он расходится,
@@ -1361,7 +1686,9 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
     /* «нижний пол» = высота, под которой живёт мир: только высота листа
        его меняет; hover-классы в рейле дёргали этот наблюдатель и камера
        уезжала при наведении (замер: камера 735/491 → 703/449 при hover) */
-    const floor = (): number => box().h;
+    /* занято считается по обеим осям: правая панель отнимает ширину, шторка
+       снизу — высоту, поэтому «пол» — пара размеров, а не одна высота */
+    const floor = (): string => `${box().w}x${box().h}`;
     let lastFloor = floor();
     const shift = (): void => {
       const nodes = nodesRef.current;
@@ -1371,6 +1698,13 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
       const f = floor();
       if (f === lastFloor) return;
       lastFloor = f;
+      /* рука к камере ещё не касалась — примеряем мир заново, вместе с
+         масштабом: облако, нарезанное на всю ширину, в узкой полосе теряет
+         половину узлов за панелью */
+      if (!cameraTouched.current) {
+        fitCamera();
+        return;
+      }
       const b = box();
       const cx = nodes.reduce((a, n) => a + (n.x ?? 0), 0) / nodes.length;
       const cy = nodes.reduce((a, n) => a + (n.y ?? 0), 0) / nodes.length;
@@ -1385,8 +1719,19 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
     /* лист меняется вместе с размером canvas (ResizeObserver сам дёргает
        setSize) — MutationObserver на весь shell лишним childList тряс
        камеру на любом hover; оставляем только class-лист (sheet-full) */
-    const obs = new MutationObserver(shift);
-    obs.observe(shell, { attributes: true, attributeFilter: ["class"] });
+    const frame = (): void => {
+      /* панель только что села (или ушла): кэш свободного прямоугольника
+         живёт до следующего кадра, без сброса сдвиг посчитает старый пол */
+      boxOnce.current = null;
+      shift();
+    };
+    const obs = new MutationObserver(() => {
+      frame();
+      /* лист раскрывается с переходом: один замер приходит на середине
+         анимации, второй — когда панель встала на место */
+      window.setTimeout(frame, 260);
+    });
+    obs.observe(shell, { attributes: true, attributeFilter: ["class", "data-surface"] });
     return () => {
       obs.disconnect();
     };
@@ -1400,11 +1745,12 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
     if (sim === null) return;
     sim.force<ForceManyBody<SimNode>>("charge")?.strength(view.repulsion);
     sim.force<ForceLink<SimNode, SimLink>>("link")?.distance(view.edgeLength).strength(view.attraction);
-    sim.force<ForceX<SimNode>>("x")?.strength(view.centerPull);
-    sim.force<ForceY<SimNode>>("y")?.strength(view.centerPull);
+    const pull = axisPull(view.centerPull, sizeRef.current.w, sizeRef.current.h);
+    sim.force<ForceX<SimNode>>("x")?.strength(pull.x);
+    sim.force<ForceY<SimNode>>("y")?.strength(pull.y);
     sim.velocityDecay(Math.min(0.95, Math.max(0.05, view.friction)));
     sim.alpha(0.6).restart();
-  }, [view.repulsion, view.attraction, view.edgeLength, view.centerPull, view.clusterPull, view.friction]);
+  }, [view.repulsion, view.attraction, view.edgeLength, view.centerPull, view.clusterPull, view.friction, size.w, size.h]);
 
   // ── the camera and the hand ────────────────────────────────────────────────
   const nodeAt = useCallback((clientX: number, clientY: number): SimNode | null => {
@@ -1420,7 +1766,7 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
     for (const n of nodesRef.current) {
       if (n.x === undefined || n.y === undefined) continue;
       const p = t.apply([n.x, n.y]);
-      const r = radiusOf(n, viewRef.current) * t.k + 4;
+      const r = screenRadius(n, viewRef.current, t.k) + 4;
       const d = Math.hypot(p[0] - x, p[1] - y);
       if (d <= r && (best === null || d < bestD)) {
         best = n;
@@ -1641,19 +1987,67 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
         </div>
       )}
       {selected !== null && <NodePanel id={selected} t={(k, vars) => translate(lang, k, vars)} onClose={() => setSelected(null)} />}
+      {/* Одна строка над картой (шаблон): число узлов, масштаб, обозначения.
+          Поиск живёт слева в `.capsule`, экраны — в рейле, поэтому здесь только
+          то, что относится к самой карте. */}
+      <div className="map-tools" role="toolbar" aria-label={translate(lang, "graph.toolbar")}>
+        {data !== null && (
+          <span className="map-pill map-count">
+            {countPhrase(lang, "nodes", data.nodes.length)}
+            {lessonCount !== undefined && (
+              <>
+                {" · "}
+                {countPhrase(lang, "lessons", lessonCount)}
+              </>
+            )}
+          </span>
+        )}
+        <span className="map-zoom" role="group" aria-label={translate(lang, "graph.zoom")}>
+          <button type="button" aria-label={translate(lang, "graph.zoom.out")} data-hint={translate(lang, "graph.zoom.out")} onClick={() => zoomBy(1 / 1.35)}>
+            <Icon name="minus" />
+          </button>
+          <button type="button" aria-label={translate(lang, "graph.fit")} data-hint={translate(lang, "graph.fit")} onClick={resetCamera}>
+            <Icon name="frame" />
+          </button>
+          <button type="button" aria-label={translate(lang, "graph.zoom.in")} data-hint={translate(lang, "graph.zoom.in")} onClick={() => zoomBy(1.35)}>
+            <Icon name="plus" />
+          </button>
+        </span>
+        <button
+          type="button"
+          className="map-pill"
+          aria-expanded={legendOpen}
+          aria-controls="map-legend"
+          onClick={toggleLegend}
+        >
+          <Icon name="legend" />
+          {translate(lang, "graph.notes")}
+        </button>
+        {/* экраны, которые человек открывает прямо с карты, приходят рядом:
+            ряд один, и права́я его часть не разъезжается на два угла */}
+        {toolbarExtra}
+      </div>
       {/* The map is a canvas: everything a person could read off it has to exist
           as text somewhere too. The legend and the list of links live in one
           quiet pill at the bottom-left instead of a strip of chrome. */}
-      <details className="map-notes" ref={notesRef}>
-        <summary>{translate(lang, "graph.notes")}</summary>
+      <details className="map-notes" id="map-legend" open={legendOpen} ref={notesRef} onToggle={onLegendToggle}>
+        <summary>
+          <span className="map-legend-title">{translate(lang, "graph.notes")}</span>
+          <Icon name="close" className="map-legend-x" />
+        </summary>
+        {/* ряд ровно как в шаблоне: пять строк, точки 8px, без состояний и
+            счётов — они ушли в текстовый двойник ниже (не в кадр) */}
         <div className="graph-legend">
-          <span className="chip" data-shape="circle" style={{ ["--chip-color"]: "var(--graph-node)" } as React.CSSProperties}>{translate(lang, "node.kind.concept")}</span>
-          <span className="chip" data-shape="octagon" style={{ ["--chip-color"]: "var(--graph-aim)" } as React.CSSProperties}>{translate(lang, "node.kind.aim")}</span>
-          <span className="chip" data-shape="square" style={{ ["--chip-color"]: "var(--graph-source)" } as React.CSSProperties}>{translate(lang, "node.kind.source")}</span>
-          <span className="chip" data-shape="crossed-octagon" style={{ ["--chip-color"]: "var(--graph-question)" } as React.CSSProperties}>{translate(lang, "node.kind.question")}</span>
-          <span className="chip" data-shape="region">{translate(lang, "graph.legend.sphere")}</span>
-          {/* Состояния тем же языком, что и дерево пути: держу / тут ошибка /
-              не тронут. Кольцо — то же, что рисует карта. */}
+          <span className="chip" data-shape="dot" style={{ ["--chip-color"]: "var(--graph-aim)" } as React.CSSProperties}>{translate(lang, "graph.legend.aim")}</span>
+          <span className="chip" data-shape="dot" style={{ ["--chip-color"]: "var(--graph-node)" } as React.CSSProperties}>{translate(lang, "graph.legend.concept")}</span>
+          <span className="chip" data-shape="dot" style={{ ["--chip-color"]: "var(--graph-source)" } as React.CSSProperties}>{translate(lang, "graph.legend.source")}</span>
+          <span className="chip" data-shape="dot" style={{ ["--chip-color"]: "var(--graph-question)" } as React.CSSProperties}>{translate(lang, "graph.legend.question")}</span>
+          <span className="chip" data-shape="edge">{translate(lang, "graph.legend.edge")}</span>
+        </div>
+        {/* Текстовый двойник canvas остаётся в дереве доступности, но не в
+            кадре: только статичный текст, без кнопок, чтобы не плохать
+            невидимые точки таб-порядка. */}
+        <div className="map-legend-extra">
           <span className="graph-frontier">
           <span className="graph-frontier-chips">
             <span className="chip" data-shape="ring" style={{ ["--chip-color"]: "var(--accent)" } as React.CSSProperties}>
@@ -1677,33 +2071,31 @@ export function Graph({ lang, theme, focusOn }: Props): React.ReactElement {
             </span>
           )}
           </span>
+          {data !== null && (
+            <div className="graph-list">
+              <span>{translate(lang, "graph.list.toggle")}</span>
+              <ul>
+                {chartList.map((row) => (
+                  <li key={row.id}>
+                    <span className="graph-list-title">{row.title}</span>
+                    {row.links.length === 0 ? (
+                      <span className="graph-list-links muted"> {translate(lang, "graph.node.lonely")}</span>
+                    ) : (
+                      <span className="graph-list-links">
+                        {row.links.map((link, index) => (
+                          <span key={`${link.kind}-${link.direction}-${index}`}>
+                            {translate(lang, `link.${link.kind}.${link.direction}`)} {link.title}
+                            {" · "}
+                          </span>
+                        ))}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
-        {data !== null && (
-          <details className="graph-list">
-            <summary>{translate(lang, "graph.list.toggle")}</summary>
-            <ul>
-              {chartList.map((row) => (
-                <li key={row.id}>
-                  <button className="graph-list-title" onClick={() => setSelected(row.id)}>
-                    {row.title}
-                  </button>
-                  {row.links.length === 0 ? (
-                    <span className="graph-list-links muted"> {translate(lang, "graph.node.lonely")}</span>
-                  ) : (
-                    <span className="graph-list-links">
-                      {row.links.map((link, index) => (
-                        <span key={`${link.kind}-${link.direction}-${index}`}>
-                          {translate(lang, `link.${link.kind}.${link.direction}`)} {link.title}
-                          {" · "}
-                        </span>
-                      ))}
-                    </span>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </details>
-        )}
         <p className="map-hint">{translate(lang, "graph.hint")}</p>
       </details>
       <button className="icon-btn graph-gear" aria-expanded={tuning} aria-label={translate(lang, "graph.tune")} onClick={() => setTuning((v) => !v)}>
@@ -1802,7 +2194,7 @@ function NodePanel(props: { id: string; t: (key: string, vars?: Record<string, s
     <aside className="node-panel" aria-label={props.t("graph.node.panel")}>
       {screen !== null && <span className="node-kind">{props.t(`node.kind.${screen.node.kind}`)}</span>}
       <div className="node-panel-head">
-        <strong>{screen?.node.title ?? props.t("state.loading")}</strong>
+        <strong>{screen === null ? props.t("state.loading") : caption(screen.node.title)}</strong>
         <button onClick={props.onClose} aria-label={props.t("graph.node.close")}>
           <Icon name="close" />
         </button>
@@ -1863,7 +2255,7 @@ function NodePanel(props: { id: string; t: (key: string, vars?: Record<string, s
             {screen.links.map((link, index) => (
               <li key={index} className={`node-link node-link-${link.kind}`}>
                 <span className="node-link-kind">{props.t(`link.${link.kind}.${link.direction}`)}</span>
-                <span>{link.node.title}</span>
+                <span>{caption(link.node.title)}</span>
               </li>
             ))}
           </ul>

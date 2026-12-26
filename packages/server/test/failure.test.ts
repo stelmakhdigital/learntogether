@@ -124,7 +124,8 @@ test("a deck is deletable; its cards outlive it in the default box", async () =>
   const auth = s.call;
   const list0 = (await auth("GET", "/v1/decks")).json<{ decks: { id: string; title: string }[] }>().decks;
   const created = await auth("POST", "/v1/decks", { body: { title: "zz-времённая" } });
-  assert.equal(created.statusCode, 200);
+  // 201: ресурс создан (m-10)
+  assert.equal(created.statusCode, 201);
   const deckId = created.json<{ deck: { id: string } }>().deck.id;
   const def = list0.find((d) => d.title === "Уроки");
   assert.ok(def, "стоячая колода есть");

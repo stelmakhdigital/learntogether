@@ -29,7 +29,7 @@ test("a graded verdict without a key gets the key at read time", () => {
     sessionId,
     prompt: "Что растёт?",
     options: ["энтропия", "порядок"],
-    correctIndex: 1,
+    correct: [1],
     reference: "порядок не растёт",
   });
   gradeCheck(db, check.id, shownOrder(check.id, 2).indexOf(1));
@@ -46,7 +46,7 @@ test("a graded verdict without a key gets the key at read time", () => {
   assert.equal(payload?.correct, shownOrder(check.id, 2).indexOf(1), "ключ в порядке показа");
 
   // An answer nobody graded has nothing to reveal: the key stays on the server.
-  const open = createCheck(db, { sessionId, prompt: "Второй", options: ["а", "б"], correctIndex: 0, reference: "эталон" });
+  const open = createCheck(db, { sessionId, prompt: "Второй", options: ["а", "б"], correct: [0], reference: "эталон" });
   const pending = appendEvent(db, { sessionId, type: "verdict", actor: "server", payload: { check_id: open.id, verdict: "correct" } });
   const [untouched] = revealGradedKeys(db, [pending]);
   assert.equal((untouched?.payload as { correct?: number }).correct, undefined, "неоценённая проверка ключа не выдаёт");

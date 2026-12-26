@@ -60,13 +60,13 @@ test("the check key never leaves the repository, the verdict counts on the serve
     sessionId,
     prompt: "Что растёт в замкнутой системе?",
     options: ["энтропия", "порядок", "энергия"],
-    correctIndex: 0,
+    correct: [0],
     reference: "энтропия растёт",
   });
-  assert.equal("correctIndex" in created, false, "создатель не получает ключ обратно видом");
+  assert.equal("correct" in created, false, "создатель не получает ключ обратно видом");
   assert.equal(created.reference, "энтропия растёт", "эталон переживает запись");
   const open = openCheckOf(db, sessionId);
-  assert.equal(open?.correctIndex, 0, "серверный оценщик ключ видит");
+  assert.deepEqual(open?.correct, [0], "серверный оценщик ключ видит");
 
   const graded = gradeCheck(db, created.id, shownOrder(created.id, 3).indexOf(1));
   assert.equal(graded.verdict, "incorrect");
@@ -81,7 +81,7 @@ test("the answer counts in the shown order: the shuffled key still grades true",
     sessionId,
     prompt: "Что растёт в замкнутой системе?",
     options: ["энтропия", "порядок", "энергия"],
-    correctIndex: 2,
+    correct: [2],
     reference: "эталон",
   });
   // the learner points at the position on screen; the key sits in creation order
@@ -92,9 +92,9 @@ test("the answer counts in the shown order: the shuffled key still grades true",
 test("honest ignorance and silence are their own verdicts (M-05)", () => {
   const { db, sessionId } = migrated();
   ensureLesson(db, sessionId);
-  const a = createCheck(db, { sessionId, prompt: "p", options: ["a", "b"], correctIndex: 1, reference: "эталон" });
+  const a = createCheck(db, { sessionId, prompt: "p", options: ["a", "b"], correct: [1], reference: "эталон" });
   assert.equal(gradeCheck(db, a.id, "unknown").verdict, "unknown_admitted");
-  const b = createCheck(db, { sessionId, prompt: "p", options: ["a", "b"], correctIndex: 1, reference: "эталон" });
+  const b = createCheck(db, { sessionId, prompt: "p", options: ["a", "b"], correct: [1], reference: "эталон" });
   assert.equal(gradeCheck(db, b.id, "pass").verdict, "no_answer");
 });
 
@@ -118,11 +118,11 @@ test("the open check is the newest question the learner was shown", () => {
   const { db, sessionId } = migrated();
   ensureLesson(db, sessionId);
   const tick = (ms: number) => () => new Date(Date.UTC(2026, 0, 1, 0, 0, 0, ms));
-  const first = createCheck(db, { sessionId, prompt: "первый вопрос", options: ["а", "б"], correctIndex: 0, reference: "эталон" }, tick(0));
-  const second = createCheck(db, { sessionId, prompt: "второй вопрос", options: ["а", "б"], correctIndex: 1, reference: "эталон" }, tick(1));
+  const first = createCheck(db, { sessionId, prompt: "первый вопрос", options: ["а", "б"], correct: [0], reference: "эталон" }, tick(0));
+  const second = createCheck(db, { sessionId, prompt: "второй вопрос", options: ["а", "б"], correct: [1], reference: "эталон" }, tick(1));
   const open = openCheckOf(db, sessionId);
   assert.equal(open?.id, second.id, "открыт последний по времени вопрос");
-  assert.equal(open?.correctIndex, 1, "и ключ именно к нему");
+  assert.deepEqual(open?.correct, [1], "и ключ именно к нему");
   assert.equal(gradeCheck(db, second.id, shownOrder(second.id, 2).indexOf(1)).verdict, "correct", "отвечается то, что на экране");
   assert.equal(openCheckOf(db, sessionId)?.id, first.id, "старый вопрос остаётся открытым, а не испаряется");
   void first;

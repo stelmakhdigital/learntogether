@@ -37,6 +37,7 @@ import {
 import {
   capField,
   CHECK_PURPOSES,
+  normalizeMark,
   type CheckPurpose,
   clampParams,
   computeLayout,
@@ -496,16 +497,26 @@ export const TOOLS: Record<string, Tool> = {
   },
   check_ask: {
     capability: "check.ask",
-    description: "Задать проверку. kind=choice: вопрос, 2-4 варианта, индекс правильного. kind=free: вопрос и points — пункты, без которых ответ не зачёт. Идентификаторы, типы и значения (*T, T, nil) — в backticks во всех полях.",
+    description: "Задать проверку. kind=choice: вопрос и 2-4 варианта; правильный один — correct_index, а когда верных несколько или ни одного — correct_indices (список, пустой список = «верных нет»). kind=free: вопрос и points — пункты, без которых ответ не зачёт. Идентификаторы, типы и значения (*T, T, nil) — в backticks во всех полях.",
     parameters: {
       type: "object",
       properties: {
         prompt: { type: "string", description: "вопрос проверки" },
         kind: { type: "string", enum: ["choice", "free"], description: "тип проверки, по умолчанию choice" },
         options: { type: "array", items: { type: "string" }, description: "2-4 варианта ответа (choice); в prompt их не перечисляй — список показывает интерфейс" },
-        correct_index: { type: "integer", description: "индекс правильного варианта, 0-based (choice)" },
+        correct_index: {
+          type: "integer",
+          description:
+            "индекс правильного варианта, 0-based (choice, один верный); он обязан указывать ровно на тот вариант, который утверждает reference, — дистрактор под этим индексом обманывает ученика",
+        },
+        correct_indices: {
+          type: "array",
+          items: { type: "integer" },
+          description:
+            "индексы ВСЕХ верных вариантов, 0-based (choice): больше одного — вопрос «отметь все верные», пустой список — ловушка «ни один вариант не верен», на неё ученик отвечает без отметок. Когда верный ровно один, дай correct_index; оба поля вместе не принимаются",
+        },
         points: { type: "array", items: { type: "string" }, description: "обязательные пункты ответа (free)" },
-        reference: { type: "string", description: "эталон объяснения: что ученик должен уметь сказать после; пишется ДО показа вопроса" },
+        reference: { type: "string", description: "эталон объяснения: что ученик должен уметь сказать после; пишется ДО показа вопроса и должен утверждать ровно те варианты, что стоят в ключе, и отвергать остальные" },
         plan_node: { type: "string", description: "id шага из плана урока, про который этот вопрос; до рисования плана — «вне плана»" },
         purpose: {
           type: "string",
@@ -553,6 +564,98 @@ export const TOOLS: Record<string, Tool> = {
         if (openCheckOf(db, sessionId) !== undefined) {
           return { ok: false, message: "проверка уже ждёт ответа: сначала разбери ответ ученика" };
         }
+        /* Ключ проверки — единственная вещь, которую плита показывает как
+           «правильный ответ». `Number(x) | 0` молча превращал «3» при трёх
+           вариантах в «нет такого», а мусор — в «A»: ученику подсвечивали
+           дистрактор ключом (M-07). Сервер не знает, какой вариант верен по
+           существу, но одно он обязан отловить сам: индекс вне списка, один
+           вариант на два места, вариант-дубль, под которым невозможно выбрать
+           ключ. Это дешёвая и точная часть сверки — та, что не требует модели. */
+        /* Ключ выбора: один индекс или список верных. Собирается по ходу
+           валидации и уходит в createCheck уже готовым, чтобы проверка не
+           заводилась с ключом, который не прошёл ни одну из проверок выше. */
+        let key: number[] = [];
+        let hasMany = false;
+        const options =
+          args.kind === "free"
+            ? []
+            : asStringArray(args.options)
+                .map((o) => capField(o, MODEL_FIELD_LIMITS.option))
+                .filter((o) => o.trim() !== "");
+        if (args.kind !== "free") {
+          if (options.length < 2) {
+            return {
+              ok: false,
+              message: "проверка выбора требует двух вариантов; для ответа своими словами дай kind=free и points",
+            };
+          }
+          if (options.length > 4) {
+            return { ok: false, message: `вариантов ${options.length}, а места четыре — оставь самые разные` };
+          }
+          const norm = (value: string): string => value.replace(/`/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+          const seen = new Map<string, number>();
+          for (const [index, option] of options.entries()) {
+            const shape = norm(option);
+            const other = seen.get(shape);
+            if (other !== undefined) {
+              return {
+                ok: false,
+                message: `варианты ${other + 1} и ${index + 1} совпадают по смыслу: под таким дублем ключ не указать, сделай дистракторы по-настоящему разными`,
+              };
+            }
+            seen.set(shape, index);
+          }
+          /* Ключ бывает один (correct_index) и списком (correct_indices,
+             «отметь все верные», пустой список — «верных нет»). Модель чаще
+             всего ошибается здесь же, где и раньше: индекс вне списка. Список
+             добавляет новые способы сломать проверку: два поля сразу, повторы,
+             верные все варианты, пустой ключ у обычного вопроса. Каждая такая
+             форма — отказ с названным полем, а не молча подсвеченный дистрактор. */
+          const hasSingle = typeof args.correct_index !== "undefined" && args.correct_index !== null;
+          hasMany = typeof args.correct_indices !== "undefined" && args.correct_indices !== null;
+          if (hasSingle && hasMany) {
+            return { ok: false, message: "correct_index и correct_indices вместе: оставь одно — верный один или все верные" };
+          }
+          if (!hasSingle && !hasMany) {
+            return {
+              ok: false,
+              message: `нужен ключ проверки: correct_index (верный один) или correct_indices (список верных, [] если верных нет), на экране ${options.length} варианта`,
+            };
+          }
+          if (hasMany) {
+            const raw = Array.isArray(args.correct_indices) ? args.correct_indices : [args.correct_indices];
+            const indices = normalizeMark(raw.map(Number));
+            key = indices;
+            if (raw.some((value) => !Number.isInteger(Number(value)))) {
+              return {
+                ok: false,
+                message: `correct_indices принимает целые индексы 0…${options.length - 1}, а не «${JSON.stringify(args.correct_indices)}»`,
+              };
+            }
+            if (indices.length !== raw.length) {
+              return { ok: false, message: "correct_indices содержит повторы: каждый верный вариант называют один раз" };
+            }
+            const wild = indices.find((value) => value < 0 || value >= options.length);
+            if (wild !== undefined) {
+              return {
+                ok: false,
+                message: `correct_indices вне списка: индекса ${wild} нет, на экране 0…${options.length - 1}`,
+              };
+            }
+            if (indices.length === options.length) {
+              return { ok: false, message: "верны все варианты — это не проверка: оставь хотя бы один дистрактор" };
+            }
+          } else {
+            const rawIndex = Number(args.correct_index);
+            if (!Number.isInteger(rawIndex) || rawIndex < 0 || rawIndex >= options.length) {
+              return {
+                ok: false,
+                message: `correct_index обязан быть целым числом 0…${options.length - 1}, а не «${str(args.correct_index)}»: укажи вариант, который утверждается в эталоне`,
+              };
+            }
+            key = [rawIndex];
+          }
+        }
         const check = args.kind === "free"
           ? createCheck(db, {
               sessionId,
@@ -567,8 +670,9 @@ export const TOOLS: Record<string, Tool> = {
               sessionId,
               prompt,
               reference,
-              options: asStringArray(args.options).map((o) => capField(o, MODEL_FIELD_LIMITS.option)),
-              correctIndex: Number(args.correct_index) | 0,
+              options,
+              correct: key,
+              multi: hasMany,
               planNode: str(args.plan_node),
               purpose: purpose as CheckPurpose,
             });
@@ -598,11 +702,14 @@ export const TOOLS: Record<string, Tool> = {
             check_id: check.id,
             prompt: check.prompt,
             options: shown,
+            // «отметь все верные»: экран меняет кнопки на галочки и принимает
+            // отметку из нескольких вариантов, в том числе пустую
+            ...(check.multi ? { multi: true } : {}),
             plan_node: check.plan_node,
             purpose: check.purpose,
           },
         });
-        return { ok: true, message: `проверка ${check.id} задана` };
+        return { ok: true, message: `проверка ${check.id} задана${check.multi ? " (несколько верных)" : ""}` };
       } catch (error) {
         return { ok: false, message: errMessage(error) };
       }
@@ -640,7 +747,7 @@ export function backgroundBriefing(kind: string, instruction: string): string {
  * elements, never into HTML. Said at the seam (not in the voice prefix), so a
  * stored override of the teacher's words cannot drop it. */
 export const OUTPUT_BRIEFING =
-  "Как читать твой текст: код давай блоком в ``` (с языком) или `backticks` внутри строки, формулы — $…$ (отдельная формула — $$…$$); HTML не пиши. Идентификаторы, типы, ключевые слова, литералы и значения (например `*T`, `T`, `nil`) бери в backticks везде — в прозе и во всех полях check_ask (prompt, options, reference, why), иначе слово `T` и указатель `*T` сливаются с текстом. Когда связь понятнее картинкой (процесс, состояния, ветвление) — схема блоком ```mermaid (flowchart или stateDiagram, до ~8 узлов, без стилизации, подписи со спецсимволами вроде & или * бери в кавычки); где слов хватает — схемой не засоряй. Варианты проверки перечисляй только в options инструмента — интерфейс рисует их списком под вопросом, и пересказывать их в тексте не надо. Перечисляешь что-то — каждый пункт пиши с новой строки своим маркером (- пункт или 1. пункт); пункты внутри одной строки слипаются в нечитаемую кашу.";
+  "Как читать твой текст: код давай блоком в ``` (с языком) или `backticks` внутри строки, формулы — $…$ (отдельная формула — $$…$$); HTML не пиши. Идентификаторы, типы, ключевые слова, литералы и значения (например `*T`, `T`, `nil`) бери в backticks везде — в прозе и во всех полях check_ask (prompt, options, reference, why), иначе слово `T` и указатель `*T` сливаются с текстом. Когда связь понятнее картинкой (процесс, состояния, ветвление) — схема блоком ```mermaid (flowchart или stateDiagram, до ~8 узлов, без стилизации, подписи со спецсимволами вроде & или * бери в кавычки); внутри ```mermaid backticks не ставь и узлы многоточием не пропускай — подпись вида «[`nil` значит…» парсер схемы не разбирает, и вместо картинки learner видит исходник схемы; где слов хватает — схемой не засоряй. Варианты проверки перечисляй только в options инструмента — интерфейс рисует их списком под вопросом, и пересказывать их в тексте не надо. Перечисляешь что-то — каждый пункт пиши с новой строки своим маркером (- пункт, 1. пункт или (1) пункт); пункты внутри одной строки слипаются в нечитаемую кашу.";
 
 /** What the teacher is told about the current phase — short, per-phase, and
  * always true because the tools enforce the same rules. */
@@ -848,29 +955,34 @@ export async function runTurn(
  * learner is allowed to see it — so the graded card is completed at read time
  * rather than by rewriting an append-only transcript. */
 export function revealGradedKeys(db: Db, events: readonly EventRow[]): EventRow[] {
-  type GradedCheck = { kind?: string; verdict?: string | null; options?: string[]; correctIndex?: number };
-  const cache = new Map<string, number | null>();
-  const shownKey = (checkId: string): number | null => {
+  type GradedCheck = { kind?: string; verdict?: string | null; options?: string[]; correct?: number[]; multi?: boolean };
+  const cache = new Map<string, number[] | null>();
+  const shownKey = (checkId: string): number[] | null => {
     if (cache.has(checkId)) return cache.get(checkId) ?? null;
     const row = getCheck(db, checkId, true) as GradedCheck | undefined;
-    let key = -1;
-    if (row !== undefined && row.verdict != null && row.kind === "choice") {
-      const options = row.options;
-      const correct = row.correctIndex;
-      if (Array.isArray(options) && typeof correct === "number") {
-        // the key is stored in creation order; the card shows the shuffled one
-        key = shownOrder(checkId, options.length).indexOf(correct);
-      }
+    let key: number[] | null = null;
+    if (row !== undefined && row.verdict != null && row.kind === "choice" && Array.isArray(row.options)) {
+      // the key is stored in creation order; the card shows the shuffled one
+      const order = shownOrder(checkId, row.options.length);
+      key = (row.correct ?? []).map((index) => order.indexOf(index)).filter((index) => index >= 0);
+      /* Пустой ключ — настоящая ловушка «верных нет», её тоже надо показать.
+         Но пустой список у вопроса с одним верным — это строка без ключа,
+         показывать нечего, и карточка остаётся какой была. */
+      if (key.length === 0 && row.multi !== true) key = null;
     }
-    cache.set(checkId, key >= 0 ? key : null);
-    return key >= 0 ? key : null;
+    cache.set(checkId, key);
+    return key;
   };
   return events.map((event) => {
     if (event.type !== "verdict") return event;
     const payload = event.payload as Record<string, unknown>;
-    if (typeof payload["correct"] === "number" || typeof payload["check_id"] !== "string") return event;
+    const held = payload["correct"];
+    if ((held !== undefined && held !== null) || typeof payload["check_id"] !== "string") return event;
     const key = shownKey(payload["check_id"]);
-    return key === null ? event : { ...event, payload: { ...payload, correct: key } };
+    if (key === null) return event;
+    // одна отметка остаётся числом: так карточка и статистика читают их одинаково
+    const value = key.length === 1 ? key[0] : key;
+    return { ...event, payload: { ...payload, correct: value } };
   });
 }
 
@@ -881,8 +993,10 @@ export async function answerCheck(
   db: Db,
   sessionId: string,
   checkId: string,
-  /** number: option index; string: free text or the pass/unknown escapes. */
-  answer: string | number,
+  /** number: one option; number[]: every option marked on a «отметь все
+   * верные» question (empty for «верных нет»); string: free text or the
+   * pass/unknown escapes. */
+  answer: string | number | number[],
   evaluator?: Transport,
   meta?: { reasoning?: string; confidence?: number },
 ): Promise<{ ok: true; status: 200; verdict: string } | { ok: false; status: 400 | 409 | 503; error: string }> {
@@ -934,7 +1048,7 @@ export async function answerCheck(
       }
     } else {
       if (typeof answer === "string" && answer !== "pass" && answer !== "unknown") {
-        return { ok: false, status: 400, error: "для проверки выбора нужен индекс, pass или unknown" };
+        return { ok: false, status: 400, error: "для проверки выбора нужен индекс, список индексов, pass или unknown" };
       }
       graded = gradeCheck(db, checkId, answer);
     }
@@ -946,6 +1060,24 @@ export async function answerCheck(
   // component state is long gone. The key is revealed only now — same moment
   // the reference is.
   const shown = open.kind === "choice" ? shownOrder(checkId, open.options.length) : null;
+  /* Что уезжает на провод как отметка и как ключ: у обычного вопроса — число,
+     у «отметь все верные» — список позиций экрана. Пустой список здесь значит
+     «ученик не отметил ничего», и это честный ответ на ловушку. */
+  const markOut =
+    shown === null || typeof answer === "string"
+      ? answer
+      : open.multi
+        ? normalizeMark(answer)
+        : answer;
+  const keyOut =
+    shown === null
+      ? undefined
+      : (() => {
+          const positions = open.correct
+            .map((index) => shown.indexOf(index))
+            .filter((index) => index >= 0);
+          return open.multi ? positions : (positions[0] ?? -1);
+        })();
   // Confidence and reasoning are the learner's own words about the answer —
   // they feed wave 4 calibration, so they belong in the transcript as is.
   const learnerSay =
@@ -961,7 +1093,7 @@ export async function answerCheck(
       verdict: graded.verdict,
       ...(shown === null
         ? { answer: typeof answer === "string" ? capField(answer, MODEL_FIELD_LIMITS.option) : answer }
-        : { answer, correct: shown.indexOf(open.correctIndex) }),
+        : { answer: markOut, correct: keyOut }),
       ...(why === "" ? {} : { why }),
       ...(meta?.confidence === undefined ? {} : { confidence: meta.confidence }),
       ...(meta?.reasoning === undefined || meta.reasoning === "" ? {} : { reasoning_of: learnerSay }),

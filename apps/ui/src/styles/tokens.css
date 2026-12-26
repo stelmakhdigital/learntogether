@@ -236,6 +236,34 @@
 :root {
   --btn-hover: color-mix(in srgb, var(--ink) 8%, var(--bg-raised));
   --btn-pressed: color-mix(in srgb, var(--ink) 14%, var(--bg-raised));
+  /* cluster glow on the map: six hues at one luminance (~76), lit and dimmed
+     (dim = the non-focus sphere, sunk toward the map background) */
+  --map-cluster-0: hsl(80 45% 22.6%);
+  --map-cluster-0-dim: hsl(80 30% 9.5%);
+  --map-cluster-1: hsl(165 45% 24%);
+  --map-cluster-1-dim: hsl(165 30% 10.1%);
+  --map-cluster-2: hsl(210 45% 31.8%);
+  --map-cluster-2-dim: hsl(210 30% 13.4%);
+  --map-cluster-3: hsl(268 45% 42.3%);
+  --map-cluster-3-dim: hsl(268 30% 17.8%);
+  --map-cluster-4: hsl(330 45% 38.5%);
+  --map-cluster-4-dim: hsl(330 30% 16.2%);
+  --map-cluster-5: hsl(38 45% 25.9%);
+  --map-cluster-5-dim: hsl(38 30% 10.9%);
+  /* graded options: a filled verdict pill, not a tint — derived from the
+     theme's own --ok/--bad so every theme gets its own fill */
+  --verdict-ok-bg: color-mix(in srgb, var(--ok) 34%, var(--bg-raised));
+  --verdict-bad-bg: color-mix(in srgb, var(--bad) 30%, var(--bg-raised));
+}
+
+/* Одна мера на поверхность. До этого она возникала трижды разными формулами
+   (90ch, calc(78ch + …), жёсткие 632px), и лента, композер и списки стояли на
+   четырёх разных левых краях: 632 / 714 / 831 / 496 px. */
+:root {
+  --reading-col: 660px; /* проза: лента урока, карточка ответа, поле ввода */
+  --list-col: 900px;    /* списки: планы, цепочки, колоды */
+  --col: min(var(--reading-col), 100%);
+  --col-list: min(var(--list-col), 100%);
 }
 
 * {

@@ -159,3 +159,53 @@ export function inflateHull(hull: readonly { x: number; y: number }[], pad: numb
 export function spheresOf(nodes: readonly SphereNode[], edges: readonly SphereEdge[]): Map<string, number> {
   return sphereIdentity(nodes, edges).of;
 }
+
+/**
+ * Территории внутри сфер: ветви вокруг опорных узлов.
+ *
+ * Сфера — смысл урока, но урок на тридцать узлов остаётся одной сферой, и
+ * поле карты заливается одним тоном (претензия 2026-12-24: «граф не похож на
+ * шаблон» — у шаблона под узлами пять-шесть мягких пятен разных тонов).
+ * Опорный узел держит ветвь: тот, у кого не меньше трёх связей, сильные
+ * первыми, не больше шести. множественный обход в ширину раздаёт ветвям узлы,
+ * не выходя за пределы своей сферы; метка ветви — её опорный узел, поэтому
+ * тон держится за состав, а не за порядок номеров. Покраска поля — единственный
+ * читатель этого деления: физика по-прежнему видит сферы.
+ */
+export function territoryLabels(
+  nodes: readonly SphereNode[],
+  edges: readonly SphereEdge[],
+  sphereOf: Map<string, number>,
+): Map<string, string> {
+  const adj = new Map<string, string[]>();
+  for (const n of nodes) adj.set(n.id, []);
+  for (const e of edges) {
+    adj.get(e.from_node)?.push(e.to_node);
+    adj.get(e.to_node)?.push(e.from_node);
+  }
+  const own = new Map(nodes.map((n) => [n.id, sphereOf.get(n.id) ?? 0]));
+  const hubs = nodes
+    .filter((n) => (adj.get(n.id)?.length ?? 0) >= 3)
+    .sort((a, b) => (adj.get(b.id)?.length ?? 0) - (adj.get(a.id)?.length ?? 0) || a.id.localeCompare(b.id))
+    .slice(0, 6);
+  const label = new Map<string, string>();
+  const queue: string[] = [];
+  // все опоры сеются до обхода: иначе сильная ветвь съела бы слабую на старте
+  for (const hub of hubs) {
+    label.set(hub.id, `hub:${hub.id}`);
+    queue.push(hub.id);
+  }
+  for (let head = 0; head < queue.length; head += 1) {
+    const cur = queue[head]!;
+    for (const next of adj.get(cur) ?? []) {
+      if (label.has(next)) continue;
+      if (own.get(next) !== own.get(cur)) continue;
+      label.set(next, label.get(cur)!);
+      queue.push(next);
+    }
+  }
+  for (const n of nodes) {
+    if (!label.has(n.id)) label.set(n.id, `sphere:${own.get(n.id) ?? 0}`);
+  }
+  return label;
+}
