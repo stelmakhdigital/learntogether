@@ -190,18 +190,31 @@ export function inlineTree(parts: readonly TextPart[]): InlineNode[] {
  *
  * One marker in the middle of a sentence is not a list: «5 - 3 = 2», «см. п. 1.
  * ниже» stay prose. A split needs a second candidate on the same line and an
- * item-looking start after the marker (a capital letter, a bracket, or code). */
+ * item-looking start after the marker (a capital letter, a bracket, or code) —
+ * or markers that count up without gaps, which is a numbering no one writes by
+ * accident and which stands even in front of a lowercase word. */
 export type Line =
   | { kind: "para"; parts: TextPart[] }
   | { kind: "item"; mark: string; parts: TextPart[] }
   | { kind: "block"; part: TextPart };
 
-const MARKER = /(?:^|(?<=[\s:;\u00a0]))([-*\u2022]|\d{1,2}[.)])(?=[ \t])/g;
+const MARKER = /(?:^|(?<=[\s:;\u00a0]))(\(\d{1,2}\)|[-*\u2022]|\d{1,2}[.)])(?=[ \t])/g;
 const ITEM_START = /^[\u0410-\u042fA-Z(\u201c\u00ab]/;
 
 const blockish = (part: TextPart): boolean => part.kind === "code-block" || part.kind === "math-block";
 
 type Piece = { mark: string | null; parts: TextPart[] };
+
+/** A marker candidate: where it was found, what was said, and the count behind
+ * a numbered marker (a bullet has none). */
+type Cut = { part: number; at: number; mark: string; len: number; num: number | null };
+
+/** «1.», «2)», «(3)» carry a count; «-», «*», «•» carry none. Years and version
+ * numbers are out of the marker shape already, so nothing here reads «(1991)». */
+function markerNumber(mark: string): number | null {
+  const digits = /^\(?(\d{1,2})[.)]?$/.exec(mark);
+  return digits === null ? null : Number(digits[1]);
+}
 
 export function layoutLines(parts: readonly TextPart[]): Line[] {
   const rows: (TextPart[] | { block: TextPart })[] = [];
@@ -248,20 +261,42 @@ export function layoutLines(parts: readonly TextPart[]): Line[] {
 
 /** One row of speech into pieces: a paragraph and any number of items. */
 function splitRow(row: readonly TextPart[]): Piece[] {
-  const cuts: { part: number; at: number; mark: string; len: number }[] = [];
+  const cuts: Cut[] = [];
   row.forEach((part, index) => {
     if (part.kind !== "text") return;
     MARKER.lastIndex = 0;
     for (let m = MARKER.exec(part.value); m !== null; m = MARKER.exec(part.value)) {
-      cuts.push({ part: index, at: m.index, mark: m[1] as string, len: m[0].length });
+      const mark = m[1] as string;
+      cuts.push({ part: index, at: m.index, mark, len: m[0].length, num: markerNumber(mark) });
     }
   });
+  /** what stands right behind the mark, spaces skipped */
+  const behind = (cut: Cut): string => {
+    const owner = row[cut.part];
+    if (owner === undefined || owner.kind !== "text") return "";
+    return owner.value.slice(cut.at + cut.len).replace(/^[ \t]+/, "");
+  };
+  /* «(1) случай… (2) случай…» is how an enumeration gets squeezed into one line,
+     and its words are ordinary lowercase: no item-start test rescues it. What
+     rescues it is a count that starts at one and climbs without gaps — a
+     numbering nobody writes by accident, and a cross-reference («в формуле (2) и
+     далее (3)») never opens with (1). A digit behind the mark is a number cut in
+     half («обновлено 12. 03 и 13. 04»), and stays prose. */
+  const numbered = cuts.filter((cut) => cut.num !== null);
+  const counted =
+    numbered.length >= 2 &&
+    numbered[0]?.num === 1 &&
+    numbered.every((cut, index) => {
+      if (/^\d/.test(behind(cut))) return false;
+      if (index === 0) return true;
+      const prev = numbered[index - 1];
+      return prev !== undefined && prev.num !== null && cut.num === prev.num + 1;
+    });
   const accepted = cuts.filter((cut, index) => {
     if (index === 0 && cut.at === 0) return true;
     if (cuts.length < 2) return false;
-    const owner = row[cut.part];
-    if (owner === undefined || owner.kind !== "text") return false;
-    const rest = owner.value.slice(cut.at + cut.len).replace(/^[ \t]+/, "");
+    if (counted && cut.num !== null) return true;
+    const rest = behind(cut);
     // either a word that opens an item, or code / a formula right behind the mark
     if (rest !== "") return ITEM_START.test(rest);
     const next = row[cut.part + 1];
@@ -284,7 +319,7 @@ function splitRow(row: readonly TextPart[]): Piece[] {
     }
     let from = 0;
     while (next < accepted.length && accepted[next]?.part === index) {
-      const cut = accepted[next] as { part: number; at: number; mark: string; len: number };
+      const cut = accepted[next] as Cut;
       parts.push({ kind: "text", value: part.value.slice(from, cut.at) });
       flush();
       mark = cut.mark;

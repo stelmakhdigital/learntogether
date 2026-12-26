@@ -148,3 +148,34 @@ test("одиночная палка в строке остаётся как на
     "случайная палка не притворяется кодом",
   );
 });
+
+/* Parenthesized enumeration — «(1) … (2) … (3) …» — is how a check prompt and a
+   reference answer squeeze a list into one line. The words behind the marks are
+   ordinary lowercase, so the split rides on the counting rule alone. */
+test("enumeration with (1) (2) (3) becomes a list even behind lowercase words", () => {
+  assert.equal(
+    shape("Три строки: (1) случай, где `*T` нужен; (2) случай, где `T`; (3) случай, где не стоит"),
+    "para:Три строки: ⏎ [(1)] случай, где `*T` нужен; ⏎ [(2)] случай, где `T`; ⏎ [(3)] случай, где не стоит",
+  );
+  // marks that open a line need no rescue at all
+  assert.equal(shape("(1) раз\n(2) два"), "[(1)] раз ⏎ [(2)] два");
+  // the reference answer of a real lesson: three cases, three criteria
+  assert.equal(
+    shape("Ожидаются три случая: (1) `Start` — мутация; (2) `Validate` — чтение; (3) `Render` — лишний указатель."),
+    "para:Ожидаются три случая: ⏎ [(1)] `Start` — мутация; ⏎ [(2)] `Validate` — чтение; ⏎ [(3)] `Render` — лишний указатель.",
+  );
+});
+
+test("a numbering that counts nothing stays prose", () => {
+  // a number cut in half by a period: a digit behind the mark is never an item
+  assert.equal(shape("Обновлено 12. 03 и 13. 04 в реестре"), "para:Обновлено 12. 03 и 13. 04 в реестре");
+  // a gap in the count is not a numbering
+  assert.equal(shape("Опции (1) первая и (3) третья"), "para:Опции (1) первая и (3) третья");
+  // a pair of cross-references does not open with (1), so it is not a list
+  assert.equal(
+    shape("См. в формуле (2) и далее (3) того же раздела"),
+    "para:См. в формуле (2) и далее (3) того же раздела",
+  );
+  // years are out of the marker shape entirely
+  assert.equal(shape("Это было в (1991) году, а не в (1992)"), "para:Это было в (1991) году, а не в (1992)");
+});

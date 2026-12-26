@@ -67,9 +67,18 @@ function nodeView(node: InlineNode, key: string): ReactNode {
   }
 }
 
+/** Which fence line means «draw this»: the first word, whatever follows it and
+ * however it is capitalised. A scheme whose fence says «Mermaid» or «mermaid
+ * title=…» is still a scheme, and printing it as code is exactly the report
+ * «вместо схемы — куча текста». */
+function isDiagram(lang: string | undefined): boolean {
+  const head = (lang ?? "").trim().split(/[\s,:]/)[0] ?? "";
+  return head.toLowerCase() === "mermaid";
+}
+
 function partView(part: TextPart, key: string): ReactNode {
   if (part.kind === "code") return <code key={key} className="code-inline">{part.value}</code>;
-  if (part.kind === "code-block" && part.lang === "mermaid") return <Mermaid key={key} source={part.value} />;
+  if (part.kind === "code-block" && isDiagram(part.lang)) return <Mermaid key={key} source={part.value} />;
   if (part.kind === "code-block")
     return (
       <span key={key} className="code-wrap" {...(part.lang === undefined ? {} : { ["data-lang"]: part.lang })}>

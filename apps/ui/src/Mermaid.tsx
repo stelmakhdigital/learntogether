@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { translate, type Lang } from "./i18n.ts";
+import { normalizeDiagram } from "./lib/diagram.ts";
 
 /* mermaid и dompurify приходят динамическим import'ом: урок без схем не
  * платит за парсер ни байтом, а чанк доезжает только когда лента реально
@@ -60,7 +61,9 @@ export function Mermaid(props: { source: string }): React.ReactElement {
       if (dead) return;
       mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: "base", themeVariables: theme });
       const id = `mmd-${(seq += 1)}`;
-      const rendered = await mermaid.render(id, props.source);
+      /* ticks and «…» never reach the picture: they are markup of prose, and
+       * one of them is enough for mermaid to refuse the whole scheme */
+      const rendered = await mermaid.render(id, normalizeDiagram(props.source));
       if (dead) return;
       el.innerHTML = DOMPurify.sanitize(rendered.svg, { // ui-lint-disable-line no-js-xss — ввод пропущен через DOMPurify
         USE_PROFILES: { svg: true, svgFilters: true, html: true },
